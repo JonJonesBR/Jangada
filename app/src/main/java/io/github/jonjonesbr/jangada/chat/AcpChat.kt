@@ -157,6 +157,10 @@ class AcpChat(
     private var liveNews = false
     /** Ações criadas no turno atual; no fim do turno, decidem se a vigia arma (ver armCatchUpAfterTurn). */
     private val turnTools = mutableListOf<ChatItem.Tool>()
+    /** Item onde o turno atual começou: o texto da resposta dele é o que vem depois (ver [retryDangling]). */
+    private var turnFrom = 0
+    /** Cutucadas já dadas neste turno para o agente executar o que anunciou (ver [retryDangling]). */
+    private var danglingRetries = 0
     /** Ids das ações cujo rawInput trouxe WaitMsBeforeAsync (ver AcpCatchUp.levelOf); limpo ao iniciar o agente. */
     private val waitAsyncIds = HashSet<String>()
     /** Nível atual da vigia (quando armada). */
@@ -673,6 +677,8 @@ class AcpChat(
         if (!running) start(resume = sessionId)
         // Mensagem nova: o turno cuida de si (a vigia volta a ser armada no fim dele).
         disarmCatchUp()
+        // Turno novo da pessoa: a conta das cutucadas (ver retryDangling) recomeça.
+        danglingRetries = 0
         val item = ChatItem.User(text, attachments.map { it.name }, timestampMs = System.currentTimeMillis())
         add(item)
         // Turno em andamento (ou agente ainda subindo): a mensagem espera na fila, sem um segundo session/prompt.
@@ -740,6 +746,7 @@ class AcpChat(
         draft = null
         thoughtDraft = null
         turnTools.clear()
+        turnFrom = items.size
         request("session/prompt", JSONObject().put("sessionId", id).put("prompt", blocks)) { result, error ->
             val cancelled = cancelling
             cancelling = false
@@ -787,10 +794,33 @@ class AcpChat(
             if (!cancelled && error == null && !refused && !quotaInReply && !AcpParse.cancelled(result)) armCatchUpAfterTurn()
             // Turno que acabou bem com o contexto cheio (e sem vigia forte esperando segundo plano): o /compact entra na fila.
             if (!cancelled && error == null && !refused && !quotaInReply && !watching) autoCompactIfDue()
+            // Prometeu e parou? Cutuca o agente para executar, antes de soltar a fila (ver DanglingIntent).
+            if (!cancelled && error == null && !refused && !quotaInReply && !AcpParse.cancelled(result)) retryDangling()
             changed()
             // O turno acabou: a próxima mensagem da fila (se houver) vai agora.
             sendNext()
         }
+    }
+
+    /**
+     * O Command Code encerra o turno às vezes sem fazer nada: termina anunciando uma ação ("Vou
+     * verificar…") sem chamar ferramenta alguma. Ele tem uma retentativa própria, mas ela só reconhece
+     * inglês, então em português o turno fica sem nada e a tela parece parada (ver [DanglingIntent]).
+     * Aqui a cutucada sai como mensagem na fila: o turno segue, com "Trabalhando…" na tela e o Parar
+     * à mão. Na conversa, só um aviso (a mensagem não é da pessoa).
+     */
+    private fun retryDangling() {
+        if (agentId != COMMAND_CODE_ID || queue.isNotEmpty()) return
+        val reply = items.subList(turnFrom.coerceAtMost(items.size), items.size)
+            .filterIsInstance<ChatItem.Assistant>().joinToString("\n\n") { it.text }
+        val retry = DanglingIntent.retryPrompt(turnTools.isNotEmpty(), danglingRetries, reply) ?: return
+        danglingRetries++
+        val item = ChatItem.User(retry, timestampMs = System.currentTimeMillis())
+        item.auto = true
+        item.queued = true
+        items += item
+        queue += QueuedMessage(retry, emptyList(), item)
+        add(ChatItem.Info(context.getString(R.string.chat_dangling_retry)))
     }
 
     /**
@@ -1549,12 +1579,16 @@ class AcpChat(
                 if (!loadingHistory && userDraft == null && items.lastOrNull { it is ChatItem.User }.let { it is ChatItem.User && it.text == text }) return
                 val current = userDraft
                 if (current != null && items.lastOrNull() === current) {
-                    val merged = ChatItem.User(current.text + text, timestampMs = current.timestampMs)
+                    val merged = ChatItem.User(current.text + text, timestampMs = current.timestampMs).also { it.auto = current.auto }
                     items[items.size - 1] = merged
                     userDraft = merged
                 } else {
                     val ts = if (loadingHistory) 0L else System.currentTimeMillis()
-                    userDraft = ChatItem.User(text, timestampMs = ts).also { items += it }
+                    userDraft = ChatItem.User(text, timestampMs = ts).also {
+                        // Cutucada reenviada pelo CLI ao retomar a conversa: não é fala da pessoa.
+                        it.auto = DanglingIntent.isContinuation(text)
+                        items += it
+                    }
                 }
                 changed(throttle = true)
             }

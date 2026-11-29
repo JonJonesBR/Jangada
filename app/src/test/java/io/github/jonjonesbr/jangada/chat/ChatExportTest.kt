@@ -27,6 +27,17 @@ class ChatExportTest {
     }
 
     @Test
+    fun naoExportaMensagemAutomaticaDoApp() {
+        // A cutucada de fim de turno (ver AcpChat.retryDangling) não é da pessoa: não vai para o arquivo.
+        val cutucada = ChatItem.User("execute agora").apply { auto = true }
+        val items = listOf(ChatItem.User("Oi"), cutucada, ChatItem.Assistant("Olá!", streaming = false))
+
+        val text = ChatExport.markdown("Claude · projeto", items, "Você", "Claude")
+
+        assertEquals("# Claude · projeto\n\n**Você:**\n\nOi\n\n**Claude:**\n\nOlá!\n", text)
+    }
+
+    @Test
     fun exportaPlanoEAvisos() {
         val plan = ChatItem.Plan(listOf(PlanEntry("Ler", "completed"), PlanEntry("Testar", "in_progress")))
         val info = ChatItem.Info("Conversa compactada")

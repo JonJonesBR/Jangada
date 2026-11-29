@@ -19,7 +19,8 @@ object ChatExport {
         val blocks = mutableListOf("# $title")
         for (item in items) {
             val block = when (item) {
-                is ChatItem.User -> buildString {
+                // Mensagem que o app mandou sozinho (cutucada de turno vazio) não é da pessoa: fora.
+                is ChatItem.User -> if (item.auto) null else buildString {
                     append(speakerHeader(userLabel, item.timestampMs, zone)).append("\n\n").append(item.text)
                     for (name in item.attachments) append("\n- anexo: ").append(name)
                 }

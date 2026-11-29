@@ -157,6 +157,7 @@ object LanJson {
                     .put("timestampMs", item.timestampMs)
                     .put("queued", item.queued)
                     .put("dropped", item.dropped)
+                    .put("auto", item.auto)
             }
             is ChatItem.Assistant -> {
                 obj.put("type", "assistant")

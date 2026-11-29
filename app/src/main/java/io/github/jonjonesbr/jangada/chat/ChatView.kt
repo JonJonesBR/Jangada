@@ -18,7 +18,9 @@ object ChatView {
     fun arrange(items: List<ChatItem>, mode: String, zone: ZoneId = ZoneId.systemDefault()): List<ChatItem> {
         // O tool do pai que já deu lugar a um cartão de filha não aparece — nem se o cartão sair
         // pelo limite de 8 (ver hiddenByChild); sem a notificação da filha, ele continua visível.
-        val shown = items.filter { it !is ChatItem.Tool || !it.hiddenByChild }
+        val shown = items.filter {
+            (it !is ChatItem.Tool || !it.hiddenByChild) && (it !is ChatItem.User || !it.auto)
+        }
         val arranged = when (mode) {
             AppSettings.VIEW_DETAILED -> shown
             AppSettings.VIEW_SUMMARY -> summarize(shown)

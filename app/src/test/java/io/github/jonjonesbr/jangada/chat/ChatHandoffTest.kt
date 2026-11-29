@@ -92,6 +92,7 @@ class ChatHandoffTest {
     fun ignoraItensQueNaoSaoMensagens() {
         val dropped = ChatItem.User("rascunho-xyz").apply { dropped = true }
         val queued = ChatItem.User("na-fila-xyz").apply { queued = true }
+        val auto = ChatItem.User("cutucada-xyz").apply { auto = true }
         val items = listOf<ChatItem>(
             ChatItem.User("Pedido"),
             ChatItem.Tool("t1", "Bash", "ferramenta-xyz"),
@@ -100,6 +101,7 @@ class ChatHandoffTest {
             ChatItem.Info("aviso-xyz"),
             dropped,
             queued,
+            auto,
             ChatItem.Assistant("Resposta", streaming = false),
         )
 
@@ -112,8 +114,9 @@ class ChatHandoffTest {
         assertFalse(text.contains("aviso-xyz"))
         assertFalse(text.contains("rascunho-xyz"))
         assertFalse(text.contains("na-fila-xyz"))
-        // Só descartada/na fila não conta como conversa pronta para passar.
-        assertFalse(ChatHandoff.hasConversation(listOf(dropped, queued, ChatItem.Info("aviso"))))
+        assertFalse(text.contains("cutucada-xyz"))
+        // Só descartada/na fila/automática não conta como conversa pronta para passar.
+        assertFalse(ChatHandoff.hasConversation(listOf(dropped, queued, auto, ChatItem.Info("aviso"))))
         assertTrue(ChatHandoff.hasConversation(items))
     }
 

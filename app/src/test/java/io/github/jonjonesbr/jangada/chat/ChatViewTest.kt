@@ -36,6 +36,19 @@ class ChatViewTest {
     }
 
     @Test
+    fun mensagemAutomaticaDoAppNaoViraBolhaDaPessoa() {
+        // A cutucada de fim de turno (ver AcpChat.retryDangling) não é da pessoa: não aparece.
+        val cutucada = ChatItem.User("execute agora", timestampMs = Instant.now().toEpochMilli()).apply { auto = true }
+        val items = listOf(ChatItem.User("oi"), cutucada, ChatItem.Assistant("olá", streaming = false))
+
+        for (mode in listOf(AppSettings.VIEW_NORMAL, AppSettings.VIEW_DETAILED, AppSettings.VIEW_SUMMARY)) {
+            val shown = ChatView.arrange(items, mode)
+            assertFalse("$mode mostrou a mensagem automática", shown.any { it is ChatItem.User && it.auto })
+            assertEquals(2, shown.count { it is ChatItem.User || it is ChatItem.Assistant })
+        }
+    }
+
+    @Test
     fun resumoAgrupaAcoesSeguidasESeparaPorMensagem() {
         val a = tool("a")
         val b = tool("b")

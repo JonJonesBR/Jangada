@@ -84,8 +84,9 @@ object ChatHandoff {
         branch: String? = null,
         isolated: Boolean = false,
     ): String {
-        // O pedido original é a primeira mensagem do usuário que chegou ao agente (a descartada não chegou).
-        val firstUser = items.firstOrNull { it is ChatItem.User && textOf(it) != null }
+        // O pedido original é a primeira mensagem do usuário que chegou ao agente (a descartada não chegou;
+        // a automática do app não é da pessoa).
+        val firstUser = items.firstOrNull { it is ChatItem.User && !it.auto && textOf(it) != null }
         val originalText = firstUser?.let { textOf(it) }
         val original = originalText?.let { "${labels.originalTitle}\n${limit(it, maxChars / 2)}" }
 
@@ -204,7 +205,7 @@ object ChatHandoff {
     private fun textOf(item: ChatItem): String? {
         val text = when (item) {
             // Mensagem descartada ou ainda na fila nunca foi ao agente: não entra.
-            is ChatItem.User -> if (item.dropped || item.queued) null else item.text
+            is ChatItem.User -> if (item.dropped || item.queued || item.auto) null else item.text
             is ChatItem.Assistant -> item.text
             else -> null
         }

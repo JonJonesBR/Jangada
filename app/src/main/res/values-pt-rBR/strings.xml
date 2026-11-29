@@ -964,6 +964,7 @@
     <string name="agy_economy_from_general">Segue o geral</string>
     <string name="agy_economy_note">Vale quando o agente inicia: pare e envie a mensagem de novo para aplicar agora. Compactação em 120K tokens, leituras de 4 KB/120 linhas e, em conversa nova, o modelo Hydrogen (Medium) com esforço médio (Neon, Carbon e, se não houver, 3.8 Flash).</string>
     <string name="chat_auto_compacting">Compactando a conversa automaticamente (contexto em %1$d%%).</string>
+    <string name="chat_dangling_retry">O agente encerrou a resposta sem fazer o que anunciou. Pedindo para continuar.</string>
     <string name="opencode_auth_row">Contas e chaves</string>
     <string name="opencode_auth_row_desc">Conecte provedores com a sua chave, ou volte ao plano free</string>
     <string name="opencode_usage_row">Consumo</string>

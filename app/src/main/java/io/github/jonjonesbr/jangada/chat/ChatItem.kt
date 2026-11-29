@@ -23,6 +23,12 @@ sealed class ChatItem {
         var queued = false
         /** Descartada antes de ir ao agente (Parar, agente encerrado ou turno com erro); toque para editar. */
         var dropped = false
+        /**
+         * Mensagem que o app mandou ao agente sozinho (ex.: a cutucada de fim de turno, ver
+         * [AcpChat.retryDangling]): não é da pessoa, então não vira bolha dela na tela (ver
+         * [ChatView.arrange]), nem entra em exportação ou handoff.
+         */
+        var auto = false
     }
     /** Resposta do agente; [timestampMs] é época em ms (0 = desconhecido), atualizado ao fim do streaming. */
     class Assistant(var text: String, var streaming: Boolean, var timestampMs: Long = 0L) : ChatItem()

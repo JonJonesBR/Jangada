@@ -1704,6 +1704,8 @@
   }
 
   function arrangeVisibleItems(items) {
+    // Cutucada que o app mandou sozinho (item.auto) não é mensagem da pessoa: não aparece.
+    items = items.filter((it) => !(it.type === "user" && it.auto));
     if (viewMode === "detailed") return items;
     if (viewMode === "normal") return items.filter((it) => it.type !== "thinking");
     const out = [];
