@@ -58,6 +58,15 @@ class OpenCodePresetTest {
     }
 
     @Test
+    fun gravaPresetComModeloGratisQuandoInformado() {
+        val root = rootfs()
+        val file = OpenCodePreset.ensure(root, OpenCodeEconomy.FREE_MODEL)!!
+        val json = JSONObject(file.text())
+        assertEquals(OpenCodeEconomy.FREE_MODEL, json.getString("model"))
+        assertEquals(OpenCodeEconomy.FREE_MODEL, json.getJSONObject("agents").getJSONObject("compaction").getString("model"))
+    }
+
+    @Test
     fun chamarDeNovoNaoRegrava() {
         val root = rootfs()
         val file = OpenCodePreset.ensure(root)!!

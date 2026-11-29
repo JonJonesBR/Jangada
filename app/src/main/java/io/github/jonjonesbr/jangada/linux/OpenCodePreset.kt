@@ -29,9 +29,9 @@ object OpenCodePreset {
      * Garante o arquivo do preset no Debian de [linux]. Devolve [GUEST] quando ele ficou certo;
      * null sem o Debian instalado ou se não deu para gravar (avisa e segue: o chat abre sem o preset).
      */
-    fun ensure(linux: LinuxEnv): String? {
+    fun ensure(linux: LinuxEnv, model: String = OpenCodeEconomy.MODEL): String? {
         if (!runCatching { linux.isReady }.getOrDefault(false)) return null
-        val path = runCatching { ensure(linux.rootfs.toPath()) }
+        val path = runCatching { ensure(linux.rootfs.toPath(), model) }
             .onFailure { Log.w(TAG, "preset de economia não foi gravado: ${it.message}") }
             .getOrNull()
         if (path == null) Log.w(TAG, "preset de economia não foi gravado; o chat segue sem ele")
@@ -43,12 +43,12 @@ object OpenCodePreset {
      * (nunca `/root`) e grava o preset de forma atômica, modo 600. Não segue link em nenhuma parte
      * do caminho e não regrava quando o conteúdo já é o mesmo.
      */
-    internal fun ensure(root: Path): Path? {
+    internal fun ensure(root: Path, model: String = OpenCodeEconomy.MODEL): Path? {
         if (!Files.isDirectory(root, NOFOLLOW)) return null
         // Sem /root o Debian está sendo apagado ou reinstalado: não recria a home.
         val home = root.resolve("root")
         if (!Files.isDirectory(home, NOFOLLOW)) return null
-        return writeFile(root, home.resolve(FILE), OpenCodeEconomy.configJson())
+        return writeFile(root, home.resolve(FILE), OpenCodeEconomy.configJson(model))
     }
 
     /**

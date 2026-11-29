@@ -57,4 +57,32 @@ class OpenCodeEconomyTest {
         assertFalse(json.has("permissions"))
         assertTrue(OpenCodeEconomy.configJson().endsWith("\n"))
     }
+
+    @Test
+    fun caiParaModeloGratisQuandoGoAcabouOuChatEstaNoZenFree() {
+        assertTrue(OpenCodeEconomy.isFreeModel("opencode/beam-free"))
+        assertTrue(OpenCodeEconomy.isFreeModel("opencode/big-pickle"))
+        assertFalse(OpenCodeEconomy.isFreeModel("opencode-go/beam-free"))
+        assertFalse(OpenCodeEconomy.isFreeModel("opencode-go/deepseek-v4.1-flash"))
+
+        val okLimits = PlanLimits(listOf(LimitWindow(LimitWindow.Kind.FIVE_HOUR, 40, null)), 0L)
+        val exhaustedLimits = PlanLimits(listOf(LimitWindow(LimitWindow.Kind.FIVE_HOUR, 100, null)), 0L)
+        assertFalse(OpenCodeEconomy.isGoExhausted(okLimits))
+        assertTrue(OpenCodeEconomy.isGoExhausted(exhaustedLimits))
+
+        assertEquals(OpenCodeEconomy.MODEL, OpenCodeEconomy.modelFor(false, null))
+        assertEquals(OpenCodeEconomy.MODEL, OpenCodeEconomy.modelFor(false, "opencode-go/deepseek-v4-pro"))
+        assertEquals(OpenCodeEconomy.FREE_MODEL, OpenCodeEconomy.modelFor(true, "opencode-go/deepseek-v4-pro"))
+        assertEquals(OpenCodeEconomy.FREE_MODEL, OpenCodeEconomy.modelFor(false, "opencode/beam-free"))
+
+        assertEquals(null, OpenCodeEconomy.callModel(false, null))
+        assertEquals(null, OpenCodeEconomy.callModel(false, "opencode-go/deepseek-v4-pro"))
+        assertEquals(OpenCodeEconomy.FREE_MODEL, OpenCodeEconomy.callModel(true, "opencode-go/deepseek-v4-pro"))
+        assertEquals("opencode/beam-free", OpenCodeEconomy.callModel(true, "opencode/beam-free"))
+        assertEquals("opencode/big-pickle", OpenCodeEconomy.callModel(false, "opencode/big-pickle"))
+
+        val freeJson = JSONObject(OpenCodeEconomy.configJson(OpenCodeEconomy.FREE_MODEL))
+        assertEquals(OpenCodeEconomy.FREE_MODEL, freeJson.getString("model"))
+        assertEquals(OpenCodeEconomy.FREE_MODEL, freeJson.getJSONObject("agents").getJSONObject("title").getString("model"))
+    }
 }

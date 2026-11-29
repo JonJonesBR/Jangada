@@ -26,8 +26,33 @@ object OpenCodeEconomy {
     /** Modelo do preset: o barato do plano OpenCode Go. */
     const val MODEL = "opencode-go/deepseek-v4.1-flash"
 
+    /** Modelo grátis do Zen usado no preset quando a cota do Go acaba ou o chat já está em modelo grátis. */
+    const val FREE_MODEL = "opencode/deepseek-v4.1-flash-free"
+
     /** Agentes do OpenCode que também passam a usar o modelo barato. */
     private val AGENT_NAMES = listOf("title", "summary", "compaction")
+
+    /** Verdadeiro se [modelId] é um modelo gratuito do OpenCode Zen (`opencode`). */
+    fun isFreeModel(modelId: String?): Boolean {
+        if (modelId == null || !modelId.startsWith("opencode/")) return false
+        val id = modelId.removePrefix("opencode/")
+        return id.endsWith("-free") || id == "big-pickle"
+    }
+
+    /** Verdadeiro se alguma janela de cota do OpenCode Go atingiu 100%. */
+    fun isGoExhausted(limits: PlanLimits?): Boolean =
+        limits?.windows?.any { it.usedPercent >= 100 } == true
+
+    /** Modelo do preset: cai para [FREE_MODEL] quando o Go acabou ou o usuário escolheu um modelo grátis do Zen. */
+    fun modelFor(goExhausted: Boolean, savedModel: String?): String =
+        if (goExhausted || isFreeModel(savedModel)) FREE_MODEL else MODEL
+
+    /** Modelo para `jangada-call` no OpenCode: usa o grátis salvo ou [FREE_MODEL] quando o Go acabou; null mantém o do papel. */
+    fun callModel(goExhausted: Boolean, savedModel: String?): String? = when {
+        isFreeModel(savedModel) -> savedModel
+        goExhausted -> FREE_MODEL
+        else -> null
+    }
 
     /** Valor do ajuste geral lido das preferências; desconhecido vira [OFF]. */
     fun normalizeGeneral(value: String?): String = if (value != null && value in GENERAL) value else OFF
@@ -48,17 +73,17 @@ object OpenCodeEconomy {
      * folga, o OpenCode comprime quando ~30% do contexto já foi usado, o mesmo ajuste do autor com
      * a janela de ~1M (compactar perto de 300k); `keep.tokens` mantém 30k tokens recentes.
      */
-    fun configJson(): String = buildString {
+    fun configJson(model: String = MODEL): String = buildString {
         append("{\n")
         append("  \"\$schema\": \"https://opencode.ai/config.json\",\n")
-        append("  \"model\": \"").append(MODEL).append("\",\n")
+        append("  \"model\": \"").append(model).append("\",\n")
         append("  \"compaction\": {\n")
         append("    \"keep\": { \"tokens\": 30000 },\n")
         append("    \"buffer\": \"70%\"\n")
         append("  },\n")
         append("  \"agents\": {\n")
         for ((i, name) in AGENT_NAMES.withIndex()) {
-            append("    \"").append(name).append("\": { \"model\": \"").append(MODEL).append("\" }")
+            append("    \"").append(name).append("\": { \"model\": \"").append(model).append("\" }")
             append(if (i < AGENT_NAMES.lastIndex) ",\n" else "\n")
         }
         append("  }\n")

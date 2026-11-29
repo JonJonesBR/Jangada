@@ -204,7 +204,11 @@ class AcpChat(
             // Preset de economia do OpenCode: o arquivo é do app (OpenCodePreset), e o opencode.json do
             // usuário não é tocado. Desligado, ou em outro agente, o comando fica igual ao de sempre.
             val env = if (agentId == OPENCODE_ID && runCatching { economy() }.getOrDefault(false)) {
-                runCatching { OpenCodePreset.ensure(linux) }
+                val presetModel = OpenCodeEconomy.modelFor(
+                    OpenCodeEconomy.isGoExhausted(limitsStore.load(OPENCODE_ID)),
+                    appSettings.acpDefault(OPENCODE_ID, "model")?.first,
+                )
+                runCatching { OpenCodePreset.ensure(linux, presetModel) }
                     .onFailure { Log.w(TAG, "preset de economia", it) }
                     .getOrNull()
                     ?.let { "export OPENCODE_CONFIG=${AgentRecipe.q(it)}; " }
@@ -1703,7 +1707,7 @@ class AcpChat(
                 else -> R.string.chat_acp_free_limit
             },
         ),
-        changeModel = limit == AcpParse.UsageLimit.QUOTA,
+        changeModel = true,
         handoff = true,
         isError = true,
         details = error?.optString("message")?.takeIf { it.isNotBlank() },

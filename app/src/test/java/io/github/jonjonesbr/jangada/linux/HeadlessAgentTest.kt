@@ -56,6 +56,11 @@ class HeadlessAgentTest {
         assertTrue(write.contains("--model 'opencode-go/deepseek-v4.1-flash'"))
         assertTrue(write.contains(impl.prompt))
         assertTrue(write.contains("faça"))
+        val freeRead = HeadlessAgent.command(
+            "opencode", role(AgentRoles.REVISOR), "revise", "/root/.config/opencode/jangada-leitura.json",
+            openCodeModel = "opencode/beam-free",
+        )!!
+        assertTrue(freeRead.contains("--model 'opencode/beam-free'"))
     }
 
     @Test

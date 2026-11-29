@@ -39,6 +39,7 @@ import io.github.jonjonesbr.jangada.chat.CheapLimits
 import io.github.jonjonesbr.jangada.chat.ChildAgents
 import io.github.jonjonesbr.jangada.chat.Conciseness
 import io.github.jonjonesbr.jangada.chat.LimitWindow
+import io.github.jonjonesbr.jangada.chat.OpenCodeEconomy
 import io.github.jonjonesbr.jangada.chat.formatLimitReset
 import io.github.jonjonesbr.jangada.chat.limitKindName
 import io.github.jonjonesbr.jangada.chat.PermissionOption
@@ -575,10 +576,19 @@ class TerminalService : Service() {
         // Economia do agy no turno chamado: o ajuste do trabalho chamador ou, vindo do terminal, o geral.
         val agyEconomy = if (call.chat.isEmpty()) settings.agyEconomy == AgyEconomy.ON
         else settings.agyEconomyFor(call.chat)
+        val openCodeModel = if (call.agent == AgentChat.OPENCODE_ID) {
+            OpenCodeEconomy.callModel(
+                OpenCodeEconomy.isGoExhausted(PlanLimitsStore(this).load(AgentChat.OPENCODE_ID)),
+                settings.acpDefault(AgentChat.OPENCODE_ID, "model")?.first,
+            )
+        } else {
+            null
+        }
         val result = HeadlessAgent.run(
             linux, call.agent, role, cwd, call.prompt,
             onStart = { call.registerProcess(it) },
             agyEconomy = agyEconomy,
+            openCodeModel = openCodeModel,
         )
         val text = if (result.text.length > cardText) result.text.take(cardText) + "…" else result.text
         tell(if (result.ok) getString(R.string.call_done, who, text) else getString(R.string.call_failed, who, text), !result.ok)

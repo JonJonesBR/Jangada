@@ -86,10 +86,12 @@ object HeadlessAgent {
         prompt: String,
         readOnlyConfig: String?,
         agyEconomy: Boolean = false,
+        openCodeModel: String? = null,
     ): String? {
         val q = AgentRecipe.q(prompt)
         val read = role.scope == AgentRoles.Scope.READ
-        val model = role.model(agentId)?.let { " --model ${AgentRecipe.q(it)}" }.orEmpty()
+        val roleModel = if (agentId == "opencode" && !openCodeModel.isNullOrBlank()) openCodeModel else role.model(agentId)
+        val model = roleModel?.let { " --model ${AgentRecipe.q(it)}" }.orEmpty()
         val rolePrompt = " --append-system-prompt ${AgentRecipe.q(role.prompt)}"
         val timeout = "timeout -k 5 $TIMEOUT_SECONDS "
         return when (agentId) {
@@ -131,6 +133,7 @@ object HeadlessAgent {
         prompt: String,
         onStart: ((Process) -> Unit)? = null,
         agyEconomy: Boolean = false,
+        openCodeModel: String? = null,
     ): Result = runWith(
         agentId = agentId,
         role = role,
@@ -138,6 +141,7 @@ object HeadlessAgent {
         prompt = prompt,
         onStart = onStart,
         agyEconomy = agyEconomy,
+        openCodeModel = openCodeModel,
         readOnlyConfig = {
             if (agentId == "opencode" && role.scope == AgentRoles.Scope.READ) readOnlyConfig(linux) else null
         },
@@ -153,6 +157,7 @@ object HeadlessAgent {
         prompt: String,
         onStart: ((Process) -> Unit)? = null,
         agyEconomy: Boolean = false,
+        openCodeModel: String? = null,
         readOnlyConfig: () -> String?,
         execute: (script: String, onStart: (Process) -> Unit, onLine: (String) -> Unit) -> Int,
     ): Result {
@@ -161,7 +166,7 @@ object HeadlessAgent {
         val needsReadConfig = agentId == "opencode" && role.scope == AgentRoles.Scope.READ
         val config = if (needsReadConfig) readOnlyConfig() else null
         if (needsReadConfig && config == null) return Result(false, "não deu para preparar a config de leitura")
-        val body = command(agentId, role, prompt, config, agyEconomy)
+        val body = command(agentId, role, prompt, config, agyEconomy, openCodeModel)
             ?: return Result(false, "este agente ainda não aceita chamada")
         val collector = OutputCollector(agentId)
         // O filho não pode chamar outro: a profundidade já é 1.
