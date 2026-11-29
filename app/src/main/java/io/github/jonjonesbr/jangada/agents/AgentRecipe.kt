@@ -286,11 +286,19 @@ object AgentCatalog {
     /**
      * Script que lista quais agentes existem no Debian e, em seguida, a
      * versão de cada um. Saída: "JANGADA_FOUND cmd" e "JANGADA_VERSION cmd texto".
+     *
+     * A lista de instalados sai primeiro e é fechada por "JANGADA_FOUND_END": o app já
+     * desenha os cartões ali, sem esperar as consultas de versão e tamanho (a de `cmd`,
+     * por exemplo, passa de 20 s para ler `--version` e medir a pasta). Com [slow] false,
+     * só a lista é procurada; o app usa versões e tamanhos guardados da rodada anterior.
      */
-    fun detectScript(recipes: List<AgentRecipe>): String {
+    fun detectScript(recipes: List<AgentRecipe>, slow: Boolean = true): String {
         val names = recipes.joinToString(" ") { AgentRecipe.q(it.command) }
-        return "exec 2>/dev/null; for f in ~/.profile ~/.bashrc; do [ -f \"\$f\" ] && . \"\$f\"; done; " +
+        val found = "exec 2>/dev/null; for f in ~/.profile ~/.bashrc; do [ -f \"\$f\" ] && . \"\$f\"; done; " +
             "for b in $names; do command -v \"\$b\" >/dev/null && echo \"JANGADA_FOUND \$b\"; done; " +
+            "echo \"JANGADA_FOUND_END\"; "
+        if (!slow) return found + "true"
+        return found +
             "for b in $names; do command -v \"\$b\" >/dev/null || continue; " +
             "v=\$(timeout 20 \"\$b\" --version </dev/null 2>/dev/null | head -n 1); " +
             "echo \"JANGADA_VERSION \$b \$v\"; done; " +

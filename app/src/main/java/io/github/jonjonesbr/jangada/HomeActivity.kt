@@ -116,7 +116,10 @@ class HomeActivity : JangadaActivity() {
     private lateinit var lanStatusText: TextView
     private lateinit var openLanAccess: android.widget.ImageView
 
-    /** null = ainda verificando; senão, os comandos encontrados no Debian. */
+    /**
+     * Comandos encontrados no Debian. Começa com a última lista gravada (para os cartões abrirem
+     * prontos) e é trocado assim que a detecção responde; null só sem detecção nem lista gravada.
+     */
     private var installed: Set<String>? = null
     /** Versão instalada por comando. Trocada inteira na thread principal a cada rodada bem-sucedida. */
     private var installedVersions: Map<String, String> = emptyMap()
@@ -150,6 +153,8 @@ class HomeActivity : JangadaActivity() {
     /** Detecção do Debian em andamento; [detectAgain] pede mais uma rodada quando ela termina. */
     private val detecting = AtomicBoolean(false)
     private val detectAgain = AtomicBoolean(false)
+    /** Pede a próxima rodada com versões e tamanhos, mesmo que a anterior tenha sido só a lista. */
+    private val probeAgain = AtomicBoolean(false)
 
     private val prefs by lazy { AgentPrefs.prefs(this) }
     /** Limites do plano que cada agente informou (ver PlanLimitsStore). */
@@ -273,6 +278,11 @@ class HomeActivity : JangadaActivity() {
         }
         if (!linux.isReady || AppSettings(this).welcomeDismissed) removeWelcome() else renderWelcome()
         if (!linux.isDeviceSupported) findViewById<View>(R.id.unsupported).visibility = View.VISIBLE
+        // Abre com a última detecção gravada: os cartões já mostram instalado, versão e tamanho
+        // sem ficar em "Verificando" enquanto o Debian responde.
+        installed = AgentPrefs.installedCommands(this)
+        installedVersions = AgentPrefs.installedVersions(this)
+        installedSizes = AgentPrefs.installedSizes(this)
         renderAgents()
         fetchLatestVersions()
         showLastCrash()
@@ -707,7 +717,7 @@ class HomeActivity : JangadaActivity() {
             svc.onLimitsChanged = { renderAgents() }
             svc.refreshCheapLimits()
             // Tarefas que terminaram com a tela fora (ex.: a fila do Atualizar todos) também contam.
-            if (acknowledgeFinished(svc)) refreshInstalled()
+            if (acknowledgeFinished(svc)) refreshInstalled(force = true)
             renderSessions()
             renderAgents()
             showPendingCloneFailure()
@@ -730,17 +740,28 @@ class HomeActivity : JangadaActivity() {
     /**
      * Pergunta ao Debian quais agentes existem e em que versão (em segundo plano).
      * Só uma detecção roda por vez; se pedirem outra durante a atual, ela roda de novo ao terminar.
+     *
+     * A lista de instalados é rápida; versões e tamanhos não (a de `cmd` passa de 20 s), então
+     * só são relidas de vez em quando ([PROBE_TTL_MS]) ou com [force] (acabou uma instalação).
      */
-    private fun refreshInstalled() {
+    private fun refreshInstalled(force: Boolean = false) {
         if (!linux.isReady) return
+        if (force) probeAgain.set(true)
+        val probedAt = AgentPrefs.probedAt(this)
+        val slow = probedAt == 0L || System.currentTimeMillis() - probedAt >= PROBE_TTL_MS
+        // Foto do que está na tela: a rodada em segundo plano não lê os campos da interface.
+        val cachedVersions = installedVersions
+        val cachedSizes = installedSizes
+        val known = installed
         // O pedido é anotado antes de checar, para não se perder se a rodada atual acabar agora.
         detectAgain.set(true)
         if (detecting.getAndSet(true)) return
         thread(name = "jangada-detect") {
             while (true) {
                 detectAgain.set(false)
+                val roundSlow = slow || probeAgain.getAndSet(false)
                 try {
-                    detectOnce()
+                    detectOnce(roundSlow, cachedVersions, cachedSizes, known)
                 } finally {
                     detecting.set(false)
                 }
@@ -763,17 +784,39 @@ class HomeActivity : JangadaActivity() {
     }
 
     /**
-     * Uma rodada da detecção: manda o script ao Debian e, só se ele terminar com sucesso,
-     * publica o resultado. Se o proot falhar, mantém a lista e as prefs da rodada anterior.
+     * Uma rodada da detecção: manda o script ao Debian e publica a lista de instalados assim que
+     * ela chega (antes das versões e tamanhos), para os cartões saírem de "Verificando" logo.
+     * Com [slow] false, o script nem consulta versões e tamanhos: vale o que já estava guardado
+     * ([cachedVersions] e [cachedSizes]). Se o proot falhar, mantém a rodada anterior.
      */
-    private fun detectOnce() {
-        // Mapas próprios da rodada: só substituem os atuais no fim, se ela deu certo.
+    private fun detectOnce(
+        slow: Boolean,
+        cachedVersions: Map<String, String>,
+        cachedSizes: Map<String, Long>,
+        known: Set<String>?,
+    ) {
         val found = HashSet<String>()
         val versions = HashMap<String, String>()
         val sizes = HashMap<String, Long>()
+        var published = false
+
+        fun publishFound() {
+            if (published) return
+            published = true
+            // Guarda os comandos instalados: a ShareActivity filtra os agentes por eles, sem o Debian.
+            AgentPrefs.saveInstalledCommands(this, found)
+            val snapshot = HashSet(found)
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                installed = snapshot
+                renderAgents()
+            }
+        }
+
         val code = runCatching {
-            linux.runBash(AgentCatalog.detectScript(recipes)) { line ->
+            linux.runBash(AgentCatalog.detectScript(recipes, slow)) { line ->
                 when {
+                    line == FOUND_END -> publishFound()
                     line.startsWith(FOUND) -> found += line.removePrefix(FOUND).trim()
                     line.startsWith(SIZE) -> {
                         val parts = line.removePrefix(SIZE).trim().split(' ')
@@ -796,13 +839,27 @@ class HomeActivity : JangadaActivity() {
             keepLastKnown()
             return
         }
-        // Guarda os comandos instalados: a ShareActivity filtra os agentes por eles, sem precisar do Debian.
-        AgentPrefs.saveInstalledCommands(this, found)
+        // Script sem a marca (ou encerrado antes dela): publica o que veio.
+        publishFound()
+        // Só ficam as entradas dos que continuam instalados; o que a rodada não respondeu
+        // (versão lenta demais, por exemplo) continua com o valor guardado.
+        val finalVersions = HashMap(cachedVersions).apply { keys.retainAll(found) }
+        val finalSizes = HashMap(cachedSizes).apply { keys.retainAll(found) }
+        if (slow) {
+            finalVersions.putAll(versions)
+            finalSizes.putAll(sizes)
+            AgentPrefs.saveProbe(this, finalVersions, finalSizes, System.currentTimeMillis())
+        }
+        // A rodada rápida achou agente novo ou a menos desde a última vez: relê versões e tamanhos.
+        if (!slow && found != known) {
+            probeAgain.set(true)
+            detectAgain.set(true)
+        }
         runOnUiThread {
             if (isDestroyed) return@runOnUiThread
-            installed = found
-            installedVersions = versions
-            installedSizes = sizes
+            installed = HashSet(found)
+            installedVersions = finalVersions
+            installedSizes = finalSizes
             renderAgents()
             // Primeira detecção da sessão: agora dá para reler os limites de quem está instalado.
             service?.refreshCheapLimits()
@@ -835,7 +892,7 @@ class HomeActivity : JangadaActivity() {
     private fun onTasksChanged() {
         val svc = service ?: return
         // Tarefas que acabaram de dar certo: anota a data e confere de novo o que está instalado.
-        if (acknowledgeFinished(svc)) refreshInstalled()
+        if (acknowledgeFinished(svc)) refreshInstalled(force = true)
         // Mudou o estado de alguma tarefa: refaz os cartões. Senão, só a linha da saída.
         if (taskStatesChanged(svc)) renderAgents() else updateRunningLines(svc)
     }
@@ -1866,8 +1923,12 @@ class HomeActivity : JangadaActivity() {
         const val EXTRA_CLOSE_ALL = "close_all"
         private const val TAG = "Jangada"
         private const val FOUND = "JANGADA_FOUND "
+        /** Fecha a lista de instalados; depois dela vêm as versões e os tamanhos. */
+        private const val FOUND_END = "JANGADA_FOUND_END"
         private const val VERSION = "JANGADA_VERSION "
         private const val SIZE = "JANGADA_SIZE "
+        /** Tempo em que versões e tamanhos guardados valem, sem consultar o Debian de novo. */
+        private const val PROBE_TTL_MS = 60L * 60 * 1000
         private const val UPDATE_QUIET_MS = 7L * 24 * 60 * 60 * 1000
         private const val RENDER_GAP_MS = 300L
         private const val REQUEST_STORAGE = 42

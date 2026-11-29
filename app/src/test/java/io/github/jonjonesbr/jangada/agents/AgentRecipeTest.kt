@@ -68,7 +68,20 @@ class AgentRecipeTest {
             recipe.acp?.installScript()?.let { checkSyntax("${recipe.id} acp", it) }
         }
         checkSyntax("detect", AgentCatalog.detectScript(recipes))
+        checkSyntax("detect rápido", AgentCatalog.detectScript(recipes, slow = false))
         checkSyntax("cleanup", CACHE_CLEAN_SCRIPT)
+    }
+
+    @Test
+    fun deteccaoRapidaSoListaOsInstalados() {
+        val rapida = AgentCatalog.detectScript(recipes, slow = false)
+        val completa = AgentCatalog.detectScript(recipes)
+        // A lista de instalados fecha antes; só a completa consulta versão e tamanho.
+        assertTrue(rapida.contains("JANGADA_FOUND_END"))
+        assertTrue(completa.indexOf("JANGADA_FOUND_END") < completa.indexOf("JANGADA_VERSION"))
+        assertFalse(rapida.contains("JANGADA_VERSION"))
+        assertFalse(rapida.contains("JANGADA_SIZE"))
+        assertTrue(completa.contains("JANGADA_VERSION"))
     }
 
     @Test
