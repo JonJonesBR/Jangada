@@ -2,6 +2,7 @@
 
 ## Não publicado
 
+- Novo trabalho: agora lista também os agentes que só funcionam no terminal (como o Freebuff), não só os que têm chat. Escolhido o agente e a pasta, o trabalho abre no terminal daquele projeto (e o cartão do agente passa a abrir a última pasta usada).
 - Chat do Command Code: quando o agente encerrava a resposta só anunciando o que ia fazer ("Vou verificar a issue…"), sem ter chamado ferramenta alguma, a tela ficava ociosa e parecia travada. O Command Code já tem uma retentativa própria para isso, mas ela só reconhece inglês; agora o app reconhece o caso em português e inglês e pede para o agente continuar sozinho (no máximo duas vezes por turno), com um aviso na conversa.
 
 ## 1.40.0

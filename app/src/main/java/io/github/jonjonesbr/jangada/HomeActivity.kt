@@ -1551,11 +1551,11 @@ class HomeActivity : JangadaActivity() {
 
     /**
      * Seção "Em andamento": o título, a frase de lista vazia e o botão Novo trabalho. O botão
-     * aparece com o Linux pronto e pelo menos um agente instalado com chat; sem trabalho aberto,
-     * a frase fica acima dele (a seção não some).
+     * aparece com o Linux pronto e pelo menos um agente instalado (com chat ou só terminal); sem
+     * trabalho aberto, a frase fica acima dele (a seção não some).
      */
     private fun renderJobsSection() {
-        val canStart = linux.isReady && chatAgents().isNotEmpty()
+        val canStart = linux.isReady && jobAgents().isNotEmpty()
         val svc = service
         val hasJobs = svc != null && (svc.chats.isNotEmpty() || svc.sessions.isNotEmpty())
         runningTitle.visibility = if (hasJobs || canStart) View.VISIBLE else View.GONE
@@ -1662,17 +1662,36 @@ class HomeActivity : JangadaActivity() {
         startActivity(intent)
     }
 
+    /**
+     * Abre um trabalho na pasta [folder] com o agente escolhido: no chat quando o agente tem chat,
+     * no terminal quando só funciona por lá (ex.: Freebuff).
+     */
+    private fun openJob(recipe: AgentRecipe, folder: String) {
+        if (recipe.hasChat) openChat(recipe.id, folder) else openTerminalJob(recipe, folder)
+    }
+
+    /** Abre o agente só-terminal na pasta [folder], voltando para a sessão aberta ali, se já houver. */
+    private fun openTerminalJob(recipe: AgentRecipe, folder: String) {
+        // A última pasta usada passa a ser esta, como no chat: o cartão do agente abre o mesmo trabalho.
+        AppSettings(this).chatFolder = folder
+        val existing = service?.sessions?.lastOrNull {
+            it.mSessionName == recipe.name && service?.sessionFolder?.get(it.mHandle).orEmpty() == folder
+        }
+        if (existing != null) showSession(existing.mHandle)
+        else openTerminal(recipe.name, agentScript(recipe, folder), agent = recipe.id, folder = folder)
+    }
+
     // ---- Novo trabalho: agente, pasta e, num repositório, como trabalhar (painéis) ----
 
-    /** Agentes instalados que têm chat (o Claude conta): os que o Novo trabalho oferece. */
-    private fun chatAgents(): List<AgentRecipe> {
+    /** Agentes instalados (com chat ou só terminal): os que o Novo trabalho oferece. */
+    private fun jobAgents(): List<AgentRecipe> {
         val known = installed ?: return emptyList()
-        return recipes.filter { it.hasChat && it.command in known }
+        return recipes.filter { it.command in known }
     }
 
     /** Começa o Novo trabalho. Com um agente só, pula a escolha dele. */
     private fun startNewJob() {
-        val agents = chatAgents()
+        val agents = jobAgents()
         if (agents.isEmpty()) return
         if (agents.size == 1) {
             chooseJobFolder(agents[0])
@@ -1682,7 +1701,11 @@ class HomeActivity : JangadaActivity() {
             .title(getString(R.string.home_job_pick_agent))
             .rows(agents.map { recipe ->
                 val version = installedVersions[recipe.command]
-                val description = if (version != null) getString(R.string.agent_version, version) else getString(R.string.home_job_chat)
+                val description = when {
+                    version != null -> getString(R.string.agent_version, version)
+                    recipe.hasChat -> getString(R.string.home_job_chat)
+                    else -> getString(R.string.agent_terminal)
+                }
                 Sheet.Row(title = recipe.name, description = description) { chooseJobFolder(recipe) }
             })
             .show()
@@ -1715,7 +1738,7 @@ class HomeActivity : JangadaActivity() {
                 } else if (gitOutput != null) {
                     Toast.makeText(this, R.string.project_git_failed, Toast.LENGTH_LONG).show()
                 }
-                openChat(recipe.id, created)
+                openJob(recipe, created)
             }
         }
         rows += Sheet.Row(
@@ -1742,7 +1765,7 @@ class HomeActivity : JangadaActivity() {
                 return@askCloneRepo
             }
             showCloneProgress(svc, task) { done ->
-                if (done.state == TerminalService.CloneTask.State.OK) openChat(recipe.id, done.folder)
+                if (done.state == TerminalService.CloneTask.State.OK) openJob(recipe, done.folder)
                 else showCloneFailure(done)
             }
         }
@@ -1751,7 +1774,13 @@ class HomeActivity : JangadaActivity() {
     /** Uma linha do painel de pastas; [item] null é a raiz (todos os projetos). "aberto" se o agente já tem trabalho ali. */
     private fun jobFolderRow(recipe: AgentRecipe, item: Workspace.Folder?, checked: Boolean): Sheet.Row {
         val folder = item?.name.orEmpty()
-        val open = service?.chats?.containsKey(TerminalService.chatKey(recipe.id, folder)) == true
+        val open = if (recipe.hasChat) {
+            service?.chats?.containsKey(TerminalService.chatKey(recipe.id, folder)) == true
+        } else {
+            service?.sessions?.any {
+                it.mSessionName == recipe.name && service?.sessionFolder?.get(it.mHandle).orEmpty() == folder
+            } == true
+        }
         return Sheet.Row(
             title = if (item == null) getString(R.string.chat_folder_root) else item.name,
             description = item?.let { Workspace.describe(this, it) },
@@ -1761,11 +1790,17 @@ class HomeActivity : JangadaActivity() {
     }
 
     /**
-     * A pasta escolhida. Repositório que pode ter trabalho isolado pergunta antes como trabalhar;
-     * as outras pastas (e a raiz) abrem o chat direto. Marcada com "Sempre direto", nem pergunta:
-     * a cópia isolada continua no menu ⋮ do chat.
+     * A pasta escolhida. Agente só-terminal abre direto no terminal da pasta. Nos agentes com chat,
+     * repositório que pode ter trabalho isolado pergunta antes como trabalhar; as outras pastas
+     * (e a raiz) abrem o chat direto. Marcada com "Sempre direto", nem pergunta: a cópia isolada
+     * continua no menu ⋮ do chat.
      */
     private fun pickJobFolder(recipe: AgentRecipe, folder: String, item: Workspace.Folder?) {
+        // Agente só-terminal não tem chat nem trabalho isolado: abre direto no terminal da pasta.
+        if (!recipe.hasChat) {
+            openTerminalJob(recipe, folder)
+            return
+        }
         val direct = AppSettings(this).directFolder(folder)
         if (item == null || !Worktrees.canStart(item) || direct) {
             openChat(recipe.id, folder)
