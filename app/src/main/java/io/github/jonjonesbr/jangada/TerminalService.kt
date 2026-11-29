@@ -474,6 +474,8 @@ class TerminalService : Service() {
             // Nos agentes ACP, o valor é lido a cada fim de turno (vale na hora).
             AcpChat(
                 linux, acpCommand, appVersion, Workspace.path(folder), agentId = recipe.id,
+                // O login roda no binário do agente (adaptador, quando houver), não no comando ACP.
+                loginCommand = recipe.acp?.bin ?: recipe.command,
                 autoCompact = { settings.autoCompactFor(key) },
                 // Sem system prompt por sessão no ACP: a instrução é prefixada na primeira mensagem.
                 concisionPrefix = { Conciseness.promptPrefix(settings.conciseness, settings.concisenessOfJob(key)) },

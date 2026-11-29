@@ -24,6 +24,13 @@ class AcpChat(
     /** Comando que inicia o agente em modo ACP (ex.: "opencode acp"). */
     private val command: String,
     private val appVersion: String,
+    /**
+     * Executável do agente para o login no terminal. O agente anuncia os argumentos de login
+     * relativos ao binário dele, não ao comando ACP: no Command Code, `args:["login"]` quer dizer
+     * `cmd login`, e não `cmd acp login` (que a CLI recusa). É o binário do adaptador quando há um
+     * (ver `AcpSpec.bin`) ou o comando base da receita.
+     */
+    private val loginCommand: String = command.substringBefore(' '),
     /** Pasta de trabalho (caminho dentro do Debian). */
     override val cwd: String,
     /** Id do agente na receita (ex.: "codex"); só alguns mostram limites do plano. */
@@ -371,7 +378,7 @@ class AcpChat(
     fun terminalLoginScript(option: AuthOption): String {
         val exports = option.env.entries.joinToString("") { (k, v) -> "export $k=${io.github.jonjonesbr.jangada.agents.AgentRecipe.q(v)}; " }
         val args = option.args.joinToString(" ") { io.github.jonjonesbr.jangada.agents.AgentRecipe.q(it) }
-        return "${AgentRecipe.enterDir(cwd)} && $exports$command $args"
+        return "${AgentRecipe.enterDir(cwd)} && $exports$loginCommand $args"
     }
 
     private fun openSession(resume: String?) {
