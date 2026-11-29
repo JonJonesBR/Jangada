@@ -33,3 +33,7 @@ credentials*.json
 out/
 *.log
 *.hprof
+# Configuração local das ferramentas de cada contribuidor
+.claude/
+.opencode/
+.commandcode/
