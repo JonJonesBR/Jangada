@@ -463,6 +463,9 @@ class AcpChat(
     private fun refreshLimits(delayMs: Long = 0L, force: Boolean = false) {
         if (agentId == OPENCODE_ID) return refreshOpenCodeLimits(delayMs, force)
         if (agentId == AGY_ID) return refreshScriptLimits(AGY_LIMITS_SCRIPT, PlanLimitsParser::fromAgyUsage, force)
+        if (agentId == COMMAND_CODE_ID) {
+            return refreshScriptLimits(COMMAND_CODE_LIMITS_SCRIPT, PlanLimitsParser::fromCommandCodeCredits, force)
+        }
         if (agentId != CODEX_ID) return
         if (limitsReading) {
             limitsAgain = true
@@ -503,9 +506,9 @@ class AcpChat(
         if (started.isFailure) limitsReading = false
     }
 
-    /** Codex, OpenCode e agy sabem reler os limites sem esperar uma mensagem (ver [CheapLimits]). */
+    /** Codex, OpenCode, agy e Command Code sabem reler os limites sem esperar uma mensagem. */
     override val canRefreshLimits: Boolean
-        get() = agentId == CODEX_ID || agentId == OPENCODE_ID || agentId == AGY_ID
+        get() = agentId == CODEX_ID || agentId == OPENCODE_ID || agentId == AGY_ID || agentId == COMMAND_CODE_ID
 
     /**
      * Pedido explícito no painel dos limites: lê de novo agora, sem esperar o intervalo normal.
@@ -517,17 +520,17 @@ class AcpChat(
         return true
     }
 
-    /** Última leitura dos limites por script (OpenCode e agy; ms; só a thread principal mexe). */
+    /** Última leitura dos limites por script (agy e Command Code; ms; só a thread principal mexe). */
     private var scriptLimitsAt = 0L
     /** A última leitura disse que não há login no console do agente: só tenta de novo ao abrir a conversa. */
     private var scriptLimitsNoLogin = false
 
     /**
-     * Limites lidos por um comando do próprio agente (agy). [script] roda num bash do Debian e
-     * [parse] lê a saída. Abre outro agente, então no máximo uma vez a cada [LIMITS_EVERY_MS], e sem
-     * login (resposta sem limites, exit 0) só de novo na próxima conversa. Falha ou formato inesperado: não
-     * mostra nada. As janelas "outras" (Claude/GPT) não avisam (ver [windowsToWarn]). Com [force]
-     * (pedido explícito no painel), não espera o intervalo. Thread principal.
+     * Limites lidos por um comando do próprio agente (agy) ou por uma chamada de API (Command Code).
+     * [script] roda num bash do Debian e [parse] lê a saída. No máximo uma vez a cada [LIMITS_EVERY_MS],
+     * e sem login (resposta sem limites, exit 0) só de novo na próxima conversa. Falha ou formato
+     * inesperado: não mostra nada. As janelas "outras" (Claude/GPT) não avisam (ver [windowsToWarn]).
+     * Com [force] (pedido explícito no painel), não espera o intervalo. Thread principal.
      */
     private fun refreshScriptLimits(script: String, parse: (String, Long) -> PlanLimits?, force: Boolean = false) {
         val now = System.currentTimeMillis()
@@ -1813,6 +1816,8 @@ class AcpChat(
         const val OPENCODE_ID = "opencode"
         /** Id do Antigravity (agy) na receita: precisa do alcance depois do turno (ver armCatchUpAfterTurn). */
         const val AGY_ID = "antigravity"
+        /** Id do Command Code na receita: lê a cota do plano pela API de billing, com a chave do próprio CLI. */
+        const val COMMAND_CODE_ID = "command-code"
         /** Vigia do alcance: quanto tempo depois do fim do turno ela segue (cada disparo recarrega a sessão). */
         const val WATCH_WINDOW_MS = 60 * 60_000L
         /** Janela curta (nível fraco): comando ou subagente já concluído, para o caso de o agy seguir rodando sem sinal. */
@@ -1847,6 +1852,20 @@ class AcpChat(
         const val OPENCODE_LIMITS_SCRIPT = "timeout 40 opencode api experimental.usage.limits --standalone </dev/null 2>/dev/null"
         /** Pergunta os limites ao agy pelo `/usage` do modo de impressão (sai sozinho, sem turno; testado em 24/11/2026). */
         const val AGY_LIMITS_SCRIPT = "timeout 40 agy -p /usage --print-timeout 30s </dev/null 2>/dev/null"
+        /**
+         * Lê a cota do Command Code direto na API de billing, com a chave de ~/.commandcode/auth.json
+         * (a mesma que o `/usage` do CLI usa). A chave vai ao curl pela entrada padrão (`-H @-`): não
+         * entra na linha de comando, na saída do script, em log nem no app. Sem login: sai sem nada.
+         */
+        val COMMAND_CODE_LIMITS_SCRIPT = """
+            set +x
+            AUTH="${'$'}HOME/.commandcode/auth.json"
+            [ -f "${'$'}AUTH" ] || exit 1
+            KEY=${'$'}(sed -n 's/.*"apiKey"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${'$'}AUTH" | head -1)
+            [ -n "${'$'}KEY" ] || exit 0
+            printf 'Authorization: Bearer %s\n' "${'$'}KEY" | curl -s -m 20 -H @- -H 'Accept: application/json' https://api.commandcode.ai/alpha/billing/credits
+            unset KEY
+        """.trimIndent()
         /** Comando do agente que compacta a conversa (o mesmo do "Compactar agora") e o texto que o manda. */
         const val COMPACT_NAME = "compact"
         const val COMPACT_TEXT = "/compact"

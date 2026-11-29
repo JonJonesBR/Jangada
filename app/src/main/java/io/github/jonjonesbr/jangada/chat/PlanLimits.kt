@@ -154,6 +154,35 @@ object PlanLimitsParser {
     }.getOrNull()
 
     /**
+     * Resposta de `GET https://api.commandcode.ai/alpha/billing/credits` (a mesma que o `/usage` do
+     * CLI lê, com a chave de ~/.commandcode/auth.json):
+     * `{"credits":{…},"windowLimits":{"fiveHour":{"used","cap","exceeded","resetAt"},"weekly":{…}}}`.
+     * `used` e `cap` vêm em créditos e `resetAt` em ms; o percentual é `used / cap`. `exceeded` conta
+     * como cheio. Sem `windowLimits` válido (sem login, erro): null.
+     */
+    fun fromCommandCodeCredits(text: String, nowMs: Long): PlanLimits? = runCatching {
+        val start = text.indexOf('{')
+        if (start < 0) return null
+        val limits = JSONObject(text.substring(start)).optJSONObject("windowLimits") ?: return null
+        val windows = listOf(
+            "fiveHour" to LimitWindow.Kind.FIVE_HOUR,
+            "weekly" to LimitWindow.Kind.WEEKLY,
+        ).mapNotNull { (key, kind) ->
+            val meter = limits.optJSONObject(key) ?: return@mapNotNull null
+            val used = meter.optDouble("used", Double.NaN)
+            val cap = meter.optDouble("cap", Double.NaN)
+            if (used.isNaN() || cap.isNaN() || cap <= 0) return@mapNotNull null
+            val percent = when {
+                meter.optBoolean("exceeded") -> 100
+                else -> percentOf(used / cap, 100.0) ?: return@mapNotNull null
+            }
+            val resetsAt = meter.optDouble("resetAt", Double.NaN).takeIf { !it.isNaN() && it > 0 }?.toLong()
+            LimitWindow(kind, percent, resetsAt)
+        }
+        build(windows, nowMs)
+    }.getOrNull()
+
+    /**
      * Saída de `agy -p /usage`, tabulada: `grupo<TAB>Weekly Limit Remaining|Five Hour Limit Remaining<TAB>NN%|disabled<TAB>horário ISO (opcional)`.
      * O primeiro grupo com "Gemini" no nome é o principal: as linhas dele viram a janela de 5 horas e a
      * semanal. Os outros grupos (ex.: "Claude and GPT models") viram janelas OTHER com nome próprio. "NN%"

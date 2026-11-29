@@ -84,6 +84,42 @@ class PlanLimitsTest {
         assertNull(PlanLimitsParser.fromOpenCodeGoUsage("""{"usage":{}}""", agora))
     }
 
+    /** Resposta real de `GET https://api.commandcode.ai/alpha/billing/credits` (29/11/2026). */
+    @Test
+    fun commandCodeLeCotaDoPlano() {
+        val texto = """curl: (0) ""
+{"credits":{"belowThreshold":false,"creditThreshold":0,"monthlyCredits":9.917396032,"purchasedCredits":0,
+"freeCredits":0},"windowLimits":{"limited":true,"exceeded":null,
+"fiveHour":{"used":0.082603968,"cap":3,"exceeded":false,"resetAt":1795991488728},
+"weekly":{"used":0.082603968,"cap":6,"exceeded":false,"resetAt":1796578288728}},
+"sandboxAccess":false,"sandboxMinutes":null}"""
+        val limits = PlanLimitsParser.fromCommandCodeCredits(texto, agora)!!
+        assertEquals(agora, limits.updatedAtMs)
+        assertEquals(
+            listOf(
+                LimitWindow(LimitWindow.Kind.FIVE_HOUR, 3, 1795991488728L),
+                LimitWindow(LimitWindow.Kind.WEEKLY, 1, 1796578288728L),
+            ),
+            limits.windows,
+        )
+        // Lixo antes do JSON (curl/bash) é aceito; sem windowLimits ou JSON quebrado: null.
+        assertNull(PlanLimitsParser.fromCommandCodeCredits("", agora))
+        assertNull(PlanLimitsParser.fromCommandCodeCredits("erro de rede", agora))
+        assertNull(PlanLimitsParser.fromCommandCodeCredits("""{"credits":{"monthlyCredits":5}}""", agora))
+        assertNull(PlanLimitsParser.fromCommandCodeCredits("""{"windowLimits":{}}""", agora))
+    }
+
+    @Test
+    fun commandCodeExceededContaComoCheioESemHorario() {
+        val texto = """{"windowLimits":{"fiveHour":{"used":3,"cap":3,"exceeded":true}}}"""
+        val limits = PlanLimitsParser.fromCommandCodeCredits(texto, agora)!!
+        assertEquals(LimitWindow(LimitWindow.Kind.FIVE_HOUR, 100, null), limits.windows.single())
+        // cap ausente ou zero não gera janela.
+        assertNull(
+            PlanLimitsParser.fromCommandCodeCredits("""{"windowLimits":{"fiveHour":{"used":1,"cap":0}}}""", agora),
+        )
+    }
+
     /** Sem `resetsAt` (campo ausente), a janela vale sem horário de renovação. */
     @Test
     fun openCodeGoSemHorarioDeRenovacao() {
