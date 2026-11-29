@@ -52,11 +52,23 @@ data class AgentRecipe(
             failed = context.getString(R.string.install_failed, "%s"),
         )
 
+    /**
+     * Instala os pacotes Debian de [requires], pulando `npm` quando `npm` já está no PATH
+     * (pacotes do NodeSource já incluem `npm` e declaram `Conflicts: npm`).
+     */
+    private fun aptSetup(): String {
+        if (requires.isEmpty()) return ""
+        val pkgs = requires.joinToString(" ") { q(it) }
+        return "_pkgs=\"\"; for _p in $pkgs; do " +
+            "if [ \"${'$'}_p\" = \"npm\" ] && command -v npm >/dev/null 2>&1; then continue; fi; " +
+            "_pkgs=\"${'$'}_pkgs ${'$'}_p\"; done; " +
+            "if [ -n \"${'$'}_pkgs\" ]; then apt-get update && apt-get install -y --no-install-recommends ${'$'}_pkgs; fi && "
+    }
+
     /** [failed] leva um "%s" no lugar do código de saída. */
     fun installScript(updating: Boolean, heading: String, ready: String, failed: String): String {
         val steps = if (updating) update ?: install else install
-        val apt = if (requires.isEmpty()) "" else
-            "apt-get update && apt-get install -y --no-install-recommends ${requires.joinToString(" ")} && "
+        val apt = aptSetup()
         // printf com o texto como argumento, nunca como formato (exceto o "%s" do código).
         val failedFormat = failed.replace("%", "%%").replace("%%s", "%s")
         // pipefail: se o download do "curl | bash" falhar, o passo falha também (sem ele, vale só o "bash").
@@ -79,8 +91,7 @@ data class AgentRecipe(
      */
     fun backgroundScript(updating: Boolean): String {
         val steps = if (updating) update ?: install else install
-        val apt = if (requires.isEmpty()) "" else
-            "apt-get update && apt-get install -y --no-install-recommends ${requires.joinToString(" ")} && "
+        val apt = aptSetup()
         return """
             export DEBIAN_FRONTEND=noninteractive
             ( set -eo pipefail; $apt$steps ) </dev/null

@@ -206,6 +206,25 @@ class AgentRecipeTest {
         assertEquals(listOf("fica"), runBash("set -- /root/outra/coisa; $pick"))
     }
 
+    @Test
+    fun pulaNpmNoAptQuandoJaExiste() {
+        val recipe = AgentRecipe(
+            id = "teste-npm", order = 0, name = "Teste", vendor = "teste", command = "true",
+            install = "echo INSTALOU", update = null, requires = listOf("nodejs", "npm"),
+            homepage = null, description = emptyMap(), note = emptyMap(),
+        )
+        val mockApt = "apt-get() { if [ \"\$1\" = \"install\" ]; then echo \"APT:\$*\"; fi; }; "
+        val withNpm = runBash("${mockApt}npm() { :; }; ${recipe.backgroundScript(false)}")
+        assertTrue(withNpm.contains("APT:install -y --no-install-recommends nodejs"))
+        assertTrue(withNpm.contains("INSTALOU"))
+        assertTrue(withNpm.contains("JANGADA_OK"))
+
+        val withoutNpm = runBash("${mockApt}PATH=/nonexistent; ${recipe.backgroundScript(false)}")
+        assertTrue(withoutNpm.contains("APT:install -y --no-install-recommends nodejs npm"))
+        assertTrue(withoutNpm.contains("INSTALOU"))
+        assertTrue(withoutNpm.contains("JANGADA_OK"))
+    }
+
     private fun checkSyntax(label: String, script: String) {
         val (code, output) = runProcess(listOf("bash", "-n", "-c", script))
         assertEquals("$label: erro de sintaxe\n$output\n--- script ---\n$script", 0, code)
