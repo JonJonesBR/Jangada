@@ -576,10 +576,10 @@ class TerminalService : Service() {
         // Economia do agy no turno chamado: o ajuste do trabalho chamador ou, vindo do terminal, o geral.
         val agyEconomy = if (call.chat.isEmpty()) settings.agyEconomy == AgyEconomy.ON
         else settings.agyEconomyFor(call.chat)
-        val openCodeModel = if (call.agent == AgentChat.OPENCODE_ID) {
+        val openCodeModel = if (call.agent == AcpChat.OPENCODE_ID) {
             OpenCodeEconomy.callModel(
-                OpenCodeEconomy.isGoExhausted(PlanLimitsStore(this).load(AgentChat.OPENCODE_ID)),
-                settings.acpDefault(AgentChat.OPENCODE_ID, "model")?.first,
+                OpenCodeEconomy.isGoExhausted(PlanLimitsStore(this).load(AcpChat.OPENCODE_ID)),
+                settings.acpDefault(AcpChat.OPENCODE_ID, "model")?.first,
             )
         } else {
             null
