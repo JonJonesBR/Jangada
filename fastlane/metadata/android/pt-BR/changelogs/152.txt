@@ -1,0 +1,1 @@
+Freebuff no catálogo: agente gratuito, custeado por anúncios, só no terminal. Instala pelo npm e, na primeira execução, baixa cerca de 140 MB e mostra o link de login. O plano gratuito mostra anúncios e pode usar os dados para treino. O espaço dos agentes também soma pastas declaradas na receita.

@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.40.0
+
+- Freebuff no catálogo: agente gratuito, custeado por anúncios, só no terminal (sem chat no app e sem modo de um comando só, então não atende `jangada-call`). Instala pelo npm e, na primeira execução, baixa cerca de 140 MB e mostra o link de login. O plano gratuito mostra anúncios e pode usar os dados para treino.
+- Espaço dos agentes: a receita pode declarar pastas que contam no tamanho além da pasta do comando (`size`), para agentes que guardam arquivos fora dela.
+
 ## 1.39.1
 
 - Economia nos outros agentes: instalação automática do `chop` (com verificação SHA-256) e registro automático dos hooks `PreToolUse` no Claude Code e no Codex e da extensão `chop.ts` no Pi, sempre preservando configurações existentes do usuário.

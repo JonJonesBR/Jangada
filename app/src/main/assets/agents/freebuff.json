@@ -1,0 +1,27 @@
+{
+  "id": "freebuff",
+  "order": 110,
+  "name": "Freebuff",
+  "vendor": "Codebuff",
+  "command": "freebuff",
+  "requires": ["ca-certificates", "curl", "gnupg"],
+  "install": "if ! command -v node >/dev/null 2>&1 || [ \"$(node -v | cut -d. -f1 | tr -d v)\" -lt 22 ]; then curl -fsSL --connect-timeout 20 --retry 3 --speed-limit 1000 --speed-time 60 https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y --no-install-recommends nodejs; fi && npm i -g freebuff@latest",
+  "update": "if ! command -v node >/dev/null 2>&1 || [ \"$(node -v | cut -d. -f1 | tr -d v)\" -lt 22 ]; then curl -fsSL --connect-timeout 20 --retry 3 --speed-limit 1000 --speed-time 60 https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y --no-install-recommends nodejs; fi && npm i -g freebuff@latest",
+  "uninstall": "npm uninstall -g freebuff || true; rm -f ~/.config/manicode/freebuff ~/.config/manicode/freebuff-metadata.json; rm -rf ~/.config/manicode/.freebuff-download-temp ~/.config/manicode/.freebuff-download-temp-*",
+  "homepage": "https://freebuff.com/cli",
+  "npm": "freebuff",
+  "size": [".config/manicode"],
+  "instructions": {
+    "files": ["~/.AGENTS.md"],
+    "create": "~/.AGENTS.md",
+    "blockedBy": ["~/.CLAUDE.md"]
+  },
+  "description": {
+    "pt": "Agente gratuito no terminal, custeado por anúncios.",
+    "en": "A free terminal agent, funded by ads."
+  },
+  "note": {
+    "pt": "Só no terminal: sem chat no app e sem modo de um comando só, então não atende chamadas de outro agente. A primeira execução baixa cerca de 140 MB e o terminal pede Enter para entrar pelo navegador. O plano gratuito mostra anúncios e pode usar os dados para treino: não trabalhe com segredos.",
+    "en": "Terminal only: no in-app chat and no one-shot mode, so it can't answer calls from another agent. The first run downloads about 140 MB, and the terminal asks for Enter to sign in through the browser. The free plan shows ads and may use your data for training: don't work with secrets."
+  }
+}

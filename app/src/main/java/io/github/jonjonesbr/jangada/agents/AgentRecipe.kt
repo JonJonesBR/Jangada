@@ -28,6 +28,8 @@ data class AgentRecipe(
     private val note: Map<String, String>,
     /** Pacote no npm usado só para saber qual é a versão mais nova. */
     val npm: String? = null,
+    /** Caminhos que contam no tamanho além da pasta do comando (ex.: o binário baixado na primeira execução). */
+    val size: List<String> = emptyList(),
     /** O agente tem chat próprio no app (o Claude Code, pelo protocolo dele). */
     val chat: Boolean = false,
     /** Como abrir o agente no modo ACP, para o chat dos demais agentes. */
@@ -212,6 +214,7 @@ data class AgentRecipe(
                 description = strings("description"),
                 note = strings("note"),
                 npm = json.optString("npm").ifEmpty { null },
+                size = json.optJSONArray("size")?.let { arr -> (0 until arr.length()).map { arr.getString(it) } } ?: emptyList(),
                 uninstall = json.optString("uninstall").ifEmpty { null },
                 instructions = json.optJSONObject("instructions")?.let { parseInstructions(it) },
                 chat = json.optBoolean("chat", false),
@@ -303,8 +306,25 @@ object AgentCatalog {
             "v=\$(timeout 20 \"\$b\" --version </dev/null 2>/dev/null | head -n 1); " +
             "echo \"JANGADA_VERSION \$b \$v\"; done; " +
             SIZE_FUNCTION +
+            extraSizeFunction(recipes) +
             "for b in $names; do command -v \"\$b\" >/dev/null || continue; " +
-            "echo \"JANGADA_SIZE \$b \$(size_of \"\$b\")\"; done; true"
+            "k=\$(size_of \"\$b\"); x=\$(extra_size \"\$b\"); " +
+            "echo \"JANGADA_SIZE \$b \$(( \${k:-0} + \${x:-0} ))\"; done; true"
+    }
+
+    /**
+     * Funções do script de detecção que somam os caminhos de [AgentRecipe.size] aos do comando
+     * (vazio quando nenhuma receita usa o campo). `extra_size` devolve 0 para os demais.
+     */
+    internal fun extraSizeFunction(recipes: List<AgentRecipe>): String {
+        val cases = recipes.filter { it.size.isNotEmpty() }.joinToString("") { recipe ->
+            val dirs = recipe.size.joinToString(" ") { "\"\$HOME/$it\"" }
+            "${AgentRecipe.q(recipe.command)}) _t=\$(size_of_dir $dirs) ;; "
+        }
+        if (cases.isEmpty()) return "extra_size() { printf '%s' 0; }; "
+        return "extra_size() { _t=\"\"; case \"\$1\" in $cases esac; printf '%s' \"\${_t:-0}\"; }; " +
+            "size_of_dir() { _k=0; for _d in \"\$@\"; do _n=\$(du -sk \"\$_d\" 2>/dev/null | cut -f1); " +
+            "_k=\$(( _k + \${_n:-0} )); done; printf '%s' \"\$_k\"; }; "
     }
 
     /**

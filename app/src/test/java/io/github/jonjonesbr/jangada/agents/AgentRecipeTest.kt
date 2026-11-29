@@ -73,6 +73,44 @@ class AgentRecipeTest {
     }
 
     @Test
+    fun freebuffContaOBinarioBaixadoNoTamanho() {
+        val freebuff = recipes.single { it.id == "freebuff" }
+        assertEquals(listOf(".config/manicode"), freebuff.size)
+        // Sem chat e sem ACP: o Freebuff só abre no terminal.
+        assertNull(freebuff.acp)
+        assertFalse(freebuff.hasChat)
+        // O campo `size` soma a pasta da receita ao tamanho do comando.
+        val script = AgentCatalog.detectScript(recipes)
+        assertTrue(script.contains("size_of_dir"))
+        assertTrue(script.contains("extra_size"))
+        assertTrue(script.contains("\"\$HOME/.config/manicode\""))
+    }
+
+    @Test
+    fun tamanhoSomaAsPastasExtras() {
+        val fake = AgentRecipe(
+            id = "extra", order = 0, name = "Extra", vendor = "teste", command = "bash",
+            install = "true", update = null, requires = emptyList(), homepage = null,
+            description = emptyMap(), note = emptyMap(), size = listOf(".config/manicode"),
+        )
+        val home = File.createTempFile("jangada-size", "").parentFile.resolve("jangada-size-home")
+        val dir = home.resolve(".config/manicode")
+        dir.mkdirs()
+        try {
+            File(dir, "freebuff").writeBytes(ByteArray(64 * 1024))
+            // Só a função extra_size gerada, rodada com o HOME da pasta de teste.
+            val extras = AgentCatalog.extraSizeFunction(listOf(fake))
+            val out = runBash("export HOME=${AgentRecipe.q(home.path)}; $extras extra_size bash")
+            // 64 kB escritos; o du arredonda por bloco, então conta ao menos isso.
+            assertTrue("tamanho extra não contou a pasta: $out", (out.lastOrNull()?.toInt() ?: 0) >= 64)
+            // Comando sem pastas extras não soma nada.
+            assertEquals(listOf("0"), runBash("$extras extra_size claude"))
+        } finally {
+            home.deleteRecursively()
+        }
+    }
+
+    @Test
     fun deteccaoRapidaSoListaOsInstalados() {
         val rapida = AgentCatalog.detectScript(recipes, slow = false)
         val completa = AgentCatalog.detectScript(recipes)

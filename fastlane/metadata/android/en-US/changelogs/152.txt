@@ -1,0 +1,1 @@
+Freebuff joins the catalog: a free, ad-funded agent, terminal only. Installed from npm; the first run downloads about 140 MB and shows the sign-in link. The free plan shows ads and may use your data for training. Agent space now also counts extra folders declared in the recipe.
