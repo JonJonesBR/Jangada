@@ -171,6 +171,11 @@
     <string name="storage_clean_caches_desc">Deletes only what comes back on its own without harm: download caches, browser temp files, old Claude Code versions and /tmp files idle for over 7 days. Doesn\'t touch agents, conversations, logins, settings or projects.</string>
     <string name="storage_cleaning">Clearing caches…</string>
     <string name="storage_clean_busy">Not available now: wait for the running install, update or cleanup to finish.</string>
+    <string name="storage_clean_service_off">Reopen Jangada to clear caches.</string>
+    <string name="storage_clean_task_busy">Blocked by %1$s. Tap below to cancel.</string>
+    <string name="storage_clean_cancel_task">Cancel %1$s task</string>
+    <string name="storage_clean_cancel_all_tasks">Cancel all agent tasks</string>
+    <string name="storage_clean_cancel_desc">Cancels tasks only; no files are deleted.</string>
     <string name="storage_clean_nothing">There are no caches to clear right now.</string>
     <string name="storage_cleaned">Caches cleared.</string>
 

@@ -4,12 +4,9 @@
   "name": "Command Code",
   "vendor": "Command Code",
   "command": "cmd",
-  "requires": [
-    "nodejs",
-    "npm"
-  ],
-  "install": "npm i -g command-code@latest",
-  "update": "npm i -g command-code@latest",
+  "requires": ["ca-certificates", "curl", "gnupg"],
+  "install": "if ! command -v node >/dev/null 2>&1 || [ \"$(node -v | cut -d. -f1 | tr -d v)\" -lt 22 ]; then curl -fsSL --connect-timeout 20 --retry 3 --speed-limit 1000 --speed-time 60 https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y --no-install-recommends nodejs; fi && npm i -g command-code@latest",
+  "update": "if ! command -v node >/dev/null 2>&1 || [ \"$(node -v | cut -d. -f1 | tr -d v)\" -lt 22 ]; then curl -fsSL --connect-timeout 20 --retry 3 --speed-limit 1000 --speed-time 60 https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y --no-install-recommends nodejs; fi && npm i -g command-code@latest",
   "homepage": "https://commandcode.ai",
   "npm": "command-code",
   "instructions": {

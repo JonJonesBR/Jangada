@@ -475,26 +475,49 @@ class HomeActivity : JangadaActivity() {
         val message = blocks.joinToString("\n\n")
         // Limpar só com caches para apagar e nenhum agente instalando, atualizando ou na fila.
         val svc = service
-        val busy = svc == null || svc.agentTaskBusy() || svc.cleaningCaches()
+        // Quem segura a limpeza: a tarefa rodando primeiro; sem ela, a primeira da fila.
+        val running = svc?.tasks?.values?.firstOrNull { it.state == AgentTask.State.RUNNING }?.recipe
+        val queuedRecipe = svc?.let { s -> s.queuedIds().firstNotNullOfOrNull { id -> s.queued(id)?.recipe } }
+        val blocker = running ?: queuedRecipe
+        val cleaning = svc?.cleaningCaches() == true
+        val busy = svc == null || svc.agentTaskBusy() || cleaning
         val cleanable = breakdown.cachesBytes > 0 && !busy
+        // A descrição nomeia o agente para o usuário saber o que cancelar, em vez de só mandar esperar.
+        val cleanDescription = when {
+            svc == null -> getString(R.string.storage_clean_service_off)
+            cleaning -> getString(R.string.storage_clean_busy)
+            blocker != null -> getString(R.string.storage_clean_task_busy, blocker.name)
+            breakdown.cachesBytes <= 0 -> getString(R.string.storage_clean_nothing)
+            else -> getString(R.string.storage_clean_caches_desc)
+        }
         val sheet = Sheet(this).title(title)
         SpaceBar.build(this, breakdown) { bytes -> size(bytes) }?.let { sheet.content(it) }
-        sheet
-            .message(message)
-            .row(
+        sheet.message(message).row(
+            Sheet.Row(
+                title = getString(R.string.storage_clean_caches),
+                description = cleanDescription,
+                enabled = cleanable,
+            ) { cleanCaches() },
+        )
+        // Saída para o usuário: cancelar a tarefa que bloqueia (ou toda a fila), sem apagar arquivos.
+        if (blocker != null) {
+            val queued = svc?.hasQueue() == true
+            val cancelTitle = if (queued) {
+                getString(R.string.storage_clean_cancel_all_tasks)
+            } else {
+                getString(R.string.storage_clean_cancel_task, blocker.name)
+            }
+            sheet.row(
                 Sheet.Row(
-                    title = getString(R.string.storage_clean_caches),
-                    description = getString(
-                        when {
-                            busy -> R.string.storage_clean_busy
-                            breakdown.cachesBytes <= 0 -> R.string.storage_clean_nothing
-                            else -> R.string.storage_clean_caches_desc
-                        },
-                    ),
-                    enabled = cleanable,
-                ) { cleanCaches() },
+                    title = cancelTitle,
+                    description = getString(R.string.storage_clean_cancel_desc),
+                    destructive = true,
+                ) {
+                    if (service?.hasQueue() == true) service?.cancelAllTasks() else confirmCancel(blocker)
+                },
             )
-            .show()
+        }
+        sheet.show()
     }
 
     /** Apaga os caches dentro do Linux (nunca do lado Android, ver TerminalService.cleanCaches) e atualiza o cartão. */
