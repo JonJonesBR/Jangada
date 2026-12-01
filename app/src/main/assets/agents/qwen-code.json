@@ -6,7 +6,7 @@
   "command": "qwen",
   "install": "curl -fsSL --connect-timeout 20 --retry 3 --speed-limit 1000 --speed-time 60 https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh | bash",
   "uninstall": "rm -rf ~/.local/lib/qwen-code; npm uninstall -g @qwen-code/qwen-code || true",
-  "update": "_version=$(curl -fsSL --connect-timeout 20 --retry 3 --speed-limit 1000 --speed-time 60 https://registry.npmjs.org/@qwen-code/qwen-code/latest | grep -oE '\"version\"[[:space:]]*:[[:space:]]*\"[0-9]+\\.[0-9]+\\.[0-9]+\"' | sed -n '1s/[^0-9.]//gp') && test -n \"$_version\" && curl -fsSL --connect-timeout 20 --retry 3 --speed-limit 1000 --speed-time 60 https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh | bash -s -- --version \"$_version\"",
+  "update": "bash /usr/local/lib/jangada/qwen-update.sh",
   "homepage": "https://github.com/QwenLM/qwen-code",
   "npm": "@qwen-code/qwen-code",
   "instructions": {
