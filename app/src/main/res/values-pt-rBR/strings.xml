@@ -270,6 +270,7 @@
     <string name="chat_hint_agent">Mensagem para o %s</string>
     <string name="chat_preparing">Preparando o chat do %s (só na primeira vez)…</string>
     <string name="chat_prepare_failed">Não consegui preparar o chat do %s. Confira a conexão e abra de novo.</string>
+    <string name="chat_prepare_adapter_missing">O executável %1$s continua ausente do PATH do agente após a instalação.</string>
     <string name="chat_attach">Anexar</string>
     <string name="chat_attach_failed">Alguns arquivos não puderam ser anexados</string>
     <string name="chat_attach_too_large">Arquivos maiores que %1$d MB não podem ser anexados</string>

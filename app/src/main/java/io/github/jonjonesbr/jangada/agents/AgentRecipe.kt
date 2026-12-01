@@ -258,6 +258,10 @@ data class AcpSpec(
     }
 }
 
+/** Probe do mesmo shell do agente: type -P ignora aliases/funções e -f/-x rejeitam falsos positivos. */
+internal fun acpExecutableProbe(bin: String): String =
+    "_p=\$(type -P ${AgentRecipe.q(bin)} 2>/dev/null) && [ -n \"\$_p\" ] && [ -f \"\$_p\" ] && [ -x \"\$_p\" ]"
+
 /** Passos do apt para os pacotes de [requires] que faltam; vazio se não há nenhum. */
 internal fun aptSetupFor(requires: List<String>): String {
     if (requires.isEmpty()) return ""

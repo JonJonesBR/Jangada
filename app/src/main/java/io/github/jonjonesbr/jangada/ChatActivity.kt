@@ -37,7 +37,9 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import io.github.jonjonesbr.jangada.agents.AgentCatalog
 import io.github.jonjonesbr.jangada.agents.AgentRecipe
+import io.github.jonjonesbr.jangada.agents.acpExecutableProbe
 import io.github.jonjonesbr.jangada.chat.AcpChat
+import io.github.jonjonesbr.jangada.chat.AcpOpenRequestGate
 import io.github.jonjonesbr.jangada.chat.AgentChat
 import io.github.jonjonesbr.jangada.chat.AgentStatus
 import io.github.jonjonesbr.jangada.chat.ModeText
@@ -197,6 +199,8 @@ class ChatActivity : JangadaActivity() {
     private val seenErrors: MutableSet<ChatItem> = Collections.newSetFromMap(IdentityHashMap<ChatItem, Boolean>())
     /** Um pedido de abrir o chat (feito ao ligar no serviço) espera o adaptador ficar pronto. */
     private var opening = false
+    /** Invalida continuações quando a tela para ou troca de vínculo. */
+    private var lifecycleEpoch = 0
     /** As pastas dos ajustes estão sendo lidas (evita abrir o diálogo duas vezes). */
     private var loadingSettings = false
 
@@ -529,6 +533,12 @@ class ChatActivity : JangadaActivity() {
 
     override fun onStop() {
         started = false
+        lifecycleEpoch++
+        opening = false
+        jobsFullDialog?.dismiss()
+        jobsFullDialog = null
+        memoryLowDialog?.dismiss()
+        memoryLowDialog = null
         service?.let { if (it.screenLinkOpener === linkOpener) it.screenLinkOpener = null }
         service?.removeSessionsListener(lanSessionsListener)
         engine?.onChanged = null
@@ -588,9 +598,11 @@ class ChatActivity : JangadaActivity() {
                 return@ServiceBind
             }
             // A pasta está sendo excluída ou renomeada (tela Projetos): o chat dela não abre agora.
-            if (svc.folderBusy(folder)) {
-                Toast.makeText(this@ChatActivity, R.string.projects_folder_busy, Toast.LENGTH_LONG).show()
-                finish()
+            if (!started || service !== svc || svc.folderBusy(folder)) {
+                if (svc.folderBusy(folder)) {
+                    Toast.makeText(this@ChatActivity, R.string.projects_folder_busy, Toast.LENGTH_LONG).show()
+                    finish()
+                }
                 return@ServiceBind
             }
             // Um pedido anterior (de antes de a tela parar e voltar) ainda espera o adaptador: ele abre o chat.
@@ -598,20 +610,34 @@ class ChatActivity : JangadaActivity() {
             val resume = intent.getStringExtra(EXTRA_RESUME)
             val fresh = intent.getBooleanExtra(EXTRA_NEW, false)
             val freshIfNone = intent.getBooleanExtra(EXTRA_NEW_IF_NONE, false)
-            intent.removeExtra(EXTRA_RESUME)
-            intent.removeExtra(EXTRA_NEW)
-            intent.removeExtra(EXTRA_NEW_IF_NONE)
+            val requestEpoch = lifecycleEpoch
+            val requestGate = AcpOpenRequestGate()
+            val consumeRequest = {
+                if (requestGate.consume(
+                        started = started && lifecycleEpoch == requestEpoch,
+                        currentBinding = service === svc,
+                        folderBusy = svc.folderBusy(folder),
+                    )) {
+                    intent.removeExtra(EXTRA_RESUME)
+                    intent.removeExtra(EXTRA_NEW)
+                    intent.removeExtra(EXTRA_NEW_IF_NONE)
+                    true
+                } else false
+            }
             // O chat aberto deste agente e pasta é reaproveitado.
             val current = svc.chat(agentId, folder)
             when {
-                resume != null -> openWhenReady {
-                    withRoom(svc) { attach(svc.openChat(agentId, folder = folder, resume = resume, restart = true)) }
+                resume != null -> openWhenReady(svc, requestEpoch) {
+                    withRoom(svc) { if (consumeRequest()) attach(svc.openChat(agentId, folder = folder, resume = resume, restart = true)) }
                 }
-                fresh -> openWhenReady { withRoom(svc) { attach(svc.openChat(agentId, folder = folder, restart = true)) } }
-                current != null -> attach(current)
-                freshIfNone -> openWhenReady { withRoom(svc) { attach(svc.openChat(agentId, folder = folder)) } }
-                else -> openWhenReady {
+                fresh -> openWhenReady(svc, requestEpoch) { withRoom(svc) { if (consumeRequest()) attach(svc.openChat(agentId, folder = folder, restart = true)) } }
+                current != null -> {
+                    if (!freshIfNone || consumeRequest()) attach(current)
+                }
+                freshIfNone -> openWhenReady(svc, requestEpoch) { withRoom(svc) { if (consumeRequest()) attach(svc.openChat(agentId, folder = folder)) } }
+                else -> openWhenReady(svc, requestEpoch) {
                     withRoom(svc) {
+                        if (!consumeRequest()) return@withRoom
                         // No Claude, continua a conversa mais recente (se houver; o chat confere fora da thread principal).
                         // Com o terminal do Claude aberto, ele pode estar gravando essa mesma conversa: abre uma nova.
                         // Cada pasta tem as próprias conversas: só conta o terminal da mesma pasta.
@@ -623,6 +649,8 @@ class ChatActivity : JangadaActivity() {
             }
         },
         onDisconnected = {
+            lifecycleEpoch++
+            opening = false
             service?.removeSessionsListener(lanSessionsListener)
             service = null
             updateLanButton()
@@ -636,10 +664,16 @@ class ChatActivity : JangadaActivity() {
      * para e volta durante a preparação, a nova ligação não cria um segundo
      * pedido: o primeiro (que pode ser uma conversa a retomar) segue valendo.
      */
-    private fun openWhenReady(open: () -> Unit) {
+    private fun openWhenReady(svc: TerminalService, epoch: Int, open: () -> Unit) {
         opening = true
         ensureAdapter {
+            if (!started || service !== svc || lifecycleEpoch != epoch || isFinishing || isDestroyed) return@ensureAdapter
             opening = false
+            if (svc.folderBusy(folder)) {
+                Toast.makeText(this, R.string.projects_folder_busy, Toast.LENGTH_LONG).show()
+                finish()
+                return@ensureAdapter
+            }
             open()
         }
     }
@@ -651,6 +685,15 @@ class ChatActivity : JangadaActivity() {
      * a memória do celular (ver [checkMemory]).
      */
     internal fun withRoom(svc: TerminalService, open: () -> Unit) {
+        val epoch = lifecycleEpoch
+        val guardedOpen = {
+            if (started && service === svc && lifecycleEpoch == epoch && !isFinishing && !isDestroyed) {
+                if (svc.folderBusy(folder)) {
+                    Toast.makeText(this, R.string.projects_folder_busy, Toast.LENGTH_LONG).show()
+                    finish()
+                } else open()
+            }
+        }
         // A pasta do trabalho isolado está saindo: nenhum chat novo nela.
         if (worktrees.removing) return
         // Par rodando é substituído (não soma) e par dormindo só acorda: nenhum deles sobe agente novo.
@@ -660,9 +703,9 @@ class ChatActivity : JangadaActivity() {
         // agente, como ao escolher na lista de [showJobsFull]. Aí a memória não é conferida.
         val hadRoom = svc.canOpenChat(agentId, folder)
         when {
-            !svc.makeRoomFor(agentId, folder) -> showJobsFull(svc, open)
-            startsNew && hadRoom -> checkMemory(svc, open)
-            else -> open()
+            !svc.makeRoomFor(agentId, folder) -> showJobsFull(svc, guardedOpen)
+            startsNew && hadRoom -> checkMemory(svc, guardedOpen)
+            else -> guardedOpen()
         }
     }
 
@@ -712,11 +755,12 @@ class ChatActivity : JangadaActivity() {
         ) {
             if (!isDestroyed) open()
         }
+        val dialogEpoch = lifecycleEpoch
         memoryLowDialog = Sheet(this)
             .title(getString(R.string.memory_low_title))
             .message(message)
             .rows(rows)
-            .onDismiss { if (engine == null) finish() }
+            .onDismiss { if (lifecycleEpoch == dialogEpoch && engine == null) finish() }
             .show()
     }
 
@@ -753,11 +797,12 @@ class ChatActivity : JangadaActivity() {
         // Cancelar, voltar ou tocar fora (sem escolher trabalho) sai desta tela se ela não tem conversa.
         // O título conta os que rodam, não o limite: se o limite baixou nos ajustes, podem ser mais.
         val running = rows.size
+        val dialogEpoch = lifecycleEpoch
         jobsFullDialog = Sheet(this)
             .title(resources.getQuantityString(R.plurals.chat_jobs_full_title, running, running))
             .message(getString(R.string.chat_jobs_full))
             .rows(rows)
-            .onDismiss { if (engine == null) finish() }
+            .onDismiss { if (lifecycleEpoch == dialogEpoch && engine == null) finish() }
             .show()
     }
 
@@ -772,9 +817,11 @@ class ChatActivity : JangadaActivity() {
     private fun ensureAdapter(then: () -> Unit) {
         // Cada pedido roda o que vem depois uma vez só, e nunca depois de a tela ser destruída
         // (a tela pode parar e voltar durante a instalação, e as esperas se cruzariam).
+        val epoch = lifecycleEpoch
+        fun isCurrent() = started && lifecycleEpoch == epoch && !isDestroyed && !isFinishing
         var ran = false
         val once: () -> Unit = {
-            if (!ran && !isDestroyed) {
+            if (!ran && isCurrent()) {
                 ran = true
                 then()
             }
@@ -782,20 +829,13 @@ class ChatActivity : JangadaActivity() {
         val spec = recipe?.acp
         val bin = spec?.bin
         val script = spec?.installScript()
-        // bin pode ser um nome (instalado em /usr/local/bin) ou um caminho absoluto no Linux.
-        // O npm do NodeSource usa prefixo /usr (binário em /usr/bin); o de outras origens, /usr/local/bin.
-        val binFiles = bin?.let {
-            if (it.startsWith("/")) listOf(File(linux.rootfs, it.removePrefix("/")))
-            else listOf("usr/local/bin/$it", "usr/bin/$it").map { p -> File(linux.rootfs, p) }
-        }
-        if (isClaude || binFiles == null || script == null || binFiles.any { it.exists() }) {
+        if (isClaude || bin == null) {
             once()
             return
         }
         showPreparing()
         if (!startInstall()) {
             waitForInstall {
-                showReady()
                 ensureAdapter(once)
             }
             return
@@ -803,21 +843,34 @@ class ChatActivity : JangadaActivity() {
         val id = agentId
         thread(name = "acp-adapter") {
             val log = StringBuilder()
-            val code = try {
-                runCatching { linux.runBash(script) { line -> log.append(line).append('\n') } }.getOrDefault(-1)
+            val phase = try {
+                if (adapterAvailable(bin)) {
+                    0
+                } else if (script == null) {
+                    -2
+                } else {
+                    val code = runCatching { linux.runBash(script) { line -> log.append(line).append('\n') } }.getOrDefault(-1)
+                    if (code == 0 && adapterAvailable(bin)) 0 else if (code == 0) -2 else code
+                }
             } finally {
                 finishInstall(id)
             }
             runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                if (code == 0) {
+                if (!isCurrent()) return@runOnUiThread
+                if (phase == 0) {
                     showReady()
                     once()
                 } else {
+                    if (phase == -2) log.append(getString(R.string.chat_prepare_adapter_missing, bin)).append('\n')
                     showPrepareFailure(log.toString(), once)
                 }
             }
         }
+    }
+
+    /** Detecta nomes, caminhos absolutos e symlinks como o próprio shell do ACP os resolveria. */
+    private fun adapterAvailable(bin: String): Boolean {
+        return runCatching { linux.runBash(acpExecutableProbe(bin)) {} == 0 }.getOrDefault(false)
     }
 
     /** Adaptador em instalação: texto de "preparando" e campo de texto desligado. */
@@ -943,9 +996,10 @@ class ChatActivity : JangadaActivity() {
 
     /** Confere a cada segundo até a outra instalação terminar, e então segue. */
     private fun waitForInstall(then: () -> Unit) {
+        val epoch = lifecycleEpoch
         handler.postDelayed(object : Runnable {
             override fun run() {
-                if (isDestroyed) return
+                if (!started || lifecycleEpoch != epoch || isDestroyed || isFinishing) return
                 if (isInstalling()) handler.postDelayed(this, 1000) else then()
             }
         }, 1000)

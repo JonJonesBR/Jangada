@@ -272,6 +272,7 @@
     <string name="chat_hint_agent">Message %s</string>
     <string name="chat_preparing">Preparing the %s chat (first time only)…</string>
     <string name="chat_prepare_failed">Couldn’t prepare the %s chat. Check your connection and open it again.</string>
+    <string name="chat_prepare_adapter_missing">Executable %1$s is still missing from the agent PATH after installation.</string>
     <string name="chat_attach">Attach</string>
     <string name="chat_attach_failed">Some files couldn’t be attached</string>
     <string name="chat_attach_too_large">Files larger than %1$d MB can’t be attached</string>
