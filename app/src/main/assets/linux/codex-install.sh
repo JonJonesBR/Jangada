@@ -12,6 +12,17 @@ set -u
 
 installer_url=https://chatgpt.com/codex/install.sh
 
+# Instalação anterior que travou (rede caiu no meio) segura o flock do
+# instalador oficial e faz toda tentativa nova esperar em silêncio. Encerra os
+# instaladores do Codex e os curls do pacote que estejam rodando há mais de
+# 10 minutos (o download em andamento deste script não conta: ele ainda não
+# começou). O cache parcial fica e o download retoma dele.
+for pid in $(pgrep -f 'codex-package-|\.codex/packages/standalone' 2>/dev/null); do
+  [ "$pid" = "$$" ] && continue
+  idade=$(ps -o etimes= -p "$pid" 2>/dev/null | tr -d ' ')
+  [ -n "$idade" ] && [ "$idade" -gt 600 ] && kill "$pid" 2>/dev/null
+done
+
 shim=$(mktemp -d) || exit 1
 script=$(mktemp) || exit 1
 trap 'rm -rf "$shim" "$script"' EXIT
@@ -45,7 +56,7 @@ case "$url" in
   */codex-package-*.tar.gz|*/codex-package-*.tgz) ;;
   *) exec "$real" "$@" ;;
 esac
-[ -n "$out" ] || exec "$real" "$@"
+[ -n "$out" ] || exec "$real" --connect-timeout 20 --max-time 900 --speed-limit 1000 --speed-time 90 "$@"
 
 cache=$HOME/.cache/jangada/codex
 nome=${url##*/}
