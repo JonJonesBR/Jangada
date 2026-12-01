@@ -68,7 +68,7 @@ internal class HistoryFlow(private val activity: ChatActivity) {
     private fun showHistoryDialog(found: List<ChatHistory.Conversation>, canDelete: Boolean) {
         val svc = service ?: return
         val conversations = found.toMutableList()
-        if (conversations.isEmpty()) {
+        if (conversations.isEmpty() && !isClaude) {
             Toast.makeText(activity, R.string.chat_history_empty, Toast.LENGTH_SHORT).show()
             return
         }
@@ -143,23 +143,23 @@ internal class HistoryFlow(private val activity: ChatActivity) {
 
     /** Apagar conversas: cada uma em vermelho; tocar numa pede a confirmação e, depois, volta a lista. */
     private fun showDeleteHistory(conversations: MutableList<ChatHistory.Conversation>) {
-        if (conversations.isEmpty()) return
+        if (conversations.isEmpty() && !isClaude) return
         val rows = conversations.map { conversation ->
             Sheet.Row(title = conversation.title, destructive = true) {
-                confirmDelete(conversation, conversation.id == engine?.sessionId) {
-                    conversations.remove(conversation)
+                confirmDelete(conversation, conversation.id == engine?.sessionId) { deleted ->
+                    if (deleted) conversations.remove(conversation)
                     activity.runOnUiThread { if (!activity.isDestroyed) showDeleteHistory(conversations) }
                 }
             }
         }
         val all = if (isClaude) listOf(
-            Sheet.Row(title = getString(R.string.chat_history_delete_all), destructive = true) { confirmDeleteAll(conversations.map { it.id }) },
+            Sheet.Row(title = getString(R.string.chat_history_delete_all), destructive = true) { confirmDeleteAll() },
         ) else emptyList()
         Sheet(activity).title(getString(R.string.chat_history_delete_title)).rows(all + rows).show()
     }
 
     /** Apaga todas as conversas do Claude da pasta (fecha o chat aberto antes) e abre uma conversa nova. */
-    private fun confirmDeleteAll(ids: List<String>) {
+    private fun confirmDeleteAll() {
         AlertDialog.Builder(activity)
             .setTitle(R.string.chat_history_delete_all)
             .setMessage(R.string.chat_history_delete_all_confirm)
@@ -168,11 +168,20 @@ internal class HistoryFlow(private val activity: ChatActivity) {
                 val cwd = chatCwd
                 svc.closeChat(agentId, folder) {
                     thread(name = "chat-delete-all") {
-                        // Um erro num arquivo não pode derrubar o app nem impedir os outros.
-                        for (id in ids) runCatching { ChatHistory.delete(linux, cwd, id) }
+                        // Enumera após fechar o chat: inclui sessões antigas, sem título e fora do limite da UI.
+                        val historyDir = ChatHistory.dir(linux, cwd)
+                        val initialIds = runCatching { ChatHistory.idsIn(historyDir) }
+                        val ids = initialIds.getOrDefault(emptyList())
+                        var failed = initialIds.isFailure
+                        for (id in ids) {
+                            val deleted = runCatching { ChatHistory.delete(linux, cwd, id) }.getOrDefault(false)
+                            if (!deleted) failed = true
+                        }
+                        val finalIds = runCatching { ChatHistory.idsIn(historyDir) }
+                        if (finalIds.isFailure || finalIds.getOrDefault(emptyList()).isNotEmpty()) failed = true
                         activity.runOnUiThread {
                             if (activity.isDestroyed) return@runOnUiThread
-                            Toast.makeText(activity, R.string.chat_history_deleted_all, Toast.LENGTH_SHORT).show()
+                            Toast.makeText(activity, if (!failed) R.string.chat_history_deleted_all else R.string.chat_history_delete_all_failed, Toast.LENGTH_LONG).show()
                             activity.withRoom(svc) { activity.attach(svc.openChat(agentId, folder = folder, restart = true)) }
                         }
                     }
@@ -182,17 +191,17 @@ internal class HistoryFlow(private val activity: ChatActivity) {
             .show()
     }
 
-    private fun confirmDelete(conversation: ChatHistory.Conversation, isCurrent: Boolean, done: () -> Unit) {
+    private fun confirmDelete(conversation: ChatHistory.Conversation, isCurrent: Boolean, done: (Boolean) -> Unit) {
         AlertDialog.Builder(activity)
             .setTitle(R.string.chat_delete_title)
             .setMessage(conversation.title)
             .setPositiveButton(R.string.chat_delete) { _, _ ->
                 val svc = service ?: return@setPositiveButton
                 // Depois de apagar: se era a conversa aberta, abre uma nova; a lista volta à tela principal.
-                val reopenAndDone = {
+                val reopenAndDone: (Boolean) -> Unit = { deleted ->
                     // O chat já foi fechado: abrir outro precisa de vaga (se o apagado estava parado).
                     if (isCurrent && !activity.isDestroyed) activity.withRoom(svc) { activity.attach(svc.openChat(agentId, folder = folder, restart = true)) }
-                    done()
+                    done(deleted)
                 }
                 if (isClaude) {
                     // Fecha o chat primeiro (o Claude para de gravar); só então apaga os arquivos.
@@ -204,11 +213,11 @@ internal class HistoryFlow(private val activity: ChatActivity) {
                 } else {
                     // ACP: o agente apaga pela própria conexão, então apaga antes de fechar a conversa.
                     val acp = engine as? AcpChat
-                    val afterDelete = { if (isCurrent) svc.closeChat(agentId, folder) { reopenAndDone() } else done() }
-                    if (acp == null) afterDelete()
+                    val afterDelete: (Boolean) -> Unit = { deleted -> if (isCurrent) svc.closeChat(agentId, folder) { reopenAndDone(deleted) } else done(deleted) }
+                    if (acp == null) afterDelete(true)
                     else acp.deleteSession(conversation.id) { error ->
                         // Falhou: a conversa continua na lista (e aberta, se for a atual).
-                        if (error == null) afterDelete()
+                        if (error == null) afterDelete(true)
                         else activity.runOnUiThread { if (!activity.isDestroyed) Toast.makeText(activity, getString(R.string.chat_history_delete_failed, error), Toast.LENGTH_LONG).show() }
                     }
                 }
@@ -218,12 +227,17 @@ internal class HistoryFlow(private val activity: ChatActivity) {
     }
 
     /** Apaga a conversa do Claude fora da thread principal (a pasta de anexos pode ser grande); [then] volta à principal. */
-    private fun deleteClaudeFiles(id: String, then: () -> Unit) {
+    private fun deleteClaudeFiles(id: String, then: (Boolean) -> Unit) {
         val cwd = chatCwd
         thread(name = "chat-delete") {
             // Um erro aqui (arquivo preso, por exemplo) não pode derrubar o app.
-            runCatching { ChatHistory.delete(linux, cwd, id) }
-            activity.runOnUiThread { if (!activity.isDestroyed) then() }
+            val deleted = runCatching { ChatHistory.delete(linux, cwd, id) }.getOrDefault(false)
+            activity.runOnUiThread {
+                if (!activity.isDestroyed) {
+                    if (!deleted) Toast.makeText(activity, R.string.chat_history_delete_all_failed, Toast.LENGTH_LONG).show()
+                    then(deleted)
+                }
+            }
         }
     }
 }

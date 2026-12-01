@@ -141,6 +141,63 @@ class ChatHistoryTest {
     }
 
     @Test
+    fun buscaComparaTextoDecodificadoEIgnoraLinhasInvalidasEInternas() {
+        val decoded = "Aspas \" e barra \\ e quebra\n Unicode ☺"
+        val escaped = org.json.JSONObject()
+            .put("type", "user")
+            .put("message", org.json.JSONObject().put("content", decoded))
+            .toString().replace("☺", "\\u263A")
+        val internal = org.json.JSONObject()
+            .put("type", "user")
+            .put("message", org.json.JSONObject().put("content", "alvo interno"))
+            .put("isMeta", true)
+            .toString()
+
+        assertTrue(ChatHistory.findSnippet(sequenceOf("inválido", internal, escaped), "BARRA \\ e quebra", { false })!!.contains("barra \\ e quebra"))
+        assertNull(ChatHistory.findSnippet(sequenceOf("inválido", internal), "alvo interno", { false }))
+    }
+
+    @Test
+    fun exclusaoTotalEnumeraMaisDeCinquentaEIncluiJsonlSemTitulo() {
+        val dir = tmp.newFolder("delete-many")
+        repeat(55) { index -> File(dir, "sessao-$index.jsonl").writeText("{}") }
+        File(dir, "sem-titulo.jsonl").writeText("{}")
+        File(dir, "arquivo-alheio.txt").writeText("preservar")
+        File(dir, "nao-e-anexo.jsonl").mkdir()
+
+        val ids = ChatHistory.idsIn(dir)
+        assertEquals(56, ids.size)
+        for (id in ids) assertTrue(ChatHistory.deleteIn(dir, id))
+
+        assertTrue(ChatHistory.idsIn(dir).isEmpty())
+        assertEquals("preservar", File(dir, "arquivo-alheio.txt").readText())
+        assertTrue(File(dir, "nao-e-anexo.jsonl").isDirectory)
+        assertTrue(ChatHistory.deleteIn(dir, "ja-ausente"))
+    }
+
+    @Test
+    fun exclusaoRemoveAnexosJuntoComJsonl() {
+        val dir = tmp.newFolder("delete-attachments")
+        File(dir, "id.jsonl").writeText("transcript")
+        val attachment = File(dir, "id").apply { mkdir() }
+        File(attachment, "image.png").writeText("attachment")
+
+        assertTrue(ChatHistory.deleteIn(dir, "id"))
+        assertFalse(File(dir, "id.jsonl").exists())
+        assertFalse(attachment.exists())
+    }
+
+    @Test
+    fun exclusaoNaoRemoveArquivoComNomeIgualAoId() {
+        val dir = tmp.newFolder("delete-unrelated")
+        File(dir, "id.jsonl").writeText("transcript")
+        File(dir, "id").writeText("arquivo alheio")
+
+        assertTrue(ChatHistory.deleteIn(dir, "id"))
+        assertEquals("arquivo alheio", File(dir, "id").readText())
+    }
+
+    @Test
     fun listaPulaArquivosSemTituloAntesDoLimite() {
         val dir = tmp.newFolder("conv")
         val valida = File(dir, "real.jsonl").apply {

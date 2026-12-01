@@ -526,11 +526,7 @@ class ProjectsActivity : JangadaActivity() {
         thread(name = "jangada-projects-history") {
             var failed = 0
             for (id in stale) {
-                // ChatHistory.delete não lança quando o arquivo não sai: confere se ainda existe.
-                val gone = runCatching {
-                    ChatHistory.delete(linux, Workspace.path(name), id)
-                    !File(ChatHistory.dir(linux, Workspace.path(name)), "$id.jsonl").exists()
-                }.getOrDefault(false)
+                val gone = runCatching { ChatHistory.delete(linux, Workspace.path(name), id) }.getOrDefault(false)
                 if (!gone) failed++
             }
             runOnUiThread {

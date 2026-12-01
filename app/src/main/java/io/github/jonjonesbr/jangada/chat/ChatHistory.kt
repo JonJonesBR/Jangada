@@ -51,6 +51,17 @@ object ChatHistory {
             .take(limit)
             .toList()
 
+    /** IDs de todos os JSONL, sem limite de UI nem exigir título legível. */
+    internal fun idsIn(folder: File): List<String> {
+        if (!folder.exists()) return emptyList()
+        val entries = folder.listFiles() ?: throw java.io.IOException("Cannot list history directory")
+        return entries
+            .asSequence()
+            .filter { it.isFile && it.name.endsWith(".jsonl") }
+            .map { it.name.removeSuffix(".jsonl") }
+            .toList()
+    }
+
     /** Arquivo da conversa [id], se existir. */
     fun file(linux: LinuxEnv, cwd: String, id: String): File? = File(dir(linux, cwd), "$id.jsonl").takeIf { it.isFile }
 
@@ -88,11 +99,9 @@ object ChatHistory {
     }
 
     /** Primeiro trecho de uma mensagem (do usuário ou do agente) que contém [query]; null se não achar. */
-    private fun findSnippet(lines: Sequence<String>, query: String, cancelled: () -> Boolean): String? {
+    internal fun findSnippet(lines: Sequence<String>, query: String, cancelled: () -> Boolean): String? {
         for (line in lines) {
             if (cancelled()) return null
-            // Teste barato antes de ler o JSON: a maioria das linhas não tem o texto.
-            if (!line.contains(query, ignoreCase = true)) continue
             for (item in parse(sequenceOf(line), MAX_ITEMS_PER_LINE)) {
                 val text = when (item) {
                     is ChatItem.User -> item.text
@@ -205,11 +214,20 @@ object ChatHistory {
     }
 
     /** Apaga uma conversa (o arquivo e a pasta de anexos que o Claude cria com o mesmo id). */
-    fun delete(linux: LinuxEnv, cwd: String, id: String) {
-        val dir = dir(linux, cwd)
-        File(dir, "$id.jsonl").delete()
-        val extra = File(dir, id)
-        if (extra.exists()) io.github.jonjonesbr.jangada.linux.Fs.deleteTree(extra.toPath())
+    fun delete(linux: LinuxEnv, cwd: String, id: String): Boolean = deleteIn(dir(linux, cwd), id)
+
+    /** Exclui JSONL e anexos; ausente é sucesso idempotente, falhas propagam ou retornam false. */
+    internal fun deleteIn(dir: File, id: String): Boolean {
+        require(id.isNotBlank() && id != "." && id != ".." && '/' !in id && '\\' !in id)
+        val transcript = File(dir, "$id.jsonl")
+        val attachments = File(dir, id)
+        // Só a pasta convencional é anexo; um arquivo homônimo pode ser alheio.
+        if (io.github.jonjonesbr.jangada.linux.Fs.isDir(attachments.toPath())) {
+            io.github.jonjonesbr.jangada.linux.Fs.deleteTree(attachments.toPath())
+        }
+        // Mantém o JSONL disponível para nova tentativa se a remoção dos anexos falhar.
+        if (transcript.exists() && !transcript.delete()) return false
+        return !transcript.exists() && !io.github.jonjonesbr.jangada.linux.Fs.isDir(attachments.toPath())
     }
 
     /** Resumo gravado pelo Claude ou a primeira mensagem do usuário. */
