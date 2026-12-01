@@ -783,8 +783,12 @@ class ChatActivity : JangadaActivity() {
         val bin = spec?.bin
         val script = spec?.installScript()
         // bin pode ser um nome (instalado em /usr/local/bin) ou um caminho absoluto no Linux.
-        val binFile = bin?.let { if (it.startsWith("/")) File(linux.rootfs, it.removePrefix("/")) else File(linux.rootfs, "usr/local/bin/$it") }
-        if (isClaude || binFile == null || script == null || binFile.exists()) {
+        // O npm do NodeSource usa prefixo /usr (binário em /usr/bin); o de outras origens, /usr/local/bin.
+        val binFiles = bin?.let {
+            if (it.startsWith("/")) listOf(File(linux.rootfs, it.removePrefix("/")))
+            else listOf("usr/local/bin/$it", "usr/bin/$it").map { p -> File(linux.rootfs, p) }
+        }
+        if (isClaude || binFiles == null || script == null || binFiles.any { it.exists() }) {
             once()
             return
         }
