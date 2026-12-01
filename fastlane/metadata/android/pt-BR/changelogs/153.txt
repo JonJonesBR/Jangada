@@ -1,0 +1,1 @@
+Codex: a instalação baixa o pacote com retomada e tolera rede lenta. Atualizar Command Code ou Freebuff só baixa quando há versão nova (antes o npm reinstalava tudo, cerca de 6 minutos). Novo trabalho lista também os agentes que só funcionam no terminal, e o chat do Command Code pede para o agente continuar quando ele só anuncia o que ia fazer.

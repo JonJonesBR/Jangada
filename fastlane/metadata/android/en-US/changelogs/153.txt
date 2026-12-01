@@ -1,0 +1,1 @@
+Codex: the install downloads the package with resume and tolerates slow networks. Updating Command Code or Freebuff only downloads when there is a new version (npm used to reinstall everything, about 6 minutes). New work also lists terminal-only agents, and the Command Code chat asks the agent to continue when it only announces what it was about to do.
