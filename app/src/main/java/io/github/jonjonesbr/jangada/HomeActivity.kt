@@ -36,6 +36,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
+import com.termux.terminal.TerminalSession
 import io.github.jonjonesbr.jangada.TerminalService.AgentTask
 import io.github.jonjonesbr.jangada.agents.AgentCatalog
 import io.github.jonjonesbr.jangada.agents.AgentRecipe
@@ -1587,6 +1588,19 @@ class HomeActivity : JangadaActivity() {
     /** Pasta de uma sessão de terminal ("" = a raiz). */
     private fun folderOf(handle: String): String = service?.sessionFolder?.get(handle).orEmpty()
 
+    /** Terminal reutilizável: mesma identidade e pasta, com o processo ainda ativo. */
+    private fun activeTerminal(agentId: String, folder: String): TerminalSession? = service?.let { svc ->
+        svc.sessions.lastOrNull { session ->
+            ActiveTerminalMatcher.matches(
+                agentId = agentId,
+                folder = folder,
+                sessionAgent = svc.sessionAgent[session.mHandle],
+                sessionFolder = svc.sessionFolder[session.mHandle].orEmpty(),
+                isRunning = session.isRunning,
+            )
+        }
+    }
+
     /** Se a linha (da pasta [folder]; [waiting] = espera você) entra no filtro escolhido. */
     private fun inFilter(filter: JobFilter, folder: String, waiting: Boolean): Boolean = when (filter) {
         JobFilter.All -> true
@@ -1635,9 +1649,7 @@ class HomeActivity : JangadaActivity() {
     private fun openAgent(recipe: AgentRecipe) {
         // A pasta do chat vale para o terminal; apagada ou trocada por link, volta para a raiz.
         val folder = Workspace.existing(linux.rootfs, AppSettings(this).chatFolder)
-        val existing = service?.let { svc ->
-            svc.sessions.lastOrNull { it.mSessionName == recipe.name && svc.sessionFolder[it.mHandle].orEmpty() == folder }
-        }
+        val existing = activeTerminal(recipe.id, folder)
         if (existing != null) showSession(existing.mHandle)
         else openTerminal(recipe.name, agentScript(recipe, folder), agent = recipe.id, folder = folder)
     }
@@ -1674,9 +1686,7 @@ class HomeActivity : JangadaActivity() {
     private fun openTerminalJob(recipe: AgentRecipe, folder: String) {
         // A última pasta usada passa a ser esta, como no chat: o cartão do agente abre o mesmo trabalho.
         AppSettings(this).chatFolder = folder
-        val existing = service?.sessions?.lastOrNull {
-            it.mSessionName == recipe.name && service?.sessionFolder?.get(it.mHandle).orEmpty() == folder
-        }
+        val existing = activeTerminal(recipe.id, folder)
         if (existing != null) showSession(existing.mHandle)
         else openTerminal(recipe.name, agentScript(recipe, folder), agent = recipe.id, folder = folder)
     }
@@ -1777,9 +1787,7 @@ class HomeActivity : JangadaActivity() {
         val open = if (recipe.hasChat) {
             service?.chats?.containsKey(TerminalService.chatKey(recipe.id, folder)) == true
         } else {
-            service?.sessions?.any {
-                it.mSessionName == recipe.name && service?.sessionFolder?.get(it.mHandle).orEmpty() == folder
-            } == true
+            activeTerminal(recipe.id, folder) != null
         }
         return Sheet.Row(
             title = if (item == null) getString(R.string.chat_folder_root) else item.name,
