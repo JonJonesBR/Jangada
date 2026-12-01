@@ -230,6 +230,10 @@ class AcpChat(
                     economyOn = runCatching { agyEconomy() }.getOrDefault(false),
                     autoCompactSetting = runCatching { autoCompact() }.getOrDefault(AutoCompact.DEFAULT),
                 )
+            } else if (agentId == "codex") {
+                // O adaptador é instalado sem o binário embutido (~430 MB): usa o Codex já instalado pela receita.
+                "for _c in \"\$(command -v codex 2>/dev/null)\" \"\$HOME/.local/bin/codex\"; do " +
+                    "if [ -n \"\$_c\" ] && [ -x \"\$_c\" ]; then export CODEX_PATH=\"\$_c\"; break; fi; done; "
             } else {
                 ""
             }

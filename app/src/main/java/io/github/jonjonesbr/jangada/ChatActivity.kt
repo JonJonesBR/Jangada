@@ -529,6 +529,7 @@ class ChatActivity : JangadaActivity() {
 
     override fun onStop() {
         started = false
+        service?.let { if (it.screenLinkOpener === linkOpener) it.screenLinkOpener = null }
         service?.removeSessionsListener(lanSessionsListener)
         engine?.onChanged = null
         // Sempre desfaz o bind feito em onStart, mesmo que o serviço ainda não tenha respondido.
@@ -550,6 +551,23 @@ class ChatActivity : JangadaActivity() {
         super.onDestroy()
     }
 
+    /**
+     * Links que o agente pede para abrir (login pelo navegador, por exemplo). Sem isto, com o chat
+     * na tela o link só virava uma notificação, e o login do Codex parecia não fazer nada.
+     */
+    private val linkOpener: (String) -> Boolean = { url ->
+        if (resumed) {
+            try {
+                startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                true
+            } catch (e: android.content.ActivityNotFoundException) {
+                false
+            }
+        } else {
+            false
+        }
+    }
+
     /** Ligação ao serviço (onStart liga, onStop desliga). */
     private val connection = ServiceBind(
         this,
@@ -558,6 +576,7 @@ class ChatActivity : JangadaActivity() {
         onConnected = { binder ->
             val svc = (binder as TerminalService.LocalBinder).service
             service = svc
+            svc.screenLinkOpener = linkOpener
             svc.addSessionsListener(lanSessionsListener)
             updateLanButton()
             // Se a tela já estava em primeiro plano quando o serviço chegou, o onResume não pôde avisar.
