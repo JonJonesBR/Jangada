@@ -18,6 +18,14 @@ object Git {
         val shown: String get() = if (cut) "$output\n…" else output
     }
 
+    /** `diff --no-index` usa 1 para indicar diferenças; códigos acima de 1 são falhas. */
+    fun diffFailed(code: Int, noIndex: Boolean, output: String = ""): Boolean = when {
+        !noIndex -> code != 0
+        code == 0 -> false
+        code != 1 -> true
+        else -> output.lineSequence().any { it.startsWith("error:") || it.startsWith("fatal:") }
+    }
+
     /**
      * Uma entrada de `git status --porcelain=v1 -z`: o caminho (o novo, em renomeação ou cópia),
      * o código de 2 letras e, em renomeação ou cópia, o caminho antigo. Pasta não rastreada

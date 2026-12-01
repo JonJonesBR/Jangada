@@ -7,6 +7,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitTest {
+    @Test
+    fun diffNoIndexConsideraCodigoUmComoDiferencaEAcimaComoFalha() {
+        assertTrue(!Git.diffFailed(0, noIndex = true))
+        assertTrue(!Git.diffFailed(1, noIndex = true))
+        assertTrue(Git.diffFailed(1, noIndex = true, output = "error: Could not access path"))
+        assertTrue(Git.diffFailed(1, noIndex = true, output = "fatal: bad object"))
+        assertTrue(!Git.diffFailed(1, noIndex = true, output = "+error: this is file content"))
+        assertTrue(Git.diffFailed(2, noIndex = true))
+        assertTrue(!Git.diffFailed(0, noIndex = false))
+        assertTrue(Git.diffFailed(1, noIndex = false))
+    }
+
 
     /** Como o [Git.run] entrega a saída do `-z`: tudo numa linha, com o "\n" recolocado no fim. */
     private fun z(vararg entries: String) = entries.joinToString("") { "$it\u0000" } + "\n"

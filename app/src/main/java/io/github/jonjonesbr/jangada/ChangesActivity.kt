@@ -663,17 +663,27 @@ class ChangesActivity : JangadaActivity() {
         thread(name = "changes-diff") {
             val result = when {
                 change.code == "??" -> Git.run(linux, cwd, "diff", "--no-index", "--", "/dev/null", change.path)
-                head -> Git.run(linux, cwd, "diff", "-M", "HEAD", "--", *paths)
+                head -> Git.run(linux, cwd, "--literal-pathspecs", "diff", "-M", "HEAD", "--", *paths)
                 else -> {
-                    val staged = Git.run(linux, cwd, "diff", "--cached", "-M", "--", *paths)
-                    val unstaged = Git.run(linux, cwd, "diff", "--", *paths)
+                    val staged = Git.run(linux, cwd, "--literal-pathspecs", "diff", "--cached", "-M", "--", *paths)
+                    if (staged.code != 0) return@thread showDiffResult(change, staged, noIndex = false)
+                    val unstaged = Git.run(linux, cwd, "--literal-pathspecs", "diff", "--", *paths)
+                    if (unstaged.code != 0) return@thread showDiffResult(change, unstaged, noIndex = false)
                     Git.Result(0, staged.output + unstaged.output, staged.cut || unstaged.cut)
                 }
             }
-            runOnUiThread {
-                reading = false
-                if (!isDestroyed && !isFinishing) showDiffDialog(change.path, result.output, result.cut)
-            }
+            showDiffResult(change, result, noIndex = change.code == "??")
+        }
+    }
+
+    /** Mostra o resultado na UI e deixa explícito quando o Git falhou. */
+    private fun showDiffResult(change: Git.Change, result: Git.Result, noIndex: Boolean) {
+        runOnUiThread {
+            reading = false
+            if (isDestroyed || isFinishing) return@runOnUiThread
+            if (Git.diffFailed(result.code, noIndex, result.output)) {
+                showText(R.string.git_failed_title, result.shown.ifBlank { getString(R.string.git_failed_title) })
+            } else showDiffDialog(change.path, result.output, result.cut)
         }
     }
 
@@ -685,7 +695,7 @@ class ChangesActivity : JangadaActivity() {
         if (reading) return
         reading = true
         thread(name = "changes-folder") {
-            val result = Git.run(linux, cwd, "ls-files", "--others", "--exclude-standard", "-z", "--", dir)
+            val result = Git.run(linux, cwd, "--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z", "--", dir)
             // Saída cortada: a última entrada pode ter vindo pela metade.
             val all = Git.parseNul(result.output).let { if (result.cut) it.dropLast(1) else it }
             runOnUiThread {
