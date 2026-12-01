@@ -5,8 +5,9 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
-import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.UiScrollable
+import androidx.test.uiautomator.UiSelector
 import androidx.test.uiautomator.Until
 import io.github.jonjonesbr.jangada.ChatActivity
 import io.github.jonjonesbr.jangada.R
@@ -138,12 +139,12 @@ class ClaudeHistoryTest {
             assertNotNull("o menu do chat não apareceu", menu)
             menu!!.click()
             ChatUi.tap(R.string.chat_menu_history, FAKE)
-            val scroll = device.findObject(By.scrollable(true))
-            assertNotNull("a lista do histórico não permite rolagem", scroll)
-            val deleteRow = By.text(context.getString(R.string.chat_history_delete_row))
-            while (!device.hasObject(deleteRow) && scroll!!.scroll(Direction.DOWN, 1.0f)) {
-                // A ação fica depois de todas as sessões exibidas.
-            }
+            val history = UiScrollable(UiSelector().scrollable(true))
+            history.setMaxSearchSwipes(20)
+            assertTrue(
+                "a opção de apagar o histórico não apareceu",
+                history.scrollIntoView(UiSelector().text(context.getString(R.string.chat_history_delete_row))),
+            )
             ChatUi.tap(R.string.chat_history_delete_row, FAKE)
             ChatUi.tap(R.string.chat_history_delete_all, FAKE)
             ChatUi.tap(R.string.chat_delete, FAKE)
