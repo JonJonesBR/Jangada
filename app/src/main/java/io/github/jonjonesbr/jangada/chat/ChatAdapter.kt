@@ -170,20 +170,23 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             ),
         )
-        if (!item.dropped && item.timestampMs > 0L) {
-            box.addView(
-                TextView(activity).apply {
-                    text = formatTime(item.timestampMs)
-                    setTextColor(getColor(R.color.key_text))
-                    alpha = 0.85f
-                    textSize = 11.5f * chatScale
-                    setPadding(0, dp(3), 0, 0)
-                },
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { gravity = Gravity.END },
-            )
+        val footer = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { gravity = Gravity.END }
         }
+        if (!item.dropped && item.timestampMs > 0L) {
+            footer.addView(TextView(activity).apply {
+                text = formatTime(item.timestampMs)
+                setTextColor(getColor(R.color.key_text))
+                alpha = 0.85f
+                textSize = 11.5f * chatScale
+            })
+        }
+        footer.addView(copyButton(item.text.ifBlank { body.trimStart() }, R.string.chat_copy_user_desc, R.color.key_text))
+        box.addView(footer)
         return box
     }
 
@@ -211,21 +214,22 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
                 textSize = 11.5f * chatScale
                 setPadding(dp(4), dp(2), dp(4), 0)
             })
-            // Copiar a resposta inteira num toque: segurar o texto agora seleciona um trecho.
-            footer.addView(TextView(activity).apply {
-                setText(R.string.chat_copy_answer)
-                setTextColor(getColor(R.color.accent_text))
-                textSize = 11.5f * chatScale
-                gravity = Gravity.CENTER
-                minWidth = dp(48)
-                minHeight = dp(48)
-                setPadding(dp(8), 0, dp(4), 0)
-                contentDescription = getString(R.string.chat_copy_answer_desc)
-                setOnClickListener { activity.copy(item.text) }
-            })
+            footer.addView(copyButton(item.text, R.string.chat_copy_answer_desc, R.color.accent_text))
             box.addView(footer)
         }
         return box
+    }
+
+    private fun copyButton(message: String, description: Int, textColor: Int) = TextView(activity).apply {
+        setText(R.string.chat_copy_answer)
+        setTextColor(getColor(textColor))
+        textSize = 11.5f * chatScale
+        gravity = Gravity.CENTER
+        minWidth = dp(48)
+        minHeight = dp(48)
+        setPadding(dp(8), 0, dp(4), 0)
+        contentDescription = getString(description)
+        setOnClickListener { activity.copy(message) }
     }
 
     /** Separador de dia discreto (Hoje, Ontem, 17 de nov.), centralizado em pílula. */

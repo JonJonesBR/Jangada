@@ -281,6 +281,7 @@
     <string name="chat_copy_code">Copy</string>
     <string name="chat_copy_answer">Copy</string>
     <string name="chat_copy_answer_desc">Copy the whole answer</string>
+    <string name="chat_copy_user_desc">Copy the whole message</string>
     <string name="chat_plan">Plan</string>
     <string name="chat_allow_always">Always allow in this conversation</string>
     <string name="chat_allow_always_command">Always allow this command in this conversation</string>

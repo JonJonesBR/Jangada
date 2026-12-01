@@ -279,6 +279,7 @@
     <string name="chat_copy_code">Copiar</string>
     <string name="chat_copy_answer">Copiar</string>
     <string name="chat_copy_answer_desc">Copiar a resposta inteira</string>
+    <string name="chat_copy_user_desc">Copiar a mensagem inteira</string>
     <string name="chat_plan">Plano</string>
     <string name="chat_allow_always">Permitir sempre nesta conversa</string>
     <string name="chat_allow_always_command">Sempre permitir este comando nesta conversa</string>
