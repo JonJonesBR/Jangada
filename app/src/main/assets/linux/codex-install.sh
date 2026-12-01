@@ -90,9 +90,19 @@ fi
 
 # Link em vez de cópia: o instalador apaga a pasta temporária dele, não o cache.
 ln -f "$guardado" "$out" 2>/dev/null || cp -f "$guardado" "$out" || exit 1
+printf '%s\n' "$guardado" > "$JANGADA_CODEX_USED_FILE" || exit 1
 SHIM
 chmod 755 "$shim/curl" || exit 1
 
 # O instalador em si é pequeno; o "sh" abaixo é que roda com o curl do cache.
 curl -fsSL --connect-timeout 20 --retry 3 --speed-limit 1000 --speed-time 60 "$installer_url" -o "$script" || exit 1
-PATH="$shim:$PATH" sh "$script"
+
+usado=$shim/pacote-usado
+: > "$usado"
+JANGADA_CODEX_USED_FILE="$usado" PATH="$shim:$PATH" sh "$script"
+codigo=$?
+if [ "$codigo" -ne 0 ]; then
+  pacote=$(cat "$usado")
+  [ -z "$pacote" ] || rm -f "$pacote"
+fi
+exit "$codigo"
