@@ -101,8 +101,7 @@ usado=$shim/pacote-usado
 : > "$usado"
 JANGADA_CODEX_USED_FILE="$usado" PATH="$shim:$PATH" sh "$script"
 codigo=$?
-if [ "$codigo" -ne 0 ]; then
-  pacote=$(cat "$usado")
-  [ -z "$pacote" ] || rm -f "$pacote"
-fi
+# O pacote completo já foi usado. Downloads interrompidos ficam no .parcial.
+pacote=$(cat "$usado")
+[ -z "$pacote" ] || rm -f -- "$pacote"
 exit "$codigo"
