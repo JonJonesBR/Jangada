@@ -5,8 +5,8 @@
   "vendor": "Command Code",
   "command": "cmd",
   "requires": ["ca-certificates", "curl", "gnupg"],
-  "install": "if ! command -v node >/dev/null 2>&1 || [ \"$(node -v | cut -d. -f1 | tr -d v)\" -lt 22 ]; then curl -fsSL --connect-timeout 20 --retry 3 --speed-limit 1000 --speed-time 60 https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y --no-install-recommends nodejs; fi && npm i -g command-code@latest",
-  "update": "if ! command -v node >/dev/null 2>&1 || [ \"$(node -v | cut -d. -f1 | tr -d v)\" -lt 22 ]; then curl -fsSL --connect-timeout 20 --retry 3 --speed-limit 1000 --speed-time 60 https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y --no-install-recommends nodejs; fi && npm i -g command-code@latest",
+  "install": "if ! command -v node >/dev/null 2>&1 || [ \"$(node -v | cut -d. -f1 | tr -d v)\" -lt 22 ]; then curl -fsSL --connect-timeout 20 --retry 3 --speed-limit 1000 --speed-time 60 https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y --no-install-recommends nodejs; fi && npm i -g command-code@latest --no-audit --no-fund",
+  "update": "if ! command -v node >/dev/null 2>&1 || [ \"$(node -v | cut -d. -f1 | tr -d v)\" -lt 22 ]; then curl -fsSL --connect-timeout 20 --retry 3 --speed-limit 1000 --speed-time 60 https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y --no-install-recommends nodejs; fi && _atual=$(cmd --version 2>/dev/null | tail -n 1 || true) && _nova=$(curl -fsSL --connect-timeout 20 --retry 3 --speed-limit 1000 --speed-time 60 https://registry.npmjs.org/command-code/latest | grep -o '\"version\":\"[^\"]*\"' | head -n 1 | cut -d'\"' -f4 || true) && if [ -n \"$_nova\" ] && [ \"$_atual\" = \"$_nova\" ]; then echo \"Command Code já está na versão $_nova, nada a baixar.\"; else echo \"Baixando a versão ${_nova:-mais nova} do Command Code com o npm (pode demorar alguns minutos)...\"; npm i -g \"command-code@${_nova:-latest}\" --no-audit --no-fund; fi",
   "homepage": "https://commandcode.ai",
   "npm": "command-code",
   "instructions": {

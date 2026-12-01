@@ -55,14 +55,16 @@ data class AgentRecipe(
         )
 
     /**
-     * Instala os pacotes Debian de [requires], pulando `npm` quando `npm` já está no PATH
-     * (pacotes do NodeSource já incluem `npm` e declaram `Conflicts: npm`).
+     * Instala os pacotes Debian de [requires] que faltam, pulando `npm` quando `npm` já está no
+     * PATH (pacotes do NodeSource já incluem `npm` e declaram `Conflicts: npm`) e os já instalados.
+     * Com tudo instalado não roda `apt-get update`: é o passo mais lento quando a lista está velha.
      */
     private fun aptSetup(): String {
         if (requires.isEmpty()) return ""
         val pkgs = requires.joinToString(" ") { q(it) }
         return "_pkgs=\"\"; for _p in $pkgs; do " +
             "if [ \"${'$'}_p\" = \"npm\" ] && command -v npm >/dev/null 2>&1; then continue; fi; " +
+            "if dpkg-query -W -f='${'$'}{Status}' \"${'$'}_p\" 2>/dev/null | grep -q 'ok installed'; then continue; fi; " +
             "_pkgs=\"${'$'}_pkgs ${'$'}_p\"; done; " +
             "if [ -n \"${'$'}_pkgs\" ]; then apt-get update && apt-get install -y --no-install-recommends ${'$'}_pkgs; fi && "
     }

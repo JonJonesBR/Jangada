@@ -281,6 +281,20 @@ class AgentRecipeTest {
     }
 
     @Test
+    fun commandCodeNaoReinstalaQuandoJaEstaNaUltimaVersao() {
+        val update = recipes.first { it.id == "command-code" }.update.orEmpty()
+        val base = "node() { echo v22.0.0; }; npm() { echo \"NPM:\$*\"; }; "
+        val mesmo = base + "cmd() { echo 1.93.6; }; curl() { echo '{\"version\":\"1.93.6\"}'; }; "
+        val parado = runBash("$mesmo$update")
+        assertFalse("reinstalou sem precisar", parado.any { it.startsWith("NPM:") })
+        assertTrue(parado.any { it.contains("já está na versão 1.93.6") })
+
+        val antigo = base + "cmd() { echo 1.93.5; }; curl() { echo '{\"version\":\"1.93.6\"}'; }; "
+        val atualizado = runBash("$antigo$update")
+        assertTrue(atualizado.contains("NPM:i -g command-code@1.93.6 --no-audit --no-fund"))
+    }
+
+    @Test
     fun pulaNpmNoAptQuandoJaExiste() {
         val recipe = AgentRecipe(
             id = "teste-npm", order = 0, name = "Teste", vendor = "teste", command = "true",
@@ -288,15 +302,35 @@ class AgentRecipeTest {
             homepage = null, description = emptyMap(), note = emptyMap(),
         )
         val mockApt = "apt-get() { if [ \"\$1\" = \"install\" ]; then echo \"APT:\$*\"; fi; }; "
-        val withNpm = runBash("${mockApt}npm() { :; }; ${recipe.backgroundScript(false)}")
+        val falta = "dpkg-query() { return 1; }; "
+        val withNpm = runBash("${mockApt}${falta}npm() { :; }; ${recipe.backgroundScript(false)}")
         assertTrue(withNpm.contains("APT:install -y --no-install-recommends nodejs"))
         assertTrue(withNpm.contains("INSTALOU"))
         assertTrue(withNpm.contains("JANGADA_OK"))
 
-        val withoutNpm = runBash("${mockApt}PATH=/nonexistent; ${recipe.backgroundScript(false)}")
+        val withoutNpm = runBash("${mockApt}${falta}PATH=/nonexistent; ${recipe.backgroundScript(false)}")
         assertTrue(withoutNpm.contains("APT:install -y --no-install-recommends nodejs npm"))
         assertTrue(withoutNpm.contains("INSTALOU"))
         assertTrue(withoutNpm.contains("JANGADA_OK"))
+    }
+
+    @Test
+    fun naoRodaAptComTudoInstalado() {
+        val recipe = AgentRecipe(
+            id = "teste-apt", order = 0, name = "Teste", vendor = "teste", command = "true",
+            install = "echo INSTALOU", update = null, requires = listOf("ca-certificates", "curl"),
+            homepage = null, description = emptyMap(), note = emptyMap(),
+        )
+        val mockApt = "apt-get() { echo \"APT:\$*\"; }; "
+        val instalado = "dpkg-query() { echo 'install ok installed'; }; "
+        val ok = runBash("${mockApt}${instalado}${recipe.backgroundScript(false)}")
+        assertFalse("apt rodou com os pacotes já instalados", ok.any { it.startsWith("APT:") })
+        assertTrue(ok.contains("INSTALOU"))
+
+        val falta = "dpkg-query() { return 1; }; "
+        val instala = runBash("${mockApt}${falta}${recipe.backgroundScript(false)}")
+        assertTrue(instala.contains("APT:update"))
+        assertTrue(instala.contains("APT:install -y --no-install-recommends ca-certificates curl"))
     }
 
     private fun checkSyntax(label: String, script: String) {
