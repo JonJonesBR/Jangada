@@ -20,7 +20,7 @@ import kotlin.concurrent.thread
  * interrompe nada. Cada etapa concluída deixa uma marca (rootfs-ok,
  * base-ok): "Tentar de novo" pula as que já têm marca, então, se o Debian
  * já foi extraído, só os pacotes são refeitos. O download das camadas
- * recomeça do zero, e uma extração interrompida é refeita do início.
+ * retoma de arquivos parciais verificados pelo digest, e uma extração interrompida é refeita do início.
  */
 object Setup {
 
@@ -83,16 +83,9 @@ object Setup {
             publish(State.Done)
         } catch (e: Throwable) {
             log("ERRO: ${e.javaClass.simpleName}: ${e.message}")
-            // Camadas baixadas pela metade (ou inteiras, se a extração falhou) ocupam
-            // espaço; "Tentar de novo" baixa tudo outra vez mesmo.
-            deletePartialLayers(context)
+            // Camadas completas e parciais são mantidas: o próximo download valida ou retoma cada uma.
             publish(State.Failed(step, friendlyMessage(e, step)))
         }
-    }
-
-    private fun deletePartialLayers(context: Context) {
-        context.cacheDir.listFiles { f -> f.name.startsWith("layer-") && f.name.endsWith(".tar.gz") }
-            ?.forEach { it.delete() }
     }
 
     private fun download(context: Context, env: LinuxEnv): List<File> {
@@ -106,9 +99,13 @@ object Setup {
         log("Camadas: ${layers.size}, ${mb(total)} MB")
         var before = 0L
         var lastPercent = -1
-        return layers.mapIndexed { index, layer ->
-            val file = File(context.cacheDir, "layer-$index.tar.gz")
+        return layers.map { layer ->
+            if (!DockerHub.isSha256Digest(layer.digest)) throw IOException("digest de camada inválido")
+            val file = File(context.cacheDir, "layer-${layer.digest.removePrefix("sha256:")}.tar.gz")
             log("Baixando ${layer.digest}")
+            val partial = File(file.parentFile, "${file.name}.part")
+            if (partial.length() > 0) log("Retomando camada: ${mb(partial.length())} MB já baixados")
+            if (file.isFile && file.length() == layer.size) log("Verificando camada completa em cache")
             hub.download(layer, file) { done, _ ->
                 val percent = ((before + done) * 100 / total).toInt()
                 if (percent != lastPercent) {
