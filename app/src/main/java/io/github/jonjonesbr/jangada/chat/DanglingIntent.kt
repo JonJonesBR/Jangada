@@ -101,8 +101,12 @@ object DanglingIntent {
      */
     fun isContinuation(text: String): Boolean {
         val t = text.trim()
-        return t == INTENT_PROMPT || t == CLI_CONTINUATION || t.startsWith("You ended the turn right after announcing")
+        return t == INTENT_PROMPT || t == CLI_CONTINUATION
     }
+
+    /** Só oculta cutucadas conhecidas no replay do Command Code, após acumular os chunks do texto. */
+    fun isReplayContinuation(text: String, isCommandCodeReplay: Boolean): Boolean =
+        isCommandCodeReplay && isContinuation(text)
 
     /** Tira ênfase e marcadores de Markdown das pontas (o stripMarkdownEdges do CLI). */
     private fun stripEdges(text: String): String =

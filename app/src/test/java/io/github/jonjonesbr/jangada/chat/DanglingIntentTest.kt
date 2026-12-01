@@ -101,5 +101,21 @@ class DanglingIntentTest {
         assertTrue(DanglingIntent.isContinuation("Please continue your response. Along with thinking, also tell the user what is happening or what you plan to do next."))
         assertFalse(DanglingIntent.isContinuation("Continue de onde parou."))
         assertFalse(DanglingIntent.isContinuation("Use a ferramenta de shell para rodar: echo oi"))
+        assertFalse(DanglingIntent.isContinuation("You ended the turn right after announcing a plan, but I have a question."))
+    }
+
+    @Test
+    fun replayAcumulaChunksMasSoOcultaTextosConhecidosDoCommandCode() {
+        val chunks = listOf("Please continue your response. Along with ", "thinking, also tell the user what is happening or ", "what you plan to do next.")
+        assertTrue(DanglingIntent.isReplayContinuation(chunks.joinToString(""), isCommandCodeReplay = true))
+        assertFalse(DanglingIntent.isReplayContinuation(chunks.joinToString(""), isCommandCodeReplay = false))
+        assertFalse(
+            DanglingIntent.isReplayContinuation(
+                DanglingIntent.INTENT_PROMPT + " I also have a question.",
+                isCommandCodeReplay = true,
+            ),
+        )
+        assertFalse(DanglingIntent.isReplayContinuation("You ended the turn right after announcing a plan, but I have a question.", true))
+        assertFalse(DanglingIntent.isReplayContinuation("Please continue your response. Tell me what you plan to do next.", true))
     }
 }

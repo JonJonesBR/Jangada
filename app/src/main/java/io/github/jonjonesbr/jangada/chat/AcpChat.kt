@@ -1581,19 +1581,20 @@ class AcpChat(
                 val text = AcpParse.contentText(update.optJSONObject("content")) ?: return
                 // Eco da mensagem que o app já mostrou (o agy devolve no turno ao vivo): não duplica.
                 if (!loadingHistory && userDraft == null && items.lastOrNull { it is ChatItem.User }.let { it is ChatItem.User && it.text == text }) return
-                val current = userDraft
-                if (current != null && items.lastOrNull() === current) {
-                    val merged = ChatItem.User(current.text + text, timestampMs = current.timestampMs).also { it.auto = current.auto }
-                    items[items.size - 1] = merged
-                    userDraft = merged
-                } else {
-                    val ts = if (loadingHistory) 0L else System.currentTimeMillis()
-                    userDraft = ChatItem.User(text, timestampMs = ts).also {
-                        // Cutucada reenviada pelo CLI ao retomar a conversa: não é fala da pessoa.
-                        it.auto = DanglingIntent.isContinuation(text)
-                        items += it
-                    }
+                val previous = userDraft?.takeIf { items.lastOrNull() === it }
+                val accumulated = previous?.text.orEmpty() + text
+                val merged = ChatItem.User(
+                    accumulated,
+                    timestampMs = previous?.timestampMs ?: if (loadingHistory) 0L else System.currentTimeMillis(),
+                ).also {
+                    // No replay, só a mensagem completa conhecida do Command Code é automática.
+                    it.auto = DanglingIntent.isReplayContinuation(
+                        accumulated,
+                        isCommandCodeReplay = loadingHistory && agentId == COMMAND_CODE_ID,
+                    )
                 }
+                if (previous != null) items[items.lastIndex] = merged else items += merged
+                userDraft = merged
                 changed(throttle = true)
             }
             "tool_call" -> {
