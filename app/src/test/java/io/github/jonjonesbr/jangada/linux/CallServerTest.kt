@@ -13,7 +13,6 @@ import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermission
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 class CallServerTest {
@@ -87,29 +86,34 @@ class CallServerTest {
 
     @Test
     fun delayedOldStartupCannotOverwriteNewInstancesConfig() {
-        val allowed = AtomicBoolean(true)
-        val enteredStart = CountDownLatch(1)
-        val finishStart = CountDownLatch(1)
+        val lifecycle = io.github.jonjonesbr.jangada.CallServerLifecycle()
+        val oldToken = lifecycle.begin()!!
+        val enterStart = CountDownLatch(1)
         val old = CallServer { CallServer.Reply(200, "old") }
         var oldStarted = true
-        val worker = thread {
-            oldStarted = old.start(root) {
-                enteredStart.countDown()
-                finishStart.await()
-                allowed.get()
+        val worker = thread(isDaemon = true) {
+            enterStart.await()
+            try {
+                oldStarted = old.start(root) { lifecycle.isCurrent(oldToken) }
+            } finally {
+                lifecycle.finishStart()
             }
         }
-        assertTrue(enteredStart.await(1, TimeUnit.SECONDS))
-        allowed.set(false)
-        finishStart.countDown()
-        worker.join(1_000)
-        assertFalse(worker.isAlive)
-        assertFalse(oldStarted)
+        try {
+            val current = start { CallServer.Reply(200, "current") }
+            val currentToken = conf(root)["token"]
+            lifecycle.invalidate()
+            enterStart.countDown()
+            worker.join(2_000)
 
-        val current = CallServer { CallServer.Reply(200, "current") }
-        assertTrue(current.start(root))
-        server = current
-        assertTrue(File(root.toFile(), "root/.config/jangada/call.conf").isFile)
+            assertFalse(worker.isAlive)
+            assertFalse(oldStarted)
+            assertEquals(currentToken, conf(root)["token"])
+            assertTrue(current.isRunning)
+        } finally {
+            enterStart.countDown()
+            worker.join(2_000)
+        }
     }
 
     @Test
