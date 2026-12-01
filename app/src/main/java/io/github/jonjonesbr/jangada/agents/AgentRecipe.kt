@@ -59,15 +59,7 @@ data class AgentRecipe(
      * PATH (pacotes do NodeSource já incluem `npm` e declaram `Conflicts: npm`) e os já instalados.
      * Com tudo instalado não roda `apt-get update`: é o passo mais lento quando a lista está velha.
      */
-    private fun aptSetup(): String {
-        if (requires.isEmpty()) return ""
-        val pkgs = requires.joinToString(" ") { q(it) }
-        return "_pkgs=\"\"; for _p in $pkgs; do " +
-            "if [ \"${'$'}_p\" = \"npm\" ] && command -v npm >/dev/null 2>&1; then continue; fi; " +
-            "if dpkg-query -W -f='${'$'}{Status}' \"${'$'}_p\" 2>/dev/null | grep -q 'ok installed'; then continue; fi; " +
-            "_pkgs=\"${'$'}_pkgs ${'$'}_p\"; done; " +
-            "if [ -n \"${'$'}_pkgs\" ]; then apt-get update && apt-get install -y --no-install-recommends ${'$'}_pkgs; fi && "
-    }
+    private fun aptSetup(): String = aptSetupFor(requires)
 
     /** [failed] leva um "%s" no lugar do código de saída. */
     fun installScript(updating: Boolean, heading: String, ready: String, failed: String): String {
@@ -259,10 +251,22 @@ data class AcpSpec(
     /** Script para instalar o adaptador (em segundo plano, sem terminal). */
     fun installScript(): String? {
         val steps = install ?: return null
-        val apt = if (requires.isEmpty()) "" else
-            "apt-get update && apt-get install -y --no-install-recommends ${requires.joinToString(" ")} && "
+        // Pula pacotes já instalados e o npm quando já está no PATH (nodejs do NodeSource traz o npm
+        // e declara Conflicts: npm; instalar o npm do Debian tentava rebaixar o nodejs e falhava).
+        val apt = aptSetupFor(requires)
         return "export DEBIAN_FRONTEND=noninteractive; set -eo pipefail; $apt$steps"
     }
+}
+
+/** Passos do apt para os pacotes de [requires] que faltam; vazio se não há nenhum. */
+internal fun aptSetupFor(requires: List<String>): String {
+    if (requires.isEmpty()) return ""
+    val pkgs = requires.joinToString(" ") { AgentRecipe.q(it) }
+    return "_pkgs=\"\"; for _p in $pkgs; do " +
+        "if [ \"${'$'}_p\" = \"npm\" ] && command -v npm >/dev/null 2>&1; then continue; fi; " +
+        "if dpkg-query -W -f='${'$'}{Status}' \"${'$'}_p\" 2>/dev/null | grep -q 'ok installed'; then continue; fi; " +
+        "_pkgs=\"${'$'}_pkgs ${'$'}_p\"; done; " +
+        "if [ -n \"${'$'}_pkgs\" ]; then apt-get update && apt-get install -y --no-install-recommends ${'$'}_pkgs; fi && "
 }
 
 object AgentCatalog {
