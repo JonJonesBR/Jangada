@@ -1,5 +1,9 @@
 # Novidades
 
+## 1.41.1
+
+- Chat do Codex (e de outros agentes que usam adaptador): corrige o erro "Não consegui preparar o chat" quando o Node.js vem do NodeSource. O app tentava instalar o `npm` do Debian, que conflita com ele; agora pula o `npm` quando já existe.
+
 ## 1.41.0
 
 - Codex: a instalação passa a baixar o pacote com retomada, recomeçando de onde parou em vez de baixar tudo de novo, e tolera rede lenta sem desistir.

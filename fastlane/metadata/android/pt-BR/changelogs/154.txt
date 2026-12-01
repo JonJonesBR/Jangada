@@ -1,0 +1,1 @@
+Corrige o erro ao preparar o chat do Codex: o app não tenta mais instalar o npm do Debian quando o Node.js já traz o npm.
