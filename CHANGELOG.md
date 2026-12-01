@@ -1,5 +1,14 @@
 # Novidades
 
+## 1.41.2
+
+- Qwen Code: Atualizar instala a versão atual publicada, corrigindo a reinstalação de uma versão antiga.
+- Codex e chat ACP: reaproveitamento do adaptador e do Codex instalados, login pelo chat e recuperação de downloads inválidos. A instalação libera o arquivo baixado após concluir.
+- Linux: downloads interrompidos podem continuar de onde pararam.
+- Chat: copiar texto de mensagens enviadas, melhorias na busca e exclusão do histórico do Claude e histórico ACP com menos fragmentos de continuações automáticas.
+- Terminais: reutilização restrita a trabalhos ativos do mesmo agente e da mesma pasta.
+- Mudanças: tratamento de caminhos literais e erros nos diffs do Git.
+
 ## 1.41.1
 
 - Chat do Codex (e de outros agentes que usam adaptador): corrige o erro "Não consegui preparar o chat" quando o Node.js vem do NodeSource. O app tentava instalar o `npm` do Debian, que conflita com ele; agora pula o `npm` quando já existe.

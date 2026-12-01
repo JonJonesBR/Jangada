@@ -1,0 +1,6 @@
+- Qwen Code: Atualizar instala a versão atual publicada, corrigindo a reinstalação de uma versão antiga.
+- Codex e chat ACP: reaproveitamento do adaptador e do Codex instalados, login pelo chat e recuperação de downloads inválidos. A instalação libera o arquivo baixado após concluir.
+- Linux: downloads interrompidos podem continuar de onde pararam.
+- Chat: copiar texto de mensagens enviadas, melhorias na busca e exclusão do histórico do Claude e histórico ACP com menos fragmentos de continuações automáticas.
+- Terminais: reutilização restrita a trabalhos ativos do mesmo agente e da mesma pasta.
+- Mudanças: tratamento de caminhos literais e erros nos diffs do Git.

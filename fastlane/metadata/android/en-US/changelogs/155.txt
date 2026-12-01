@@ -1,0 +1,6 @@
+- Qwen Code: Update installs the current published version instead of reinstalling an older version.
+- Codex and ACP chat: reuse the installed adapter and Codex CLI, sign in from chat, and recover from invalid downloads. Installation removes the downloaded archive upon completion.
+- Linux: interrupted downloads can resume where they stopped.
+- Chat: copy text from sent messages, improved Claude history search and deletion, and fewer automatic continuation fragments in ACP history.
+- Terminals: reuse is limited to active jobs for the same agent and folder.
+- Changes: handle literal paths and Git diff errors.
