@@ -597,10 +597,14 @@ class SettingsActivity : JangadaActivity() {
                 .setMessage(R.string.backup_restore_message)
                 .setPositiveButton(R.string.backup_import) { _, _ ->
                     val progress = AlertDialog.Builder(this).setMessage(R.string.backup_restoring).setCancelable(false).show()
-                    ServiceCloser {
+                    ServiceCloser { resetService, resetToken ->
                         runCatching { progress.dismiss() }
                         runBackupTask(R.string.backup_restoring, {
-                            Backup.restore(this, uri)
+                            try {
+                                Backup.restore(this, uri)
+                            } finally {
+                                if (resetService != null) resetService.resumeCallServerAfterReset(resetToken)
+                            }
                             getString(R.string.backup_restored)
                         })
                     }.start()
@@ -695,7 +699,7 @@ class SettingsActivity : JangadaActivity() {
     /** Fecha tudo, apaga o Linux e volta para a tela de preparação. */
     private fun reinstallLinux() {
         val progress = AlertDialog.Builder(this).setMessage(R.string.settings_erasing).setCancelable(false).show()
-        ServiceCloser {
+        ServiceCloser { resetService, resetToken ->
             val linux = LinuxEnv(this)
             thread(name = "linux-erase") {
                 linux.clearMarkers()
@@ -703,6 +707,7 @@ class SettingsActivity : JangadaActivity() {
                 runOnUiThread {
                     runCatching { progress.dismiss() }
                     Setup.reset()
+                    if (resetService != null) resetService.resumeCallServerAfterReset(resetToken)
                     if (!isDestroyed) {
                         startActivity(Intent(this, SetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK))
                         finish()
@@ -717,13 +722,21 @@ class SettingsActivity : JangadaActivity() {
      * então chama [then], na thread principal. O bind é desfeito uma vez só.
      * [then] roda mesmo se a tela já tiver sido destruída: quem usa a tela checa isDestroyed.
      */
-    private inner class ServiceCloser(private val then: () -> Unit) {
+    private inner class ServiceCloser(private val then: (TerminalService?, Long) -> Unit) {
         private var finished = false
+        private var resetService: TerminalService? = null
+        private var resetToken = 0L
         private val link = ServiceBind(
             applicationContext,
             onConnected = { binder ->
                 val service = (binder as? TerminalService.LocalBinder)?.service
-                if (service == null) done() else service.closeEverything { done() }
+                if (service == null) done() else {
+                    resetService = service
+                    service.closeEverything { token ->
+                        resetToken = token
+                        done()
+                    }
+                }
             },
             onDisconnected = { done() },
         )
@@ -737,7 +750,7 @@ class SettingsActivity : JangadaActivity() {
             if (finished) return
             finished = true
             link.unbind()
-            then()
+            then(resetService, resetToken)
         }
     }
 

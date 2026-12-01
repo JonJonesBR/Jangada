@@ -204,7 +204,11 @@ class TerminalService : Service() {
                     updateNotification()
                 }
             }
-            is Setup.State.Done, is Setup.State.Failed -> finishSetup(state)
+            is Setup.State.Done -> {
+                finishSetup(state)
+                thread(name = "jangada-calls") { ensureCallServer() }
+            }
+            is Setup.State.Failed -> finishSetup(state)
             else -> {}
         }
     }
@@ -322,7 +326,8 @@ class TerminalService : Service() {
     /** Trabalhos de chat abertos, por [chatKey] (um por par agente + pasta). Só a thread principal mexe. */
     val chats = LinkedHashMap<String, ChatSlot>()
     /** Ponte para um agente chamar outro (`jangada-call`); sobe quando o Debian está pronto. */
-    private var callServer: CallServer? = null
+    @Volatile private var callServer: CallServer? = null
+    private val callServerLifecycle = CallServerLifecycle()
 
     /** Põe para dormir os agentes parados quando a memória aperta, ou quando ficam ociosos ou falta vaga. */
     val memoryWatch = MemoryWatch(this)
@@ -526,14 +531,42 @@ class TerminalService : Service() {
     }
 
     /** Sobe a ponte do `jangada-call` se o Debian está pronto e ela ainda não está no ar. */
-    @Synchronized
     private fun ensureCallServer() {
         if (callServer?.isRunning == true) return
-        val linux = LinuxEnv(this)
-        if (!linux.isReady) return
-        val server = CallServer { call -> handleAgentCall(call) }
-        if (!server.start(linux)) Log.w(TAG, "ponte de chamadas não subiu")
-        else callServer = server
+        val token = callServerLifecycle.begin() ?: return
+        var server: CallServer? = null
+        var published = false
+        try {
+            // Another starter may have published after the optimistic check above and before begin().
+            if (callServer?.isRunning == true) return
+            val linux = LinuxEnv(this)
+            if (!linux.isReady) return
+            server = CallServer { call -> handleAgentCall(call) }
+            if (!server.start(linux) { callServerLifecycle.isCurrent(token) }) Log.w(TAG, "ponte de chamadas não subiu")
+            else published = callServerLifecycle.publish(token) { callServer = server }
+        } finally {
+            try {
+                if (!published) server?.let {
+                    runCatching { it.stop(stopAllAgents = false) }
+                    runCatching { it.awaitStopped(5_000) }
+                }
+            } finally {
+                callServerLifecycle.finishStart()
+            }
+        }
+    }
+
+    /** Invalida startups pendentes antes de retirar a ponte publicada. */
+    private fun detachCallServer(permanent: Boolean = false): CallServer? {
+        callServerLifecycle.invalidate(permanent)
+        return callServer.also { callServer = null }
+    }
+
+    /** Chamado pelo fluxo de restauração depois que a extração do Linux terminou. */
+    fun resumeCallServerAfterReset(resetToken: Long) {
+        if (callServerLifecycle.resume(resetToken)) {
+            thread(name = "jangada-calls") { ensureCallServer() }
+        }
     }
 
     /**
@@ -727,8 +760,8 @@ class TerminalService : Service() {
     }
 
     override fun onDestroy() {
-        callServer?.stop()
-        callServer = null
+        val oldCallServer = detachCallServer(permanent = true)
+        if (oldCallServer != null) thread(name = "jangada-call-stop") { oldCallServer.stop(stopAllAgents = false); oldCallServer.awaitStopped(5_000) }
         HeadlessAgent.stopAll()
         lanServer?.stop()
         lanServer = null
@@ -1485,8 +1518,8 @@ class TerminalService : Service() {
     }
 
     private fun exit() {
-        callServer?.stop()
-        callServer = null
+        val oldCallServer = detachCallServer(permanent = true)
+        if (oldCallServer != null) thread(name = "jangada-call-stop") { oldCallServer.stop(stopAllAgents = false); oldCallServer.awaitStopped(5_000) }
         HeadlessAgent.stopAll()
         lanServer?.stop()
         lanServer = null
@@ -1505,10 +1538,9 @@ class TerminalService : Service() {
      * Com [keepLanServer] o servidor LAN continua no ar (restauração feita pelo
      * navegador) e o serviço segue em primeiro plano para o trabalho terminar.
      */
-    fun closeEverything(keepLanServer: Boolean = false, then: () -> Unit) {
-        val activeCall = callServer
-        callServer = null
-        activeCall?.stop()
+    fun closeEverything(keepLanServer: Boolean = false, then: (Long) -> Unit) {
+        val resetToken = callServerLifecycle.invalidate()
+        val activeCall = callServer.also { callServer = null }
         HeadlessAgent.stopAll()
         if (!keepLanServer) {
             lanServer?.stop()
@@ -1526,6 +1558,8 @@ class TerminalService : Service() {
         gone.forEach { it.stop { chatsGone.countDown() } }
         val workers = tasks.values.mapNotNull { it.worker } + clones.values.mapNotNull { it.worker }
         thread(name = "jangada-close") {
+            callServerLifecycle.awaitStart()
+            activeCall?.stop(stopAllAgents = false)
             runCatching { chatsGone.await(5, java.util.concurrent.TimeUnit.SECONDS) }
             runCatching { activeCall?.awaitStopped(5_000) }
             workers.forEach { runCatching { it.join(5_000) } }
@@ -1535,7 +1569,7 @@ class TerminalService : Service() {
             main.post {
                 onExit?.invoke()
                 if (keepLanServer) goForeground() else leaveForegroundIfIdle()
-                then()
+                then(resetToken)
             }
         }
     }

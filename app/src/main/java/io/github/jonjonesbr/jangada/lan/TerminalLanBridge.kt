@@ -522,19 +522,29 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
     }
 
     override fun restoreBackup(input: InputStream, length: Int): JSONObject {
+        var cleanupFinished = false
+        var resetToken = 0L
         try {
             // Como na tela do Android: fecha chats, terminais e instalações antes de extrair.
             // O servidor LAN segue no ar para a resposta chegar ao navegador.
             val closed = CountDownLatch(1)
-            main.post { service.closeEverything(keepLanServer = true) { closed.countDown() } }
+            main.post {
+                service.closeEverything(keepLanServer = true) { token ->
+                    resetToken = token
+                    closed.countDown()
+                }
+            }
             // Pior caso interno: ~5 s por chat/worker + 60 s do cacheCleaner e 60 s do legacyCleanup.
             if (!closed.await(150, TimeUnit.SECONDS)) {
                 return JSONObject().put("ok", false).put("error", service.getString(R.string.lan_error_close_timeout))
             }
+            cleanupFinished = true
             Backup.readArchive(service, input)
             return JSONObject().put("ok", true)
         } catch (e: Exception) {
             return JSONObject().put("ok", false).put("error", e.message ?: e.javaClass.simpleName)
+        } finally {
+            if (cleanupFinished) service.resumeCallServerAfterReset(resetToken)
         }
     }
 
@@ -559,7 +569,7 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         main.postDelayed({
             // O apagar é longo: segura o serviço em primeiro plano até a preparação abrir.
             service.holdForeground()
-            service.closeEverything {
+            service.closeEverything { resetToken ->
                 thread(name = "linux-erase") {
                     try {
                         val linux = LinuxEnv(service)
@@ -568,6 +578,7 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
                     } finally {
                         main.post {
                             Setup.reset()
+                            service.resumeCallServerAfterReset(resetToken)
                             runCatching {
                                 service.startActivity(
                                     Intent(service, SetupActivity::class.java)

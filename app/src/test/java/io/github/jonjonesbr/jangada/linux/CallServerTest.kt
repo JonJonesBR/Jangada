@@ -13,6 +13,7 @@ import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermission
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 class CallServerTest {
@@ -69,6 +70,47 @@ class CallServerTest {
         File(root.toFile(), "root/.config/jangada/call.conf").readLines()
             .filter { '=' in it }
             .associate { it.substringBefore('=') to it.substringAfter('=') }
+
+    @Test
+    fun stoppingOldInstanceDoesNotDeleteNewInstancesConfig() {
+        val old = start { CallServer.Reply(200, "old") }
+        val current = CallServer { CallServer.Reply(200, "current") }
+        assertTrue(current.start(root))
+        server = current
+        val currentToken = conf(root)["token"]
+
+        old.stop(stopAllAgents = false)
+
+        assertEquals(currentToken, conf(root)["token"])
+        assertTrue(current.isRunning)
+    }
+
+    @Test
+    fun delayedOldStartupCannotOverwriteNewInstancesConfig() {
+        val allowed = AtomicBoolean(true)
+        val enteredStart = CountDownLatch(1)
+        val finishStart = CountDownLatch(1)
+        val old = CallServer { CallServer.Reply(200, "old") }
+        var oldStarted = true
+        val worker = thread {
+            oldStarted = old.start(root) {
+                enteredStart.countDown()
+                finishStart.await()
+                allowed.get()
+            }
+        }
+        assertTrue(enteredStart.await(1, TimeUnit.SECONDS))
+        allowed.set(false)
+        finishStart.countDown()
+        worker.join(1_000)
+        assertFalse(worker.isAlive)
+        assertFalse(oldStarted)
+
+        val current = CallServer { CallServer.Reply(200, "current") }
+        assertTrue(current.start(root))
+        server = current
+        assertTrue(File(root.toFile(), "root/.config/jangada/call.conf").isFile)
+    }
 
     @Test
     fun gravaOArquivoDeAcessoComModo600() {

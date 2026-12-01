@@ -68,14 +68,14 @@ class CallServer(private val handle: (Call) -> Reply) {
      * Sobe o servidor, grava o arquivo de acesso e começa a aceitar conexões. Devolve false sem
      * Debian instalado ou se a porta não abriu (o chamador segue sem a ponte).
      */
-    fun start(linux: LinuxEnv): Boolean {
+    fun start(linux: LinuxEnv, mayStart: () -> Boolean = { true }): Boolean {
         if (isRunning) return true
         if (!runCatching { linux.isReady }.getOrDefault(false)) return false
-        return start(linux.rootfs.toPath())
+        return start(linux.rootfs.toPath(), mayStart)
     }
 
     /** Versão testável: sobe sobre o rootfs [root] já pronto. */
-    internal fun start(root: Path): Boolean {
+    internal fun start(root: Path, mayStart: () -> Boolean = { true }): Boolean {
         if (isRunning) return true
         // O IPv4 é pedido explicitamente: no Android getLoopbackAddress() devolve ::1 e o
         // `jangada-call` fala com 127.0.0.1, que não alcançava a ponte. O IPv6 fica só como reserva.
@@ -85,10 +85,23 @@ class CallServer(private val handle: (Call) -> Reply) {
         val secret = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it.toInt() and 0xff) }
         val content = "port=${server.localPort}\nhost=$boundHost\ntoken=$secret\n"
         val file = root.resolve("root/.config/jangada/call.conf")
-        if (runCatching { OpenCodePreset.writeFile(root, file, content) }.getOrNull() == null) {
-            runCatching { server.close() }
-            Log.w(TAG, "não deu para gravar o acesso da ponte")
-            return false
+        synchronized(confLock) {
+            if (!mayStart()) {
+                runCatching { server.close() }
+                return false
+            }
+            if (runCatching { OpenCodePreset.writeFile(root, file, content) }.getOrNull() == null) {
+                runCatching { server.close() }
+                Log.w(TAG, "não deu para gravar o acesso da ponte")
+                return false
+            }
+            if (!mayStart()) {
+                if (runCatching { file.toFile().readLines().any { it == "token=$secret" } }.getOrDefault(false)) {
+                    runCatching { file.toFile().delete() }
+                }
+                runCatching { server.close() }
+                return false
+            }
         }
         token = secret
         host = boundHost
@@ -107,7 +120,7 @@ class CallServer(private val handle: (Call) -> Reply) {
         return true
     }
 
-    fun stop() {
+    fun stop(stopAllAgents: Boolean = true) {
         val toKill: Process?
         val worker: Thread?
         synchronized(activeLock) {
@@ -122,13 +135,20 @@ class CallServer(private val handle: (Call) -> Reply) {
         thread?.interrupt()
         thread = null
         // Sem o arquivo, um `jangada-call` antigo não alcança mais a ponte.
-        conf?.let { runCatching { it.delete() } }
-        conf = null
+        synchronized(confLock) {
+            conf?.let { file ->
+                // Another service instance may already have replaced call.conf. Delete only our token.
+                if (runCatching { file.readLines().any { it == "token=$token" } }.getOrDefault(false)) {
+                    runCatching { file.delete() }
+                }
+            }
+            conf = null
+        }
         token = ""
         host = ""
         toKill?.let { killProcess(it) }
         worker?.interrupt()
-        HeadlessAgent.stopAll()
+        if (stopAllAgents) HeadlessAgent.stopAll()
     }
 
     /** Aguarda o encerramento do worker de chamada em andamento, até [timeoutMs]. */
@@ -240,6 +260,8 @@ class CallServer(private val handle: (Call) -> Reply) {
 
     companion object {
         private const val TAG = "JangadaCalls"
+        /** Protects shared call.conf across overlapping TerminalService instances. */
+        private val confLock = Any()
 
         /** Loopback IPv4: é nele que o `jangada-call` bate por padrão. */
         private const val HOST_IPV4 = "127.0.0.1"
