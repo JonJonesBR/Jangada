@@ -56,6 +56,20 @@ class AgentRecipeTest {
     }
 
     @Test
+    fun codexBaixaOPacoteComRetomada() {
+        // O pacote do Codex tem ~200 MB: o instalador do app usa o curl com retomada.
+        val codex = recipes.single { it.id == "codex" }
+        assertTrue(codex.install.contains("/usr/local/lib/jangada/codex-install.sh"))
+        val script = File("src/main/assets/linux/codex-install.sh").readText()
+        // Retoma de onde parou (-C -) e guarda o parcial para a próxima tentativa.
+        assertTrue(script.contains("-C -"))
+        assertTrue(script.contains("codex-package-"))
+        assertTrue(script.contains(".parcial"))
+        assertTrue(script.contains("--speed-time"))
+        checkSyntax("codex-install.sh", script)
+    }
+
+    @Test
     fun scriptsGeradosSaoBashValido() {
         for (recipe in recipes) {
             for (updating in listOf(false, true)) {

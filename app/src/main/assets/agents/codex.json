@@ -4,7 +4,7 @@
   "name": "Codex",
   "vendor": "OpenAI",
   "command": "codex",
-  "install": "curl -fsSL --connect-timeout 20 --retry 3 --speed-limit 1000 --speed-time 60 https://chatgpt.com/codex/install.sh | sh && { ( [ -x /usr/local/lib/jangada/ensure-chop.sh ] && /usr/local/lib/jangada/ensure-chop.sh ) || true; }",
+  "install": "if [ -x /usr/local/lib/jangada/codex-install.sh ]; then /usr/local/lib/jangada/codex-install.sh; else curl -fsSL --connect-timeout 20 --retry 3 --speed-limit 1000 --speed-time 60 https://chatgpt.com/codex/install.sh | sh; fi && { ( [ -x /usr/local/lib/jangada/ensure-chop.sh ] && /usr/local/lib/jangada/ensure-chop.sh ) || true; }",
   "homepage": "https://github.com/openai/codex",
   "npm": "@openai/codex",
   "instructions": {
@@ -24,5 +24,5 @@
       "npm"
     ]
   },
-  "uninstall": "rm -rf ~/.codex/packages; npm uninstall -g @agentclientprotocol/codex-acp || true"
+  "uninstall": "rm -rf ~/.codex/packages ~/.cache/jangada/codex; npm uninstall -g @agentclientprotocol/codex-acp || true"
 }
