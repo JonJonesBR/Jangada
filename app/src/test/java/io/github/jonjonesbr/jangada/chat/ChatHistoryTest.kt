@@ -4,10 +4,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 
 class ChatHistoryTest {
 
@@ -158,21 +160,169 @@ class ChatHistoryTest {
     }
 
     @Test
+    fun buscaDecodificaEscapesNoAssistenteBlocosEIgnoraEventosInternos() {
+        val assistantLine = """{"type":"assistant","message":{"content":[""" +
+            """{"type":"thinking","thinking":"segredo \\\"oculto\\\""},""" +
+            """{"type":"text","text":"Caf\u00e9 com \"aspas\", barra \\ e\nquebra"},""" +
+            (1..12).joinToString(",") { """{"type":"tool_use","id":"t$it","name":"Bash","input":{"command":"echo \"oculto\""}}""" } +
+            """]}}"""
+        val userArrayLine = """{"type":"user","message":{"content":[{"type":"text","text":"Linha\\ncom\nbarra \\ e \"citação\" \u263A"}]}}"""
+        val sidechain = """{"type":"assistant","isSidechain":true,"message":{"content":[{"type":"text","text":"café sidechain"}]}}"""
+        val command = """{"type":"user","message":{"role":"user","content":"<command-name>/café</command-name>"}}"""
+        val reminder = """{"type":"user","message":{"role":"user","content":"<system-reminder>café interno</system-reminder>"}}"""
+
+        assertNull(ChatHistory.findSnippet(sequenceOf(sidechain, command, reminder, "{json quebrado"), "café", { false }))
+        assertNull(ChatHistory.findSnippet(sequenceOf(assistantLine), "oculto", { false }))
+        assertNull(ChatHistory.findSnippet(sequenceOf(assistantLine), "   ", { false }))
+
+        val assistantHit = ChatHistory.findSnippet(sequenceOf("{quebrado", sidechain, assistantLine), "CAFÉ COM \"aspas\", barra \\ e\nquebra", { false })
+        assertTrue(assistantHit!!.contains("Café com \"aspas\", barra \\ e quebra"))
+
+        val userHit = ChatHistory.findSnippet(sequenceOf(userArrayLine), "\"citação\" ☺", { false })
+        assertTrue(userHit!!.contains("\"citação\" ☺"))
+    }
+
+    @Test
+    fun buscaPreservaOrdemMaisRecenteLimiteECancelamento() {
+        val dir = tmp.newFolder("search-order")
+        File(dir, "sem-match.jsonl").apply {
+            writeText("""{"type":"user","message":{"role":"user","content":"nada relevante"}}""")
+            setLastModified(50_000L)
+        }
+        File(dir, "recente.jsonl").apply {
+            writeText("""{"type":"user","message":{"role":"user","content":"termo alvo recente"}}""")
+            setLastModified(40_000L)
+        }
+        File(dir, "sem-titulo.jsonl").apply {
+            writeText("""{"type":"user","isMeta":true,"message":{"role":"user","content":"termo alvo oculto"}}""")
+            setLastModified(35_000L)
+        }
+        File(dir, "media.jsonl").apply {
+            writeText("""{"type":"user","message":{"role":"user","content":"termo alvo media"}}""")
+            setLastModified(30_000L)
+        }
+        File(dir, "antiga.jsonl").apply {
+            writeText("""{"type":"user","message":{"role":"user","content":"termo alvo antiga"}}""")
+            setLastModified(10_000L)
+        }
+
+        val limited = ChatHistory.searchIn(dir, "termo alvo", limit = 2)
+        assertEquals(listOf("recente", "media"), limited.map { it.conversation.id })
+
+        var reads = 0
+        val cancelledDuringLines = ChatHistory.findSnippet(
+            sequence {
+                reads++
+                yield("""{"type":"user","message":{"role":"user","content":"primeira"}}""")
+                reads++
+                yield("""{"type":"user","message":{"role":"user","content":"termo alvo"}}""")
+            },
+            "termo alvo",
+            cancelled = { reads >= 2 },
+        )
+        assertNull(cancelledDuringLines)
+        assertEquals(2, reads)
+        assertTrue(ChatHistory.searchIn(dir, "termo alvo", cancelled = { true }).isEmpty())
+    }
+
+    @Test
     fun exclusaoTotalEnumeraMaisDeCinquentaEIncluiJsonlSemTitulo() {
-        val dir = tmp.newFolder("delete-many")
-        repeat(55) { index -> File(dir, "sessao-$index.jsonl").writeText("{}") }
+        val parent = tmp.newFolder("claude-projects")
+        val dir = File(parent, "projeto-atual").apply { mkdir() }
+        val otherDir = File(parent, "outro-projeto").apply { mkdir() }
+        val preservedOther = File(otherDir, "manter.jsonl").apply { writeText("""{"type":"user","message":{"role":"user","content":"outro"}}""") }
+
+        repeat(55) { index ->
+            File(dir, "sessao-$index.jsonl").apply {
+                writeText("""{"type":"user","message":{"role":"user","content":"sessão $index"}}""")
+                setLastModified(100_000L + index)
+            }
+        }
+        File(dir, "antiga-fora-do-limite.jsonl").apply {
+            writeText("""{"type":"user","message":{"role":"user","content":"antiga"}}""")
+            setLastModified(1_000L)
+        }
         File(dir, "sem-titulo.jsonl").writeText("{}")
+        File(dir, ".jsonl").writeText("ignorar")
+        File(dir, "sessao-0").apply { mkdir(); File(this, "img.png").writeText("anexo") }
         File(dir, "arquivo-alheio.txt").writeText("preservar")
         File(dir, "nao-e-anexo.jsonl").mkdir()
 
+        assertFalse(ChatHistory.listIn(dir, limit = 50).any { it.id == "antiga-fora-do-limite" })
         val ids = ChatHistory.idsIn(dir)
-        assertEquals(56, ids.size)
-        for (id in ids) assertTrue(ChatHistory.deleteIn(dir, id))
+        assertEquals(57, ids.size)
 
+        val result = ChatHistory.deleteAllIn(dir)
+        assertTrue(result.allDeleted)
+        assertTrue(result.remainingIds.isEmpty())
         assertTrue(ChatHistory.idsIn(dir).isEmpty())
+        assertFalse(File(dir, "sessao-0").exists())
         assertEquals("preservar", File(dir, "arquivo-alheio.txt").readText())
         assertTrue(File(dir, "nao-e-anexo.jsonl").isDirectory)
+        assertTrue(preservedOther.exists())
         assertTrue(ChatHistory.deleteIn(dir, "ja-ausente"))
+    }
+
+    @Test
+    fun exclusaoIndividualPropagaFalhasDeTranscriptEAnexos() {
+        val dir = tmp.newFolder("delete-failures")
+        // Alvo ausente é idempotente.
+        assertTrue(ChatHistory.deleteIn(dir, "inexistente"))
+
+        // Anexos órfãos sem JSONL são removidos.
+        val orphanAttachments = File(dir, "so-anexos").apply { mkdir(); File(this, "a.txt").writeText("x") }
+        assertTrue(ChatHistory.deleteIn(dir, "so-anexos"))
+        assertFalse(orphanAttachments.exists())
+
+        // Falha ao apagar o JSONL (diretório não vazio simula falha garantida mesmo como root).
+        val stuckTranscript = File(dir, "presa.jsonl").apply { mkdir(); File(this, "trava").writeText("x") }
+        assertFalse(ChatHistory.deleteIn(dir, "presa"))
+        assertTrue(stuckTranscript.exists())
+
+        // Falha nos anexos propaga e mantém o JSONL disponível para nova tentativa.
+        val retryTranscript = File(dir, "com-anexo.jsonl").apply { writeText("{}") }
+        val retryAttachments = File(dir, "com-anexo").apply { mkdir(); File(this, "f.png").writeText("x") }
+        try {
+            ChatHistory.deleteIn(dir, "com-anexo") { throw IOException("bloqueado") }
+            fail("Deveria propagar IOException")
+        } catch (_: IOException) {
+        }
+        assertTrue(retryTranscript.exists())
+        assertTrue(retryAttachments.exists())
+        assertTrue(ChatHistory.deleteIn(dir, "com-anexo"))
+        assertFalse(retryTranscript.exists())
+        assertFalse(retryAttachments.exists())
+    }
+
+    @Test
+    fun exclusaoEmLoteTentaRestantesQuandoAlgunsFalham() {
+        val dir = tmp.newFolder("delete-batch-partial")
+        listOf("ok-1", "falha-false", "falha-excecao", "ok-2").forEach { id ->
+            File(dir, "$id.jsonl").writeText("{}")
+        }
+        val attempted = mutableListOf<String>()
+
+        val result = ChatHistory.deleteAllIn(dir) { folder, id ->
+            attempted += id
+            when (id) {
+                "falha-false" -> false
+                "falha-excecao" -> throw IOException("erro simulado")
+                else -> ChatHistory.deleteIn(folder, id)
+            }
+        }
+
+        assertEquals(setOf("ok-1", "falha-false", "falha-excecao", "ok-2"), attempted.toSet())
+        assertFalse(result.allDeleted)
+        assertTrue(result.hadFailure)
+        assertFalse(result.listFailed)
+        assertEquals(setOf("falha-false", "falha-excecao"), result.remainingIds.toSet())
+        assertFalse(File(dir, "ok-1.jsonl").exists())
+        assertFalse(File(dir, "ok-2.jsonl").exists())
+
+        val notADir = tmp.newFile("nao-e-pasta")
+        val listFail = ChatHistory.deleteAllIn(notADir)
+        assertFalse(listFail.allDeleted)
+        assertTrue(listFail.listFailed)
     }
 
     @Test

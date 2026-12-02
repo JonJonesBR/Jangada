@@ -56,6 +56,10 @@ class ClaudeHistoryTest {
     private val fixturesApagar: List<File>
         get() = sessoesFixture + listOf(
             File(conversasRaiz, "regressao-arquivo-alheio.txt"),
+            File(conversasRaiz, "apagar-individual.jsonl"),
+            File(conversasRaiz, "apagar-individual"),
+            File(conversasRaiz, "manter-individual.jsonl"),
+            File(conversasRaiz, "falha-atual.jsonl"),
             File(outraPasta, "preservar.jsonl"),
         )
 
@@ -67,6 +71,7 @@ class ClaudeHistoryTest {
 
     @After
     fun limparFixtures() {
+        if (conversasRaiz.exists()) runCatching { Fs.setMode(conversasRaiz.toPath(), 0b111_101_101) }
         Fs.deleteTree(busca.toPath())
         fixturesApagar.forEach { Fs.deleteTree(it.toPath()) }
     }
@@ -156,6 +161,82 @@ class ClaudeHistoryTest {
             sessoesFixture.forEach { assertFalse("sessão ficou no histórico: ${it.name}", it.exists()) }
             assertEquals("preservar", File(conversasRaiz, "regressao-arquivo-alheio.txt").readText())
             assertTrue("outro trabalho foi alterado", File(outraPasta, "preservar.jsonl").exists())
+        }
+    }
+
+    @Test
+    fun apagarIndividualAtualizaListaERemoveAnexos() {
+        fixturesApagar.forEach { Fs.deleteTree(it.toPath()) }
+        conversasRaiz.mkdirs()
+        val apagarJsonl = File(conversasRaiz, "apagar-individual.jsonl").apply {
+            writeText(linha("Conversa apagar"))
+            setLastModified(2_000_000L)
+        }
+        val apagarAnexos = File(conversasRaiz, "apagar-individual").apply {
+            mkdir()
+            File(this, "anexo.txt").writeText("anexo")
+        }
+        val manterJsonl = File(conversasRaiz, "manter-individual.jsonl").apply {
+            writeText(linha("Conversa manter"))
+            setLastModified(1_000_000L)
+        }
+
+        ChatUi.open(TerminalService.CLAUDE).use {
+            achar(By.res(PKG, "chat_menu"), "O botão de mais opções").click()
+            ChatUi.tap(R.string.chat_menu_history, FAKE)
+            ChatUi.tap(R.string.chat_history_delete_row, FAKE)
+            achar(By.text("Conversa apagar"), "A conversa para apagar").click()
+            ChatUi.tap(R.string.chat_delete, FAKE)
+
+            val deadline = System.currentTimeMillis() + 15_000
+            while ((apagarJsonl.exists() || apagarAnexos.exists()) && System.currentTimeMillis() < deadline) {
+                Thread.sleep(200)
+            }
+            assertFalse("o arquivo da conversa deveria ter sido apagado", apagarJsonl.exists())
+            assertFalse("a pasta de anexos deveria ter sido apagada", apagarAnexos.exists())
+            assertTrue("a outra conversa deveria continuar salva", manterJsonl.exists())
+
+            achar(By.text(context.getString(R.string.chat_history_delete_title)), "A lista de exclusão reaberta")
+            achar(By.text("Conversa manter"), "A conversa mantida na lista")
+            assertTrue(
+                "a conversa apagada não deveria continuar na lista.\nNa tela: ${ChatUi.screenTexts()}",
+                device.findObject(By.text("Conversa apagar")) == null,
+            )
+        }
+    }
+
+    @Test
+    fun falhaAoApagarSessaoAtualMantemNaListaERecuperaChat() {
+        fixturesApagar.forEach { Fs.deleteTree(it.toPath()) }
+        conversasRaiz.mkdirs()
+        val falhaJsonl = File(conversasRaiz, "falha-atual.jsonl").apply {
+            writeText("""{"type":"summary","summary":"Resumo falha"}""" + "\n" + linha("mensagem falha"))
+        }
+
+        val intent = Intent(context, ChatActivity::class.java)
+            .putExtra(ChatActivity.EXTRA_AGENT_ID, TerminalService.CLAUDE)
+            .putExtra(ChatActivity.EXTRA_FOLDER, "")
+            .putExtra(ChatActivity.EXTRA_RESUME, "falha-atual")
+        ActivityScenario.launch<ChatActivity>(intent).use {
+            ChatUi.openAnywayIfAsked()
+            achar(By.res(PKG, "chat_menu"), "O botão de mais opções").click()
+            ChatUi.tap(R.string.chat_menu_history, FAKE)
+            ChatUi.tap(R.string.chat_history_delete_row, FAKE)
+            achar(By.text("Resumo falha"), "A conversa atual na lista de exclusão").click()
+
+            Fs.setMode(conversasRaiz.toPath(), 0b101_101_101)
+            try {
+                ChatUi.tap(R.string.chat_delete, FAKE)
+                achar(By.text(context.getString(R.string.chat_history_delete_title)), "A lista de exclusão após falha")
+                achar(By.text("Resumo falha"), "A conversa que falhou ainda na lista")
+                assertTrue("o arquivo não apagado deveria continuar no disco", falhaJsonl.exists())
+            } finally {
+                Fs.setMode(conversasRaiz.toPath(), 0b111_101_101)
+            }
+
+            device.pressBack()
+            ChatUi.openAnywayIfAsked(waitMs = 2_000)
+            achar(By.res(PKG, "chat_input"), "A caixa do chat recuperada após fechar a sessão")
         }
     }
 

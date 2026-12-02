@@ -147,8 +147,10 @@ internal class HistoryFlow(private val activity: ChatActivity) {
         val rows = conversations.map { conversation ->
             Sheet.Row(title = conversation.title, destructive = true) {
                 confirmDelete(conversation, conversation.id == engine?.sessionId) { deleted ->
-                    if (deleted) conversations.remove(conversation)
-                    activity.runOnUiThread { if (!activity.isDestroyed) showDeleteHistory(conversations) }
+                    activity.runOnUiThread {
+                        if (deleted) conversations.remove(conversation)
+                        if (!activity.isDestroyed) showDeleteHistory(conversations)
+                    }
                 }
             }
         }
@@ -169,19 +171,14 @@ internal class HistoryFlow(private val activity: ChatActivity) {
                 svc.closeChat(agentId, folder) {
                     thread(name = "chat-delete-all") {
                         // Enumera após fechar o chat: inclui sessões antigas, sem título e fora do limite da UI.
-                        val historyDir = ChatHistory.dir(linux, cwd)
-                        val initialIds = runCatching { ChatHistory.idsIn(historyDir) }
-                        val ids = initialIds.getOrDefault(emptyList())
-                        var failed = initialIds.isFailure
-                        for (id in ids) {
-                            val deleted = runCatching { ChatHistory.delete(linux, cwd, id) }.getOrDefault(false)
-                            if (!deleted) failed = true
-                        }
-                        val finalIds = runCatching { ChatHistory.idsIn(historyDir) }
-                        if (finalIds.isFailure || finalIds.getOrDefault(emptyList()).isNotEmpty()) failed = true
+                        val result = ChatHistory.deleteAll(linux, cwd)
                         activity.runOnUiThread {
                             if (activity.isDestroyed) return@runOnUiThread
-                            Toast.makeText(activity, if (!failed) R.string.chat_history_deleted_all else R.string.chat_history_delete_all_failed, Toast.LENGTH_LONG).show()
+                            Toast.makeText(
+                                activity,
+                                if (result.allDeleted) R.string.chat_history_deleted_all else R.string.chat_history_delete_all_failed,
+                                Toast.LENGTH_LONG,
+                            ).show()
                             activity.withRoom(svc) { activity.attach(svc.openChat(agentId, folder = folder, restart = true)) }
                         }
                     }

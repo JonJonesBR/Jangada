@@ -1,10 +1,13 @@
 package io.github.jonjonesbr.jangada.chat
 
+import io.github.jonjonesbr.jangada.linux.Fs
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.Workspace
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
+import java.nio.file.Path
 
 /**
  * Conversas anteriores do Claude Code numa pasta de trabalho ([cwd], caminho
@@ -54,11 +57,11 @@ object ChatHistory {
     /** IDs de todos os JSONL, sem limite de UI nem exigir título legível. */
     internal fun idsIn(folder: File): List<String> {
         if (!folder.exists()) return emptyList()
-        val entries = folder.listFiles() ?: throw java.io.IOException("Cannot list history directory")
+        val entries = folder.listFiles() ?: throw IOException("Cannot list history directory")
         return entries
             .asSequence()
-            .filter { it.isFile && it.name.endsWith(".jsonl") }
-            .map { it.name.removeSuffix(".jsonl") }
+            .filter { it.isFile && it.name.endsWith(JSONL_EXT) && it.name.length > JSONL_EXT.length }
+            .map { it.name.removeSuffix(JSONL_EXT) }
             .toList()
     }
 
@@ -76,10 +79,19 @@ object ChatHistory {
         query: String,
         limit: Int = 30,
         cancelled: () -> Boolean = { false },
+    ): List<Match> = searchIn(dir(linux, cwd), query, limit, cancelled)
+
+    /** Mesmo que [search], a partir da pasta das conversas (separado para os testes). */
+    internal fun searchIn(
+        folder: File,
+        query: String,
+        limit: Int = 30,
+        cancelled: () -> Boolean = { false },
     ): List<Match> {
+        if (limit <= 0 || query.trim().isEmpty() || cancelled()) return emptyList()
         val results = mutableListOf<Match>()
-        val files = (dir(linux, cwd).listFiles() ?: emptyArray())
-            .filter { it.name.endsWith(".jsonl") && it.length() > 0 }
+        val files = (folder.listFiles() ?: emptyArray())
+            .filter { it.isFile && it.name.endsWith(JSONL_EXT) && it.length() > 0 }
             // Mesma regra de [list]: a data é lida uma vez, para a ordenação ser estável.
             .map { it to it.lastModified() }
             .sortedByDescending { it.second }
@@ -90,7 +102,7 @@ object ChatHistory {
                 if (snippet != null) {
                     val title = title(file)
                     if (title != null) {
-                        results += Match(Conversation(file.name.removeSuffix(".jsonl"), title, modified), snippet)
+                        results += Match(Conversation(file.name.removeSuffix(JSONL_EXT), title, modified), snippet)
                     }
                 }
             }
@@ -100,9 +112,10 @@ object ChatHistory {
 
     /** Primeiro trecho de uma mensagem (do usuário ou do agente) que contém [query]; null se não achar. */
     internal fun findSnippet(lines: Sequence<String>, query: String, cancelled: () -> Boolean): String? {
+        if (query.trim().isEmpty()) return null
         for (line in lines) {
             if (cancelled()) return null
-            for (item in parse(sequenceOf(line), MAX_ITEMS_PER_LINE)) {
+            for (item in parse(sequenceOf(line), Int.MAX_VALUE)) {
                 val text = when (item) {
                     is ChatItem.User -> item.text
                     is ChatItem.Assistant -> item.text
@@ -213,21 +226,60 @@ object ChatHistory {
         return loaded.toList()
     }
 
+    internal class DeleteAllResult(
+        val remainingIds: List<String>,
+        val listFailed: Boolean,
+        val hadFailure: Boolean,
+    ) {
+        val allDeleted: Boolean get() = !listFailed && !hadFailure && remainingIds.isEmpty()
+    }
+
     /** Apaga uma conversa (o arquivo e a pasta de anexos que o Claude cria com o mesmo id). */
     fun delete(linux: LinuxEnv, cwd: String, id: String): Boolean = deleteIn(dir(linux, cwd), id)
 
     /** Exclui JSONL e anexos; ausente é sucesso idempotente, falhas propagam ou retornam false. */
-    internal fun deleteIn(dir: File, id: String): Boolean {
+    internal fun deleteIn(
+        dir: File,
+        id: String,
+        deleteTree: (Path) -> Unit = Fs::deleteTree,
+    ): Boolean {
         require(id.isNotBlank() && id != "." && id != ".." && '/' !in id && '\\' !in id)
-        val transcript = File(dir, "$id.jsonl")
+        val transcript = File(dir, "$id$JSONL_EXT")
         val attachments = File(dir, id)
         // Só a pasta convencional é anexo; um arquivo homônimo pode ser alheio.
-        if (io.github.jonjonesbr.jangada.linux.Fs.isDir(attachments.toPath())) {
-            io.github.jonjonesbr.jangada.linux.Fs.deleteTree(attachments.toPath())
+        if (Fs.isDir(attachments.toPath())) {
+            deleteTree(attachments.toPath())
         }
         // Mantém o JSONL disponível para nova tentativa se a remoção dos anexos falhar.
-        if (transcript.exists() && !transcript.delete()) return false
-        return !transcript.exists() && !io.github.jonjonesbr.jangada.linux.Fs.isDir(attachments.toPath())
+        if (Fs.exists(transcript.toPath()) && !transcript.delete()) return false
+        return !Fs.exists(transcript.toPath()) && !Fs.isDir(attachments.toPath())
+    }
+
+    internal fun deleteAll(linux: LinuxEnv, cwd: String): DeleteAllResult =
+        deleteAllIn(dir(linux, cwd))
+
+    /**
+     * Enumera todos os JSONL de [folder] e tenta apagar cada um (sem parar em falhas).
+     * Confere o que restou na pasta ao final para não confirmar sucesso quando algo permanece.
+     */
+    internal fun deleteAllIn(
+        folder: File,
+        deleteEntry: (File, String) -> Boolean = { dir, id -> deleteIn(dir, id) },
+    ): DeleteAllResult {
+        val initial = runCatching { idsIn(folder) }
+        val ids = initial.getOrDefault(emptyList())
+        var hadFailure = initial.isFailure
+        for (id in ids) {
+            val deleted = runCatching { deleteEntry(folder, id) }.getOrDefault(false)
+            if (!deleted) hadFailure = true
+        }
+        val finalIds = runCatching { idsIn(folder) }
+        val remaining = finalIds.getOrDefault(emptyList())
+        return DeleteAllResult(
+            remainingIds = remaining,
+            listFailed = initial.isFailure || finalIds.isFailure,
+            hadFailure = hadFailure,
+        )
     }
 
     /** Resumo gravado pelo Claude ou a primeira mensagem do usuário. */
@@ -273,7 +325,6 @@ object ChatHistory {
         return INTERNAL_MARKERS.any { trimmed.startsWith(it) }
     }
 
+    private const val JSONL_EXT = ".jsonl"
     private const val MAX_LINES = 60
-    /** Mensagens lidas de cada linha na busca (uma linha tem uma mensagem, às vezes com vários blocos). */
-    private const val MAX_ITEMS_PER_LINE = 10
 }
