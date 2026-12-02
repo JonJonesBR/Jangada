@@ -1,7 +1,6 @@
 package io.github.jonjonesbr.jangada
 
 import android.app.AlertDialog
-import android.app.Dialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -15,7 +14,6 @@ import android.os.SystemClock
 import android.text.Editable
 import android.text.TextWatcher
 import android.text.format.DateUtils
-import android.text.format.Formatter
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -46,17 +44,22 @@ import io.github.jonjonesbr.jangada.chat.ModeText
 import io.github.jonjonesbr.jangada.chat.Attachment
 import io.github.jonjonesbr.jangada.chat.AttachmentTooLargeException
 import io.github.jonjonesbr.jangada.chat.AutoCompact
-import io.github.jonjonesbr.jangada.chat.AgyEconomy
-import io.github.jonjonesbr.jangada.chat.CodeMode
+import io.github.jonjonesbr.jangada.chat.AppCommand
+import io.github.jonjonesbr.jangada.chat.ChatSettingsFlow
+import io.github.jonjonesbr.jangada.chat.CommandSuggestion
+import io.github.jonjonesbr.jangada.chat.JobSwitcherFlow
+import io.github.jonjonesbr.jangada.chat.SlashSendAction
+import io.github.jonjonesbr.jangada.chat.classifySlashSend
+import io.github.jonjonesbr.jangada.chat.claudeLaunchScript as wrapClaudeLaunchScript
+import io.github.jonjonesbr.jangada.chat.commandLabel
+import io.github.jonjonesbr.jangada.chat.planAnnouncements
+import io.github.jonjonesbr.jangada.chat.resolveClaudeCodeMode
+import io.github.jonjonesbr.jangada.chat.resolveModelChip
+import io.github.jonjonesbr.jangada.chat.shouldConfirmHighRisk
+import io.github.jonjonesbr.jangada.chat.suggestionsFor as computeCommandSuggestions
+import io.github.jonjonesbr.jangada.chat.toolMark
 import io.github.jonjonesbr.jangada.chat.Conciseness
 import io.github.jonjonesbr.jangada.chat.ContextUsage
-import io.github.jonjonesbr.jangada.chat.OpenCodeEconomy
-import io.github.jonjonesbr.jangada.chat.codeModeText
-import io.github.jonjonesbr.jangada.chat.concisenessText
-import io.github.jonjonesbr.jangada.chat.openCodeEconomyText
-import io.github.jonjonesbr.jangada.chat.agyEconomyText
-import io.github.jonjonesbr.jangada.chat.autoCompactShort
-import io.github.jonjonesbr.jangada.chat.autoCompactText
 import io.github.jonjonesbr.jangada.chat.PlanLimits
 import io.github.jonjonesbr.jangada.chat.PlanLimitsParser
 import io.github.jonjonesbr.jangada.chat.PlanLimitsStore
@@ -79,29 +82,18 @@ import io.github.jonjonesbr.jangada.chat.HistoryFlow
 import io.github.jonjonesbr.jangada.chat.OpenCodeDialogs
 import io.github.jonjonesbr.jangada.chat.OpenCodeStats
 import io.github.jonjonesbr.jangada.chat.WorktreeFlow
-import io.github.jonjonesbr.jangada.chat.ChatState
 import io.github.jonjonesbr.jangada.chat.ChatView
 import io.github.jonjonesbr.jangada.chat.Markdown
-import io.github.jonjonesbr.jangada.chat.chatState
 import io.github.jonjonesbr.jangada.chat.PermissionOption
 import io.github.jonjonesbr.jangada.chat.PermissionRisk
 import io.github.jonjonesbr.jangada.chat.SlashCommand
-import io.github.jonjonesbr.jangada.chat.ToolState
 import io.github.jonjonesbr.jangada.chat.ToolText
-import io.github.jonjonesbr.jangada.chat.friendlyModel
 import io.github.jonjonesbr.jangada.linux.Git
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.OpenCodeAuth
 import io.github.jonjonesbr.jangada.linux.Workspace
-import io.github.jonjonesbr.jangada.linux.Worktrees
 import io.github.jonjonesbr.jangada.ui.ServiceBind
 import io.github.jonjonesbr.jangada.ui.Sheet
-import io.github.jonjonesbr.jangada.ui.askCloneRepo
-import io.github.jonjonesbr.jangada.ui.askNewProject
-import io.github.jonjonesbr.jangada.ui.askWorktreeName
-import io.github.jonjonesbr.jangada.ui.showCloneFailure
-import io.github.jonjonesbr.jangada.ui.showCloneProgress
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Collections
 import java.util.Date
@@ -151,11 +143,12 @@ class ChatActivity : JangadaActivity() {
     private lateinit var attachmentsRow: LinearLayout
     private lateinit var prepareActions: LinearLayout
     private lateinit var sendButton: View
-    private lateinit var settings: AppSettings
+    internal lateinit var settings: AppSettings
     internal lateinit var linux: LinuxEnv
     internal lateinit var agentId: String
         private set
-    private var recipe: AgentRecipe? = null
+    internal var recipe: AgentRecipe? = null
+        private set
     private val adapter = ChatAdapter(this)
     private val handler = Handler(Looper.getMainLooper())
 
@@ -186,7 +179,8 @@ class ChatActivity : JangadaActivity() {
 
     internal var service: TerminalService? = null
     /** A tela está iniciada (entre onStart e onStop). */
-    private var started = false
+    internal var started = false
+        private set
     /** A tela está em primeiro plano (entre onResume e onPause). */
     private var resumed = false
     /** Turno em andamento na última leitura da conversa (para ver o fim do turno). */
@@ -200,22 +194,21 @@ class ChatActivity : JangadaActivity() {
     /** Um pedido de abrir o chat (feito ao ligar no serviço) espera o adaptador ficar pronto. */
     private var opening = false
     /** Invalida continuações quando a tela para ou troca de vínculo. */
-    private var lifecycleEpoch = 0
-    /** As pastas dos ajustes estão sendo lidas (evita abrir o diálogo duas vezes). */
-    private var loadingSettings = false
+    internal var lifecycleEpoch = 0
+        private set
 
     /** Diálogos do OpenCode (contas, chaves e consumo), fora desta tela; ver [OpenCodeDialogs]. */
-    private val openCode = OpenCodeDialogs(this)
+    internal val openCode = OpenCodeDialogs(this)
     /** Trabalho isolado desta tela (encerrar, juntar, descartar e tirar); fora desta tela, ver [WorktreeFlow]. */
-    private val worktrees = WorktreeFlow(this)
+    internal val worktrees = WorktreeFlow(this)
     /** Histórico de conversas (lista, busca e apagar), fora desta tela; ver [HistoryFlow]. */
-    private val history = HistoryFlow(this)
+    internal val history = HistoryFlow(this)
     /** "Continuar com outro agente" (resumo para outro agente da mesma pasta); ver [HandoffFlow]. */
-    private val handoff = HandoffFlow(this)
-    /** Diálogo "já há agentes demais" aberto (evita abrir dois). */
-    private var jobsFullDialog: Dialog? = null
-    /** Painel de pouca memória aberto (evita abrir dois). */
-    private var memoryLowDialog: Dialog? = null
+    internal val handoff = HandoffFlow(this)
+    /** Menu (⋮), ajustes da conversa e chips de modo/modelo/visualização; ver [ChatSettingsFlow]. */
+    internal val chatSettings = ChatSettingsFlow(this)
+    /** Troca de trabalhos/pastas e controle de vagas/memória; ver [JobSwitcherFlow]. */
+    internal val jobSwitcher = JobSwitcherFlow(this)
     /** Pasta do trabalho desta tela (nome dentro de ~/projetos; "" = a raiz); validada em onCreate. */
     internal var folder = ""
         private set
@@ -230,7 +223,8 @@ class ChatActivity : JangadaActivity() {
     /** Número da leitura de mudanças mais nova: resultado de uma leitura anterior é descartado. */
     private var changesGeneration = 0
     /** O branch e o repositório de origem da pasta já foram lidos (o menu espera por isso). */
-    private var folderInfoRead = false
+    internal var folderInfoRead = false
+        private set
     /** busy do último redesenho (a contagem de mudanças é relida quando o turno acaba). */
     private var changesBusy = false
     /** Tela baixa (teclado aberto ou paisagem): os atalhos saem e a faixa de permissão encolhe. */
@@ -275,28 +269,14 @@ class ChatActivity : JangadaActivity() {
     /** Sugestões de comandos "/" (do app e do agente), acima da caixa de texto. */
     private var commandPopup: ListPopupWindow? = null
     /** Sugestões que o popup mostra agora (mesma ordem da lista). */
-    private var commandMatches: List<Suggestion> = emptyList()
-
-    /** Comandos "/" que o próprio app atende (além dos do agente); o popup os põe primeiro. */
-    private enum class AppCommand(val command: String, val descRes: Int) {
-        NEW("new", R.string.chat_cmd_new),
-        CLEAR("clear", R.string.chat_cmd_clear),
-        RESET("reset", R.string.chat_cmd_reset),
-        RESUME("resume", R.string.chat_cmd_resume),
-        COMPACT("compact", R.string.chat_cmd_compact),
-    }
-
-    /** Uma linha do popup: um comando do app ou um comando do agente (o outro fica nulo). */
-    private data class Suggestion(val label: String, val app: AppCommand?, val agent: SlashCommand?)
+    private var commandMatches: List<CommandSuggestion> = emptyList()
 
     internal val isClaude get() = agentId == TerminalService.CLAUDE
     internal val agentName get() = recipe?.name ?: getString(R.string.chat_title)
     /** Pasta de trabalho do chat (caminho dentro do Debian). */
     internal val chatCwd: String get() = engine?.cwd ?: Workspace.path(folder)
     /** Chave do trabalho desta tela (agente + pasta), como no serviço. */
-    private val chatKey: String get() = TerminalService.chatKey(agentId, folder)
-    /** Nomes dos agentes pelo id (o catálogo é lido uma vez, para as linhas de trabalho). */
-    private val agentNames by lazy { AgentCatalog.load(this).associate { it.id to it.name } }
+    internal val chatKey: String get() = TerminalService.chatKey(agentId, folder)
     /** Rascunhos da caixa de texto, um por trabalho (o texto não enviado sobrevive a sair da tela). */
     private val drafts by lazy { ChatDrafts(this) }
     private val limitsStore by lazy { PlanLimitsStore(this) }
@@ -392,15 +372,15 @@ class ChatActivity : JangadaActivity() {
             io.github.jonjonesbr.jangada.ui.LanAccessSheet.show(this, svc, chatKey = chatKey) { updateLanButton() }
         }
         findViewById<View>(R.id.chat_terminal).setOnClickListener { switchToTerminal() }
-        findViewById<View>(R.id.chat_menu).setOnClickListener { showMenu() }
+        findViewById<View>(R.id.chat_menu).setOnClickListener { chatSettings.showMenu() }
         continueChip.setOnClickListener { sendAwake(getString(R.string.chat_continue_prompt)) }
         // Agente e pasta formam um só alvo de toque: tocar abre os trabalhos (trocar de pasta ou de agente).
-        titleBlock.setOnClickListener { showJobs() }
-        chipFolder.setOnClickListener { showJobs() }
+        titleBlock.setOnClickListener { jobSwitcher.showJobs() }
+        chipFolder.setOnClickListener { jobSwitcher.showJobs() }
         chipModel.setOnClickListener { showModelSheet() }
-        chipMode.setOnClickListener { showModeSheet() }
-        chipCodeMode.setOnClickListener { chooseCodeMode() }
-        chipView.setOnClickListener { chooseView() }
+        chipMode.setOnClickListener { chatSettings.showModeSheet() }
+        chipCodeMode.setOnClickListener { chatSettings.chooseCodeMode() }
+        chipView.setOnClickListener { chatSettings.chooseView() }
         chipContext.setOnClickListener { engine?.let { showContextSheet(it) } }
         chipLimits.setOnClickListener { showLimitsSheet() }
         chipChanges.setOnClickListener { openChanges() }
@@ -535,10 +515,7 @@ class ChatActivity : JangadaActivity() {
         started = false
         lifecycleEpoch++
         opening = false
-        jobsFullDialog?.dismiss()
-        jobsFullDialog = null
-        memoryLowDialog?.dismiss()
-        memoryLowDialog = null
+        jobSwitcher.onStop()
         service?.let { if (it.screenLinkOpener === linkOpener) it.screenLinkOpener = null }
         service?.removeSessionsListener(lanSessionsListener)
         engine?.onChanged = null
@@ -546,8 +523,6 @@ class ChatActivity : JangadaActivity() {
         connection.unbind()
         service = null
         updateLanButton()
-        loadingJobs = false
-        jobsGen++
         super.onStop()
     }
 
@@ -654,8 +629,7 @@ class ChatActivity : JangadaActivity() {
             service?.removeSessionsListener(lanSessionsListener)
             service = null
             updateLanButton()
-            loadingJobs = false
-            jobsGen++
+            jobSwitcher.cancelLoading()
         },
     )
 
@@ -679,135 +653,10 @@ class ChatActivity : JangadaActivity() {
     }
 
     /**
-     * Roda [open] se este trabalho pode abrir. Um par que já tem chat sempre pode; um novo
-     * precisa de vaga (um agente parado pode dormir para liberá-la). Sem vaga, mostra os
-     * trabalhos abertos para dormir ou fechar um antes. Com vaga, um agente novo ainda confere
-     * a memória do celular (ver [checkMemory]).
+     * Roda [open] se este trabalho pode abrir (vaga e memória). Delegado ao [JobSwitcherFlow]
+     * e mantido aqui como ponto único para os fluxos que abrem/reabrem o chat.
      */
-    internal fun withRoom(svc: TerminalService, open: () -> Unit) {
-        val epoch = lifecycleEpoch
-        val guardedOpen = {
-            if (started && service === svc && lifecycleEpoch == epoch && !isFinishing && !isDestroyed) {
-                if (svc.folderBusy(folder)) {
-                    Toast.makeText(this, R.string.projects_folder_busy, Toast.LENGTH_LONG).show()
-                    finish()
-                } else open()
-            }
-        }
-        // A pasta do trabalho isolado está saindo: nenhum chat novo nela.
-        if (worktrees.removing) return
-        // Par rodando é substituído (não soma) e par dormindo só acorda: nenhum deles sobe agente novo.
-        val existing = svc.chat(agentId, folder)
-        val startsNew = existing?.running != true && existing?.asleep != true
-        // Sem vaga, um parado dorme para liberá-la (freeSlotFor): troca um por outro, sem somar
-        // agente, como ao escolher na lista de [showJobsFull]. Aí a memória não é conferida.
-        val hadRoom = svc.canOpenChat(agentId, folder)
-        when {
-            !svc.makeRoomFor(agentId, folder) -> showJobsFull(svc, guardedOpen)
-            startsNew && hadRoom -> checkMemory(svc, guardedOpen)
-            else -> guardedOpen()
-        }
-    }
-
-    /**
-     * Confere a memória antes de subir um agente novo. Com folga e memória de sobra para o pico que o
-     * agente costuma usar (ou sem histórico dele), abre direto; senão mostra o painel de [showMemoryLow]
-     * e o usuário decide.
-     */
-    private fun checkMemory(svc: TerminalService, open: () -> Unit) {
-        val info = svc.memoryWatch.memoryInfo()
-        val usable = (info.availMem - info.threshold).coerceAtLeast(0L)
-        val peak = svc.memoryWatch.peaks.typicalBytes(agentId)
-        val level = MemoryPolicy.level(info.availMem, info.threshold, info.lowMemory)
-        if (level == MemoryPolicy.Level.OK && (peak == null || usable >= peak)) {
-            open()
-            return
-        }
-        val size = { bytes: Long -> Formatter.formatShortFileSize(this, bytes) }
-        // O texto do pico só quando é ele que não cabe; com o pico cabendo e o nível apertado, o aviso geral.
-        val message = if (peak != null && usable < peak) {
-            getString(R.string.memory_low_text_peak, size(usable), agentNameOf(agentId), size(peak))
-        } else {
-            getString(R.string.memory_low_text, size(info.availMem))
-        }
-        showMemoryLow(svc, message, open)
-    }
-
-    /**
-     * Painel de pouca memória: pôr os parados para dormir e abrir (só aparece se há quem dorme), ou
-     * abrir mesmo assim. Cancelar sai desta tela se ela não tem conversa para mostrar.
-     */
-    private fun showMemoryLow(svc: TerminalService, message: String, open: () -> Unit) {
-        if (memoryLowDialog?.isShowing == true) return
-        val rows = mutableListOf<Sheet.Row>()
-        if (svc.memoryWatch.idleCandidates(chatKey) > 0) {
-            rows += Sheet.Row(
-                title = getString(R.string.memory_low_sleep_open),
-                description = getString(R.string.memory_low_sleep_open_desc),
-            ) {
-                svc.memoryWatch.sleepIdleNow(chatKey)
-                if (!isDestroyed) open()
-            }
-        }
-        rows += Sheet.Row(
-            title = getString(R.string.memory_low_open),
-            description = getString(R.string.memory_low_open_desc),
-        ) {
-            if (!isDestroyed) open()
-        }
-        val dialogEpoch = lifecycleEpoch
-        memoryLowDialog = Sheet(this)
-            .title(getString(R.string.memory_low_title))
-            .message(message)
-            .rows(rows)
-            .onDismiss { if (lifecycleEpoch == dialogEpoch && engine == null) finish() }
-            .show()
-    }
-
-    /**
-     * Já há [TerminalService.maxChats] agentes rodando (ou mais). Tocar num deles o põe para dormir (a conversa
-     * continua na lista) ou, se ele não pode dormir, o fecha; então [open] roda. Cancelar (ou voltar)
-     * sai desta tela se ela não tem conversa para mostrar.
-     */
-    private fun showJobsFull(svc: TerminalService, open: () -> Unit) {
-        // A tela que para e volta pede de novo: um painel só.
-        if (jobsFullDialog?.isShowing == true) return
-        // Só os que rodam: um trabalho parado não ocupa vaga.
-        val rows = svc.runningChats().map { slot ->
-            // Dormir só vale com como retomar a conversa e sem turno em andamento.
-            val canSleep = slot.chat.canResume && chatState(slot.chat) == ChatState.READY
-            Sheet.Row(
-                title = jobName(agentNameOf(slot.agentId), slot.folder),
-                value = stateText(this, chatState(slot.chat)),
-                description = getString(if (canSleep) R.string.sheet_desc_sleep_job else R.string.sheet_desc_close_job),
-                destructive = !canSleep,
-            ) {
-                val slept = slot.chat.sleep()
-                if (slept) {
-                    if (!isDestroyed) open()
-                } else if (!canSleep) {
-                    svc.closeChat(slot.agentId, slot.folder) {
-                        if (!isDestroyed) open()
-                    }
-                }
-                // Podia dormir e não dormiu (o agente ficou ocupado depois de a lista abrir): não fecha,
-                // para não perder o turno. A lista da tela inicial mostra o estado de novo.
-            }
-        }
-        // Cancelar, voltar ou tocar fora (sem escolher trabalho) sai desta tela se ela não tem conversa.
-        // O título conta os que rodam, não o limite: se o limite baixou nos ajustes, podem ser mais.
-        val running = rows.size
-        val dialogEpoch = lifecycleEpoch
-        jobsFullDialog = Sheet(this)
-            .title(resources.getQuantityString(R.plurals.chat_jobs_full_title, running, running))
-            .message(getString(R.string.chat_jobs_full))
-            .rows(rows)
-            .onDismiss { if (lifecycleEpoch == dialogEpoch && engine == null) finish() }
-            .show()
-    }
-
-    /** Nome do agente pelo id (para as linhas de trabalho); o catálogo é lido uma vez. */
-    private fun agentNameOf(id: String): String = agentNames[id] ?: getString(R.string.chat_title)
+    internal fun withRoom(svc: TerminalService, open: () -> Unit) = jobSwitcher.withRoom(svc, open)
 
     /**
      * Alguns agentes falam ACP por um adaptador separado (como o Codex). Na
@@ -945,23 +794,12 @@ class ChatActivity : JangadaActivity() {
             .show()
     }
 
-    /**
-     * Marca de uma ação: … em andamento, ✕ se falhou, – se cancelada ou recusada (o usuário parou),
-     * ✓ se terminou.
-     */
-    private fun toolMark(tool: ChatItem.Tool) = when {
-        tool.state == ToolState.FAILED -> "✕"
-        tool.state == ToolState.CANCELLED || tool.state == ToolState.REJECTED -> "–"
-        tool.done -> "✓"
-        else -> "…"
-    }
-
     /** Rótulo humano da ferramenta: o nome do protocolo (ex.: "shell") quando o título é genérico. */
     internal fun toolLabel(tool: ChatItem.Tool): String =
         ToolText.label(this, tool.toolName.ifEmpty { tool.name })
 
     /** Linha de uma ação: marca, rótulo e o comando ou arquivo envolvido. */
-    internal fun toolLineText(tool: ChatItem.Tool) = "${toolMark(tool)} ${toolLabel(tool)}  ${tool.summary}"
+    internal fun toolLineText(tool: ChatItem.Tool) = "${toolMark(tool.state, tool.done)} ${toolLabel(tool)}  ${tool.summary}"
 
     /** Modo Resumo: as ações do grupo, uma por linha; a que tem saída abre num toque. */
     internal fun showToolGroup(item: ChatItem.ToolGroup) {
@@ -969,7 +807,7 @@ class ChatActivity : JangadaActivity() {
         val rows = item.tools.map { tool ->
             Sheet.Row(
                 title = toolLabel(tool) + "  " + tool.summary,
-                icon = toolMark(tool),
+                icon = toolMark(tool.state, tool.done),
                 enabled = tool.output != null,
             ) {
                 tool.output?.let { showDetails(R.string.chat_tool_output, "${toolLineText(tool)}\n\n$it") }
@@ -1069,7 +907,7 @@ class ChatActivity : JangadaActivity() {
      * Lê o branch e o repositório de origem da pasta (só arquivos do git, sem o programa) fora da
      * thread principal, e atualiza o título. Chamado ao voltar para a tela.
      */
-    private fun readFolderInfo(then: (() -> Unit)? = null) {
+    internal fun readFolderInfo(then: (() -> Unit)? = null) {
         val dir = Workspace.hostPath(linux.rootfs, Workspace.path(folder))
         thread(name = "chat-folder-info") {
             val branch = Workspace.gitBranch(linux.rootfs, dir)
@@ -1096,32 +934,30 @@ class ChatActivity : JangadaActivity() {
      * Parar, erro e login não contam como resposta pronta. Vários pedidos de uma vez: só o primeiro.
      */
     private fun announceChanges(chat: AgentChat) {
-        val finished = lastBusy && !chat.busy
-        lastBusy = chat.busy
-        val items = chat.items.toList()
-        val freshPermission = items.filterIsInstance<ChatItem.Permission>()
-            .filter { it.chosen == null }.filter { seenPermissions.add(it) }.firstOrNull()
-        val freshError = items.filterIsInstance<ChatItem.Info>().filter { it.isError }.filter { seenErrors.add(it) }.firstOrNull()
-        if (!primed) {
-            primed = true
-            return
-        }
+        val plan = planAnnouncements(
+            lastBusy = lastBusy,
+            busy = chat.busy,
+            primed = primed,
+            resumed = resumed,
+            turnSilenced = chat.turnSilenced,
+            items = chat.items.toList(),
+            seenPermissions = seenPermissions,
+            seenErrors = seenErrors,
+        )
+        lastBusy = plan.nextBusy
+        primed = plan.nextPrimed
         if (!resumed) return
         val messages = mutableListOf<String>()
-        if (finished) {
-            val last = items.lastOrNull()
-            val failed = (last is ChatItem.Info && last.isError) || last is ChatItem.Login || chat.turnSilenced
-            if (!failed) {
-                messages += getString(R.string.chat_announce_finished)
-                if (settings.hapticOnFinish) {
-                    list.performHapticFeedback(
-                        if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY,
-                    )
-                }
+        if (plan.announceFinished) {
+            messages += getString(R.string.chat_announce_finished)
+            if (settings.hapticOnFinish) {
+                list.performHapticFeedback(
+                    if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY,
+                )
             }
         }
-        freshError?.let { error -> messages += error.text.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty() }
-        freshPermission?.let { request ->
+        plan.error?.let { error -> messages += error.text.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty() }
+        plan.permission?.let { request ->
             messages += when {
                 // Pergunta e plano não são "pedido de permissão"; o plano inteiro não é lido (cortaria as falas seguintes).
                 request.questions.isNotEmpty() -> getString(R.string.chat_question_wants, agentName)
@@ -1151,7 +987,7 @@ class ChatActivity : JangadaActivity() {
     /** Caminho para mostrar ao usuário: "~/projetos/jangada" em vez de "/root/projetos/jangada". */
     private fun displayPath(cwd: String) = cwd.replaceFirst("/root/", "~/")
 
-    private fun refresh() {
+    internal fun refresh() {
         val chat = engine ?: return
         val mode = settings.chatView
         adapter.viewMode = mode
@@ -1446,24 +1282,23 @@ class ChatActivity : JangadaActivity() {
         // Modelo e esforço: no Claude sempre; no ACP, só quando o agente oferece opções.
         val acp = chat as? AcpChat
         val options = acp?.configOptions.orEmpty()
-        val showModel = isClaude || options.isNotEmpty()
-        chipModel.visibility = if (showModel) View.VISIBLE else View.GONE
-        if (isClaude) {
-            // Modelo e esforço no padrão: só "Modelo padrão". O esforço no padrão não aparece no chip.
-            val model = friendlyModel(chat.model) ?: getString(R.string.chat_chip_model_default)
-            val effort = settings.chatEffort.takeIf { it.isNotEmpty() }?.let { effortLabel(it) }
-            chipModel.text = if (effort == null) model else "$model · $effort"
-            chipModel.contentDescription = getString(
-                R.string.chat_chip_model_description, model, effort ?: getString(R.string.chat_effort_default),
-            )
-        } else if (acp != null && showModel) {
-            val model = acp.model ?: getString(R.string.chat_chip_model_default)
-            val thought = options.firstOrNull { it.category == "thought_level" }?.currentName
-            chipModel.text = listOfNotNull(model, thought).joinToString(" · ")
-            chipModel.contentDescription = if (thought == null) {
-                getString(R.string.chat_chip_model_plain, model)
+        val modelChip = resolveModelChip(
+            isClaude = isClaude,
+            claudeModel = if (isClaude) chat.model else null,
+            claudeEffortLabel = if (isClaude) settings.chatEffort.takeIf { it.isNotEmpty() }?.let { chatSettings.effortLabel(it) } else null,
+            acpModel = acp?.model,
+            acpConfigOptions = options,
+            defaultModelLabel = getString(R.string.chat_chip_model_default),
+        )
+        chipModel.visibility = if (modelChip.visible) View.VISIBLE else View.GONE
+        if (modelChip.visible) {
+            chipModel.text = modelChip.text
+            chipModel.contentDescription = if (isClaude) {
+                getString(R.string.chat_chip_model_description, modelChip.modelLabel, modelChip.effortLabel ?: getString(R.string.chat_effort_default))
+            } else if (modelChip.effortLabel == null) {
+                getString(R.string.chat_chip_model_plain, modelChip.modelLabel)
             } else {
-                getString(R.string.chat_chip_model_description, model, thought)
+                getString(R.string.chat_chip_model_description, modelChip.modelLabel, modelChip.effortLabel)
             }
         }
 
@@ -1501,7 +1336,7 @@ class ChatActivity : JangadaActivity() {
         }
 
         // Visualização: o modo atual, como nos ajustes.
-        val viewLabel = getString(viewLabelRes(settings.chatView))
+        val viewLabel = getString(chatSettings.viewLabelRes(settings.chatView))
         chipView.text = "👁 $viewLabel"
         chipView.contentDescription = getString(R.string.chat_chip_view_description, viewLabel)
         chipView.visibility = View.VISIBLE
@@ -1608,16 +1443,8 @@ class ChatActivity : JangadaActivity() {
         }) { svc.openChat(agentId, folder = folder, restart = true) }
     }
 
-    internal fun showModelSheet() {
-        if (isClaude) {
-            Sheet(this)
-                .title(getString(R.string.chat_model_effort_title))
-                .rows(listOf(claudeModelRow(), claudeEffortRow()))
-                .show()
-        } else {
-            Sheet(this).title(agentName).rows(optionRows(engine as? AcpChat)).show()
-        }
-    }
+    /** Toque no chip de modelo (ou no link do cartão): painel delegado ao [ChatSettingsFlow]. */
+    internal fun showModelSheet() = chatSettings.showModelSheet()
 
     /**
      * Toque no chip de contexto: quanto da memória da conversa já está em uso, e compactar (quando o
@@ -1634,11 +1461,11 @@ class ChatActivity : JangadaActivity() {
             description = getString(R.string.chat_handoff_fresh_desc),
             enabled = canFresh,
         ) { handoff.startFresh() }
-        rows += autoCompactRow()
-        rows += concisenessRow()
-        if (recipe?.id == OpenCodeAuth.AGENT_ID) rows += openCodeEconomyRow()
-        if (recipe?.id == AcpChat.AGY_ID) rows += agyEconomyRow()
-        if (isClaude) rows += codeModeRow()
+        rows += chatSettings.autoCompactRow()
+        rows += chatSettings.concisenessRow()
+        if (recipe?.id == OpenCodeAuth.AGENT_ID) rows += chatSettings.openCodeEconomyRow()
+        if (recipe?.id == AcpChat.AGY_ID) rows += chatSettings.agyEconomyRow()
+        if (isClaude) rows += chatSettings.codeModeRow()
         Sheet(this)
             .title(getString(R.string.chat_context_title))
             .message(getString(R.string.chat_context_explain_tokens, usage.percent, usage.usedK))
@@ -1723,8 +1550,8 @@ class ChatActivity : JangadaActivity() {
         val text = input.text.toString()
         val chat = engine
         // Só com a tela em primeiro plano: em segundo plano o popup fica para o próximo onResume.
-        val matches = if (resumed && chat != null && text.startsWith("/") && text.none { it.isWhitespace() } && input.width > 0) {
-            suggestionsFor(chat, text.drop(1))
+        val matches = if (resumed && chat != null && input.width > 0) {
+            computeCommandSuggestions(text, chat.supportsHistory, chat.commands, COMMAND_SUGGESTIONS)
         } else {
             emptyList()
         }
@@ -1745,7 +1572,7 @@ class ChatActivity : JangadaActivity() {
         // Se a lista já está aberta com esses mesmos comandos, não redesenha.
         if (popup.isShowing && matches == commandMatches) return
         commandMatches = matches
-        popup.setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_1, matches.map { it.label }))
+        popup.setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_1, matches.map { suggestionLabel(it) }))
         popup.width = input.width
         // Altura fixa e deslocada para cima: o popup fica sobre a caixa, não embaixo (teclado).
         val height = matches.size * dp(COMMAND_ROW_DP)
@@ -1754,39 +1581,25 @@ class ChatActivity : JangadaActivity() {
         popup.show()
     }
 
-    private fun commandLabel(command: SlashCommand): String =
-        if (command.description.isBlank()) "/${command.name}" else "/${command.name} — ${command.description}"
-
-    /**
-     * Sugestões para o que vem depois da "/": primeiro os comandos do app que este agente oferece,
-     * depois os do agente (sem os nomes que o app já atende).
-     */
-    private fun suggestionsFor(chat: AgentChat, query: String): List<Suggestion> {
-        val appCommands = AppCommand.entries
-            .filter { offersApp(it, chat) && it.command.startsWith(query, ignoreCase = true) }
-            .map { Suggestion("/${it.command} — ${getString(it.descRes)}", it, null) }
-        val agentCommands = chat.commands
-            .filter { it.name.startsWith(query, ignoreCase = true) && it.name.lowercase() !in APP_COMMAND_NAMES }
-            .map { Suggestion(commandLabel(it), null, it) }
-        return (appCommands + agentCommands).take(COMMAND_SUGGESTIONS)
+    private fun suggestionLabel(suggestion: CommandSuggestion): String = when (suggestion) {
+        is CommandSuggestion.App -> "/${suggestion.command.command} — ${getString(appCommandDescRes(suggestion.command))}"
+        is CommandSuggestion.Agent -> commandLabel(suggestion.command)
     }
 
-    /** Os comandos do app que o popup oferece com este agente. */
-    private fun offersApp(app: AppCommand, chat: AgentChat): Boolean = when (app) {
-        AppCommand.NEW, AppCommand.CLEAR, AppCommand.RESET -> true
-        AppCommand.RESUME -> chat.supportsHistory
-        AppCommand.COMPACT -> chat.commands.any { it.name.equals("compact", ignoreCase = true) }
+    private fun appCommandDescRes(cmd: AppCommand): Int = when (cmd) {
+        AppCommand.NEW -> R.string.chat_cmd_new
+        AppCommand.CLEAR -> R.string.chat_cmd_clear
+        AppCommand.RESET -> R.string.chat_cmd_reset
+        AppCommand.RESUME -> R.string.chat_cmd_resume
+        AppCommand.COMPACT -> R.string.chat_cmd_compact
     }
 
     /** Toque numa sugestão: comando do app o executa aqui; comando do agente preenche a caixa. */
-    private fun pickSuggestion(suggestion: Suggestion) {
+    private fun pickSuggestion(suggestion: CommandSuggestion) {
         dismissCommandSuggestions()
-        val agent = suggestion.agent
-        val app = suggestion.app
-        if (agent != null) {
-            applyCommand(agent)
-        } else if (app != null) {
-            when (app) {
+        when (suggestion) {
+            is CommandSuggestion.Agent -> applyCommand(suggestion.command)
+            is CommandSuggestion.App -> when (suggestion.command) {
                 AppCommand.NEW, AppCommand.CLEAR, AppCommand.RESET -> startNewConversationFromBox()
                 AppCommand.RESUME -> openHistoryFromBox()
                 AppCommand.COMPACT -> {
@@ -1838,16 +1651,17 @@ class ChatActivity : JangadaActivity() {
         if (preparing) return
         val text = input.text.toString().trim()
         if (text.isEmpty() && pendingAttachments.isEmpty()) return
-        // /new, /clear e /reset viram a Nova conversa do menu: o agente zeraria a conversa por dentro, mas a tela continuaria com as mensagens antigas. Vale para todos os agentes.
-        if (pendingAttachments.isEmpty() && text.lowercase() in NEW_CONVERSATION_COMMANDS) {
-            startNewConversationFromBox()
-            return
-        }
-        // /resume vira o Histórico do menu: o agente trocaria de conversa por dentro (ou abriria uma lista
-        // que o chat não mostra), e a tela continuaria com a conversa atual.
-        if (pendingAttachments.isEmpty() && text.lowercase() == "/resume") {
-            openHistoryFromBox()
-            return
+        // /new, /clear, /reset e /resume sem anexos viram ações do próprio app (ver [classifySlashSend]).
+        when (classifySlashSend(text, pendingAttachments.isNotEmpty())) {
+            SlashSendAction.NEW_CONVERSATION -> {
+                startNewConversationFromBox()
+                return
+            }
+            SlashSendAction.OPEN_HISTORY -> {
+                openHistoryFromBox()
+                return
+            }
+            SlashSendAction.SEND_NORMAL -> Unit
         }
         val svc = service ?: return
         val running = engine?.takeIf { it.running }
@@ -1981,7 +1795,7 @@ class ChatActivity : JangadaActivity() {
 
     // ---- Conversas ----
 
-    private fun newConversation() {
+    internal fun newConversation() {
         val svc = service ?: return
         reopenChat(svc) { svc.openChat(agentId, folder = folder, restart = true) }
     }
@@ -2040,7 +1854,7 @@ class ChatActivity : JangadaActivity() {
      * Salva a conversa deste trabalho como Markdown, no arquivo que o usuário escolher. O texto vai
      * para [pendingExport] antes de abrir o seletor de arquivos (ver [exportPicker]).
      */
-    private fun exportConversation() {
+    internal fun exportConversation() {
         val items = engine?.items?.toList().orEmpty()
         if (items.isEmpty()) {
             Toast.makeText(this, R.string.chat_export_empty, Toast.LENGTH_SHORT).show()
@@ -2056,254 +1870,6 @@ class ChatActivity : JangadaActivity() {
         }
     }
 
-    /**
-     * Ajustes da conversa (toque no nome do modelo): modelo e esforço do
-     * Claude; nos agentes ACP, os ajustes que cada um oferece (modelo,
-     * nível de raciocínio, modo...).
-     */
-    private fun showChatSettings() {
-        // As pastas (e o branch de cada uma) são lidas fora da thread principal; o diálogo abre depois.
-        if (loadingSettings) return
-        loadingSettings = true
-        loadFolders { folders ->
-            loadingSettings = false
-            showSettingsDialog(folders)
-        }
-    }
-
-    /** Lê as pastas (com o branch de cada uma) fora da thread principal; [then] roda na principal, se a tela existir. */
-    private fun loadFolders(then: (List<Workspace.Folder>) -> Unit) {
-        thread(name = "chat-folders") {
-            val folders = runCatching { Workspace.list(linux) }.getOrDefault(emptyList())
-            runOnUiThread {
-                if (!isDestroyed && !isFinishing) then(folders)
-            }
-        }
-    }
-
-    /** Evita abrir dois painéis de trabalhos ao tocar duas vezes enquanto o uso de memória é lido. */
-    private var loadingJobs = false
-    private var jobsGen = 0
-
-    /**
-     * Trabalhos abertos (agente · pasta · estado), com ● no início do desta tela. Tocar em
-     * outro abre a tela dele; "Novo trabalho…" escolhe uma pasta para o mesmo agente.
-     */
-    private fun showJobs() {
-        if (loadingJobs) return
-        val svc = service ?: return
-        loadingJobs = true
-        val gen = ++jobsGen
-        svc.memoryWatch.readUsageByKey { usage ->
-            if (gen != jobsGen) return@readUsageByKey
-            loadingJobs = false
-            if (!started || isDestroyed || isFinishing) return@readUsageByKey
-            val current = service ?: return@readUsageByKey
-            val slots = current.chats.values.toList()
-            val rows = slots.map { slot ->
-                Sheet.Row(
-                    title = jobName(agentNameOf(slot.agentId), slot.folder),
-                    value = stateText(this, chatState(slot.chat)),
-                    description = jobMemoryText(this, slot.chat, usage[TerminalService.chatKey(slot.agentId, slot.folder)]),
-                    checked = slot.agentId == agentId && slot.folder == folder,
-                ) {
-                    if (slot.agentId != agentId || slot.folder != folder) openJobScreen(slot.agentId, slot.folder)
-                }
-            } + Sheet.Row(title = getString(R.string.chat_jobs_new), icon = "＋") {
-                loadFolders { folders -> chooseFolder(folders) }
-            }
-            Sheet(this).title(getString(R.string.chat_jobs)).rows(rows).show()
-        }
-    }
-
-    /** Nome de um trabalho na lista: o agente e, se não for a raiz, a pasta. */
-    private fun jobName(agent: String, jobFolder: String): String =
-        if (jobFolder.isEmpty()) agent else "$agent · $jobFolder"
-
-    /**
-     * Menu (⋮) do topo: as ações que saíram da barra, cada uma com uma linha de explicação. Mudanças
-     * só aparece numa pasta git; encerrar, só num trabalho isolado (worktree).
-     */
-    private fun showMenu() {
-        // O branch e o trabalho isolado decidem o que cabe no menu: se ainda não foram lidos, lê antes.
-        if (!folderInfoRead) {
-            readFolderInfo { showMenu() }
-            return
-        }
-        val rows = mutableListOf<Sheet.Row>()
-        rows += Sheet.Row(title = getString(R.string.chat_new), description = getString(R.string.chat_menu_new_desc), icon = "＋") {
-            if (!busyBlocks(R.string.chat_new_wait)) newConversation()
-        }
-        rows += Sheet.Row(title = getString(R.string.chat_menu_history), description = getString(R.string.chat_menu_history_desc), icon = "🕘") {
-            history.showHistory()
-        }
-        rows += Sheet.Row(title = getString(R.string.chat_jobs), description = getString(R.string.chat_menu_jobs_desc), icon = "⇄") {
-            showJobs()
-        }
-        if (folderBranch != null) rows += Sheet.Row(
-            title = getString(R.string.chat_menu_changes),
-            description = getString(R.string.sheet_desc_changes),
-            icon = "⎇",
-        ) { openChanges() }
-        if (folderWorktreeOf != null) rows += Sheet.Row(
-            title = getString(R.string.chat_worktree_finish),
-            description = getString(R.string.chat_menu_finish_desc),
-            icon = "⏏",
-        ) { loadFolders { folders -> worktrees.showWorktreeFinish(folders) } }
-        rows += autoCompactRow()
-        rows += concisenessRow()
-        if (recipe?.id == OpenCodeAuth.AGENT_ID) rows += openCodeEconomyRow()
-        if (recipe?.id == AcpChat.AGY_ID) rows += agyEconomyRow()
-        if (isClaude) rows += codeModeRow()
-        rows += Sheet.Row(
-            title = getString(R.string.chat_export),
-            description = getString(R.string.chat_export_desc),
-            icon = "⇩",
-        ) { exportConversation() }
-        val canHandoff = ChatHandoff.hasConversation(engine?.items?.toList().orEmpty())
-        rows += Sheet.Row(
-            title = getString(R.string.chat_handoff),
-            description = getString(if (canHandoff) R.string.chat_handoff_desc else R.string.chat_handoff_empty),
-            icon = "⇢",
-            enabled = canHandoff,
-        ) { handoff.start() }
-        rows += Sheet.Row(
-            title = getString(R.string.chat_menu_settings),
-            description = getString(R.string.chat_menu_settings_desc),
-            icon = "⚙",
-        ) { showChatSettings() }
-        Sheet(this).title(agentName).rows(rows).show()
-    }
-
-    private fun showSettingsDialog(folders: List<Workspace.Folder>) {
-        // Cada linha leva a sua ação; a ordem da lista é a da tela.
-        val rows = mutableListOf<Sheet.Row>()
-        rows += Sheet.Row(
-            title = getString(R.string.chat_setting_folder),
-            value = folderLabel(folders),
-            icon = "📁",
-            description = getString(R.string.sheet_desc_folder),
-        ) { chooseFolder(folders) }
-        val current = folders.firstOrNull { it.name == folder }
-        if (current?.branch != null) rows += Sheet.Row(
-            title = getString(R.string.chat_setting_changes),
-            icon = "⎇",
-            description = getString(R.string.sheet_desc_changes),
-        ) { openChanges() }
-        if (current?.worktreeOf != null) rows += Sheet.Row(title = getString(R.string.chat_worktree_finish), icon = "⏏") {
-            worktrees.showWorktreeFinish(folders)
-        }
-        if (isClaude) {
-            rows += claudeModelRow()
-            rows += claudeEffortRow()
-        }
-        rows += viewRow()
-        // O OpenCode tem contas e chaves próprias: conectadas pelo app, sem passar pelo chat.
-        if (recipe?.id == OpenCodeAuth.AGENT_ID) rows += Sheet.Row(
-            title = getString(R.string.opencode_auth_row),
-            description = getString(R.string.opencode_auth_row_desc),
-            icon = "🔑",
-        ) { openCode.openAccounts() }
-        if (recipe?.id == OpenCodeAuth.AGENT_ID) rows += Sheet.Row(
-            title = getString(R.string.opencode_usage_row),
-            description = getString(R.string.opencode_usage_row_desc, OpenCodeStats.DAYS),
-            icon = "📊",
-        ) { openCode.openUsage() }
-        if (recipe?.id == OpenCodeAuth.AGENT_ID) rows += openCodeEconomyRow()
-        if (recipe?.id == AcpChat.AGY_ID) rows += agyEconomyRow()
-        // Sem ajustes do agente (ou sem chat pronto), o painel mostra a pasta e a visualização, que são do app.
-        if (!isClaude) rows += optionRows(engine as? AcpChat)
-        // Agente pronto que não oferece modos: diz que ele pergunta antes de agir (em vez de sumir sem explicação).
-        if (!isClaude && engine is AcpChat && engine?.modeChoices.isNullOrEmpty() && engine?.running == true) {
-            val noModes = if (engine?.autoApprove == true) R.string.chat_mode_none_approve else R.string.chat_mode_none
-            rows += Sheet.Row(title = getString(noModes), icon = "🛡", enabled = false) {}
-        }
-        Sheet(this).title(getString(R.string.chat_settings_title)).rows(rows).show()
-    }
-
-    /** Linha do modelo do Claude (ajustes e painel do chip de modelo). */
-    private fun claudeModelRow() = Sheet.Row(title = getString(R.string.chat_setting_model), value = modelLabel(settings.chatModel), icon = "🧠") {
-        chooseClaude(R.string.chat_setting_model, MODELS, settings.chatModel, ::modelLabel) { settings.chatModel = it }
-    }
-
-    /** Linha do esforço do Claude (ajustes e painel do chip de modelo). */
-    private fun claudeEffortRow() = Sheet.Row(title = getString(R.string.chat_setting_effort), value = effortLabel(settings.chatEffort), icon = "⚡") {
-        chooseClaude(R.string.chat_setting_effort, EFFORTS, settings.chatEffort, ::effortLabel) { settings.chatEffort = it }
-    }
-
-    /** Linhas dos ajustes que o agente ACP oferece (modelo, raciocínio, modo...). */
-    private fun optionRows(acp: AcpChat?): List<Sheet.Row> = acp?.configOptions.orEmpty().map { option ->
-        Sheet.Row(title = option.name, value = option.currentName, icon = "⚙") { chooseOption(acp, option) }
-    }
-
-    /** Escolha do modo de permissão direto do chat: nomes simples e uma frase sobre cada um. */
-    private fun showModeSheet() {
-        val chat = engine ?: return
-        val choices = chat.modeChoices
-        val rows = choices.map { (id, name) ->
-            Sheet.Row(
-                title = ModeText.label(this, id, name),
-                description = ModeText.description(this, id),
-                checked = id == chat.currentMode,
-                destructive = ModeText.isRisky(id),
-            ) { chooseMode(chat, id, name) }
-        }.toMutableList()
-        // "Aprovar tudo" só aparece quando o agente não oferece um modo arriscado próprio.
-        if (choices.none { ModeText.isRisky(it.first) }) rows += approveAllRow(chat)
-        Sheet(this)
-            .title(getString(R.string.chat_mode_title))
-            .message(getString(R.string.chat_mode_note))
-            .rows(rows)
-            .show()
-    }
-
-    /** Linha "Aprovar tudo" do painel do chip de modo (ver AutoApprove). */
-    private fun approveAllRow(chat: AgentChat) = Sheet.Row(
-        title = getString(R.string.chat_auto_approve),
-        description = getString(R.string.chat_auto_approve_desc),
-        checked = chat.autoApprove,
-        destructive = true,
-    ) { toggleApproveAll(chat) }
-
-    /** Liga o "Aprovar tudo" com confirmação; desligar não pede nada. */
-    private fun toggleApproveAll(chat: AgentChat) {
-        if (chat.autoApprove) {
-            chat.setAutoApprove(false)
-            settings.setApproveAllFor(agentId, false)
-            return
-        }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.chat_auto_approve)
-            .setMessage(R.string.chat_mode_risky_confirm)
-            .setPositiveButton(R.string.chat_mode_risky_yes) { _, _ ->
-                chat.setAutoApprove(true)
-                settings.setApproveAllFor(agentId, true)
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun chooseMode(chat: AgentChat, id: String, name: String) {
-        if (id == chat.currentMode) return
-        if (!ModeText.isRisky(id)) return chat.setMode(id)
-        AlertDialog.Builder(this)
-            .setTitle(ModeText.label(this, id, name))
-            .setMessage(R.string.chat_mode_risky_confirm)
-            .setPositiveButton(R.string.chat_mode_risky_yes) { _, _ -> chat.setMode(id) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    /** Escolha de uma opção do agente ACP (modelo, nível de raciocínio, modo...). */
-    private fun chooseOption(acp: AcpChat?, option: AcpChat.ConfigOption) {
-        Sheet(this)
-            .title(option.name)
-            .rows(option.choices.map { (id, name) ->
-                Sheet.Row(title = name, checked = id == option.current) { acp?.setOption(option, id) }
-            })
-            .show()
-    }
-
     /** Mudanças (git) da pasta do trabalho: arquivos alterados, diff e commit. */
     internal fun openChanges() {
         startActivity(
@@ -2311,91 +1877,6 @@ class ChatActivity : JangadaActivity() {
                 .putExtra(ChangesActivity.EXTRA_FOLDER, folder)
                 .putExtra(EXTRA_AGENT_ID, agentId),
         )
-    }
-
-    /** Linha "Pasta: ..." dos ajustes: o nome (ou "Todos os projetos") e o branch, se a pasta tiver git. */
-    private fun folderLabel(folders: List<Workspace.Folder>): String {
-        val label = Workspace.label(folder, getString(R.string.chat_folder_root))
-        val branch = folders.firstOrNull { it.name == folder }?.branch
-        return if (branch == null) label else "$label · $branch"
-    }
-
-    /**
-     * Escolha da pasta: a raiz, cada subpasta (com o branch), criar uma nova e, se há
-     * repositório para isso, um trabalho isolado (worktree).
-     */
-    private fun chooseFolder(folders: List<Workspace.Folder>) {
-        val rows = mutableListOf<Sheet.Row>()
-        rows += Sheet.Row(title = getString(R.string.chat_folder_root), checked = folder.isEmpty()) { pickFolder("") }
-        for (item in folders) {
-            rows += Sheet.Row(title = item.name, description = Workspace.describe(this, item), checked = item.name == folder) {
-                pickFolder(item.name)
-            }
-        }
-        rows += Sheet.Row(
-            title = getString(R.string.project_new),
-            icon = "＋",
-            description = getString(R.string.project_new_desc),
-        ) { newProject() }
-        rows += Sheet.Row(
-            title = getString(R.string.clone_new),
-            icon = "⇣",
-            description = getString(R.string.clone_new_desc),
-        ) { startClone() }
-        if (folders.any { Worktrees.canStart(it) }) rows += Sheet.Row(
-            title = getString(R.string.chat_worktree_new),
-            icon = "⎇",
-            description = getString(R.string.sheet_desc_worktree),
-        ) { chooseWorktreeBase(folders) }
-        Sheet(this).title(getString(R.string.chat_setting_folder)).rows(rows).show()
-    }
-
-    /** Escolha do repositório base do novo trabalho isolado. */
-    private fun chooseWorktreeBase(folders: List<Workspace.Folder>) {
-        val bases = folders.filter { Worktrees.canStart(it) }
-        Sheet(this)
-            .title(getString(R.string.chat_worktree_pick_base))
-            .rows(bases.map { base ->
-                Sheet.Row(title = base.name, description = Workspace.describe(this, base)) { newWorktreeDialog(base) }
-            })
-            .show()
-    }
-
-    /** Nome do novo trabalho isolado (diálogo compartilhado com a tela inicial); depois, cria o trabalho. */
-    private fun newWorktreeDialog(base: Workspace.Folder) {
-        askWorktreeName(base.name) { name, done -> createWorktree(base.name, name, done) }
-    }
-
-    /**
-     * Cria a cópia de trabalho (Worktrees.create) fora da thread principal. Deu certo, fecha o
-     * diálogo e abre o trabalho nela; falhou, mostra a saída e o diálogo volta para tentar de novo.
-     */
-    private fun createWorktree(baseName: String, name: String, done: (Boolean) -> Unit) {
-        thread(name = "chat-worktree-new") {
-            val made = Worktrees.create(linux, baseName, name)
-            runOnUiThread {
-                if (isDestroyed || isFinishing) return@runOnUiThread
-                when (made) {
-                    is Worktrees.Result.Created -> {
-                        done(true)
-                        pickFolder(made.folder)
-                    }
-                    is Worktrees.Result.Failed -> {
-                        done(false)
-                        showDetails(R.string.git_failed_title, made.output.ifBlank { getString(R.string.git_failed_title) })
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * Trocar de pasta abre o trabalho deste agente na pasta escolhida. O trabalho desta
-     * tela continua rodando na lista de trabalhos.
-     */
-    private fun pickFolder(name: String) {
-        if (name == folder) return
-        openJobScreen(agentId, name)
     }
 
     /** Roda [block] na thread principal, se a tela ainda existir (nada de diálogo em tela morta). */
@@ -2415,377 +1896,6 @@ class ChatActivity : JangadaActivity() {
         finish()
         overridePendingTransition(0, 0)
     }
-
-    /**
-     * Novo projeto: pasta nova na raiz dos projetos (com git init, se marcado) e o trabalho abre
-     * nela. Se o git falhou, a pasta fica e um aviso sai antes de trocar de pasta.
-     */
-    private fun newProject() {
-        askNewProject(linux) { created, gitOutput, hostOutput ->
-            if (hostOutput != null) {
-                Toast.makeText(this, R.string.host_new_failed, Toast.LENGTH_LONG).show()
-            } else if (gitOutput != null) {
-                Toast.makeText(this, R.string.project_git_failed, Toast.LENGTH_LONG).show()
-            }
-            pickFolder(created)
-        }
-    }
-
-    /**
-     * Clonar um repositório para uma pasta nova de ~/projetos (deste agente): acompanha o clone e,
-     * terminando bem, o trabalho abre nela. Falhou, mostra o motivo e fica nesta pasta.
-     */
-    private fun startClone() {
-        if (service == null) return
-        askCloneRepo(linux.rootfs) { url, name ->
-            // A tela pode ter saído e voltado com o diálogo aberto: usa o serviço ligado agora.
-            val svc = service ?: return@askCloneRepo
-            val task = svc.runClone(agentId, url, name)
-            if (task == null) {
-                Toast.makeText(this, R.string.clone_busy, Toast.LENGTH_LONG).show()
-                return@askCloneRepo
-            }
-            showCloneProgress(svc, task) { done ->
-                if (done.state == TerminalService.CloneTask.State.OK) pickFolder(done.folder)
-                else showCloneFailure(done)
-            }
-        }
-    }
-
-    /** Linha "Visualização" dos ajustes: o modo atual como valor, e o que ele mostra como descrição. */
-    private fun viewRow() = Sheet.Row(
-        title = getString(R.string.chat_setting_view),
-        value = getString(viewLabelRes(settings.chatView)),
-        icon = "👁",
-        description = getString(R.string.sheet_desc_view),
-    ) { chooseView() }
-
-    /** Escolha do modo de visualização; muda só a tela, a conversa continua a mesma. */
-    private fun chooseView() {
-        val modes = listOf(AppSettings.VIEW_DETAILED, AppSettings.VIEW_NORMAL, AppSettings.VIEW_SUMMARY)
-        Sheet(this)
-            .title(getString(R.string.chat_setting_view))
-            .rows(modes.map { mode ->
-                Sheet.Row(
-                    title = getString(viewLabelRes(mode)),
-                    description = getString(viewHintRes(mode)),
-                    checked = mode == settings.chatView,
-                ) {
-                    settings.chatView = mode
-                    refresh()
-                }
-            })
-            .show()
-    }
-
-    /** Nome curto do modo (linha de ajustes e escolha). */
-    private fun viewLabelRes(mode: String) = when (mode) {
-        AppSettings.VIEW_DETAILED -> R.string.chat_view_detailed
-        AppSettings.VIEW_SUMMARY -> R.string.chat_view_summary
-        else -> R.string.chat_view_normal
-    }
-
-    /** Descrição curta do modo, mostrada ao lado do nome na escolha. */
-    private fun viewHintRes(mode: String) = when (mode) {
-        AppSettings.VIEW_DETAILED -> R.string.chat_view_detailed_hint
-        AppSettings.VIEW_SUMMARY -> R.string.chat_view_summary_hint
-        else -> R.string.chat_view_normal_hint
-    }
-
-    /** Escolha de modelo/esforço do Claude: reabre a mesma conversa com o novo ajuste. */
-    private fun chooseClaude(titleRes: Int, values: Array<String>, current: String, label: (String) -> String, save: (String) -> Unit) {
-        Sheet(this)
-            .title(getString(titleRes))
-            .rows(values.map { value ->
-                Sheet.Row(title = label(value), checked = value == current) {
-                    if (value != current && !busyBlocks()) {
-                        save(value)
-                        val svc = service
-                        if (svc != null) {
-                            val id = engine?.sessionId
-                            reopenChat(svc) { svc.openChat(agentId, folder = folder, resume = id, restart = true) }
-                        }
-                    }
-                }
-            })
-            .show()
-    }
-
-    /**
-     * Linha da compactação automática deste trabalho (painel do chip de contexto e menu ⋮). O valor é
-     * curto (o efetivo); quando ele vem do ajuste geral, a descrição diz isso.
-     */
-    private fun autoCompactRow(): Sheet.Row {
-        val job = settings.autoCompactOfJob(chatKey)
-        val fromGeneral = job == AutoCompact.GLOBAL
-        return Sheet.Row(
-            title = getString(R.string.auto_compact_title),
-            description = if (fromGeneral) getString(R.string.auto_compact_from_general) else null,
-            value = autoCompactShort(this, if (fromGeneral) settings.autoCompact else job),
-            icon = "🗜",
-        ) { chooseAutoCompact() }
-    }
-
-    /**
-     * Escolha da compactação deste trabalho: o ajuste geral, o padrão do agente, desligada (só no Claude)
-     * e os percentuais. Nos agentes ACP, a nota explica que o app manda /compact.
-     */
-    private fun chooseAutoCompact() {
-        val job = settings.autoCompactOfJob(chatKey)
-        val rows = mutableListOf(
-            Sheet.Row(
-                title = getString(R.string.auto_compact_global, autoCompactShort(this, settings.autoCompact)),
-                checked = job == AutoCompact.GLOBAL,
-            ) { saveAutoCompact(AutoCompact.GLOBAL) },
-        )
-        val values = listOfNotNull(AutoCompact.DEFAULT, AutoCompact.OFF.takeIf { isClaude }) + AutoCompact.PERCENTS.map { it.toString() }
-        rows += values.map { value ->
-            Sheet.Row(title = autoCompactText(this, value), checked = job == value) { saveAutoCompact(value) }
-        }
-        val sheet = Sheet(this).title(getString(R.string.auto_compact_title))
-        if (!isClaude) sheet.message(getString(R.string.auto_compact_acp_note))
-        sheet.rows(rows).show()
-    }
-
-    /**
-     * Guarda a compactação do trabalho. O Claude só lê o ajuste ao iniciar: se o valor que vale mudou,
-     * reabre a mesma conversa (como o modelo e o esforço). Nos ACP, o valor é lido a cada fim de turno.
-     */
-    private fun saveAutoCompact(value: String) {
-        // Só o Claude reabre a conversa; no ACP, mudar o valor não corta nada. Escolher o valor atual não conta.
-        if (isClaude && settings.autoCompactOfJob(chatKey) != value && busyBlocks()) return
-        val before = settings.autoCompactFor(chatKey)
-        settings.setAutoCompactOfJob(chatKey, value)
-        if (!isClaude || settings.autoCompactFor(chatKey) == before) return
-        val svc = service ?: return
-        val id = engine?.sessionId
-        reopenChat(svc) { svc.openChat(agentId, folder = folder, resume = id, restart = true) }
-    }
-
-    /**
-     * Linha da concisão das respostas deste trabalho (painel do chip de contexto e menu ⋮). O valor é o
-     * efetivo; quando vem do ajuste geral, a descrição diz isso.
-     */
-    private fun concisenessRow(): Sheet.Row {
-        val job = settings.concisenessOfJob(chatKey)
-        val fromGeneral = job == Conciseness.GLOBAL
-        return Sheet.Row(
-            title = getString(R.string.conciseness_title),
-            description = if (fromGeneral) getString(R.string.conciseness_from_general) else null,
-            value = concisenessText(this, if (fromGeneral) settings.conciseness else job),
-            icon = "✂",
-        ) { chooseConciseness() }
-    }
-
-    /**
-     * Escolha da concisão deste trabalho: o ajuste geral ou um dos níveis. Nos agentes ACP, a nota
-     * explica que o texto vai na primeira mensagem de uma conversa nova.
-     */
-    private fun chooseConciseness() {
-        val job = settings.concisenessOfJob(chatKey)
-        val rows = mutableListOf(
-            Sheet.Row(
-                title = getString(R.string.conciseness_global, concisenessText(this, settings.conciseness)),
-                checked = job == Conciseness.GLOBAL,
-            ) { saveConciseness(Conciseness.GLOBAL) },
-        )
-        rows += Conciseness.GENERAL.map { value ->
-            Sheet.Row(title = concisenessText(this, value), checked = job == value) { saveConciseness(value) }
-        }
-        val sheet = Sheet(this).title(getString(R.string.conciseness_title))
-        if (!isClaude) sheet.message(getString(R.string.conciseness_note))
-        sheet.rows(rows).show()
-    }
-
-    /**
-     * Guarda a concisão do trabalho. No Claude a flag vai na linha de comando do chat: se o nível que
-     * vale mudou, reabre a mesma conversa (como o modelo e o esforço). Nos ACP, a instrução só entra na
-     * próxima conversa nova: aqui só salva.
-     */
-    private fun saveConciseness(value: String) {
-        if (settings.concisenessOfJob(chatKey) == value) return
-        val before = settings.concisenessFor(chatKey)
-        val after = Conciseness.effective(settings.conciseness, value)
-        if (after == before) {
-            settings.setConcisenessOfJob(chatKey, value)
-            return
-        }
-        // Mesmo critério da compactação: com turno ou tarefa em andamento, não salva nem reinicia.
-        if (isClaude && busyBlocks()) return
-        settings.setConcisenessOfJob(chatKey, value)
-        if (!isClaude) return
-        val svc = service ?: return
-        reopenChat(svc) { svc.openChat(agentId, folder = folder, resume = engine?.sessionId, restart = true) }
-    }
-
-    /**
-     * Linha do Code Mode deste trabalho (só no Claude; painel do chip de contexto e menu ⋮). O valor é o
-     * efetivo; quando vem do ajuste geral, a descrição diz isso.
-     */
-    private fun codeModeRow(): Sheet.Row {
-        val job = settings.codeModeOfJob(chatKey)
-        val fromGeneral = job == CodeMode.GLOBAL
-        return Sheet.Row(
-            title = getString(R.string.code_mode_title),
-            description = if (fromGeneral) getString(R.string.code_mode_from_general) else null,
-            value = codeModeText(this, if (fromGeneral) settings.codeMode else job),
-            icon = "⌘",
-        ) { chooseCodeMode() }
-    }
-
-    /** Escolha do Code Mode deste trabalho: o ajuste geral, ligado ou desligado, com o aviso de segurança. */
-    private fun chooseCodeMode() {
-        val job = settings.codeModeOfJob(chatKey)
-        val rows = mutableListOf(
-            Sheet.Row(
-                title = getString(R.string.code_mode_global, codeModeText(this, settings.codeMode)),
-                checked = job == CodeMode.GLOBAL,
-            ) { saveCodeMode(CodeMode.GLOBAL) },
-        )
-        rows += CodeMode.GENERAL.map { value ->
-            Sheet.Row(title = codeModeText(this, value), checked = job == value) { saveCodeMode(value) }
-        }
-        Sheet(this)
-            .title(getString(R.string.code_mode_title))
-            .message(getString(R.string.code_mode_note))
-            .rows(rows)
-            .show()
-    }
-
-    /**
-     * Guarda o Code Mode do trabalho. O modo é lido ao iniciar a conversa e fica fixo nela: se o que vale
-     * muda, a conversa nova (sem mensagens) reabre no modo novo; a que já tem mensagens continua como
-     * começou, e o painel oferece uma conversa nova.
-     */
-    private fun saveCodeMode(value: String) {
-        if (value == settings.codeModeOfJob(chatKey)) return
-        val before = settings.codeModeFor(chatKey)
-        val after = CodeMode.effective(settings.codeMode, value)
-        if (after == before) {
-            settings.setCodeModeOfJob(chatKey, value)
-            return
-        }
-        // Mesmo critério da compactação: com turno ou tarefa em andamento, não salva nem reinicia.
-        if (busyBlocks()) return
-        settings.setCodeModeOfJob(chatKey, value)
-        val svc = service ?: return
-        if (engine?.sessionId == null) {
-            // Conversa nova (sem mensagens): reabre já no modo novo, sem retomar nada.
-            reopenChat(svc) { svc.openChat(agentId, folder = folder, resume = null, restart = true) }
-        } else {
-            showCodeModeFixed()
-        }
-    }
-
-    /**
-     * Linha do preset de economia do OpenCode neste trabalho (menu ⋮ e ajustes). O valor é o efetivo;
-     * quando vem do ajuste geral, a descrição diz isso.
-     */
-    private fun openCodeEconomyRow(): Sheet.Row {
-        val job = settings.openCodeEconomyOfJob(chatKey)
-        val fromGeneral = job == OpenCodeEconomy.GLOBAL
-        return Sheet.Row(
-            title = getString(R.string.opencode_economy_title),
-            description = if (fromGeneral) getString(R.string.opencode_economy_from_general) else null,
-            value = openCodeEconomyText(this, if (fromGeneral) settings.openCodeEconomy else job),
-            icon = "💰",
-        ) { chooseOpenCodeEconomy() }
-    }
-
-    /**
-     * Escolha do preset de economia deste trabalho: o ajuste geral, ligado ou desligado. O preset é
-     * lido quando o agente inicia; a nota avisa disso e que o opencode.json do usuário não muda.
-     */
-    private fun chooseOpenCodeEconomy() {
-        val job = settings.openCodeEconomyOfJob(chatKey)
-        val rows = mutableListOf(
-            Sheet.Row(
-                title = getString(R.string.opencode_economy_global, openCodeEconomyText(this, settings.openCodeEconomy)),
-                checked = job == OpenCodeEconomy.GLOBAL,
-            ) { settings.setOpenCodeEconomyOfJob(chatKey, OpenCodeEconomy.GLOBAL) },
-        )
-        rows += OpenCodeEconomy.GENERAL.map { value ->
-            Sheet.Row(title = openCodeEconomyText(this, value), checked = job == value) {
-                settings.setOpenCodeEconomyOfJob(chatKey, value)
-            }
-        }
-        Sheet(this)
-            .title(getString(R.string.opencode_economy_title))
-            .message(getString(R.string.opencode_economy_note))
-            .rows(rows)
-            .show()
-    }
-
-    /**
-     * Linha do preset de economia do agy neste trabalho (menu ⋮ e ajustes). O valor é o efetivo;
-     * quando vem do ajuste geral, a descrição diz isso.
-     */
-    private fun agyEconomyRow(): Sheet.Row {
-        val job = settings.agyEconomyOfJob(chatKey)
-        val fromGeneral = job == AgyEconomy.GLOBAL
-        return Sheet.Row(
-            title = getString(R.string.agy_economy_title),
-            description = if (fromGeneral) getString(R.string.agy_economy_from_general) else null,
-            value = agyEconomyText(this, if (fromGeneral) settings.agyEconomy else job),
-            icon = "💰",
-        ) { chooseAgyEconomy() }
-    }
-
-    /**
-     * Escolha do preset de economia deste trabalho: o ajuste geral, ligado ou desligado. O preset é
-     * lido quando o agente inicia; a nota avisa disso e que os ajustes do agy não mudam.
-     */
-    private fun chooseAgyEconomy() {
-        val job = settings.agyEconomyOfJob(chatKey)
-        val rows = mutableListOf(
-            Sheet.Row(
-                title = getString(R.string.agy_economy_global, agyEconomyText(this, settings.agyEconomy)),
-                checked = job == AgyEconomy.GLOBAL,
-            ) { settings.setAgyEconomyOfJob(chatKey, AgyEconomy.GLOBAL) },
-        )
-        rows += AgyEconomy.GENERAL.map { value ->
-            Sheet.Row(title = agyEconomyText(this, value), checked = job == value) {
-                settings.setAgyEconomyOfJob(chatKey, value)
-            }
-        }
-        Sheet(this)
-            .title(getString(R.string.agy_economy_title))
-            .message(getString(R.string.agy_economy_note))
-            .rows(rows)
-            .show()
-    }
-
-    /** Conversa com mensagens: o Code Mode é fixo nela. Oferece uma conversa nova (como o ＋ do menu ⋮). */
-    private fun showCodeModeFixed() {
-        Sheet(this)
-            .title(getString(R.string.code_mode_title))
-            .message(getString(R.string.code_mode_fixed_message))
-            .rows(
-                listOf(
-                    Sheet.Row(title = getString(R.string.chat_new), icon = "＋") {
-                        if (!busyBlocks(R.string.chat_new_wait)) newConversation()
-                    },
-                    Sheet.Row(title = getString(R.string.code_mode_later)) {},
-                ),
-            )
-            .show()
-    }
-
-    private fun modelLabel(alias: String) = when (alias) {
-        "" -> getString(R.string.chat_model_default)
-        else -> alias.replaceFirstChar { it.uppercase() }
-    }
-
-    private fun effortLabel(value: String) = getString(
-        when (value) {
-            "low" -> R.string.effort_low
-            "medium" -> R.string.effort_medium
-            "high" -> R.string.effort_high
-            "xhigh" -> R.string.effort_xhigh
-            "max" -> R.string.effort_max
-            else -> R.string.chat_effort_default
-        },
-    )
 
     /**
      * Mesma conversa na tela de terminal (Claude Code). Para os agentes
@@ -2825,16 +1935,19 @@ class ChatActivity : JangadaActivity() {
         val autoCompact = settings.autoCompactFor(chatKey)
         // Code Mode: a conversa com sessão decide (é fixo nela); sem sessão, vale o ajuste do trabalho.
         val chat = engine as? ChatEngine
-        val codeMode = when {
-            !withCodeMode -> false
-            chat != null && chat.sessionId != null && chat.codeModeKnown -> chat.codeModeActive
-            else -> settings.codeModeFor(chatKey)
-        }
-        return CodeMode.terminalPrefix(codeMode) + AutoCompact.claudeEnvPrefix(autoCompact) +
+        val codeMode = resolveClaudeCodeMode(
+            withCodeMode = withCodeMode,
+            hasSession = chat?.sessionId != null,
+            codeModeKnown = chat?.codeModeKnown == true,
+            codeModeActive = chat?.codeModeActive == true,
+            settingCodeMode = settings.codeModeFor(chatKey),
+        )
+        val baseScript = AutoCompact.claudeEnvPrefix(autoCompact) +
             AgentRecipe.claudeIn(Workspace.path(folder), exec = false) + args +
             // A conversa aberta no terminal mantém o nível de concisão deste chat.
             Conciseness.chatArg(settings.conciseness, settings.concisenessOfJob(chatKey)) +
-            AutoCompact.claudeEnvSuffix(autoCompact) + CodeMode.terminalSuffix(codeMode)
+            AutoCompact.claudeEnvSuffix(autoCompact)
+        return wrapClaudeLaunchScript(baseScript, codeMode)
     }
 
     /**
@@ -2958,7 +2071,10 @@ class ChatActivity : JangadaActivity() {
             return
         }
         val now = SystemClock.elapsedRealtime()
-        if (now < item.confirmUntilMs) {
+        val targetId = item.requestId.toString()
+        val lastAt = if (item.confirmUntilMs > 0L) item.confirmUntilMs - CONFIRM_PERMISSION_MS else -1L
+        val lastId = if (item.confirmUntilMs > 0L) targetId else null
+        if (shouldConfirmHighRisk(lastId, lastAt, targetId, now, CONFIRM_PERMISSION_MS)) {
             item.confirmUntilMs = 0L
             engine?.answer(item, option)
             return
@@ -2996,10 +2112,6 @@ class ChatActivity : JangadaActivity() {
         const val TOOL_EXCERPT_LINES = 6
         /** A partir deste percentual do contexto usado, o chip de contexto fica em destaque (e o painel oferece compactar). */
         const val COMPACT_PERCENT = 80
-        /** Comandos digitados na caixa que começam uma conversa nova (ver [send]). */
-        private val NEW_CONVERSATION_COMMANDS = setOf("/new", "/clear", "/reset")
-        /** Comandos do agente que o app já atende (ou oferece como os seus): não aparecem duplicados no popup. */
-        private val APP_COMMAND_NAMES = setOf("new", "clear", "reset", "resume", "compact")
         const val EXTRA_AGENT_ID = "agent_id"
         const val EXTRA_RESUME = "resume"
         const val EXTRA_NEW = "new"
@@ -3022,7 +2134,7 @@ class ChatActivity : JangadaActivity() {
          * e devolvidos quando ela é recriada. Só a thread principal mexe.
          */
         private val keptAttachments = HashMap<String, List<Attachment>>()
-        private val MODELS = arrayOf("", "opus", "sonnet", "haiku")
-        private val EFFORTS = arrayOf("", "low", "medium", "high", "xhigh", "max")
+        internal val MODELS = arrayOf("", "opus", "sonnet", "haiku")
+        internal val EFFORTS = arrayOf("", "low", "medium", "high", "xhigh", "max")
     }
 }
