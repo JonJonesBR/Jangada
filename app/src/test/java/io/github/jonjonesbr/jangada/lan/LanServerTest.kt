@@ -225,8 +225,11 @@ class LanServerTest {
 
         override fun reinstallLinux(): JSONObject = JSONObject().put("ok", true)
 
-        override fun readAsset(path: String): ByteArray? =
-            if (path == "web/index.html") "<html><body>Jangada</body></html>".toByteArray() else null
+        override fun readAsset(path: String): ByteArray? = when {
+            path == "web/index.html" -> "<html><body>Jangada</body></html>".toByteArray()
+            LanServer.STATIC_ASSETS.values.any { it.first == path } -> "// stub $path\n".toByteArray()
+            else -> null
+        }
 
         override fun subscribe(onUpdate: () -> Unit): () -> Unit {
             listener = onUpdate
@@ -1037,5 +1040,48 @@ class LanServerTest {
             setRequestProperty("Cookie", cookie)
         }
         assertEquals(200, afterConn.responseCode)
+    }
+
+    @Test
+    fun serveApenasAssetsNaWhitelist() {
+        val bridge = FakeBridge()
+        val srv = LanServer(bridge, preferredPort = 0, bindAddress = InetAddress.getByName("127.0.0.1"))
+        server = srv
+        val port = srv.start()
+        val base = "http://127.0.0.1:$port"
+
+        // Todos os assets da whitelist devem responder 200 com Content-Type correto sem precisar de cookie.
+        for ((path, spec) in LanServer.STATIC_ASSETS) {
+            val conn = (URL("$base$path").openConnection() as HttpURLConnection)
+            assertEquals("esperava 200 para $path", 200, conn.responseCode)
+            assertEquals("Content-Type inesperado para $path", spec.second, conn.getHeaderField("Content-Type"))
+        }
+
+        // Caminhos fora da whitelist continuam bloqueados (401 sem cookie / 404 com cookie).
+        fun rawGetStatus(rawPath: String, cookieHeader: String? = null): Int =
+            Socket("127.0.0.1", port).use { s ->
+                s.soTimeout = 5_000
+                val cookieLine = if (cookieHeader != null) "Cookie: $cookieHeader\r\n" else ""
+                s.getOutputStream().write(
+                    (
+                        "GET $rawPath HTTP/1.1\r\n" +
+                            "Host: 127.0.0.1:$port\r\n" +
+                            cookieLine +
+                            "Connection: close\r\n" +
+                            "\r\n"
+                        ).toByteArray(Charsets.ISO_8859_1),
+                )
+                s.getOutputStream().flush()
+                val statusLine = BufferedReader(InputStreamReader(s.getInputStream())).readLine().orEmpty()
+                statusLine.substringAfter("HTTP/1.1 ").take(3).toIntOrNull() ?: -1
+            }
+
+        for (blocked in listOf("/outro.mjs", "/../secret", "/web/app.js")) {
+            assertEquals("esperava 401 sem cookie para $blocked", 401, rawGetStatus(blocked))
+        }
+        val cookie = authCookie(srv, base)
+        for (blocked in listOf("/outro.mjs", "/../secret", "/web/app.js")) {
+            assertEquals("esperava 404 com cookie para $blocked", 404, rawGetStatus(blocked, cookie))
+        }
     }
 }

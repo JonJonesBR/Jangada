@@ -405,11 +405,11 @@ class LanServer(
             return serveAsset(out, "web/index.html", "text/html; charset=utf-8")
         }
 
-        if (req.method == "GET" && req.path == "/style.css") {
-            return serveAsset(out, "web/style.css", "text/css; charset=utf-8")
-        }
-        if (req.method == "GET" && req.path == "/app.js") {
-            return serveAsset(out, "web/app.js", "application/javascript; charset=utf-8")
+        if (req.method == "GET") {
+            val asset = STATIC_ASSETS[req.path]
+            if (asset != null) {
+                return serveAsset(out, asset.first, asset.second)
+            }
         }
 
         if (req.method == "POST" && req.path == "/api/auth") {
@@ -974,6 +974,18 @@ class LanServer(
         private const val ATTACHMENTS_PATH = "/api/attachments"
         private const val BACKUP_STALL_NS = 120_000L * 1_000_000
         private const val BACKUP_WATCH_TICK_MS = 5_000L
+
+        /** Whitelist estrita de assets estáticos servidos sem autenticação pela Web UI. */
+        internal val STATIC_ASSETS: Map<String, Pair<String, String>> = mapOf(
+            "/style.css" to ("web/style.css" to "text/css; charset=utf-8"),
+            "/app.js" to ("web/app.js" to "application/javascript; charset=utf-8"),
+            "/i18n.mjs" to ("web/i18n.mjs" to "application/javascript; charset=utf-8"),
+            "/logic.mjs" to ("web/logic.mjs" to "application/javascript; charset=utf-8"),
+            "/api.mjs" to ("web/api.mjs" to "application/javascript; charset=utf-8"),
+            "/chat.mjs" to ("web/chat.mjs" to "application/javascript; charset=utf-8"),
+            "/panels.mjs" to ("web/panels.mjs" to "application/javascript; charset=utf-8"),
+            "/modals.mjs" to ("web/modals.mjs" to "application/javascript; charset=utf-8"),
+        )
 
         /**
          * Tempo do upload de restauração: ~1 MB/s, com piso de 10 min. Sem teto: o maior corpo

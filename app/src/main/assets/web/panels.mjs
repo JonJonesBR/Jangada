@@ -1,0 +1,404 @@
+// Barra lateral (trabalhos, histórico, metadados), painel Git e painel Terminal.
+
+import { currentChat, escapeHtml, renderDiff } from "./logic.mjs";
+
+export const TERM_KEYS = {
+  ctrlc: "\x03",
+  ctrld: "\x04",
+  tab: "\t",
+  esc: "\x1b",
+  up: "\x1b[A",
+  down: "\x1b[B",
+};
+
+export async function loadMetadata(ctx) {
+  const { dom, i18n, client } = ctx;
+  const { tr } = i18n;
+  const [agentsRes, projRes] = await Promise.all([client.api("/api/agents"), client.api("/api/projects")]);
+  const agentsData = await agentsRes.json();
+  const projData = await projRes.json();
+
+  dom.agentSelect.innerHTML = "";
+  const agents = agentsData.agents || [];
+  if (agents.length === 0) {
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.disabled = true;
+    opt.selected = true;
+    opt.textContent = tr("Nenhum agente instalado no celular", "No agent installed on phone");
+    dom.agentSelect.appendChild(opt);
+  } else {
+    for (const a of agents) {
+      const opt = document.createElement("option");
+      opt.value = a.id;
+      opt.textContent = a.name;
+      dom.agentSelect.appendChild(opt);
+    }
+  }
+
+  dom.projectSelect.innerHTML = "";
+  const rootOpt = document.createElement("option");
+  rootOpt.value = "";
+  rootOpt.textContent = tr("Raiz (~/projetos)", "Root (~/projetos)");
+  dom.projectSelect.appendChild(rootOpt);
+  for (const p of projData.projects || []) {
+    const opt = document.createElement("option");
+    opt.value = p.name;
+    opt.textContent = p.branch ? `${p.name} (${p.branch})` : p.name;
+    dom.projectSelect.appendChild(opt);
+  }
+}
+
+export async function loadHistory(ctx, agentId, folder, query = "") {
+  const { dom, i18n, client } = ctx;
+  const { tr } = i18n;
+  dom.historyList.innerHTML = `<div class="muted">${tr("Carregando…", "Loading…")}</div>`;
+  try {
+    const qs = new URLSearchParams({ agentId, folder });
+    if (query.trim()) qs.set("q", query.trim());
+    const res = await client.api(`/api/history?${qs.toString()}`);
+    const data = await res.json();
+    const convs = data.conversations || [];
+    dom.historyList.innerHTML = "";
+    if (convs.length === 0) {
+      dom.historyList.innerHTML = `<div class="muted">${tr("Sem conversas anteriores nesta pasta.", "No earlier conversations in this folder.")}</div>`;
+      return;
+    }
+    // Apagar conversa só existe no histórico do Claude (os agentes ACP apagam pelo próprio chat).
+    const canDelete = agentId === "claude-code";
+    for (const c of convs) {
+      const btn = document.createElement("div");
+      btn.className = "chat-item-btn";
+      const snippetHtml = c.snippet ? `<div class="history-snippet">${escapeHtml(c.snippet)}</div>` : "";
+      const deleteHtml = canDelete
+        ? `<button type="button" class="btn ghost tiny del-hist-btn" title="${tr("Excluir conversa", "Delete conversation")}">×</button>`
+        : "";
+      btn.innerHTML = `
+        <div class="chat-item-top">
+          <span>${escapeHtml(c.title)}</span>
+          ${deleteHtml}
+        </div>
+        ${snippetHtml}
+      `;
+      btn.onclick = async () => {
+        await client.api("/api/chats/open", {
+          method: "POST",
+          body: JSON.stringify({ agentId, folder, resume: c.id, restart: true }),
+        });
+        dom.sidebar.classList.remove("open");
+      };
+      const delBtn = btn.querySelector(".del-hist-btn");
+      if (delBtn) {
+        delBtn.onclick = async (ev) => {
+          ev.stopPropagation();
+          if (!confirm(tr(`Excluir a conversa "${c.title}" do histórico?`, `Delete conversation "${c.title}" from history?`))) return;
+          await client.api("/api/history/delete", {
+            method: "POST",
+            body: JSON.stringify({ agentId, folder, id: c.id }),
+          });
+          loadHistory(ctx, agentId, folder, dom.historySearch.value);
+        };
+      }
+      dom.historyList.appendChild(btn);
+    }
+  } catch {
+    dom.historyList.innerHTML = `<div class="muted">${tr("Erro ao carregar histórico.", "Error loading history.")}</div>`;
+  }
+}
+
+export function renderSidebar(ctx) {
+  const { dom, state, i18n, client } = ctx;
+  const { tr } = i18n;
+  const chats = state.snapshot.chats || [];
+  const active = currentChat(state.snapshot, state.selectedKey);
+  if (active) {
+    state.selectedKey = active.key;
+    localStorage.setItem("jangada_selected_key", state.selectedKey);
+  }
+
+  dom.chatsList.innerHTML = "";
+  if (chats.length === 0) {
+    dom.chatsList.innerHTML = `<div class="muted">${tr("Nenhum trabalho aberto.", "No open jobs.")}</div>`;
+  } else {
+    for (const c of chats) {
+      const btn = document.createElement("div");
+      btn.className = `chat-item-btn ${active && active.key === c.key ? "active" : ""}`;
+      const folderLabel = c.folder || tr("Raiz (~/projetos)", "Root (~/projetos)");
+      const permBadge = c.pendingPermissions > 0 ? ` · ${c.pendingPermissions} perm.` : "";
+      const canSleep = c.running && !c.busy && c.canResume;
+      btn.innerHTML = `
+        <div class="chat-item-top">
+          <span>${escapeHtml(c.agentName)}</span>
+          <span class="chat-row-actions">
+            <span class="state-pill state-${escapeHtml(c.state)}">${escapeHtml(c.state)}</span>
+            ${canSleep ? `<button type="button" class="btn ghost tiny sleep-chat-btn" title="${tr("Colocar para dormir", "Put to sleep")}">💤</button>` : ""}
+            <button type="button" class="btn ghost tiny close-chat-btn" title="${tr("Fechar trabalho", "Close job")}">×</button>
+          </span>
+        </div>
+        <div class="chat-item-sub">${escapeHtml(folderLabel)}${escapeHtml(permBadge)}</div>
+      `;
+      btn.onclick = () => {
+        state.selectedKey = c.key;
+        localStorage.setItem("jangada_selected_key", state.selectedKey);
+        dom.sidebar.classList.remove("open");
+        closeTerminalPanel(ctx, true);
+        closeGitPanel(ctx);
+        ctx.renderAll();
+      };
+      const sleepBtn = btn.querySelector(".sleep-chat-btn");
+      if (sleepBtn) {
+        sleepBtn.onclick = async (ev) => {
+          ev.stopPropagation();
+          await client.api("/api/chats/sleep", { method: "POST", body: JSON.stringify({ key: c.key }) });
+        };
+      }
+      btn.querySelector(".close-chat-btn").onclick = async (ev) => {
+        ev.stopPropagation();
+        await client.api("/api/chats/close", { method: "POST", body: JSON.stringify({ key: c.key }) });
+      };
+      dom.chatsList.appendChild(btn);
+    }
+  }
+
+  if (active && active.supportsHistory) {
+    dom.historySection.classList.remove("hidden");
+    const hKey = `${active.agentId}|${active.folder}`;
+    if (state.historyLoadedKey !== hKey) {
+      state.historyLoadedKey = hKey;
+      dom.historySearch.value = "";
+      loadHistory(ctx, active.agentId, active.folder);
+    }
+  } else {
+    dom.historySection.classList.add("hidden");
+    state.historyLoadedKey = null;
+  }
+
+  const terms = state.snapshot.terminals || [];
+  dom.terminalsList.innerHTML = "";
+  if (terms.length === 0) {
+    dom.terminalsList.innerHTML = `<div class="muted">${tr("Nenhum terminal aberto.", "No open terminals.")}</div>`;
+  } else {
+    for (const t of terms) {
+      const btn = document.createElement("div");
+      btn.className = `chat-item-btn ${state.activeTermHandle === t.handle ? "active" : ""}`;
+      const folderLabel = t.folder || tr("Raiz (~/projetos)", "Root (~/projetos)");
+      btn.innerHTML = `
+        <div class="chat-item-top">
+          <span>&gt;_ ${escapeHtml(t.title)}</span>
+          <span class="chat-row-actions">
+            <span class="state-pill ${t.running ? "state-READY" : "state-STOPPED"}">${t.running ? tr("ATIVO", "ACTIVE") : tr("FIM", "DONE")}</span>
+            <button type="button" class="btn ghost tiny close-term-btn" title="${tr("Encerrar terminal", "Close terminal")}">×</button>
+          </span>
+        </div>
+        <div class="chat-item-sub">${escapeHtml(folderLabel)}</div>
+      `;
+      btn.onclick = () => {
+        dom.sidebar.classList.remove("open");
+        openTerminalPanel(ctx, t.handle);
+      };
+      btn.querySelector(".close-term-btn").onclick = async (ev) => {
+        ev.stopPropagation();
+        await client.api("/api/terminals/close", { method: "POST", body: JSON.stringify({ handle: t.handle }) });
+        if (state.activeTermHandle === t.handle) closeTerminalPanel(ctx);
+      };
+      dom.terminalsList.appendChild(btn);
+    }
+  }
+}
+
+export function currentGitFolder(ctx) {
+  const { dom, state } = ctx;
+  const chat = currentChat(state.snapshot, state.selectedKey);
+  return chat ? chat.folder : (dom.projectSelect.value || "");
+}
+
+export function showGitOutput(ctx, text) {
+  const { gitOutput } = ctx.dom;
+  if (!text) {
+    gitOutput.classList.add("hidden");
+    gitOutput.textContent = "";
+  } else {
+    gitOutput.textContent = text;
+    gitOutput.classList.remove("hidden");
+  }
+}
+
+export function refreshGitFilesActive(ctx) {
+  const { dom, state } = ctx;
+  dom.gitFiles.querySelectorAll(".git-file-btn").forEach((btn) => {
+    const p = btn.dataset.path || "";
+    btn.classList.toggle("active", p === state.selectedGitPath);
+  });
+}
+
+export async function loadGitDiff(ctx, path) {
+  const { dom, state, i18n, client } = ctx;
+  const { tr } = i18n;
+  state.selectedGitPath = path || "";
+  dom.gitDiffView.innerHTML = `<div class="muted">${tr("Carregando diff…", "Loading diff…")}</div>`;
+  try {
+    const qs = new URLSearchParams({ folder: currentGitFolder(ctx) });
+    if (state.selectedGitPath) qs.set("path", state.selectedGitPath);
+    const res = await client.api(`/api/git/diff?${qs.toString()}`);
+    const data = await res.json();
+    if (!data.diff || !data.diff.trim()) {
+      dom.gitDiffView.innerHTML = `<div class="muted">${tr("Sem alterações para exibir.", "No changes to display.")}</div>`;
+    } else {
+      dom.gitDiffView.innerHTML = renderDiff(data.diff);
+    }
+  } catch {
+    dom.gitDiffView.innerHTML = `<div class="muted">${tr("Erro ao carregar diff.", "Error loading diff.")}</div>`;
+  }
+}
+
+export async function refreshGitStatus(ctx) {
+  const { dom, state, i18n, client } = ctx;
+  const { tr } = i18n;
+  dom.gitFiles.innerHTML = `<div class="muted">${tr("Carregando…", "Loading…")}</div>`;
+  dom.gitDiffView.innerHTML = "";
+  try {
+    const qs = new URLSearchParams({ folder: currentGitFolder(ctx) });
+    const res = await client.api(`/api/git/status?${qs.toString()}`);
+    const data = await res.json();
+    if (!data.ok) {
+      dom.gitBranch.textContent = "";
+      dom.gitFiles.innerHTML = `<div class="muted">${tr("Linux ainda não está pronto.", "Linux is not ready yet.")}</div>`;
+      return;
+    }
+    if (!data.isRepo) {
+      dom.gitBranch.textContent = tr("Sem Git", "No Git");
+      dom.gitFiles.innerHTML = `<div class="muted">${tr("Esta pasta não é um repositório Git.", "This folder is not a Git repository.")}</div>`;
+      return;
+    }
+    dom.gitBranch.textContent = data.branch || tr("HEAD solto", "detached HEAD");
+    const changes = data.changes || [];
+    dom.gitFiles.innerHTML = "";
+    if (changes.length === 0) {
+      dom.gitFiles.innerHTML = `<div class="muted">${tr("Árvore limpa.", "Clean working tree.")}</div>`;
+      dom.gitDiffView.innerHTML = `<div class="muted">${tr("Nenhuma alteração pendente.", "No pending changes.")}</div>`;
+      return;
+    }
+    const allBtn = document.createElement("button");
+    allBtn.type = "button";
+    allBtn.className = `git-file-btn ${state.selectedGitPath === "" ? "active" : ""}`;
+    allBtn.innerHTML = `<span class="git-code-badge">*</span><span>${tr(`Todas as alterações (${changes.length})`, `All changes (${changes.length})`)}</span>`;
+    allBtn.onclick = () => {
+      state.selectedGitPath = "";
+      refreshGitFilesActive(ctx);
+      loadGitDiff(ctx, "");
+    };
+    dom.gitFiles.appendChild(allBtn);
+
+    for (const ch of changes) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.dataset.path = ch.path;
+      btn.className = `git-file-btn ${state.selectedGitPath === ch.path ? "active" : ""}`;
+      btn.innerHTML = `<span class="git-code-badge">${escapeHtml(ch.code.trim() || "?")}</span><span>${escapeHtml(ch.path)}</span>`;
+      btn.onclick = () => {
+        state.selectedGitPath = ch.path;
+        refreshGitFilesActive(ctx);
+        loadGitDiff(ctx, ch.path);
+      };
+      dom.gitFiles.appendChild(btn);
+    }
+    loadGitDiff(ctx, state.selectedGitPath);
+  } catch {
+    dom.gitFiles.innerHTML = `<div class="muted">${tr("Erro ao consultar Git.", "Error querying Git.")}</div>`;
+  }
+}
+
+export function openGitPanel(ctx) {
+  const { dom, state } = ctx;
+  closeTerminalPanel(ctx, false);
+  state.gitOpen = true;
+  state.selectedGitPath = "";
+  showGitOutput(ctx, "");
+  dom.messagesEl.classList.add("hidden");
+  dom.statusStrip.classList.add("hidden");
+  dom.composerWrap.classList.add("hidden");
+  dom.gitPanel.classList.remove("hidden");
+  refreshGitStatus(ctx);
+}
+
+export function closeGitPanel(ctx) {
+  const { dom, state } = ctx;
+  state.gitOpen = false;
+  dom.gitPanel.classList.add("hidden");
+  if (!state.activeTermHandle) {
+    dom.messagesEl.classList.remove("hidden");
+    if (currentChat(state.snapshot, state.selectedKey)) dom.composerWrap.classList.remove("hidden");
+  }
+}
+
+export async function runGitSync(ctx, action) {
+  const { i18n, client } = ctx;
+  const { tr } = i18n;
+  showGitOutput(ctx, tr(`Executando git ${action}…`, `Running git ${action}…`));
+  const res = await client.api("/api/git/sync", {
+    method: "POST",
+    body: JSON.stringify({ folder: currentGitFolder(ctx), action }),
+  });
+  const data = await res.json();
+  showGitOutput(ctx, data.output || (data.ok ? tr(`git ${action} concluído.`, `git ${action} completed.`) : tr(`Falha em git ${action}.`, `git ${action} failed.`)));
+  if (action === "pull" && data.ok) refreshGitStatus(ctx);
+}
+
+export function renderTerminalScreen(ctx, data) {
+  const { dom, i18n } = ctx;
+  const { tr } = i18n;
+  dom.termTitle.textContent = `${data.title || "Terminal"}${data.folder ? ` · ${data.folder}` : ""}`;
+  dom.termStatus.textContent = data.running ? tr("Ativo", "Active") : tr("Encerrado", "Closed");
+  const nearBottom = dom.termScreen.scrollHeight - dom.termScreen.scrollTop - dom.termScreen.clientHeight < 100;
+  dom.termScreen.textContent = data.text || "";
+  if (nearBottom) {
+    dom.termScreen.scrollTop = dom.termScreen.scrollHeight;
+  }
+}
+
+export function openTerminalPanel(ctx, handle) {
+  const { dom, state, client } = ctx;
+  if (state.termEventSource) {
+    state.termEventSource.close();
+    state.termEventSource = null;
+  }
+  state.gitOpen = false;
+  dom.gitPanel.classList.add("hidden");
+  state.activeTermHandle = handle;
+  dom.messagesEl.classList.add("hidden");
+  dom.statusStrip.classList.add("hidden");
+  dom.composerWrap.classList.add("hidden");
+  dom.terminalPanel.classList.remove("hidden");
+  renderSidebar(ctx);
+
+  state.termEventSource = client.connectTerminalStream(handle, {
+    isActive: () => !!state.activeTermHandle,
+    onChunk: (data) => renderTerminalScreen(ctx, data),
+    onClosed: () => closeTerminalPanel(ctx, true),
+  });
+  dom.termScreen.focus();
+}
+
+export function closeTerminalPanel(ctx, showChat = true) {
+  const { dom, state } = ctx;
+  if (state.termEventSource) {
+    state.termEventSource.close();
+    state.termEventSource = null;
+  }
+  state.activeTermHandle = null;
+  dom.terminalPanel.classList.add("hidden");
+  if (showChat && !state.gitOpen) {
+    dom.messagesEl.classList.remove("hidden");
+    if (currentChat(state.snapshot, state.selectedKey)) dom.composerWrap.classList.remove("hidden");
+  }
+  renderSidebar(ctx);
+}
+
+export async function sendTermData(ctx, data) {
+  const { state, client } = ctx;
+  if (!state.activeTermHandle || !data) return;
+  await client.api("/api/terminals/input", {
+    method: "POST",
+    body: JSON.stringify({ handle: state.activeTermHandle, data }),
+  });
+}

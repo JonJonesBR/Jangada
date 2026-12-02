@@ -73,6 +73,10 @@ jobs:
       - name: Testes
         run: ./gradlew --no-daemon :app:testDebugUnitTest
 
+      # Testes da Web UI (módulos ES nativos em app/src/main/assets/web/).
+      - name: Testes Web UI
+        run: node --test web-test/*.test.mjs
+
       # Lint: erros derrubam o build; avisos ficam no relatório dos artefatos.
       - name: Lint
         run: ./gradlew --no-daemon :app:lintDebug

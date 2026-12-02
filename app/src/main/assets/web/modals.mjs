@@ -1,0 +1,906 @@
+// Modais da Web UI: modelo/esforço, limites, contexto, catálogo, configurações e sistema.
+
+import {
+  escapeHtml,
+  formatBytes,
+  formatReset,
+  isContextWarning,
+  limitKindLabel,
+  scalesMatch,
+  sleepLabel,
+} from "./logic.mjs";
+
+export function openModal(ctx, title, renderFn) {
+  const { modalTitle, modalBody, modalBackdrop } = ctx.dom;
+  modalTitle.textContent = title;
+  modalBody.innerHTML = "";
+  renderFn(modalBody);
+  modalBackdrop.classList.remove("hidden");
+}
+
+export function closeModal(ctx) {
+  const { state, dom } = ctx;
+  if (state.catalogTimer) {
+    clearTimeout(state.catalogTimer);
+    state.catalogTimer = null;
+  }
+  state.catalogHadRunning = false;
+  dom.modalBackdrop.classList.add("hidden");
+}
+
+// Download por formulário GET num iframe oculto: se o servidor recusar (409 JSON), a página
+// não é substituída e o arquivo nunca é carregado na memória. O cookie da sessão vai junto.
+export function downloadBackup(ctx, scope, msgEl) {
+  const { state, i18n } = ctx;
+  const { tr } = i18n;
+  if (!state.backupFrame) {
+    state.backupFrame = document.createElement("iframe");
+    state.backupFrame.name = "jangada-backup-download";
+    state.backupFrame.style.display = "none";
+    document.body.appendChild(state.backupFrame);
+  }
+  // Se o servidor recusar (409/500), o JSON aparece dentro do iframe: mostra o motivo no grupo.
+  state.backupFrame.onload = () => {
+    let text = "";
+    try {
+      const doc = state.backupFrame.contentDocument;
+      if (!doc || !doc.body) return;
+      text = (doc.body.textContent || "").trim();
+    } catch {
+      return;
+    }
+    if (!text) return;
+    let msg = text;
+    try { msg = JSON.parse(text).error || text; } catch { /* texto puro */ }
+    if (msgEl) msgEl.textContent = `${tr("Não foi possível exportar", "Could not export")}: ${msg}`;
+  };
+  if (msgEl) msgEl.textContent = "";
+  // Limpa um JSON de erro anterior para não reaparecer num download que deu certo.
+  try {
+    const doc = state.backupFrame.contentDocument;
+    if (doc && doc.body) doc.body.textContent = "";
+  } catch { /* outra origem */ }
+  const form = document.createElement("form");
+  form.method = "GET";
+  form.action = "/api/backup/export";
+  form.target = state.backupFrame.name;
+  form.style.display = "none";
+  const input = document.createElement("input");
+  input.type = "hidden";
+  input.name = "scope";
+  input.value = scope;
+  form.appendChild(input);
+  document.body.appendChild(form);
+  form.submit();
+  form.remove();
+}
+
+export function showModelModal(ctx, chat) {
+  const { i18n, client } = ctx;
+  const { tr } = i18n;
+  openModal(ctx, tr("Modelo e Raciocínio", "Model and Reasoning"), (body) => {
+    const opts = chat.configOptions || [];
+    if (opts.length === 0) {
+      body.innerHTML = `<div class="muted">${tr("Este agente não expõe opções de modelo/esforço nesta sessão.", "This agent does not expose model/effort options in this session.")}</div>`;
+      return;
+    }
+    for (const opt of opts) {
+      const field = document.createElement("div");
+      field.className = "modal-field";
+      const lbl = document.createElement("label");
+      lbl.className = "field-label";
+      lbl.textContent = opt.name;
+      const sel = document.createElement("select");
+      for (const ch of opt.choices || []) {
+        const o = document.createElement("option");
+        o.value = ch.id;
+        o.textContent = ch.label;
+        if (ch.id === opt.current) o.selected = true;
+        sel.appendChild(o);
+      }
+      sel.addEventListener("change", async () => {
+        await client.api("/api/chats/option", {
+          method: "POST",
+          body: JSON.stringify({ key: chat.key, optionId: opt.id, value: sel.value }),
+        });
+      });
+      field.appendChild(lbl);
+      field.appendChild(sel);
+      body.appendChild(field);
+    }
+  });
+}
+
+export function renderLimitsInto(ctx, container, limits, titleText) {
+  const { tr, locale } = ctx.i18n;
+  if (titleText) {
+    const h = document.createElement("div");
+    h.innerHTML = `<strong>${escapeHtml(titleText)}</strong>`;
+    container.appendChild(h);
+  }
+  if (!limits || ((!limits.windows || limits.windows.length === 0) && !limits.usage)) {
+    const empty = document.createElement("div");
+    empty.className = "muted";
+    empty.textContent = tr("Sem leitura de quota registrada ainda.", "No quota reading recorded yet.");
+    container.appendChild(empty);
+    return;
+  }
+  for (const w of limits.windows || []) {
+    const block = document.createElement("div");
+    block.className = "modal-field";
+    const warn = w.usedPercent >= 80 ? "warn" : "";
+    block.innerHTML = `
+      <div class="section-title-row">
+        <span>${escapeHtml(limitKindLabel(w, tr))}</span>
+        <strong>${w.usedPercent}%</strong>
+      </div>
+      <div class="progress-track"><div class="progress-fill ${warn}" style="width:${w.usedPercent}%"></div></div>
+      ${w.resetsAtMs ? `<div class="muted small-text">${escapeHtml(formatReset(w.resetsAtMs, locale, tr))}</div>` : ""}
+    `;
+    container.appendChild(block);
+  }
+  if (limits.usage) {
+    const u = limits.usage;
+    const uDiv = document.createElement("div");
+    uDiv.className = "muted small-text";
+    uDiv.textContent = tr(
+      `Uso (${u.days} dias): Zen US$ ${Number(u.zenCost || 0).toFixed(2)} · Tokens grátis: ${u.freeTokens || 0}`,
+      `Usage (${u.days} days): Zen US$ ${Number(u.zenCost || 0).toFixed(2)} · Free tokens: ${u.freeTokens || 0}`,
+    );
+    container.appendChild(uDiv);
+  }
+}
+
+export function showLimitsModal(ctx, chat) {
+  const { tr } = ctx.i18n;
+  openModal(ctx, `${tr("Limites do plano", "Plan limits")} · ${chat.agentName}`, (body) => {
+    renderLimitsInto(ctx, body, chat.limits, null);
+  });
+}
+
+export function showContextModal(ctx, chat) {
+  const { i18n, client } = ctx;
+  const { tr, locale } = i18n;
+  openModal(ctx, tr("Uso da janela de contexto", "Context window usage"), (body) => {
+    const cu = chat.contextUsage;
+    if (!cu) {
+      body.innerHTML = `<div class="muted">${tr("Uso de contexto ainda não informado pelo agente.", "Context usage not reported by the agent yet.")}</div>`;
+      return;
+    }
+    const warn = isContextWarning(cu) ? "warn" : "";
+    const info = document.createElement("div");
+    info.className = "modal-field";
+    info.innerHTML = `
+      <div class="section-title-row">
+        <span>${cu.used.toLocaleString(locale)} / ${cu.size.toLocaleString(locale)} tokens</span>
+        <strong>${cu.percent}%</strong>
+      </div>
+      <div class="progress-track"><div class="progress-fill ${warn}" style="width:${cu.percent}%"></div></div>
+    `;
+    body.appendChild(info);
+
+    const compactBtn = document.createElement("button");
+    compactBtn.type = "button";
+    compactBtn.className = "btn primary";
+    compactBtn.textContent = tr("Compactar contexto (/compact)", "Compact context (/compact)");
+    compactBtn.onclick = async () => {
+      closeModal(ctx);
+      await client.api("/api/chats/send", {
+        method: "POST",
+        body: JSON.stringify({ key: chat.key, text: "/compact", attachments: [] }),
+      });
+    };
+    body.appendChild(compactBtn);
+  });
+}
+
+export function renderCatalogInto(ctx, body, data) {
+  const { dom, state, i18n, client } = ctx;
+  const { tr } = i18n;
+  body.innerHTML = "";
+  const agents = data.agents || [];
+  const anyRunning = agents.some((a) => a.taskState === "RUNNING" || a.queued);
+  if (state.catalogHadRunning && !anyRunning) {
+    ctx.loadMetadata();
+  }
+  state.catalogHadRunning = anyRunning;
+
+  for (const a of agents) {
+    const card = document.createElement("div");
+    card.className = "catalog-card";
+    const statusLabel = a.queued
+      ? tr("Na fila", "Queued")
+      : a.taskState === "RUNNING"
+        ? tr("Em andamento", "Running")
+        : a.installed ? tr("Instalado", "Installed") : tr("Disponível", "Available");
+    const pillCls = (a.queued || a.taskState === "RUNNING")
+      ? "state-WORKING"
+      : a.installed ? "state-READY" : "state-STOPPED";
+
+    let noteHtml = "";
+    if (a.taskState === "RUNNING" && a.taskLine) {
+      noteHtml = `<div class="muted small-text">${escapeHtml(a.taskLine)}</div>`;
+    } else if (a.taskState === "FAILED") {
+      noteHtml = `<div class="small-text" style="color:var(--coral)">${tr("Falhou", "Failed")}${a.taskLine ? `: ${escapeHtml(a.taskLine)}` : ""}</div>`;
+    } else if (a.taskState === "OK" && a.taskAction === "update") {
+      noteHtml = `<div class="small-text" style="color:var(--teal)">${tr("Atualizado nesta sessão.", "Updated in this session.")}</div>`;
+    } else if (a.taskState === "OK" && a.taskAction === "install") {
+      noteHtml = `<div class="small-text" style="color:var(--teal)">${tr("Instalado nesta sessão.", "Installed in this session.")}</div>`;
+    }
+
+    card.innerHTML = `
+      <div class="catalog-top">
+        <strong>${escapeHtml(a.name)}</strong>
+        <span class="state-pill ${pillCls}">${statusLabel}</span>
+      </div>
+      <div class="muted small-text">${escapeHtml(a.description || "")}</div>
+      ${noteHtml}
+    `;
+    if (a.limits && a.limits.windows && a.limits.windows.length > 0) {
+      const qWrap = document.createElement("div");
+      qWrap.style.marginTop = "4px";
+      renderLimitsInto(ctx, qWrap, a.limits, null);
+      card.appendChild(qWrap);
+    }
+    const actions = document.createElement("div");
+    actions.className = "catalog-actions";
+    const addBtn = (label, action, cls = "btn small") => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = cls;
+      b.textContent = label;
+      b.onclick = async () => {
+        if (action === "uninstall" && !confirm(tr(`Desinstalar ${a.name}? Os chats abertos dele serão fechados; suas pastas e conversas continuam salvas.`, `Uninstall ${a.name}? Its open chats will be closed; your folders and conversations remain saved.`))) {
+          return;
+        }
+        await client.api("/api/agents/task", {
+          method: "POST",
+          body: JSON.stringify({ agentId: a.id, action }),
+        });
+        refreshCatalogModal(ctx);
+      };
+      actions.appendChild(b);
+    };
+    if (a.taskState === "RUNNING" || a.queued) {
+      addBtn(tr("Cancelar", "Cancel"), "cancel", "btn danger small");
+    } else if (a.installed) {
+      if (a.taskState === "OK" && a.taskAction === "update") {
+        addBtn(tr("Reinstalar", "Reinstall"), "update", "btn ghost small");
+      } else {
+        addBtn(tr("Atualizar", "Update"), "update");
+      }
+      addBtn(tr("Desinstalar", "Uninstall"), "uninstall", "btn danger small");
+    } else {
+      addBtn(tr("Instalar", "Install"), "install", "btn primary small");
+    }
+    card.appendChild(actions);
+    body.appendChild(card);
+  }
+
+  if (state.catalogTimer) {
+    clearTimeout(state.catalogTimer);
+    state.catalogTimer = null;
+  }
+  if (anyRunning && !dom.modalBackdrop.classList.contains("hidden")) {
+    state.catalogTimer = setTimeout(() => refreshCatalogModal(ctx), 2000);
+  }
+}
+
+export async function refreshCatalogModal(ctx) {
+  const { dom, i18n, client } = ctx;
+  const { tr } = i18n;
+  if (dom.modalBackdrop.classList.contains("hidden")) return;
+  try {
+    const res = await client.api("/api/agents/catalog");
+    const data = await res.json();
+    if (!dom.modalBackdrop.classList.contains("hidden")) {
+      renderCatalogInto(ctx, dom.modalBody, data);
+    }
+  } catch {
+    dom.modalBody.innerHTML = `<div class="muted">${tr("Erro ao carregar catálogo.", "Error loading catalog.")}</div>`;
+  }
+}
+
+export async function showCatalogModal(ctx) {
+  const { state, i18n } = ctx;
+  const { tr } = i18n;
+  state.catalogHadRunning = false;
+  openModal(ctx, tr("Agentes & Quotas", "Agents & Quotas"), (body) => {
+    body.innerHTML = `<div class="muted">${tr("Carregando catálogo…", "Loading catalog…")}</div>`;
+  });
+  await refreshCatalogModal(ctx);
+}
+
+export function renderSettingsBody(ctx, cfg) {
+  const { dom, i18n, client } = ctx;
+  const { tr } = i18n;
+  const body = dom.modalBody;
+  body.innerHTML = "";
+  const statusLine = document.createElement("div");
+  statusLine.className = "small-text";
+  statusLine.style.color = "var(--teal)";
+  statusLine.textContent = tr("Alterações sincronizadas diretamente com o celular.", "Changes synced directly with your phone.");
+  body.appendChild(statusLine);
+
+  const savePatch = async (patch) => {
+    statusLine.textContent = tr("Salvando…", "Saving…");
+    const r = await client.api("/api/settings", { method: "POST", body: JSON.stringify(patch) });
+    const updated = await r.json();
+    statusLine.textContent = tr("Salvo!", "Saved!");
+    return updated;
+  };
+
+  const addGroup = (title) => {
+    const g = document.createElement("div");
+    g.className = "settings-group";
+    g.innerHTML = `<div class="section-title">${escapeHtml(title)}</div>`;
+    body.appendChild(g);
+    return g;
+  };
+
+  const addToggle = (group, label, key, value) => {
+    const row = document.createElement("label");
+    row.className = "setting-row";
+    row.innerHTML = `<span>${escapeHtml(label)}</span><input type="checkbox" ${value ? "checked" : ""} />`;
+    row.querySelector("input").addEventListener("change", (e) => savePatch({ [key]: e.target.checked }));
+    group.appendChild(row);
+  };
+
+  const addSelect = (group, label, key, value, options) => {
+    const row = document.createElement("div");
+    row.className = "setting-row";
+    const sel = document.createElement("select");
+    for (const [val, text] of options) {
+      const o = document.createElement("option");
+      o.value = String(val);
+      o.textContent = text;
+      const selected = key === "chatTextScale"
+        ? scalesMatch(val, value)
+        : String(val) === String(value);
+      if (selected) o.selected = true;
+      sel.appendChild(o);
+    }
+    sel.addEventListener("change", () => {
+      const raw = sel.value;
+      const parsed = (key === "maxAgents" || key === "sleepAfterMinutes" || key === "chatStallSeconds")
+        ? Number(raw)
+        : key === "chatTextScale" ? parseFloat(raw) : raw;
+      savePatch({ [key]: parsed });
+    });
+    row.innerHTML = `<span>${escapeHtml(label)}</span>`;
+    row.appendChild(sel);
+    group.appendChild(row);
+  };
+
+  // Linha com select que salva num mapa (usada nos papéis dos agentes chamados).
+  const addRoleSelect = (group, label, agentId, value, options) => {
+    const row = document.createElement("div");
+    row.className = "setting-row";
+    const sel = document.createElement("select");
+    for (const [val, text] of options) {
+      const o = document.createElement("option");
+      o.value = val;
+      o.textContent = text;
+      if (val === value) o.selected = true;
+      sel.appendChild(o);
+    }
+    sel.addEventListener("change", () => savePatch({ callRoles: { [agentId]: sel.value } }));
+    row.innerHTML = `<span>${escapeHtml(label)}</span>`;
+    row.appendChild(sel);
+    group.appendChild(row);
+  };
+
+  const gChat = addGroup(tr("Chat & Agentes", "Chat & Agents"));
+  addToggle(gChat, tr("Modo Simples (chat primeiro)", "Simple Mode (chat first)"), "simpleMode", cfg.simpleMode);
+  addToggle(gChat, tr("Enter envia no celular", "Enter sends on phone"), "enterSends", cfg.enterSends);
+  addToggle(gChat, tr("Perguntar antes de agir (permissões)", "Ask before acting (permissions)"), "askPermissions", cfg.askPermissions);
+  addToggle(gChat, tr("Lembrar 'Aprovar tudo' entre chats", "Remember 'Approve all' across chats"), "rememberApproveAll", cfg.rememberApproveAll);
+  addSelect(gChat, tr("Modelo padrão (Claude)", "Default model (Claude)"), "chatModel", cfg.chatModel, [
+    ["", tr("Padrão da conta", "Account default")], ["opus", "Opus"], ["sonnet", "Sonnet"], ["haiku", "Haiku"],
+  ]);
+  addSelect(gChat, tr("Esforço padrão (Claude)", "Default effort (Claude)"), "chatEffort", cfg.chatEffort, [
+    ["", tr("Padrão", "Default")], ["low", tr("Baixo", "Low")], ["medium", tr("Médio", "Medium")], ["high", tr("Alto", "High")], ["xhigh", tr("Muito alto", "Extra high")], ["max", tr("Máximo", "Maximum")],
+  ]);
+  addSelect(gChat, tr("Compactação automática", "Auto-compaction"), "autoCompact", cfg.autoCompact, [
+    ["default", tr("Padrão", "Default")], ["off", tr("Desligada", "Off")], ["20", "20%"], ["30", "30%"], ["40", "40%"], ["50", "50%"], ["60", "60%"], ["70", "70%"], ["80", "80%"], ["90", "90%"],
+  ]);
+  addSelect(gChat, "Code Mode (Claude, experimental)", "codeMode", cfg.codeMode, [
+    ["off", tr("Desligado", "Off")], ["on", tr("Ligado", "On")],
+  ]);
+  addSelect(gChat, tr("Concisão das respostas", "Response conciseness"), "conciseness", cfg.conciseness, [
+    ["normal", "Normal"], ["short", tr("Conciso", "Concise")], ["tiny", tr("Muito conciso", "Very concise")],
+  ]);
+  const maxOpts = [[0, `${tr("Automático", "Automatic")} (${cfg.autoAgents || 2})`]];
+  for (let i = 1; i <= (cfg.maxAgentsLimit || 4); i++) maxOpts.push([i, String(i)]);
+  addSelect(gChat, tr("Agentes simultâneos", "Simultaneous agents"), "maxAgents", cfg.maxAgents, maxOpts);
+  const sleepOptions = (cfg.sleepAfterOptions && cfg.sleepAfterOptions.length
+    ? cfg.sleepAfterOptions
+    : [0, 15, 30, 60, 120]
+  ).map((minutes) => [minutes, sleepLabel(minutes, tr)]);
+  addSelect(gChat, tr("Dormir após inatividade", "Sleep after inactivity"), "sleepAfterMinutes", cfg.sleepAfterMinutes, sleepOptions);
+  addSelect(gChat, tr("Aviso de agente sem sinal", "Stalled agent warning"), "chatStallSeconds", cfg.chatStallSeconds, [
+    [60, "1 min"], [120, "2 min"], [300, "5 min"], [600, "10 min"],
+  ]);
+  addToggle(gChat, tr("Dicas de memória para agentes", "Memory tips for agents"), "agentMemoryTips", cfg.agentMemoryTips);
+  addToggle(gChat, tr("Limpeza automática de caches", "Automatic cache cleanup"), "autoClean", cfg.autoClean);
+
+  const gEconomy = addGroup(tr("Economia & Agentes", "Economy & Agents"));
+  addSelect(gEconomy, tr("Economia do OpenCode", "OpenCode Economy"), "openCodeEconomy", cfg.openCodeEconomy, [
+    ["off", tr("Desligada", "Off")], ["on", tr("Ligada", "On")],
+  ]);
+  addSelect(gEconomy, tr("Economia do agy", "agy Economy"), "agyEconomy", cfg.agyEconomy, [
+    ["off", tr("Desligada", "Off")], ["on", tr("Ligada", "On")],
+  ]);
+  addToggle(gEconomy, tr("Agentes podem chamar outros agentes", "Agents can call other agents"), "agentCalls", cfg.agentCalls);
+  const roleOptions = [
+    ["", tr("O chamador decide", "Caller decides")],
+    ["revisor", tr("Revisor (só leitura)", "Reviewer (read-only)")],
+    ["planejador", tr("Planejador (só leitura)", "Planner (read-only)")],
+    ["implementador", tr("Implementador (escreve)", "Implementer (writes)")],
+    ["orquestrador", tr("Orquestrador (escreve)", "Orchestrator (writes)")],
+  ];
+  for (const cr of (cfg.callRoles || [])) {
+    addRoleSelect(gEconomy, tr(`Papel de ${cr.agentName} (quando chamado)`, `Role of ${cr.agentName} (when called)`), cr.agentId, cr.role || "", roleOptions);
+  }
+
+  if (cfg.acpDefaults && cfg.acpDefaults.length > 0) {
+    const gAcp = addGroup(tr("Padrões lembrados (ACP)", "Remembered defaults (ACP)"));
+    for (const d of cfg.acpDefaults) {
+      const row = document.createElement("div");
+      row.className = "setting-row";
+      row.innerHTML = `<div><strong>${escapeHtml(d.agentName)}</strong><div class="muted small-text">${escapeHtml(d.summary)}</div></div>`;
+      const clr = document.createElement("button");
+      clr.type = "button";
+      clr.className = "btn small";
+      clr.textContent = tr("Limpar", "Clear");
+      clr.onclick = async () => {
+        await client.api("/api/settings/clear-acp-defaults", { method: "POST", body: JSON.stringify({ agentId: d.agentId }) });
+        showSettingsModal(ctx);
+      };
+      row.appendChild(clr);
+      gAcp.appendChild(row);
+    }
+  }
+
+  const gDevice = addGroup(tr("Celular & Aparência", "Phone & Appearance"));
+  addToggle(gDevice, tr("Manter CPU acordada em sessões", "Keep CPU awake during sessions"), "keepCpuAwake", cfg.keepCpuAwake);
+  addToggle(gDevice, tr("Manter tela do terminal acesa", "Keep terminal screen on"), "keepScreenOn", cfg.keepScreenOn);
+  addToggle(gDevice, tr("Barra de teclas extras no terminal", "Extra keys bar in terminal"), "showExtraKeys", cfg.showExtraKeys);
+  addToggle(gDevice, tr("Vibrar ao concluir resposta", "Vibrate when reply finishes"), "hapticOnFinish", cfg.hapticOnFinish);
+  addSelect(gDevice, tr("Tema do app Android", "Android app theme"), "appTheme", cfg.appTheme, [
+    ["system", tr("Sistema", "System")], ["light", tr("Claro", "Light")], ["dark", tr("Escuro", "Dark")],
+  ]);
+  addSelect(gDevice, tr("Tema do terminal", "Terminal theme"), "terminalTheme", cfg.terminalTheme, [
+    ["default", tr("Padrão", "Default")], ["sea", tr("Mar à noite", "Night sea")], ["dracula", "Dracula"], ["solarized_dark", "Solarized Dark"], ["solarized_light", "Solarized Light"],
+  ]);
+  addSelect(gDevice, tr("Tamanho do texto do chat", "Chat text size"), "chatTextScale", cfg.chatTextScale, [
+    [0.85, tr("Pequeno", "Small")], [1, "Normal"], [1.15, tr("Grande", "Large")], [1.3, tr("Maior", "Larger")], [1.5, tr("Enorme", "Huge")],
+  ]);
+
+  const gBackup = addGroup(tr("Backup e Linux", "Backup & Linux"));
+  gBackup.insertAdjacentHTML(
+    "beforeend",
+    `<div class="muted small-text">${tr("Salve os projetos (e, se quiser, as configurações e logins dos agentes) num .tar.gz para restaurar depois de reinstalar o Linux ou trocar de celular.", "Save your projects (and optionally agent settings and logins) in a .tar.gz to restore after reinstalling Linux or switching phones.")}</div>`,
+  );
+  const backupActions = document.createElement("div");
+  backupActions.className = "catalog-actions";
+  backupActions.innerHTML = `
+    <button id="web-backup-projects" type="button" class="btn small">${tr("Só projetos", "Projects only")}</button>
+    <button id="web-backup-everything" type="button" class="btn primary small">${tr("Tudo", "Everything")}</button>
+  `;
+  gBackup.appendChild(backupActions);
+  const backupMsg = document.createElement("div");
+  backupMsg.className = "muted small-text";
+  gBackup.appendChild(backupMsg);
+  backupActions.querySelector("#web-backup-projects").onclick = () => {
+    downloadBackup(ctx, "projects", backupMsg);
+  };
+  backupActions.querySelector("#web-backup-everything").onclick = () => {
+    downloadBackup(ctx, "everything", backupMsg);
+  };
+  gBackup.insertAdjacentHTML(
+    "beforeend",
+    `<div class="muted small-text">${tr('"Tudo" inclui configurações e logins dos agentes. Guarde o arquivo em local seguro e não o compartilhe.', '"Everything" includes agent settings and logins. Keep the file in a safe place and do not share it.')}</div>`,
+  );
+
+  const restoreRow = document.createElement("div");
+  restoreRow.className = "inline-form";
+  restoreRow.innerHTML = `
+    <input id="web-backup-file" class="compact-input" type="file" accept=".gz,.tgz,.tar.gz,application/gzip" />
+    <button id="web-backup-restore" type="button" class="btn small">${tr("Restaurar", "Restore")}</button>
+  `;
+  gBackup.appendChild(restoreRow);
+  const restoreMsg = document.createElement("div");
+  restoreMsg.className = "muted small-text";
+  gBackup.appendChild(restoreMsg);
+
+  restoreRow.querySelector("#web-backup-restore").onclick = async () => {
+    const fileInp = restoreRow.querySelector("#web-backup-file");
+    const file = fileInp.files && fileInp.files[0];
+    if (!file) {
+      restoreMsg.textContent = tr("Escolha o arquivo .tar.gz do backup.", "Choose the backup .tar.gz file.");
+      return;
+    }
+    if (!confirm(tr("Restaurar este backup? Arquivos do backup substituem os arquivos de mesmo nome dentro do Linux. As sessões abertas serão fechadas primeiro.", "Restore this backup? Files in the backup replace files with the same name inside Linux. Open sessions will be closed first."))) {
+      return;
+    }
+    const btn = restoreRow.querySelector("#web-backup-restore");
+    btn.disabled = true;
+    restoreMsg.textContent = tr("Restaurando… não feche esta aba.", "Restoring… do not close this tab.");
+    try {
+      // O corpo é o próprio arquivo (sem multipart): o servidor lê em pedaços, sem carregar tudo na memória.
+      const r = await client.api("/api/backup/restore", {
+        method: "POST",
+        headers: { "Content-Type": "application/gzip" },
+        body: file,
+      });
+      const data = await r.json().catch(() => ({}));
+      if (r.ok && data.ok !== false) {
+        restoreMsg.textContent = tr("Backup restaurado. Se algum agente aparecer como não instalado, instale de novo pelo catálogo: as configurações e o login voltam.", "Backup restored. If an agent appears as not installed, install it again from the catalog: its settings and login are back.");
+      } else {
+        restoreMsg.textContent = `${tr("Não foi possível restaurar", "Could not restore")}: ${data.error || tr("arquivo inválido", "invalid file")}`;
+      }
+    } catch (e) {
+      restoreMsg.textContent = e && e.message === "unauthorized"
+        ? tr("Sessão expirada. Entre de novo pelo PIN e repita a restauração.", "Session expired. Sign in again with the PIN and repeat the restore.")
+        : tr("A conexão caiu durante a restauração. Confira no celular se o Linux voltou e, se preciso, reabra o acesso pelo PC.", "Connection dropped during restore. Check on your phone if Linux is back and reopen computer access if needed.");
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
+  const linuxActions = document.createElement("div");
+  linuxActions.className = "catalog-actions";
+  linuxActions.innerHTML = `
+    <button id="web-linux-repair" type="button" class="btn small">${tr("Reparar ferramentas básicas", "Repair basic tools")}</button>
+    <button id="web-linux-reinstall" type="button" class="btn danger small">${tr("Reinstalar Linux", "Reinstall Linux")}</button>
+  `;
+  gBackup.appendChild(linuxActions);
+  const linuxMsg = document.createElement("div");
+  linuxMsg.className = "muted small-text";
+  gBackup.appendChild(linuxMsg);
+
+  linuxActions.querySelector("#web-linux-repair").onclick = async () => {
+    if (!confirm(tr("Reparar as ferramentas básicas do Linux? Os agentes instalados e os projetos não são apagados.", "Repair Linux basic tools? Installed agents and projects are not erased."))) return;
+    linuxMsg.textContent = tr("Abrindo a preparação no celular…", "Opening setup on phone…");
+    try {
+      const r = await client.api("/api/linux/repair", { method: "POST", body: "{}" });
+      const data = await r.json().catch(() => ({}));
+      if (data.ok === false) {
+        linuxMsg.textContent = `${tr("Não foi possível iniciar o reparo", "Could not start repair")}: ${data.error || tr("erro desconhecido", "unknown error")}.`;
+      } else {
+        linuxMsg.textContent = tr("A tela de preparação abriu no celular. Acompanhe por lá; a conexão com o PC continua.", "Setup screen opened on your phone. Follow it there; the PC connection stays active.");
+      }
+    } catch {
+      linuxMsg.textContent = tr("Não foi possível iniciar o reparo. Tente de novo pelo celular.", "Could not start repair. Try again on your phone.");
+    }
+  };
+
+  linuxActions.querySelector("#web-linux-reinstall").onclick = async () => {
+    const aviso = tr(
+      "Reinstalar o Linux do zero?\n\nIsso apaga TUDO dentro do Linux do Jangada: agentes instalados, logins, conversas e ~/projetos. A conexão com o PC vai cair.\n\nDepois, toque na preparação no celular e reabra o acesso pelo PC. Os arquivos do celular (~/celular) não são tocados.",
+      "Reinstall Linux from scratch?\n\nThis erases EVERYTHING inside Jangada's Linux: installed agents, logins, conversations and ~/projetos. The PC connection will drop.\n\nAfterwards, tap setup on your phone and reopen computer access. Files on your phone (~/celular) are not touched.",
+    );
+    if (!confirm(aviso)) return;
+    linuxMsg.textContent = tr("Apagando o Linux…", "Erasing Linux…");
+    try {
+      const r = await client.api("/api/linux/reinstall", { method: "POST", body: "{}" });
+      const data = await r.json().catch(() => ({}));
+      if (data.ok === false) {
+        linuxMsg.textContent = `${tr("Não foi possível reinstalar", "Could not reinstall")}: ${data.error || tr("erro desconhecido", "unknown error")}.`;
+      } else {
+        linuxMsg.textContent = tr("Reinstalação iniciada. O Linux será apagado e a conexão com o PC vai cair; depois toque na preparação no celular e reabra o acesso pelo PC.", "Reinstall started. Linux will be erased and the PC connection will drop; afterwards tap setup on your phone and reopen computer access.");
+      }
+    } catch {
+      // O servidor cai junto com o Linux: a queda de conexão é esperada.
+      linuxMsg.textContent = tr("A conexão com o celular caiu para apagar o Linux. Toque na preparação no celular para reinstalar; depois reabra o acesso pelo PC.", "Connection to phone dropped to erase Linux. Tap setup on your phone to reinstall; then reopen computer access.");
+    }
+  };
+
+  const gSecrets = addGroup(tr("Chaves de API (criptografadas no celular)", "API Keys (encrypted on phone)"));
+  const names = cfg.secretNames || [];
+  if (names.length === 0) {
+    gSecrets.insertAdjacentHTML("beforeend", `<div class="muted small-text">${tr("Nenhuma chave salva.", "No saved keys.")}</div>`);
+  } else {
+    for (const sName of names) {
+      const row = document.createElement("div");
+      row.className = "setting-row";
+      row.innerHTML = `<code>${escapeHtml(sName)}</code>`;
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "btn danger small";
+      del.textContent = tr("Remover", "Remove");
+      del.onclick = async () => {
+        if (!confirm(tr(`Remover a chave "${sName}"?`, `Remove key "${sName}"?`))) return;
+        await client.api("/api/secrets/delete", { method: "POST", body: JSON.stringify({ name: sName }) });
+        showSettingsModal(ctx);
+      };
+      row.appendChild(del);
+      gSecrets.appendChild(row);
+    }
+  }
+  const secForm = document.createElement("form");
+  secForm.className = "inline-form";
+  secForm.innerHTML = `
+    <input class="compact-input" type="text" placeholder="${tr("NOME_DA_CHAVE (ex: OPENAI_API_KEY)", "KEY_NAME (e.g. OPENAI_API_KEY)")}" required />
+    <input class="compact-input" type="password" placeholder="${tr("Valor da chave", "Key value")}" required />
+    <button type="submit" class="btn primary small">${tr("Salvar", "Save")}</button>
+  `;
+  secForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const [nameInp, valInp] = secForm.querySelectorAll("input");
+    const r = await client.api("/api/secrets", {
+      method: "POST",
+      body: JSON.stringify({ name: nameInp.value.trim(), value: valInp.value }),
+    });
+    if (r.ok) {
+      showSettingsModal(ctx);
+    } else {
+      statusLine.textContent = tr("Nome de chave inválido (use MAIÚSCULAS e _).", "Invalid key name (use UPPERCASE and _).");
+    }
+  });
+  gSecrets.appendChild(secForm);
+}
+
+export async function showSettingsModal(ctx) {
+  const { dom, i18n, client } = ctx;
+  const { tr } = i18n;
+  openModal(ctx, tr("Configurações do App", "App Settings"), (body) => {
+    body.innerHTML = `<div class="muted">${tr("Carregando configurações…", "Loading settings…")}</div>`;
+  });
+  try {
+    const res = await client.api("/api/settings");
+    const cfg = await res.json();
+    renderSettingsBody(ctx, cfg);
+  } catch {
+    dom.modalBody.innerHTML = `<div class="muted">${tr("Erro ao carregar configurações.", "Error loading settings.")}</div>`;
+  }
+}
+
+export function renderSystemBody(ctx, info) {
+  const { dom, i18n, client } = ctx;
+  const { tr } = i18n;
+  const body = dom.modalBody;
+  body.innerHTML = "";
+
+  const gEnv = document.createElement("div");
+  gEnv.className = "settings-group";
+  gEnv.innerHTML = `
+    <div class="section-title">${tr("Ambiente", "Environment")}</div>
+    <div class="setting-row"><span>Linux Debian</span><strong>${info.linuxReady ? tr("Pronto", "Ready") : tr("Não instalado", "Not installed")}</strong></div>
+    <div class="setting-row"><span>${tr("Acesso a arquivos do celular", "Phone file access")}</span><strong>${info.hasStorageAccess ? tr("Liberado", "Granted") : tr("Sem permissão", "Not granted")}</strong></div>
+    <div class="setting-row"><span>${tr("Versão do app", "App version")}</span><strong>${escapeHtml(info.appVersion || "?")}</strong></div>
+  `;
+  body.appendChild(gEnv);
+
+  const mem = info.memory || {};
+  if (mem.totalBytes > 0) {
+    const total = mem.totalBytes;
+    const pAgents = Math.round((mem.agentsBytes || 0) * 100 / total);
+    const pOther = Math.round((mem.otherBytes || 0) * 100 / total);
+    const pFree = Math.max(0, 100 - pAgents - pOther);
+    const gMem = document.createElement("div");
+    gMem.className = "settings-group";
+    gMem.innerHTML = `
+      <div class="section-title">${tr("Memória RAM", "RAM Memory")}</div>
+      <div class="mem-bar">
+        <div class="mem-seg-agents" style="width:${pAgents}%"></div>
+        <div class="mem-seg-other" style="width:${pOther}%"></div>
+        <div class="mem-seg-free" style="width:${pFree}%"></div>
+      </div>
+      <div class="muted small-text">
+        Total: ${formatBytes(total)} · ${tr("Utilizável", "Usable")}: ${formatBytes(mem.usableBytes)} · ${tr("Outros", "Other")}: ${formatBytes(mem.otherBytes)}
+      </div>
+    `;
+    body.appendChild(gMem);
+  }
+
+  const gDisk = document.createElement("div");
+  gDisk.className = "settings-group";
+  const diskText = info.disk ? tr(`${formatBytes(info.disk.freeBytes)} livres de ${formatBytes(info.disk.totalBytes)}`, `${formatBytes(info.disk.freeBytes)} free of ${formatBytes(info.disk.totalBytes)}`) : tr("Indisponível", "Unavailable");
+  gDisk.innerHTML = `
+    <div class="section-title">${tr("Armazenamento & Caches", "Storage & Caches")}</div>
+    <div class="setting-row"><span>${tr("Espaço no celular", "Phone storage")}</span><strong>${diskText}</strong></div>
+    <div class="catalog-actions">
+      <button id="sys-measure-btn" type="button" class="btn small">${tr("Analisar espaço do Linux", "Analyze Linux space")}</button>
+      <button id="sys-clean-btn" type="button" class="btn primary small">${tr("Limpar caches", "Clear caches")}</button>
+    </div>
+    <div id="sys-storage-out" class="muted small-text"></div>
+  `;
+  body.appendChild(gDisk);
+
+  const storageOut = gDisk.querySelector("#sys-storage-out");
+  gDisk.querySelector("#sys-measure-btn").onclick = async () => {
+    storageOut.textContent = tr("Calculando espaço do Linux…", "Measuring Linux space…");
+    const r = await client.api("/api/system/storage");
+    const d = await r.json();
+    if (!d.ok) {
+      storageOut.textContent = tr("Não foi possível medir.", "Could not measure space.");
+      return;
+    }
+    storageOut.innerHTML = `
+      Total Linux: <strong>${formatBytes(d.linuxBytes)}</strong><br>
+      ${tr("Projetos", "Projects")}: ${formatBytes(d.projectsBytes)} · ${tr("Conversas", "Conversations")}: ${formatBytes(d.conversationsBytes)} · Caches: ${formatBytes(d.cachesBytes)} · ${tr("Sistema", "System")}: ${formatBytes(d.systemBytes)}
+    `;
+  };
+  gDisk.querySelector("#sys-clean-btn").onclick = async () => {
+    storageOut.textContent = tr("Limpando caches no celular…", "Clearing caches on phone…");
+    const r = await client.api("/api/system/clean-caches", { method: "POST", body: "{}" });
+    const d = await r.json();
+    storageOut.textContent = d.ok
+      ? tr(`Limpeza concluída: ${formatBytes((d.freedKb || 0) * 1024)} liberados.`, `Cleanup finished: ${formatBytes((d.freedKb || 0) * 1024)} freed.`)
+      : tr(`Não foi possível limpar agora (${d.error || "ocupado"}).`, `Could not clean right now (${d.error || "busy"}).`);
+  };
+
+  const gProj = document.createElement("div");
+  gProj.className = "settings-group";
+  gProj.innerHTML = `<div class="section-title">${tr("Projetos (~/projetos)", "Projects (~/projetos)")}</div>`;
+  const projects = info.projects || [];
+  if (projects.length === 0) {
+    gProj.insertAdjacentHTML("beforeend", `<div class="muted small-text">${tr("Nenhum projeto criado.", "No projects created.")}</div>`);
+  } else {
+    for (const p of projects) {
+      const row = document.createElement("div");
+      row.className = "setting-row";
+      row.innerHTML = `<div><strong>${escapeHtml(p.name)}</strong>${p.branch ? ` <span class="muted small-text">(${escapeHtml(p.branch)})</span>` : ""}</div>`;
+      const btns = document.createElement("div");
+      btns.className = "chat-row-actions";
+      if (p.branch && !p.worktreeOf) {
+        const wtBtn = document.createElement("button");
+        wtBtn.type = "button";
+        wtBtn.className = "btn small";
+        wtBtn.textContent = "Worktree";
+        wtBtn.onclick = async () => {
+          const wtName = prompt(tr(`Nome do trabalho isolado para ${p.name}:`, `Isolated copy name for ${p.name}:`));
+          if (!wtName || !wtName.trim()) return;
+          const r = await client.api("/api/projects/worktree", {
+            method: "POST",
+            body: JSON.stringify({ repo: p.name, name: wtName.trim() }),
+          });
+          const d = await r.json();
+          if (d.ok) {
+            await ctx.loadMetadata();
+            showSystemModal(ctx);
+          } else {
+            alert(`${tr("Não foi possível criar worktree", "Could not create worktree")}: ${d.output || d.error || tr("erro", "error")}`);
+          }
+        };
+        btns.appendChild(wtBtn);
+      }
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "btn small";
+      copyBtn.textContent = tr("Duplicar", "Duplicate");
+      copyBtn.onclick = async () => {
+        const dst = prompt(tr(`Nome da cópia de ${p.name}:`, `Copy name for ${p.name}:`), `${p.name}-${tr("copia", "copy")}`);
+        if (!dst || !dst.trim()) return;
+        const r = await client.api("/api/projects/copy", {
+          method: "POST",
+          body: JSON.stringify({ source: p.name, target: dst.trim() }),
+        });
+        const d = await r.json();
+        if (d.ok) {
+          setTimeout(() => { ctx.loadMetadata(); showSystemModal(ctx); }, 2500);
+        } else {
+          alert(tr("Não foi possível duplicar agora.", "Could not duplicate right now."));
+        }
+      };
+      btns.appendChild(copyBtn);
+      const renBtn = document.createElement("button");
+      renBtn.type = "button";
+      renBtn.className = "btn small";
+      renBtn.textContent = tr("Renomear", "Rename");
+      renBtn.onclick = async () => {
+        const next = prompt(tr(`Novo nome para ${p.name}:`, `New name for ${p.name}:`), p.name);
+        if (!next || next.trim() === p.name) return;
+        const r = await client.api("/api/projects/rename", {
+          method: "POST",
+          body: JSON.stringify({ oldName: p.name, newName: next.trim() }),
+        });
+        const d = await r.json();
+        if (d.ok) {
+          await ctx.loadMetadata();
+          showSystemModal(ctx);
+        } else {
+          alert(tr(`Não foi possível renomear (${d.status || d.error || "erro"}).`, `Could not rename (${d.status || d.error || "error"}).`));
+        }
+      };
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn danger small";
+      delBtn.textContent = tr("Excluir", "Delete");
+      delBtn.onclick = async () => {
+        if (!confirm(tr(`Excluir o projeto "${p.name}" e todos os arquivos dele?`, `Delete project "${p.name}" and all its files?`))) return;
+        const r = await client.api("/api/projects/delete", {
+          method: "POST",
+          body: JSON.stringify({ name: p.name }),
+        });
+        const d = await r.json();
+        if (d.ok) {
+          await ctx.loadMetadata();
+          showSystemModal(ctx);
+        } else {
+          alert(`${tr("Erro ao excluir", "Error deleting")}: ${d.output || d.error || tr("falha", "failed")}`);
+        }
+      };
+      btns.appendChild(renBtn);
+      btns.appendChild(delBtn);
+      row.appendChild(btns);
+      gProj.appendChild(row);
+    }
+  }
+  body.appendChild(gProj);
+}
+
+export async function showSystemModal(ctx) {
+  const { dom, i18n, client } = ctx;
+  const { tr } = i18n;
+  openModal(ctx, tr("Sistema & Armazenamento", "System & Storage"), (body) => {
+    body.innerHTML = `<div class="muted">${tr("Carregando informações do sistema…", "Loading system information…")}</div>`;
+  });
+  try {
+    const res = await client.api("/api/system/info");
+    const info = await res.json();
+    renderSystemBody(ctx, info);
+  } catch {
+    dom.modalBody.innerHTML = `<div class="muted">${tr("Erro ao carregar informações do sistema.", "Error loading system information.")}</div>`;
+  }
+}
+
+export async function showHandoffModal(ctx, chat) {
+  const { dom, state, i18n, client } = ctx;
+  const { tr } = i18n;
+  const [sumRes, agRes] = await Promise.all([
+    client.api(`/api/chats/handoff?key=${encodeURIComponent(chat.key)}`),
+    client.api("/api/agents"),
+  ]);
+  const sumData = await sumRes.json();
+  const agData = await agRes.json();
+  const others = (agData.agents || []).filter((a) => a.id !== chat.agentId);
+  openModal(ctx, tr("Continuar com outro agente", "Continue with another agent"), (body) => {
+    if (!sumData.ok) {
+      body.innerHTML = `<div class="muted">${tr("Não foi possível resumir a conversa.", "Could not summarize the conversation.")}</div>`;
+      return;
+    }
+    if (others.length === 0) {
+      body.innerHTML = `<div class="muted">${tr("Instale outro agente para passar a conversa.", "Install another agent to hand off the conversation.")}</div>`;
+      return;
+    }
+    const note = document.createElement("div");
+    note.className = "muted small-text";
+    note.textContent = tr(
+      "Escolha o agente de destino. O resumo será colocado na caixa de mensagem para você revisar antes de enviar:",
+      "Choose the target agent. The summary will be placed in the message box for you to review before sending:",
+    );
+    body.appendChild(note);
+    if (sumData.secretWarning) {
+      const warn = document.createElement("div");
+      warn.className = "auth-error";
+      warn.style.marginTop = "8px";
+      warn.textContent = sumData.secretWarning;
+      body.appendChild(warn);
+    }
+    for (const a of others) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn primary";
+      b.textContent = a.name;
+      b.onclick = async () => {
+        closeModal(ctx);
+        const openRes = await client.api("/api/chats/open", {
+          method: "POST",
+          body: JSON.stringify({ agentId: a.id, folder: chat.folder }),
+        });
+        const opened = await openRes.json();
+        if (opened.key) {
+          state.selectedKey = opened.key;
+          localStorage.setItem("jangada_selected_key", state.selectedKey);
+          localStorage.setItem(`jangada_draft_${opened.key}`, sumData.prompt);
+          dom.messageInput.value = sumData.prompt;
+          dom.messageInput.focus();
+        }
+      };
+      body.appendChild(b);
+    }
+  });
+}

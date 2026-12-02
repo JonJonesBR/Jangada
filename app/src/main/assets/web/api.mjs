@@ -1,0 +1,167 @@
+// Camada de rede e SSE da Web UI, com dependências injetáveis para testes em Node.
+
+export function createClient({
+  fetchImpl = (...args) => globalThis.fetch(...args),
+  EventSourceImpl = globalThis.EventSource,
+  onUnauthorized = () => {},
+  onState = () => {},
+  onConnectionChange = () => {},
+  onTermChunk = () => {},
+  onTermClosed = () => {},
+} = {}) {
+  async function api(path, opts = {}) {
+    const isFormData = typeof FormData !== "undefined" && opts.body instanceof FormData;
+    const headers = isFormData
+      ? (opts.headers ? { ...opts.headers } : undefined)
+      : { "Content-Type": "application/json", ...(opts.headers || {}) };
+    const fetchOpts = {
+      credentials: "same-origin",
+      ...opts,
+    };
+    if (headers !== undefined) {
+      fetchOpts.headers = headers;
+    } else {
+      delete fetchOpts.headers;
+    }
+    const res = await fetchImpl(path, fetchOpts);
+    if (res.status === 401) {
+      onUnauthorized();
+      throw new Error("unauthorized");
+    }
+    return res;
+  }
+
+  async function apiJson(path, opts = {}) {
+    const res = await api(path, opts);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || data?.message || `HTTP ${res.status}`);
+    }
+    return data;
+  }
+
+  async function uploadAttachment(file, defaultName = "attachment") {
+    if (!file) return { ok: false, status: 400, error: "missing_file" };
+    const isFormData = typeof FormData !== "undefined" && file instanceof FormData;
+    if (isFormData) {
+      try {
+        const res = await api("/api/attachments", { method: "POST", body: file });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          return { ok: false, status: res.status, error: data.error || `erro ${res.status}`, data };
+        }
+        return { ok: true, status: res.status, data };
+      } catch (err) {
+        if (err && err.message === "unauthorized") {
+          return { ok: false, status: 401, error: "unauthorized" };
+        }
+        return { ok: false, status: 0, error: "network_error" };
+      }
+    }
+
+    const name = file.name || (file.type && file.type.startsWith("image/") ? "print.png" : defaultName);
+    const qs = new URLSearchParams({ name });
+    let res;
+    try {
+      res = await fetchImpl(`/api/attachments?${qs.toString()}`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": file.type || "application/octet-stream" },
+        body: file,
+      });
+    } catch {
+      return { ok: false, status: 0, error: "network_error", name };
+    }
+    if (res.status === 401) {
+      onUnauthorized();
+      return { ok: false, status: 401, error: "unauthorized", name };
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      return { ok: false, status: res.status, error: data.error || `erro ${res.status}`, name, data };
+    }
+    return { ok: true, status: res.status, name, data };
+  }
+
+  async function authenticate(pin) {
+    const res = await fetchImpl("/api/auth", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pin }),
+    });
+    if (res.ok) {
+      return { ok: true, status: res.status };
+    }
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 429) {
+      return { ok: false, status: 429, error: data.error || "locked", retryAfter: data.retryAfter || 30 };
+    }
+    return { ok: false, status: res.status, error: data.error || "invalid_pin" };
+  }
+
+  async function logout() {
+    await fetchImpl("/api/logout", { method: "POST", credentials: "same-origin" });
+  }
+
+  function connectEvents({
+    onState: onStateArg,
+    onConnectionChange: onConnectionChangeArg,
+  } = {}) {
+    const stateCb = onStateArg || onState;
+    const connCb = onConnectionChangeArg || onConnectionChange;
+    const es = new EventSourceImpl("/api/events");
+    es.onopen = () => connCb(true);
+    es.addEventListener("snapshot", (ev) => {
+      stateCb(JSON.parse(ev.data));
+    });
+    es.onerror = async () => {
+      connCb(false);
+      try {
+        await api("/api/state");
+      } catch {
+        // 401 já aciona onUnauthorized.
+      }
+    };
+    return es;
+  }
+
+  function connectTerminalStream(handle, {
+    onChunk: onChunkArg,
+    onClosed: onClosedArg,
+    isActive,
+  } = {}) {
+    const chunkCb = onChunkArg || onTermChunk;
+    const closedCb = onClosedArg || onTermClosed;
+    const es = new EventSourceImpl(`/api/terminals/stream?handle=${encodeURIComponent(handle)}`);
+    es.addEventListener("screen", (ev) => {
+      chunkCb(JSON.parse(ev.data));
+    });
+    es.onerror = () => {
+      if (isActive && !isActive()) return;
+      api(`/api/terminals/screen?handle=${encodeURIComponent(handle)}`)
+        .then(async (r) => {
+          if (r.status === 404) {
+            closedCb();
+            return null;
+          }
+          return r.ok ? r.json() : null;
+        })
+        .then((d) => {
+          if (d) chunkCb(d);
+        })
+        .catch(() => {});
+    };
+    return es;
+  }
+
+  return {
+    api,
+    apiJson,
+    uploadAttachment,
+    authenticate,
+    logout,
+    connectEvents,
+    connectTerminalStream,
+  };
+}
