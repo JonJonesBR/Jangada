@@ -1,8 +1,6 @@
 package io.github.jonjonesbr.jangada
 
-import android.Manifest
 import android.app.AlertDialog
-import android.app.Dialog
 import android.app.NotificationManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -10,11 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.StatFs
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.SpannableString
@@ -34,7 +30,6 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
 import com.termux.terminal.TerminalSession
 import io.github.jonjonesbr.jangada.TerminalService.AgentTask
@@ -48,21 +43,13 @@ import io.github.jonjonesbr.jangada.chat.PlanLimitsParser
 import io.github.jonjonesbr.jangada.chat.PlanLimitsStore
 import io.github.jonjonesbr.jangada.chat.chatState
 import io.github.jonjonesbr.jangada.chat.limitsSummary
-import io.github.jonjonesbr.jangada.linux.Breakdown
 import io.github.jonjonesbr.jangada.linux.JobMemory
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
-import io.github.jonjonesbr.jangada.linux.measure
 import io.github.jonjonesbr.jangada.linux.Workspace
-import io.github.jonjonesbr.jangada.linux.Worktrees
 import io.github.jonjonesbr.jangada.ui.ServiceBind
 import io.github.jonjonesbr.jangada.ui.Sheet
-import io.github.jonjonesbr.jangada.ui.SpaceBar
-import io.github.jonjonesbr.jangada.ui.askCloneRepo
-import io.github.jonjonesbr.jangada.ui.askNewProject
-import io.github.jonjonesbr.jangada.ui.askWorktreeName
 import io.github.jonjonesbr.jangada.ui.showCloneFailure
 import io.github.jonjonesbr.jangada.ui.resumeCloneProgress
-import io.github.jonjonesbr.jangada.ui.showCloneProgress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
@@ -74,8 +61,8 @@ import kotlin.concurrent.thread
  */
 class HomeActivity : JangadaActivity() {
 
-    private lateinit var linux: LinuxEnv
-    private lateinit var recipes: List<AgentRecipe>
+    internal lateinit var linux: LinuxEnv
+    internal lateinit var recipes: List<AgentRecipe>
     private lateinit var agentsList: LinearLayout
     /** Linha "Mais agentes (N)" no fim da lista: abre o painel com os não instalados que não aparecem nela. */
     private lateinit var moreAgentsRow: TextView
@@ -121,14 +108,14 @@ class HomeActivity : JangadaActivity() {
      * Comandos encontrados no Debian. Começa com a última lista gravada (para os cartões abrirem
      * prontos) e é trocado assim que a detecção responde; null só sem detecção nem lista gravada.
      */
-    private var installed: Set<String>? = null
+    internal var installed: Set<String>? = null
     /** Versão instalada por comando. Trocada inteira na thread principal a cada rodada bem-sucedida. */
-    private var installedVersions: Map<String, String> = emptyMap()
+    internal var installedVersions: Map<String, String> = emptyMap()
     /** Espaço ocupado por cada agente instalado, em KB (por comando). Trocado como [installedVersions]. */
     private var installedSizes: Map<String, Long> = emptyMap()
     /** Versão mais nova publicada, por id do agente (quando há fonte). Fica no cache do processo. */
     private val latestVersions = LatestVersionCache.versions
-    private var service: TerminalService? = null
+    internal var service: TerminalService? = null
 
     /** Pasta do clone ou cópia que falhou (extra do aviso), esperando o serviço para mostrar o log. */
     private var pendingCloneFailure: String? = null
@@ -142,10 +129,10 @@ class HomeActivity : JangadaActivity() {
     /** Cartão de cada agente (id -> view), para mexer só no que mudou. */
     private val cards = HashMap<String, View>()
     /** Estado de cada tarefa na última vez que os cartões foram desenhados. */
-    private val drawnTasks = HashMap<String, TaskMark>()
+    private val drawnTasks = HashMap<String, HomeJobsState.TaskMarkSnapshot>()
     /** Ids na fila de atualização na última vez que os cartões foram desenhados. */
     private var drawnQueue: Set<String> = emptySet()
-    private val mainHandler = Handler(Looper.getMainLooper())
+    internal val mainHandler = Handler(Looper.getMainLooper())
     private var renderScheduled = false
     private val renderLater = Runnable {
         renderScheduled = false
@@ -178,19 +165,16 @@ class HomeActivity : JangadaActivity() {
     /** Muda ao iniciar nova leitura ou pausar a tela: descarta resultado velho de [renderMemory]. */
     private var memoryGen = 0
     private val simpleMode get() = AppSettings(this).simpleMode
-    /** Flag do cálculo de espaço em andamento; vira true ao fechar o painel de espera ou a tela. */
-    private var measuring: AtomicBoolean? = null
-    private var askedStorage = false
-    private var allFilesOpened = false
-    private var storageDenied = false
-    private var paused = true
+    private val storageFlow = HomeStorageFlow(this)
+    private val newJobFlow = NewJobFlow(this)
+    internal var paused = true
     /** Views do bloco Sistema (ver renderSystem). */
     private lateinit var systemTitle: TextView
     private lateinit var systemAlert: TextView
     private lateinit var systemBody: View
     /** Alertas do bloco Sistema recolhido: pouca memória (renderFit) e pouco espaço ou sem acesso (renderStorage). */
     private var memoryShort = false
-    private var storageShort = false
+    internal var storageShort = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -231,12 +215,12 @@ class HomeActivity : JangadaActivity() {
         systemTitle.setOnClickListener { toggleSystem() }
         systemAlert.setOnClickListener { toggleSystem() }
         renderSystem()
-        newJobButton.setOnClickListener { startNewJob() }
+        newJobButton.setOnClickListener { newJobFlow.startNewJob() }
         recipes = AgentCatalog.load(this)
 
         findViewById<Button>(R.id.open_terminal).setOnClickListener { openTerminal() }
-        findViewById<Button>(R.id.storage_allow).setOnClickListener { requestStorage() }
-        findViewById<Button>(R.id.storage_details).setOnClickListener { showSpaceDetails() }
+        findViewById<Button>(R.id.storage_allow).setOnClickListener { storageFlow.requestStorage() }
+        findViewById<Button>(R.id.storage_details).setOnClickListener { storageFlow.showSpaceDetails() }
         notificationsCard = findViewById(R.id.notifications_card)
         findViewById<Button>(R.id.notifications_open).setOnClickListener { openNotificationSettings() }
         lanStatusCard = findViewById(R.id.lan_status_card)
@@ -349,7 +333,7 @@ class HomeActivity : JangadaActivity() {
         if (!::agentsList.isInitialized) return
         connection.bind(Intent(this, TerminalService::class.java))
         refreshInstalled()
-        renderStorage()
+        storageFlow.renderStorage()
     }
 
     // ---- Sistema (bloco recolhível no fim da Home) ----
@@ -366,7 +350,7 @@ class HomeActivity : JangadaActivity() {
      * Cabeçalho ▾/▴ e corpo do bloco Sistema (o corpo só aparece expandido). Recolhido, a linha de alerta
      * mostra pouca memória ([memoryShort]) e armazenamento ([storageShort]); tocar nela expande.
      */
-    private fun renderSystem() {
+    internal fun renderSystem() {
         val open = systemOpen()
         val title = getString(if (open) R.string.home_system_open else R.string.home_system_closed)
         if (systemTitle.text.toString() != title) systemTitle.text = title
@@ -389,195 +373,6 @@ class HomeActivity : JangadaActivity() {
         renderSystem()
     }
 
-    // ---- Arquivos do celular ----
-
-    private fun renderStorage() {
-        val granted = linux.hasStorageAccess
-        if (granted) storageDenied = false
-        findViewById<TextView>(R.id.storage_text).setText(
-            when {
-                granted -> R.string.storage_ready
-                storageDenied -> R.string.storage_denied
-                else -> R.string.storage_ask
-            },
-        )
-        findViewById<Button>(R.id.storage_allow).apply {
-            visibility = if (granted) View.GONE else View.VISIBLE
-            setText(if (storageDenied) R.string.storage_open_settings else R.string.storage_allow)
-        }
-        findViewById<View>(R.id.storage_card).visibility = if (linux.isReady) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.storage_details).visibility = if (linux.isReady) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.projects_open).visibility = if (linux.isReady) View.VISIBLE else View.GONE
-        renderSpace()
-        // Alerta do Sistema recolhido: sem acesso aos arquivos, ou pouco espaço (a mesma regra de renderSpace).
-        val lowSpace = phoneStat()?.let { spaceLine(it).second } == true
-        storageShort = linux.isReady && (!granted || lowSpace)
-        renderSystem()
-    }
-
-    /** Espaço livre do celular (o Linux fica na memória interna). Abaixo de 1 GiB, aviso em vermelho. */
-    private fun renderSpace() {
-        val view = findViewById<TextView>(R.id.storage_space)
-        val stat = phoneStat()
-        if (stat == null) {
-            view.visibility = View.GONE
-            return
-        }
-        val (text, low) = spaceLine(stat)
-        view.text = text
-        view.setTextColor(getColor(if (low) R.color.setup_error_text else R.color.setup_muted_text))
-        view.visibility = View.VISIBLE
-    }
-
-    /** Estatística do armazenamento onde fica o Linux, ou null se não dá para ler. */
-    private fun phoneStat(): StatFs? = runCatching { StatFs(linux.rootfs.path) }.getOrNull()
-
-    /** Texto do espaço livre do celular, e se está abaixo de 1 GiB (aviso). Usado pelo cartão e pelo painel de espaço. */
-    private fun spaceLine(stat: StatFs): Pair<String, Boolean> {
-        val free = stat.availableBytes
-        val low = free < LOW_SPACE_BYTES
-        val text = getString(
-            if (low) R.string.storage_space_low else R.string.storage_space,
-            Formatter.formatShortFileSize(this, free),
-            Formatter.formatShortFileSize(this, stat.totalBytes),
-        )
-        return text to low
-    }
-
-    /** Painel de espera; o cálculo roda em outra thread e, pronto, troca o painel pelo resultado. */
-    private fun showSpaceDetails() {
-        measuring?.set(true) // um cálculo anterior ainda rodando já não interessa
-        val cancelled = AtomicBoolean(false)
-        measuring = cancelled
-        val waiting = Sheet(this)
-            .title(getString(R.string.storage_details_title))
-            .message(getString(R.string.storage_measuring))
-            .onDismiss { cancelled.set(true) }
-            .show() ?: return
-        val rootfs = linux.rootfs
-        thread(name = "jangada-espaco") {
-            val breakdown = runCatching { measure(rootfs) { cancelled.get() } }.getOrNull()
-            mainHandler.post { showSpaceResult(breakdown, cancelled, waiting) }
-        }
-    }
-
-    /** Resultado do cálculo, na thread principal. Ignora se o painel foi fechado ou a tela saiu. */
-    private fun showSpaceResult(breakdown: Breakdown?, cancelled: AtomicBoolean, waiting: Dialog) {
-        if (cancelled.get() || isFinishing || isDestroyed) return
-        waiting.dismiss()
-        val title = getString(R.string.storage_details_title)
-        if (breakdown == null) {
-            Sheet(this).title(title).message(getString(R.string.storage_measure_failed)).show()
-            return
-        }
-        fun size(bytes: Long) = Formatter.formatShortFileSize(this, bytes)
-        // As maiores pastas do "Linux e agentes" (só as com pelo menos 50 MB) vêm logo depois da linha do sistema.
-        val minTopBytes = 50L * 1024 * 1024
-        val topLines = breakdown.topDirs.filter { it.second >= minTopBytes }
-            .takeIf { it.isNotEmpty() }
-            ?.let { dirs -> listOf(getString(R.string.storage_top_dirs)) + dirs.map { (path, bytes) -> "  $path: ${size(bytes)}" } }
-            ?: emptyList()
-        // Barra e legenda no topo (SpaceBar); abaixo, as maiores pastas, o total e o espaço livre do celular.
-        val blocks = buildList<String> {
-            if (topLines.isNotEmpty()) add(topLines.joinToString("\n"))
-            add(getString(R.string.storage_total, size(breakdown.linuxBytes)))
-            phoneStat()?.let { add(spaceLine(it).first) }
-        }
-        val message = blocks.joinToString("\n\n")
-        // Limpar só com caches para apagar e nenhum agente instalando, atualizando ou na fila.
-        val svc = service
-        // Quem segura a limpeza: a tarefa rodando primeiro; sem ela, a primeira da fila.
-        val running = svc?.tasks?.values?.firstOrNull { it.state == AgentTask.State.RUNNING }?.recipe
-        val queuedRecipe = svc?.let { s -> s.queuedIds().firstNotNullOfOrNull { id -> s.queued(id)?.recipe } }
-        val blocker = running ?: queuedRecipe
-        val cleaning = svc?.cleaningCaches() == true
-        val busy = svc == null || svc.agentTaskBusy() || cleaning
-        val cleanable = breakdown.cachesBytes > 0 && !busy
-        // A descrição nomeia o agente para o usuário saber o que cancelar, em vez de só mandar esperar.
-        val cleanDescription = when {
-            svc == null -> getString(R.string.storage_clean_service_off)
-            cleaning -> getString(R.string.storage_clean_busy)
-            blocker != null -> getString(R.string.storage_clean_task_busy, blocker.name)
-            breakdown.cachesBytes <= 0 -> getString(R.string.storage_clean_nothing)
-            else -> getString(R.string.storage_clean_caches_desc)
-        }
-        val sheet = Sheet(this).title(title)
-        SpaceBar.build(this, breakdown) { bytes -> size(bytes) }?.let { sheet.content(it) }
-        sheet.message(message).row(
-            Sheet.Row(
-                title = getString(R.string.storage_clean_caches),
-                description = cleanDescription,
-                enabled = cleanable,
-            ) { cleanCaches() },
-        )
-        // Saída para o usuário: cancelar a tarefa que bloqueia (ou toda a fila), sem apagar arquivos.
-        if (blocker != null) {
-            val queued = svc?.hasQueue() == true
-            val cancelTitle = if (queued) {
-                getString(R.string.storage_clean_cancel_all_tasks)
-            } else {
-                getString(R.string.storage_clean_cancel_task, blocker.name)
-            }
-            sheet.row(
-                Sheet.Row(
-                    title = cancelTitle,
-                    description = getString(R.string.storage_clean_cancel_desc),
-                    destructive = true,
-                ) {
-                    if (service?.hasQueue() == true) service?.cancelAllTasks() else confirmCancel(blocker)
-                },
-            )
-        }
-        sheet.show()
-    }
-
-    /** Apaga os caches dentro do Linux (nunca do lado Android, ver TerminalService.cleanCaches) e atualiza o cartão. */
-    private fun cleanCaches() {
-        val started = service?.cleanCaches {
-            if (!isFinishing && !isDestroyed) {
-                Toast.makeText(this, R.string.storage_cleaned, Toast.LENGTH_SHORT).show()
-                renderStorage()
-            }
-        } == true
-        // Entre o painel e o toque, uma tarefa de agente pode ter começado (ou o serviço desligado).
-        Toast.makeText(this, if (started) R.string.storage_cleaning else R.string.storage_clean_busy, Toast.LENGTH_SHORT).show()
-    }
-
-    /**
-     * Pede acesso à memória do celular: primeiro a permissão comum do
-     * Android; se ela não liberar a escrita (algumas versões 11+), abre a
-     * tela "Acesso a todos os arquivos" do Jangada. O resultado é conferido
-     * quando a tela volta (onResume), sem depender de callbacks.
-     */
-    private fun requestStorage() {
-        if (storageDenied) {
-            askedStorage = true
-            allFilesOpened = true
-            openStorageSettings()
-            return
-        }
-        askedStorage = true
-        allFilesOpened = false
-        requestPermissions(
-            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE),
-            REQUEST_STORAGE,
-        )
-        // Se o Android nem mostrar a pergunta (negada antes), segue sozinho.
-        window.decorView.postDelayed({ if (askedStorage && !paused) afterStorageRequest() }, 800)
-    }
-
-    /** Abre a tela de permissões do Jangada nos Ajustes do Android ("Acesso a todos os arquivos" no Android 11+, ou detalhes do app). */
-    private fun openStorageSettings() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
-            if (runCatching { startActivity(intent) }.isSuccess) return
-            if (runCatching { startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }.isSuccess) return
-        }
-        runCatching {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-        }
-    }
-
     override fun onResume() {
         super.onResume()
         paused = false
@@ -586,7 +381,7 @@ class HomeActivity : JangadaActivity() {
         service?.refreshCheapLimits()
         if (!::agentsList.isInitialized) return
         renderNotifications()
-        if (askedStorage) afterStorageRequest() else renderStorage()
+        if (storageFlow.askedStorage) storageFlow.afterStorageRequest() else storageFlow.renderStorage()
         // Sem serviço, não há o que mudar nos cartões: onServiceConnected desenha quando ligar.
         if (service != null) {
             renderAgents()
@@ -601,30 +396,6 @@ class HomeActivity : JangadaActivity() {
         service?.homeScreenVisible = false
         mainHandler.removeCallbacks(jobsTicker)
         super.onPause()
-    }
-
-    private fun afterStorageRequest() {
-        if (linux.hasStorageAccess) {
-            askedStorage = false
-            thread(name = "jangada-integration") { runCatching { linux.refreshIntegration() } }
-            if (service?.sessions?.isNotEmpty() == true) {
-                Toast.makeText(this, R.string.storage_new_sessions, Toast.LENGTH_LONG).show()
-            }
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !allFilesOpened) {
-            allFilesOpened = true // continua "askedStorage" para conferir na volta
-            openStorageSettings()
-            return
-        } else {
-            askedStorage = false
-            storageDenied = true
-            AlertDialog.Builder(this)
-                .setTitle(R.string.storage_title)
-                .setMessage(R.string.storage_denied)
-                .setPositiveButton(R.string.storage_open_settings) { _, _ -> openStorageSettings() }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-        }
-        renderStorage()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -697,7 +468,7 @@ class HomeActivity : JangadaActivity() {
     }
 
     override fun onDestroy() {
-        measuring?.set(true) // o painel de espera fecha sem avisar (Sheet): para o cálculo aqui
+        storageFlow.destroy() // o painel de espera fecha sem avisar (Sheet): para o cálculo aqui
         mainHandler.removeCallbacks(renderLater)
         mainHandler.removeCallbacks(jobsTicker)
         super.onDestroy()
@@ -796,12 +567,10 @@ class HomeActivity : JangadaActivity() {
         cachedSizes: Map<String, Long>,
         known: Set<String>?,
     ) {
-        val found = HashSet<String>()
-        val versions = HashMap<String, String>()
-        val sizes = HashMap<String, Long>()
+        val lines = ArrayList<String>()
         var published = false
 
-        fun publishFound() {
+        fun publishFound(found: Set<String>) {
             if (published) return
             published = true
             // Guarda os comandos instalados: a ShareActivity filtra os agentes por eles, sem o Debian.
@@ -816,18 +585,9 @@ class HomeActivity : JangadaActivity() {
 
         val code = runCatching {
             linux.runBash(AgentCatalog.detectScript(recipes, slow)) { line ->
-                when {
-                    line == FOUND_END -> publishFound()
-                    line.startsWith(FOUND) -> found += line.removePrefix(FOUND).trim()
-                    line.startsWith(SIZE) -> {
-                        val parts = line.removePrefix(SIZE).trim().split(' ')
-                        parts.getOrNull(1)?.toLongOrNull()?.let { sizes[parts[0]] = it }
-                    }
-                    line.startsWith(VERSION) -> {
-                        val rest = line.removePrefix(VERSION)
-                        val command = rest.substringBefore(' ')
-                        Versions.parse(rest.substringAfter(' ', ""))?.let { versions[command] = it }
-                    }
+                lines += line
+                if (line == HomeCatalogState.FOUND_END) {
+                    publishFound(HomeCatalogState.parseDetectionOutput(lines).found)
                 }
             }
         }.getOrElse { error ->
@@ -840,27 +600,25 @@ class HomeActivity : JangadaActivity() {
             keepLastKnown()
             return
         }
+        val parsed = HomeCatalogState.parseDetectionOutput(lines)
         // Script sem a marca (ou encerrado antes dela): publica o que veio.
-        publishFound()
+        publishFound(parsed.found)
         // Só ficam as entradas dos que continuam instalados; o que a rodada não respondeu
         // (versão lenta demais, por exemplo) continua com o valor guardado.
-        val finalVersions = HashMap(cachedVersions).apply { keys.retainAll(found) }
-        val finalSizes = HashMap(cachedSizes).apply { keys.retainAll(found) }
+        val merged = HomeCatalogState.mergeDetection(slow, parsed, cachedVersions, cachedSizes)
         if (slow) {
-            finalVersions.putAll(versions)
-            finalSizes.putAll(sizes)
-            AgentPrefs.saveProbe(this, finalVersions, finalSizes, System.currentTimeMillis())
+            AgentPrefs.saveProbe(this, merged.versions, merged.sizes, System.currentTimeMillis())
         }
         // A rodada rápida achou agente novo ou a menos desde a última vez: relê versões e tamanhos.
-        if (!slow && found != known) {
+        if (HomeCatalogState.shouldReprobe(slow, parsed.found, known)) {
             probeAgain.set(true)
             detectAgain.set(true)
         }
         runOnUiThread {
             if (isDestroyed) return@runOnUiThread
-            installed = HashSet(found)
-            installedVersions = finalVersions
-            installedSizes = finalSizes
+            installed = merged.installed
+            installedVersions = merged.versions
+            installedSizes = merged.sizes
             renderAgents()
             // Primeira detecção da sessão: agora dá para reler os limites de quem está instalado.
             service?.refreshCheapLimits()
@@ -913,14 +671,13 @@ class HomeActivity : JangadaActivity() {
 
     /** true se alguma tarefa começou, terminou ou foi cancelada desde o último desenho. */
     private fun taskStatesChanged(svc: TerminalService): Boolean {
-        // Entrar ou sair da fila de atualização não muda as tarefas: confere à parte.
-        if (svc.queuedIds() != drawnQueue) return true
-        if (svc.tasks.size != drawnTasks.size) return true
-        for ((id, task) in svc.tasks) {
-            val drawn = drawnTasks[id] ?: return true
-            if (drawn.task !== task || drawn.state != task.state || drawn.cancelled != task.cancelled) return true
-        }
-        return false
+        val currentTasks = svc.tasks.mapValues { (_, task) -> task.toMarkSnapshot() }
+        return HomeJobsState.taskStatesChanged(
+            currentTasks = currentTasks,
+            drawnTasks = drawnTasks,
+            currentQueue = svc.queuedIds(),
+            drawnQueue = drawnQueue,
+        )
     }
 
     /** Atualiza só a última linha da saída nos cartões com instalação em andamento. */
@@ -946,21 +703,17 @@ class HomeActivity : JangadaActivity() {
         // O estado é anotado antes de desenhar: se mudar no meio, a próxima chamada corrige.
         drawnTasks.clear()
         for ((id, task) in service?.tasks.orEmpty()) {
-            drawnTasks[id] = TaskMark(task, task.state, task.cancelled)
+            drawnTasks[id] = task.toMarkSnapshot()
         }
         drawnQueue = service?.queuedIds().orEmpty()
         val inflater = LayoutInflater.from(this)
-        val listed = listedAgents()
-        // Instalados primeiro; dentro de cada grupo, a ordem do catálogo (sortedBy é estável). Antes da
-        // primeira detecção, vale a lista gravada, para os cartões não trocarem de lugar ao abrir a tela.
-        val known = installed ?: AgentPrefs.installedCommands(this)
-        val ordered = if (known == null) listed else listed.sortedBy { if (it.command in known) 0 else 1 }
+        val ordered = listedAgents()
         for (recipe in ordered) {
             val card = buildCard(inflater, recipe)
             cards[recipe.id] = card
             agentsList.addView(card)
         }
-        renderMoreAgents(recipes.size - listed.size)
+        renderMoreAgents(recipes.size - ordered.size)
         renderUpdateAll()
         // O botão Novo trabalho depende do que está instalado, que muda junto com os cartões.
         renderJobsSection()
@@ -972,24 +725,17 @@ class HomeActivity : JangadaActivity() {
      */
     private fun listedAgents(): List<AgentRecipe> {
         val known = installed ?: AgentPrefs.installedCommands(this)
-        if (known == null || known.isEmpty()) return recipes
-        return recipes.filter { it.command in known || pedeCartao(it) }
+        val installedIds = known?.let { cmds -> recipes.filter { it.command in cmds }.mapTo(HashSet()) { it.id } }
+        val tasks = service?.tasks?.mapValues { (_, task) -> task.toSnapshot() }.orEmpty()
+        val queuedIds = service?.queuedIds().orEmpty()
+        val byId = recipes.associateBy { it.id }
+        return HomeCatalogState.listedAgentIds(
+            catalogIds = recipes.map { it.id },
+            installed = installedIds,
+            tasks = tasks,
+            queuedIds = queuedIds,
+        ).mapNotNull { byId[it] }
     }
-
-    /** Tarefa que pede o cartão na lista não instalado: rodando, na fila, ou falhada com o erro ainda na tela. */
-    private fun pedeCartao(recipe: AgentRecipe): Boolean {
-        val task = service?.tasks?.get(recipe.id)
-        if (task?.state == AgentTask.State.RUNNING) return true
-        val queued = service?.queued(recipe.id) != null
-        return queued || mostraErro(task, isInstalled = false, queued = queued)
-    }
-
-    /**
-     * Mostra o erro da tarefa no cartão: falhou, não foi cancelada pelo usuário, não está na fila e é
-     * instalação, atualização ou desinstalação.
-     */
-    private fun mostraErro(task: AgentTask?, isInstalled: Boolean, queued: Boolean): Boolean =
-        task?.state == AgentTask.State.FAILED && !task.cancelled && !queued && (task.uninstalling || task.updating || !isInstalled)
 
     /**
      * Linha "＋ Mais agentes (N)" no fim da lista. Some com N == 0 (o que não está na lista).
@@ -1027,7 +773,7 @@ class HomeActivity : JangadaActivity() {
 
     /** "Atualizar todos (N)": aparece com 2 ou mais agentes que pedem atualização e ainda não estão na fila. */
     private fun renderUpdateAll() {
-        val pending = updatable().filter { service?.queued(it.id) == null }
+        val pending = updatable(excludeQueued = true)
         if (pending.size < 2) {
             updateAllButton.visibility = View.GONE
             return
@@ -1045,15 +791,29 @@ class HomeActivity : JangadaActivity() {
      * Agentes cujo cartão mostra o botão Atualizar, na ordem do catálogo: instalados, sem tarefa
      * rodando e com [updateLabel] (versão nova, ou sem fonte e não atualizados há uma semana).
      */
-    private fun updatable(): List<AgentRecipe> {
+    private fun updatable(excludeQueued: Boolean = false): List<AgentRecipe> {
         val known = installed ?: return emptyList()
-        return recipes.filter { recipe ->
-            val running = service?.tasks?.get(recipe.id)?.state == AgentTask.State.RUNNING
-            recipe.command in known &&
-                linux.isDeviceSupported &&
-                !running &&
-                updateLabel(recipe, true, installedVersions[recipe.command], latestVersions[recipe.id]) != null
-        }
+        val installedIds = recipes.filter { it.command in known }.mapTo(HashSet()) { it.id }
+        val tasks = service?.tasks?.mapValues { (_, task) -> task.toSnapshot() }.orEmpty()
+        val queuedIds = service?.queuedIds().orEmpty()
+        val installedVersionsById = recipes.mapNotNull { r ->
+            installedVersions[r.command]?.let { r.id to it }
+        }.toMap()
+        val updatedAtById = recipes.associate { it.id to prefs.getLong(updatedKey(it.id), 0L) }
+        val ids = HomeCatalogState.updatableAgentIds(
+            catalog = recipes.map { HomeCatalogState.AgentEntry(it.id, it.command, it.npm != null) },
+            installedIds = installedIds,
+            deviceSupported = linux.isDeviceSupported,
+            tasks = tasks,
+            queuedIds = queuedIds,
+            installedVersionsById = installedVersionsById,
+            latestVersionsById = latestVersions,
+            updatedAtById = updatedAtById,
+            nowMs = System.currentTimeMillis(),
+            excludeQueued = excludeQueued,
+        )
+        val byId = recipes.associateBy { it.id }
+        return ids.mapNotNull { byId[it] }
     }
 
     private fun buildCard(inflater: LayoutInflater, recipe: AgentRecipe): View {
@@ -1118,7 +878,7 @@ class HomeActivity : JangadaActivity() {
         }
         // Espaço ocupado, ao lado da versão (ajuda a decidir o que desinstalar).
         installedSizes[recipe.command]?.takeIf { isInstalled && task?.state != AgentTask.State.RUNNING && !queued }?.let { kb ->
-            status.text = "${status.text} · ${formatSize(kb)}"
+            status.text = "${status.text} · ${HomeCatalogState.formatSize(kb)}"
         }
         status.setTextColor(getColor(if (isInstalled) R.color.setup_done_text else R.color.setup_muted_text))
 
@@ -1166,7 +926,7 @@ class HomeActivity : JangadaActivity() {
         }
 
         // Tarefa que falhou: explica e oferece as saídas. Cancelada pelo usuário não mostra erro.
-        if (task != null && mostraErro(task, isInstalled, queued)) {
+        if (task != null && HomeCatalogState.showsTaskError(task.toSnapshot(), isInstalled, queued)) {
             taskError.visibility = View.VISIBLE
             taskError.setText(
                 when {
@@ -1200,13 +960,21 @@ class HomeActivity : JangadaActivity() {
      * - sem fonte: só se não foi atualizado pelo app na última semana.
      */
     private fun updateLabel(recipe: AgentRecipe, isInstalled: Boolean, version: String?, latest: String?): String? {
-        if (!isInstalled) return null
-        if (recipe.npm != null) {
-            if (version == null || latest == null) return null
-            return if (Versions.isNewer(latest, version)) getString(R.string.agent_update_to, latest) else null
-        }
         val updatedAt = prefs.getLong(updatedKey(recipe.id), 0L)
-        return if (System.currentTimeMillis() - updatedAt > UPDATE_QUIET_MS) getString(R.string.agent_update) else null
+        val needs = HomeCatalogState.needsUpdate(
+            isInstalled = isInstalled,
+            hasNpm = recipe.npm != null,
+            installedVersion = version,
+            latestVersion = latest,
+            updatedAtMs = updatedAt,
+            nowMs = System.currentTimeMillis(),
+        )
+        if (!needs) return null
+        return if (recipe.npm != null) {
+            latest?.let { getString(R.string.agent_update_to, it) }
+        } else {
+            getString(R.string.agent_update)
+        }
     }
 
     /**
@@ -1244,7 +1012,7 @@ class HomeActivity : JangadaActivity() {
             .show()
     }
 
-    private fun confirmCancel(recipe: AgentRecipe) {
+    internal fun confirmCancel(recipe: AgentRecipe) {
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.task_cancel_title, recipe.name))
             .setPositiveButton(R.string.task_cancel_confirm) { _, _ -> service?.cancelTask(recipe.id) }
@@ -1294,13 +1062,6 @@ class HomeActivity : JangadaActivity() {
 
     // ---- Sessões ----
 
-    /** Filtro da lista de trabalhos: todos, só os que esperam você, ou uma pasta ("" = a raiz). */
-    private sealed class JobFilter {
-        object All : JobFilter()
-        object Waiting : JobFilter()
-        data class Folder(val name: String) : JobFilter()
-    }
-
     /**
      * Lista de trabalhos: uma linha por chat aberto (agente, pasta e estado), depois os
      * terminais. Com 4 ou mais linhas, aparece a fileira de filtros acima.
@@ -1313,16 +1074,16 @@ class HomeActivity : JangadaActivity() {
         val sessions = service?.sessions.orEmpty()
         val folders = (jobs.map { it.first.folder } + sessions.map { folderOf(it.mHandle) }).distinct()
         // Com 4 ou mais linhas, os filtros aparecem. Sem eles, volta a "Todos" (e a pasta que sumiu também).
-        val filtering = jobs.size + sessions.size >= FILTER_MIN_ROWS
-        val chosen = jobFilter
-        if (!filtering || chosen is JobFilter.Folder && chosen.name !in folders) jobFilter = JobFilter.All
+        val totalRows = jobs.size + sessions.size
+        val filtering = totalRows >= HomeJobsState.FILTER_MIN_ROWS
+        jobFilter = HomeJobsState.resolveActiveFilter(jobFilter, totalRows, folders.toSet())
         filterRow.visibility = if (filtering) View.VISIBLE else View.GONE
         if (filtering) drawFilters(folders)
         val filter = jobFilter
 
         val inflater = LayoutInflater.from(this)
         for ((slot, state) in jobs) {
-            if (!inFilter(filter, slot.folder, waiting = state == ChatState.WAITING)) continue
+            if (!HomeJobsState.inFilter(filter, isTerminal = false, waitingPermission = state == ChatState.WAITING, folder = slot.folder)) continue
             val row = inflater.inflate(R.layout.item_session, sessionsList, false)
             val name = recipes.firstOrNull { it.id == slot.agentId }?.name ?: getString(R.string.chat_title)
             row.findViewById<TextView>(R.id.session_title).text = jobLabel(name, slot.folder, state)
@@ -1350,7 +1111,7 @@ class HomeActivity : JangadaActivity() {
         }
         for (session in sessions) {
             // Terminal nunca entra em "Esperando você".
-            if (!inFilter(filter, folderOf(session.mHandle), waiting = false)) continue
+            if (!HomeJobsState.inFilter(filter, isTerminal = true, waitingPermission = false, folder = folderOf(session.mHandle))) continue
             val row = inflater.inflate(R.layout.item_session, sessionsList, false)
             row.findViewById<TextView>(R.id.session_title).text =
                 (session.mSessionName ?: TerminalService.DEFAULT_TITLE) + chatFolderSuffix(folderOf(session.mHandle))
@@ -1524,18 +1285,10 @@ class HomeActivity : JangadaActivity() {
      * Parado (a ordem dos chats se mantém dentro de cada grupo). Só na thread principal.
      */
     private fun orderedJobs(): List<Pair<TerminalService.ChatSlot, ChatState>> =
-        service?.chats?.values?.toList().orEmpty()
-            .map { it to chatState(it.chat) }
-            .sortedBy { (_, state) -> jobRank(state) }
-
-    /** Posição de um estado na lista de trabalhos (menor = mais em cima). */
-    private fun jobRank(state: ChatState): Int = when (state) {
-        ChatState.WAITING -> 0
-        ChatState.WORKING -> 1
-        ChatState.READY -> 2
-        ChatState.ASLEEP -> 3
-        ChatState.STOPPED -> 4
-    }
+        HomeJobsState.orderedJobs(
+            service?.chats?.values?.toList().orEmpty(),
+            stateOf = { chatState(it.chat) },
+        )
 
     /** Linha de um trabalho. "Esperando você" sai com o estado em negrito e na cor de destaque. */
     private fun jobLabel(name: String, folder: String, state: ChatState): CharSequence {
@@ -1556,7 +1309,7 @@ class HomeActivity : JangadaActivity() {
      * trabalho aberto, a frase fica acima dele (a seção não some).
      */
     private fun renderJobsSection() {
-        val canStart = linux.isReady && jobAgents().isNotEmpty()
+        val canStart = linux.isReady && newJobFlow.jobAgents().isNotEmpty()
         val svc = service
         val hasJobs = svc != null && (svc.chats.isNotEmpty() || svc.sessions.isNotEmpty())
         runningTitle.visibility = if (hasJobs || canStart) View.VISIBLE else View.GONE
@@ -1589,7 +1342,7 @@ class HomeActivity : JangadaActivity() {
     private fun folderOf(handle: String): String = service?.sessionFolder?.get(handle).orEmpty()
 
     /** Terminal reutilizável: mesma identidade e pasta, com o processo ainda ativo. */
-    private fun activeTerminal(agentId: String, folder: String): TerminalSession? = service?.let { svc ->
+    internal fun activeTerminal(agentId: String, folder: String): TerminalSession? = service?.let { svc ->
         svc.sessions.lastOrNull { session ->
             ActiveTerminalMatcher.matches(
                 agentId = agentId,
@@ -1599,13 +1352,6 @@ class HomeActivity : JangadaActivity() {
                 isRunning = session.isRunning,
             )
         }
-    }
-
-    /** Se a linha (da pasta [folder]; [waiting] = espera você) entra no filtro escolhido. */
-    private fun inFilter(filter: JobFilter, folder: String, waiting: Boolean): Boolean = when (filter) {
-        JobFilter.All -> true
-        JobFilter.Waiting -> waiting
-        is JobFilter.Folder -> folder == filter.name
     }
 
     /** Fileira de filtros: Todos, Esperando você e uma pasta por chip. */
@@ -1639,7 +1385,7 @@ class HomeActivity : JangadaActivity() {
         filterChips.addView(chip)
     }
 
-    private fun dp(value: Int) =
+    internal fun dp(value: Int) =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
 
     /** " · pasta" depois do nome da sessão; vazio na raiz dos projetos. */
@@ -1666,7 +1412,7 @@ class HomeActivity : JangadaActivity() {
     }
 
     /** Abre a tela de chat de um agente; com [folder], a do trabalho dessa pasta (sem ela, a última usada). */
-    private fun openChat(agentId: String, folder: String? = null, fresh: Boolean = false) {
+    internal fun openChat(agentId: String, folder: String? = null, fresh: Boolean = false) {
         val intent = Intent(this, ChatActivity::class.java).putExtra(ChatActivity.EXTRA_AGENT_ID, agentId)
         if (folder != null) intent.putExtra(ChatActivity.EXTRA_FOLDER, folder)
         // Nova conversa: o chat abre uma conversa nova em vez de continuar a última (ver ChatActivity.EXTRA_NEW).
@@ -1678,218 +1424,17 @@ class HomeActivity : JangadaActivity() {
      * Abre um trabalho na pasta [folder] com o agente escolhido: no chat quando o agente tem chat,
      * no terminal quando só funciona por lá (ex.: Freebuff).
      */
-    private fun openJob(recipe: AgentRecipe, folder: String) {
+    internal fun openJob(recipe: AgentRecipe, folder: String) {
         if (recipe.hasChat) openChat(recipe.id, folder) else openTerminalJob(recipe, folder)
     }
 
     /** Abre o agente só-terminal na pasta [folder], voltando para a sessão aberta ali, se já houver. */
-    private fun openTerminalJob(recipe: AgentRecipe, folder: String) {
+    internal fun openTerminalJob(recipe: AgentRecipe, folder: String) {
         // A última pasta usada passa a ser esta, como no chat: o cartão do agente abre o mesmo trabalho.
         AppSettings(this).chatFolder = folder
         val existing = activeTerminal(recipe.id, folder)
         if (existing != null) showSession(existing.mHandle)
         else openTerminal(recipe.name, agentScript(recipe, folder), agent = recipe.id, folder = folder)
-    }
-
-    // ---- Novo trabalho: agente, pasta e, num repositório, como trabalhar (painéis) ----
-
-    /** Agentes instalados (com chat ou só terminal): os que o Novo trabalho oferece. */
-    private fun jobAgents(): List<AgentRecipe> {
-        val known = installed ?: return emptyList()
-        return recipes.filter { it.command in known }
-    }
-
-    /** Começa o Novo trabalho. Com um agente só, pula a escolha dele. */
-    private fun startNewJob() {
-        val agents = jobAgents()
-        if (agents.isEmpty()) return
-        if (agents.size == 1) {
-            chooseJobFolder(agents[0])
-            return
-        }
-        Sheet(this)
-            .title(getString(R.string.home_job_pick_agent))
-            .rows(agents.map { recipe ->
-                val version = installedVersions[recipe.command]
-                val description = when {
-                    version != null -> getString(R.string.agent_version, version)
-                    recipe.hasChat -> getString(R.string.home_job_chat)
-                    else -> getString(R.string.agent_terminal)
-                }
-                Sheet.Row(title = recipe.name, description = description) { chooseJobFolder(recipe) }
-            })
-            .show()
-    }
-
-    /** Lê as pastas de trabalho numa thread e mostra o painel de escolha. */
-    private fun chooseJobFolder(recipe: AgentRecipe) {
-        thread(name = "jangada-job-folders") {
-            val folders = runCatching { Workspace.list(linux) }.getOrDefault(emptyList())
-            runOnUiThread {
-                if (!isDestroyed && !isFinishing) showJobFolders(recipe, folders)
-            }
-        }
-    }
-
-    /** Painel de pastas: a raiz, cada subpasta (com o branch) e a última usada marcada. */
-    private fun showJobFolders(recipe: AgentRecipe, folders: List<Workspace.Folder>) {
-        val last = AppSettings(this).chatFolder
-        val rows = mutableListOf<Sheet.Row>()
-        rows += jobFolderRow(recipe, null, checked = last.isEmpty())
-        // Novo projeto: pasta nova em ~/projetos (com git, se marcado) e o trabalho abre nela.
-        rows += Sheet.Row(
-            title = getString(R.string.project_new),
-            icon = "＋",
-            description = getString(R.string.project_new_desc),
-        ) {
-            askNewProject(linux) { created, gitOutput, hostOutput ->
-                if (hostOutput != null) {
-                    Toast.makeText(this, R.string.host_new_failed, Toast.LENGTH_LONG).show()
-                } else if (gitOutput != null) {
-                    Toast.makeText(this, R.string.project_git_failed, Toast.LENGTH_LONG).show()
-                }
-                openJob(recipe, created)
-            }
-        }
-        rows += Sheet.Row(
-            title = getString(R.string.clone_new),
-            icon = "⇣",
-            description = getString(R.string.clone_new_desc),
-        ) { startClone(recipe) }
-        for (item in folders) rows += jobFolderRow(recipe, item, checked = item.name == last)
-        Sheet(this).title(getString(R.string.home_job_pick_folder)).rows(rows).show()
-    }
-
-    /**
-     * Clonar um repositório para uma pasta nova de ~/projetos: pede o endereço, acompanha o clone e,
-     * terminando bem, abre o chat do agente nessa pasta. Falhou, mostra o motivo.
-     */
-    private fun startClone(recipe: AgentRecipe) {
-        if (service == null) return
-        askCloneRepo(linux.rootfs) { url, folder ->
-            // A tela pode ter saído e voltado com o diálogo aberto: usa o serviço ligado agora.
-            val svc = service ?: return@askCloneRepo
-            val task = svc.runClone(recipe.id, url, folder)
-            if (task == null) {
-                Toast.makeText(this, R.string.clone_busy, Toast.LENGTH_LONG).show()
-                return@askCloneRepo
-            }
-            showCloneProgress(svc, task) { done ->
-                if (done.state == TerminalService.CloneTask.State.OK) openJob(recipe, done.folder)
-                else showCloneFailure(done)
-            }
-        }
-    }
-
-    /** Uma linha do painel de pastas; [item] null é a raiz (todos os projetos). "aberto" se o agente já tem trabalho ali. */
-    private fun jobFolderRow(recipe: AgentRecipe, item: Workspace.Folder?, checked: Boolean): Sheet.Row {
-        val folder = item?.name.orEmpty()
-        val open = if (recipe.hasChat) {
-            service?.chats?.containsKey(TerminalService.chatKey(recipe.id, folder)) == true
-        } else {
-            activeTerminal(recipe.id, folder) != null
-        }
-        return Sheet.Row(
-            title = if (item == null) getString(R.string.chat_folder_root) else item.name,
-            description = item?.let { Workspace.describe(this, it) },
-            value = if (open) getString(R.string.home_job_open) else null,
-            checked = checked,
-        ) { pickJobFolder(recipe, folder, item) }
-    }
-
-    /**
-     * A pasta escolhida. Agente só-terminal abre direto no terminal da pasta. Nos agentes com chat,
-     * repositório que pode ter trabalho isolado pergunta antes como trabalhar; as outras pastas
-     * (e a raiz) abrem o chat direto. Marcada com "Sempre direto", nem pergunta: a cópia isolada
-     * continua no menu ⋮ do chat.
-     */
-    private fun pickJobFolder(recipe: AgentRecipe, folder: String, item: Workspace.Folder?) {
-        // Agente só-terminal não tem chat nem trabalho isolado: abre direto no terminal da pasta.
-        if (!recipe.hasChat) {
-            openTerminalJob(recipe, folder)
-            return
-        }
-        val direct = AppSettings(this).directFolder(folder)
-        if (item == null || !Worktrees.canStart(item) || direct) {
-            openChat(recipe.id, folder)
-            return
-        }
-        Sheet(this)
-            .title(getString(R.string.home_job_how_title, folder))
-            .rows(
-                listOf(
-                    Sheet.Row(
-                        title = getString(R.string.home_job_direct),
-                        description = getString(R.string.home_job_direct_desc),
-                    ) { openChat(recipe.id, folder) },
-                    Sheet.Row(
-                        title = getString(R.string.home_job_worktree),
-                        description = getString(R.string.home_job_worktree_desc),
-                    ) { askJobWorktree(recipe, folder) },
-                    Sheet.Row(
-                        title = getString(R.string.home_job_always_direct),
-                        description = getString(R.string.home_job_always_direct_desc),
-                    ) {
-                        // Lembra a escolha: as próximas vezes abrem direto, sem esta folha.
-                        AppSettings(this).setDirectFolder(folder, true)
-                        openChat(recipe.id, folder)
-                    },
-                ),
-            )
-            .show()
-    }
-
-    /**
-     * Nome do trabalho isolado; depois, cria a cópia numa thread (com um diálogo de progresso) e
-     * abre o chat nela. Falhou, mostra a saída do git e o diálogo do nome volta para tentar de novo.
-     */
-    private fun askJobWorktree(recipe: AgentRecipe, base: String) {
-        askWorktreeName(base) { name, done ->
-            val progress = AlertDialog.Builder(this)
-                .setTitle(R.string.home_job_creating)
-                .setView(ProgressBar(this).apply {
-                    isIndeterminate = true
-                    setPadding(0, dp(16), 0, dp(16))
-                })
-                .setCancelable(false)
-                .show()
-            thread(name = "jangada-worktree-new") {
-                val made = runCatching { Worktrees.create(linux, base, name) }
-                    .getOrElse { Worktrees.Result.Failed(it.message ?: it.javaClass.simpleName) }
-                runOnUiThread {
-                    // O progresso e o diálogo do nome fecham em todo caminho, até com a tela já saindo.
-                    progress.dismiss()
-                    val alive = !isDestroyed && !isFinishing
-                    when (made) {
-                        is Worktrees.Result.Created -> {
-                            done(true)
-                            if (alive) openChat(recipe.id, made.folder)
-                        }
-                        is Worktrees.Result.Failed -> {
-                            done(false)
-                            if (alive) showGitFailure(made.output)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /** Saída do git que não deu certo, em texto que se pode selecionar e copiar. */
-    private fun showGitFailure(output: String) {
-        val text = TextView(this).apply {
-            this.text = output.ifBlank { getString(R.string.git_failed_title) }
-            typeface = Typeface.MONOSPACE
-            textSize = 12f
-            setTextIsSelectable(true)
-            val pad = dp(16)
-            setPadding(pad, pad, pad, pad)
-        }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.git_failed_title)
-            .setView(ScrollView(this).apply { addView(text) })
-            .setPositiveButton(android.R.string.ok, null)
-            .show()
     }
 
     private fun showSession(handle: String) {
@@ -1912,10 +1457,6 @@ class HomeActivity : JangadaActivity() {
     private fun openUrl(url: String) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
-
-    private fun formatSize(kb: Long): String =
-        if (kb >= 1024 * 1024) String.format(java.util.Locale.getDefault(), "%.1f GB", kb / 1048576.0)
-        else "${(kb + 512) / 1024} MB"
 
     private fun openLanSheet() {
         val svc = service ?: return
@@ -1958,27 +1499,34 @@ class HomeActivity : JangadaActivity() {
 
     private fun updatedKey(id: String) = "updated_$id"
 
-    /** Estado de uma tarefa como foi desenhado no cartão. */
-    private class TaskMark(val task: AgentTask, val state: AgentTask.State, val cancelled: Boolean)
+    private fun AgentTask.toSnapshot(): HomeCatalogState.TaskSnapshot =
+        HomeCatalogState.TaskSnapshot(
+            status = state.toCatalogStatus(),
+            cancelled = cancelled,
+            updating = updating,
+            uninstalling = uninstalling,
+        )
+
+    private fun AgentTask.toMarkSnapshot(): HomeJobsState.TaskMarkSnapshot =
+        HomeJobsState.TaskMarkSnapshot(
+            token = this,
+            status = state.toCatalogStatus(),
+            cancelled = cancelled,
+        )
+
+    private fun AgentTask.State.toCatalogStatus(): HomeCatalogState.TaskStatus = when (this) {
+        AgentTask.State.RUNNING -> HomeCatalogState.TaskStatus.RUNNING
+        AgentTask.State.OK -> HomeCatalogState.TaskStatus.OK
+        AgentTask.State.FAILED -> HomeCatalogState.TaskStatus.FAILED
+    }
 
     companion object {
         /** Extra do aviso: a tela inicial abre com o pedido de fechar tudo (ver showPendingCloseAll). */
         const val EXTRA_CLOSE_ALL = "close_all"
         private const val TAG = "Jangada"
-        private const val FOUND = "JANGADA_FOUND "
-        /** Fecha a lista de instalados; depois dela vêm as versões e os tamanhos. */
-        private const val FOUND_END = "JANGADA_FOUND_END"
-        private const val VERSION = "JANGADA_VERSION "
-        private const val SIZE = "JANGADA_SIZE "
         /** Tempo em que versões e tamanhos guardados valem, sem consultar o Debian de novo. */
         private const val PROBE_TTL_MS = 60L * 60 * 1000
-        private const val UPDATE_QUIET_MS = 7L * 24 * 60 * 60 * 1000
         private const val RENDER_GAP_MS = 300L
-        private const val REQUEST_STORAGE = 42
-        /** Abaixo disso de espaço livre no celular, o cartão avisa em vermelho (1 GiB). */
-        private const val LOW_SPACE_BYTES = 1_073_741_824L
-        /** Com esta quantidade de linhas (trabalhos + terminais), aparecem os filtros. */
-        private const val FILTER_MIN_ROWS = 4
         /** Chave em prefs: o bloco Sistema da Home está expandido (começa recolhido). */
         private const val SYSTEM_EXPANDED_KEY = "home_system_expanded"
         /** Intervalo em que a lista de trabalhos se redesenha enquanto há chat aberto. */
