@@ -41,6 +41,24 @@ object ChopHooks {
     internal fun ensureCodex(root: Path): Path? =
         ensureSettingsHook(root, CODEX_DIR, CODEX_SETTINGS, matcher = "bash", command = CODEX_COMMAND)
 
+    internal fun ensureRealSubdir(home: Path, relative: String): Path? {
+        var dir = home
+        for (part in relative.split('/')) {
+            dir = dir.resolve(part)
+            if (Files.isSymbolicLink(dir)) return null
+            if (!Files.exists(dir, NOFOLLOW)) {
+                try {
+                    Files.createDirectory(dir)
+                } catch (_: IOException) {
+                    if (Files.isSymbolicLink(dir) || !Files.isDirectory(dir, NOFOLLOW)) return null
+                }
+            } else if (!Files.isDirectory(dir, NOFOLLOW)) {
+                return null
+            }
+        }
+        return dir
+    }
+
     private fun ensureSettingsHook(
         root: Path,
         dirRel: String,
