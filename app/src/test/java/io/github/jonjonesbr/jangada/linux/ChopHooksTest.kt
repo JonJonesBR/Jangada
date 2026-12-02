@@ -43,10 +43,9 @@ class ChopHooksTest {
 
     @Test
     fun naoCriaNadaSemChop() {
-        val root = rootfs(withChop = false, ChopHooks.CLAUDE_DIR, ChopHooks.CODEX_DIR, ChopHooks.PI_DIR)
+        val root = rootfs(withChop = false, ChopHooks.CLAUDE_DIR, ChopHooks.CODEX_DIR)
         assertNull(ChopHooks.ensureClaude(root))
         assertNull(ChopHooks.ensureCodex(root))
-        assertNull(ChopHooks.ensurePi(root))
     }
 
     @Test
@@ -54,7 +53,6 @@ class ChopHooksTest {
         val root = rootfs(withChop = true)
         assertNull(ChopHooks.ensureClaude(root))
         assertNull(ChopHooks.ensureCodex(root))
-        assertNull(ChopHooks.ensurePi(root))
     }
 
     @Test
@@ -102,20 +100,6 @@ class ChopHooksTest {
         file.write("{ quebrado")
         assertNull(ChopHooks.ensureClaude(root))
         assertEquals("{ quebrado", file.text())
-    }
-
-    @Test
-    fun registraPiSemSobrescreverArquivoExistente() {
-        val root = rootfs(true, ChopHooks.PI_DIR)
-        val out = ChopHooks.ensurePi(root)
-        assertNotNull(out)
-        assertTrue(out!!.text().contains("hook\", \"--pi\""))
-        assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(out)))
-
-        // Edição do usuário nunca é sobrescrita.
-        out.write("// custom pi chop\n")
-        assertEquals(out, ChopHooks.ensurePi(root))
-        assertEquals("// custom pi chop\n", out.text())
     }
 
     @Test

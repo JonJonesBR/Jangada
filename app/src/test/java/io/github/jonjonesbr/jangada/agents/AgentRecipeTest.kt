@@ -70,53 +70,6 @@ class AgentRecipeTest {
     }
 
     @Test
-    fun qwenRetomaDownloadEConfereVersao() {
-        val recipe = recipes.single { it.id == "qwen-code" }
-        assertEquals("bash /usr/local/lib/jangada/qwen-update.sh", recipe.update)
-        val updater = File("src/main/assets/linux/qwen-update.sh").readText()
-        checkSyntax("qwen-update.sh", updater)
-        val fakeNetwork = """
-            scratch=${'$'}(mktemp -d)
-            trap 'rm -rf "${'$'}scratch"' EXIT
-            export XDG_CACHE_HOME="${'$'}scratch/cache" QWEN_INSTALL_ROOT="${'$'}scratch/install"
-            uname() { echo aarch64; }
-            curl() {
-                case "$*" in
-                    *registry.npmjs.org*) echo '{"version":"1.2.3"}' ;;
-                    *install-qwen-standalone.sh*)
-                        cat > "${'$'}{!#}" <<'INSTALL'
-            [ "$*" = "--method standalone --version 1.2.3 --archive ${'$'}XDG_CACHE_HOME/jangada/qwen/v1.2.3/arm64/qwen-code-linux-arm64.tar.gz" ] || exit 1
-            mkdir -p "${'$'}QWEN_INSTALL_ROOT/bin"
-            printf '#!/bin/sh\necho %s\n' "${'$'}{TEST_QWEN_VERSION:-1.2.3}" > "${'$'}QWEN_INSTALL_ROOT/bin/qwen"
-            chmod +x "${'$'}QWEN_INSTALL_ROOT/bin/qwen"
-            INSTALL
-                        ;;
-                    *SHA256SUMS*)
-                        sum=${'$'}(printf abc | sha256sum)
-                        printf '%s  %s\n' "${'$'}{sum%% *}" qwen-code-linux-arm64.tar.gz > "${'$'}{!#}"
-                        ;;
-                    *qwen-code-linux-arm64.tar.gz*)
-                        [[ "$*" == *'--continue-at -'* ]] || return 1
-                        if [[ -f "${'$'}{!#}" ]]; then
-                            printf bc >> "${'$'}{!#}"
-                        else
-                            printf a > "${'$'}{!#}"
-                            return 28
-                        fi
-                        ;;
-                    *) return 1 ;;
-                esac
-            }
-        """.trimIndent() + "\n(\n$updater\n)"
-        val (ok, log) = runProcess(listOf("bash", "-c", fakeNetwork))
-        assertEquals(log, 0, ok)
-        assertTrue(log.contains("download 2/6 (1 bytes guardados)"))
-        val (mismatch, error) = runProcess(listOf("bash", "-c", "export TEST_QWEN_VERSION=1.2.2; $fakeNetwork"))
-        assertEquals(error, 1, mismatch)
-        assertTrue(error.contains("instalada 1.2.2, esperada 1.2.3"))
-    }
-
-    @Test
     fun scriptsGeradosSaoBashValido() {
         for (recipe in recipes) {
             for (updating in listOf(false, true)) {
@@ -273,8 +226,6 @@ class AgentRecipeTest {
         assertEquals(listOf("~/.codex/AGENTS.override.md", "~/.codex/AGENTS.md"), codex?.files)
         assertEquals("~/.codex/AGENTS.md", codex?.create)
         assertEquals(listOf("~/.claude/CLAUDE.md"), byId.getValue("opencode").instructions?.blockedBy)
-        assertNull(byId.getValue("openclaw").instructions?.create)
-        assertNull("o Hermes não tem arquivo global próprio", byId.getValue("hermes").instructions)
     }
 
     @Test

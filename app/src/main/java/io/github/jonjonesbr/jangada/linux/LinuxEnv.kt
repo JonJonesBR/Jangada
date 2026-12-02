@@ -436,12 +436,6 @@ class LinuxEnv(context: Context) {
                 writeReplacing(file, ensureChop)
                 Fs.setMode(file.toPath(), "755".toInt(8))
             }
-            val qwenUpdate = qwenUpdateCache ?: linuxAsset("qwen-update.sh")?.also { qwenUpdateCache = it }
-            if (qwenUpdate != null) {
-                val file = File(jangadaLib, "qwen-update.sh")
-                writeReplacing(file, qwenUpdate)
-                Fs.setMode(file.toPath(), "755".toInt(8))
-            }
             // Instalador do Codex com download retomável (o pacote tem ~200 MB).
             val codexInstall = codexInstallCache ?: linuxAsset("codex-install.sh")?.also { codexInstallCache = it }
             if (codexInstall != null) {
@@ -703,8 +697,6 @@ class LinuxEnv(context: Context) {
 
         /** Texto do asset linux/ensure-chop.sh, lido uma vez (nulo até a primeira leitura bem-sucedida). */
         @Volatile private var ensureChopCache: String? = null
-
-        @Volatile private var qwenUpdateCache: String? = null
 
         /** Texto do asset linux/codex-install.sh, lido uma vez (nulo até a primeira leitura bem-sucedida). */
         @Volatile private var codexInstallCache: String? = null

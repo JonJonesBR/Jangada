@@ -5,7 +5,7 @@
 # memória, e o agente fica por último. Com --job, informa ao app quanta memória o trabalho
 # usa, em /var/lib/jangada/jobs/ID ("kB_total processos", atualizado a cada 5 s).
 # O que o agente inicia nos primeiros ~10 s conta como parte dele, não como comando: há agentes
-# cujo programa só abre o de verdade como filho (o codex do npm, o pi-acp) e servidores MCP.
+# cujo programa só abre o de verdade como filho (como o codex do npm) e servidores MCP.
 job=
 if [ "$1" = "--job" ]; then job=$2; shift 2; fi
 case "$job" in *[!A-Za-z0-9-]*) job= ;; esac

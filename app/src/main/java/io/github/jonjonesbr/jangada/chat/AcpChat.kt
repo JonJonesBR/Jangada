@@ -12,7 +12,7 @@ import kotlin.concurrent.thread
 
 /**
  * Chat com qualquer agente que fale o Agent Client Protocol (ACP):
- * OpenCode, Codex (via codex-acp), Pi, oh-my-pi, Qwen Code, Hermes,
+ * OpenCode, Codex (via codex-acp),
  * Command Code... É JSON-RPC por linha no stdin/stdout do agente.
  *
  * O app não oferece ao agente acesso a arquivos ou terminal pelo
@@ -1914,8 +1914,8 @@ class AcpChat(
         const val LOGIN_TIMEOUT_MS = 120_000L
         /**
          * Quanto o início espera a resposta ao initialize antes de dar o agente como preso e parar.
-         * Conta desde o start: inclui a subida do proot e, no primeiro uso, agentes lentos (Hermes em
-         * Python) num celular com pouca memória; folga maior, porque parar um agente lento custa mais.
+         * Conta desde o start: inclui a subida do proot e, no primeiro uso, agentes lentos num
+         * celular com pouca memória; folga maior, porque parar um agente lento custa mais.
          */
         const val INIT_TIMEOUT_MS = 120_000L
         /** Abrir ou recarregar a conversa: mais folga que o início (o replay de uma conversa longa demora). Var: os testes no emulador encurtam. */

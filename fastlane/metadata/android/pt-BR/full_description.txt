@@ -1,4 +1,4 @@
-O Jangada traz um Linux Debian completo para dentro do app e deixa você instalar, abrir e conversar com os principais agentes de IA de programação — Claude Code, Codex, OpenCode, Qwen Code e outros — sem root, sem computador e sem servidor.
+O Jangada traz um Linux Debian completo para dentro do app e deixa você instalar, abrir e conversar com os principais agentes de IA de programação — Claude Code, Codex, OpenCode e outros — sem root, sem computador e sem servidor.
 
 <b>Recursos</b>
 <ul>

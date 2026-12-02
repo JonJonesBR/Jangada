@@ -810,7 +810,7 @@ class ChatActivity : JangadaActivity() {
     private fun agentNameOf(id: String): String = agentNames[id] ?: getString(R.string.chat_title)
 
     /**
-     * Alguns agentes falam ACP por um adaptador separado (Codex, Pi). Na
+     * Alguns agentes falam ACP por um adaptador separado (como o Codex). Na
      * primeira vez, ele é instalado aqui mesmo, com aviso na tela. Se outra
      * tela já estiver instalando o mesmo adaptador, esta só espera o fim.
      */

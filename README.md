@@ -5,7 +5,7 @@
 <h1 align="center">Jangada</h1>
 
 <p align="center">
-  <b>Claude Code, Codex, OpenCode, Qwen Code e outros agentes de IA de programação, direto no seu Android.</b><br/>
+  <b>Claude Code, Codex, OpenCode e outros agentes de IA de programação, direto no seu Android.</b><br/>
   Sem root, sem computador e sem servidor.
 </p>
 
@@ -80,13 +80,8 @@ Instalar, atualizar e desinstalar com um toque, vendo o espaço que cada um ocup
 | [Claude Code](https://github.com/anthropics/claude-code) | Anthropic | ✅ | ✅ |
 | [Codex](https://github.com/openai/codex) | OpenAI | ✅ | ✅ |
 | OpenCode | OpenCode | ✅ | ✅ |
-| Qwen Code | Qwen (Alibaba) | ✅ | ✅ |
-| Pi | Earendil | ✅ | ✅ |
-| oh-my-pi (omp) | oh-my-pi | ✅ | ✅ |
-| Hermes Agent | Nous Research | ✅ | ✅ |
 | Command Code | Command Code | ✅ | ✅ |
 | Antigravity CLI (agy) | Google | ✅ | ✅ |
-| OpenClaw | OpenClaw | — | ✅ |
 | [Freebuff](https://freebuff.com/cli) | Codebuff | — | ✅ |
 
 O chat funciona com o Claude Code e com os agentes que falam o [Agent Client Protocol](https://agentclientprotocol.com). Quer outro agente? Veja como adicionar em [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
@@ -134,7 +129,7 @@ Para contribuir, adicionar agentes ou compilar o APK, veja [docs/CONTRIBUTING.md
 
 ## English
 
-**Claude Code, Codex, OpenCode, Qwen Code and other AI coding agents, right on your Android. No root, no computer, no server.**
+**Claude Code, Codex, OpenCode and other AI coding agents, right on your Android. No root, no computer, no server.**
 
 [**⬇️ Download the APK**](https://github.com/JonJonesBR/jangada/releases/latest/download/Jangada.apk)
 
@@ -175,7 +170,7 @@ Jangada puts a full Debian Linux inside the app and turns your phone into a plac
 
 ### Agents
 
-Claude Code, Codex, OpenCode, Qwen Code, Pi, oh-my-pi, Hermes Agent, Command Code and Antigravity CLI work in both chat and terminal. OpenClaw and Freebuff work in the terminal only. One-tap install, update and uninstall, with a guided first login.
+Claude Code, Codex, OpenCode, Command Code and Antigravity CLI work in both chat and terminal. Freebuff works in the terminal only. One-tap install, update and uninstall, with a guided first login.
 
 ### Install
 

@@ -1,4 +1,4 @@
-Jangada brings a full Debian Linux inside the app and lets you install, open and talk to the main AI coding agents — Claude Code, Codex, OpenCode, Qwen Code and more — with no root, no computer and no server.
+Jangada brings a full Debian Linux inside the app and lets you install, open and talk to the main AI coding agents — Claude Code, Codex, OpenCode and more — with no root, no computer and no server.
 
 <b>Features</b>
 <ul>

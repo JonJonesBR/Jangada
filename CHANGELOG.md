@@ -2,7 +2,7 @@
 
 ## 1.41.2
 
-- Qwen Code: Atualizar instala a versão atual publicada, corrigindo a reinstalação de uma versão antiga.
+- Hermes Agent, OpenClaw, Qwen Code, Pi e oh-my-pi foram removidos do catálogo de agentes.
 - Codex e chat ACP: reaproveitamento do adaptador e do Codex instalados, login pelo chat e recuperação de downloads inválidos. A instalação libera o arquivo baixado após concluir.
 - Linux: downloads interrompidos podem continuar de onde pararam.
 - Chat: copiar texto de mensagens enviadas, melhorias na busca e exclusão do histórico do Claude e histórico ACP com menos fragmentos de continuações automáticas.
