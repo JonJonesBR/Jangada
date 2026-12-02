@@ -624,11 +624,23 @@ class AcpStateMachineTest {
         val catchUpLoadId = sentByMethod(watchFired, "session/load").single().getInt("id")
         val timeoutToken = timerToken(watchFired, AcpTimerKind.CATCH_UP_TIMEOUT)
 
-        // Update REPLAYED durante catchUpActive vai para o buffer (não entra na tela ainda)
+        // Update REPLAYED durante catchUpActive vai para o buffer (não entra na tela ainda).
+        // Reenvia primeiro a ação conhecida `t-cmd` para marcar o ponto de corte do replay.
         val sizeBeforeBuffer = sm.items.size
+        sm.handle(
+            sessionUpdate(
+                JSONObject()
+                    .put("sessionUpdate", "tool_call")
+                    .put("toolCallId", "t-cmd")
+                    .put("name", "run_command")
+                    .put("title", "Testes")
+                    .put("status", "pending"),
+            ),
+            nowElapsedMs = 16_500L,
+        )
         sm.handle(sessionUpdate(chunk("agent_message_chunk", "Concluído!")), nowElapsedMs = 17_000L)
         assertEquals(sizeBeforeBuffer, sm.items.size)
-        assertEquals(1, sm.catchUp.catchUpBuffer.size)
+        assertEquals(2, sm.catchUp.catchUpBuffer.size)
 
         // Load responde -> entra em catchUpSettling
         val loadedEffects = sm.handle(rpcResult(catchUpLoadId, JSONObject()), nowElapsedMs = 18_000L)
