@@ -152,9 +152,15 @@ class StorageUsageTest {
             "-mmin -60",
             ") || continue",
             "/root/.local/share/claude/versions",
-            "readlink -f",
+            "/root/.local/bin/claude",
+            "/root/.codex/packages/standalone/releases",
+            "/root/.codex/packages/standalone/current",
+            "poda_versoes",
             "-mtime -7",
-            "claude-0|.X11*|.ICE*",
+            "claude-0|commandcode-0|opencode|.X11*|.ICE*|.*.so",
+            // .so oculto de /tmp: 60 min, sem processo mapeando (/proc/<pid>/maps).
+            "-mmin +60",
+            "/proc/[0-9]*/maps",
         ).forEach { assertTrue("falta $it", script.contains(it)) }
     }
 
@@ -244,6 +250,92 @@ class StorageUsageTest {
         assertEquals(30L + 40L + 50L + 8L + 2L, result.linuxBytes)
         assertTrue(result.topDirs.contains("/tmp/novo" to 40L))
         assertTrue(result.topDirs.contains("/tmp/claude-0" to 10L))
+    }
+
+    @Test
+    fun pastasDeAgenteEmTmpUsamASuaProfundidade() {
+        assertEquals("tmp/commandcode-0/proj/sess", tmpUnitKey(Paths.get("tmp/commandcode-0/proj/sess/x/y")))
+        assertNull(tmpUnitKey(Paths.get("tmp/commandcode-0/proj")))
+        assertNull(tmpUnitKey(Paths.get("tmp/commandcode-0")))
+        // opencode: a entrada de 1º nível dentro dela; a pasta opencode em si não é unidade.
+        assertEquals("tmp/opencode/x", tmpUnitKey(Paths.get("tmp/opencode/x/y/z")))
+        assertEquals("tmp/opencode/solto", tmpUnitKey(Paths.get("tmp/opencode/solto")))
+        assertNull(tmpUnitKey(Paths.get("tmp/opencode")))
+        // .so oculto solto e entradas dentro de pasta .so: nunca unidade.
+        assertNull(tmpUnitKey(Paths.get("tmp/.1aef7aa51bbc86f7-00000000.so")))
+        assertNull(tmpUnitKey(Paths.get("tmp/.x.so/a")))
+    }
+
+    @Test
+    fun libDoBunParadaEhSoOcultaSoltaEmTmp() {
+        val agora = 1_000_000_000_000L
+        val velha = agora - STALE_LIB_MILLIS - 1
+        assertTrue(isStaleTmpLib(Paths.get("tmp/.1aef-00000000.so"), velha, agora))
+        assertFalse(isStaleTmpLib(Paths.get("tmp/.1aef-00000000.so"), agora - STALE_LIB_MILLIS + 1, agora))
+        // Não oculta, em outra pasta ou dentro de pasta: fica na regra comum de /tmp (7 dias).
+        assertFalse(isStaleTmpLib(Paths.get("tmp/naovisivel.so"), velha, agora))
+        assertFalse(isStaleTmpLib(Paths.get("root/.1aef.so"), velha, agora))
+        assertFalse(isStaleTmpLib(Paths.get("tmp/.x.so/a"), velha, agora))
+    }
+
+    @Test
+    fun soVelhoDoBunConta() {
+        val root = tmp.newFolder("rootfs")
+        val velho = System.currentTimeMillis() - 2L * 3600 * 1000
+        write(root, "tmp/.velho-00000000.so", 40)
+        File(root, "tmp/.velho-00000000.so").setLastModified(velho)
+        write(root, "tmp/.novo-00000000.so", 7)
+
+        val result = measure(root) { false }
+
+        requireNotNull(result)
+        assertEquals(40L, result.cachesBytes)
+        assertEquals(47L, result.linuxBytes)
+    }
+
+    @Test
+    fun versaoAntigaDoCodexConta() {
+        val root = tmp.newFolder("rootfs")
+        write(root, "root/.codex/packages/standalone/releases/0.171.0-aarch64-unknown-linux-musl/codex", 25)
+        write(root, "root/.codex/packages/standalone/releases/0.172.0-aarch64-unknown-linux-musl/codex", 10)
+        if (!symlink(
+                File(root, "root/.codex/packages/standalone/current"),
+                File("/root/.codex/packages/standalone/releases/0.172.0-aarch64-unknown-linux-musl"),
+            )
+        ) return
+
+        val result = measure(root) { false }
+
+        requireNotNull(result)
+        assertEquals(25L, result.cachesBytes)
+    }
+
+    @Test
+    fun versoesDoCodexMantemAtualEMaisNova() {
+        val names = listOf("0.171.0-aarch64-unknown-linux-musl", "0.172.0-aarch64-unknown-linux-musl", "0.173.0-aarch64-unknown-linux-musl")
+        assertEquals(listOf("0.171.0-aarch64-unknown-linux-musl"), oldCodexVersions(names, "0.172.0-aarch64-unknown-linux-musl"))
+        assertEquals(emptyList<String>(), oldCodexVersions(names, null))
+        // 0.9 < 0.10 < 0.11 (número, não texto), com o sufixo de plataforma.
+        val ordem = listOf("0.9.0-x", "0.10.0-x", "0.11.0-x")
+        assertEquals(listOf("0.9.0-x", "0.10.0-x"), oldCodexVersions(ordem, "0.11.0-x"))
+        assertEquals(listOf("0.9.0-x"), oldCodexVersions(listOf("0.9.0-x", "0.10.0-x"), "0.10.0-x"))
+    }
+
+    @Test
+    fun categoriaDasConversasDeAgyEOpenCodeNova() {
+        assertEquals(Category.CONVERSATIONS, categoryOf("root/.gemini/antigravity-cli/conversations/abc.pb"))
+        assertEquals(Category.CONVERSATIONS, categoryOf("root/.gemini/antigravity-cli/brain/x/task.md"))
+        assertEquals(Category.CONVERSATIONS, categoryOf("root/.local/share/opencode/opencode.db"))
+        assertEquals(Category.CONVERSATIONS, categoryOf("root/.local/share/opencode/opencode.db-wal"))
+        assertEquals(Category.CONVERSATIONS, categoryOf("root/.local/share/opencode/opencode.db-shm"))
+        // O binário do agy e o do OpenCode não são conversas.
+        assertNull(categoryOf("root/.local/bin/agy"))
+        assertNull(categoryOf("root/.gemini/antigravity-cli/config.json"))
+        assertEquals(
+            Category.CACHES,
+            categoryOf("root/.codex/packages/standalone/releases/0.1.0-aarch64-unknown-linux-musl/codex", setOf("root/.codex/packages/standalone/releases/0.1.0-aarch64-unknown-linux-musl")),
+        )
+        assertNull(categoryOf("root/.codex/packages/standalone/releases/0.2.0-aarch64-unknown-linux-musl/codex"))
     }
 
     @Test

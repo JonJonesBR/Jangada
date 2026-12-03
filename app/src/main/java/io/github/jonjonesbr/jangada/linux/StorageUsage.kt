@@ -23,13 +23,19 @@ private val PROJECT_DIRS = listOf("root/projetos")
  * Conversas que os agentes guardam (cada um numa pasta própria; arquivo exato também vale).
  * Hermes (NousResearch/hermes-agent, HERMES_HOME padrão ~/.hermes): sessions/ e o banco state.db
  * (com os arquivos -wal e -shm do SQLite). oh-my-pi (can1357/oh-my-pi, agentDir padrão
- * ~/.omp/agent): sessions/.
+ * ~/.omp/agent): sessions/. agy (Antigravity): conversations/ e brain/ em ~/.gemini/antigravity-cli.
+ * OpenCode atual: o banco opencode.db (com -wal e -shm).
  */
 private val CONVERSATION_DIRS = listOf(
     "root/.claude/projects",
     "root/.codex/sessions",
     "root/.codex/archived_sessions",
     "root/.local/share/opencode/storage",
+    "root/.local/share/opencode/opencode.db",
+    "root/.local/share/opencode/opencode.db-wal",
+    "root/.local/share/opencode/opencode.db-shm",
+    "root/.gemini/antigravity-cli/conversations",
+    "root/.gemini/antigravity-cli/brain",
     "root/.qwen/tmp",
     "root/.pi/agent/sessions",
     "root/.hermes/sessions",
@@ -56,10 +62,32 @@ private const val APT_CACHE_DIR = "var/cache/apt/archives"
 /** Pastas temporárias de navegador (chromium-headless/scoped_dir*), deixadas para trás pelos testes. */
 private val CHROMIUM_TEMP_DIR: Path = Paths.get("root/.cache/chromium-headless")
 
-/** Versões do Claude Code, e o caminho absoluto que o link de ~/.local/bin/claude aponta (dentro do Debian). */
-private val CLAUDE_VERSIONS_DIR: Path = Paths.get("root/.local/share/claude/versions")
-private val CLAUDE_LINK: Path = Paths.get("root/.local/bin/claude")
-private const val CLAUDE_VERSIONS_PREFIX = "/root/.local/share/claude/versions/"
+/**
+ * Pastas de agente em /tmp (nome → quantos níveis abaixo da pasta formam uma unidade de limpeza).
+ * claude-0/<projeto>/<sessão> = 2; opencode/<x> = 1. As outras entradas de /tmp são a própria entrada.
+ * A limpeza usa esta mesma tabela (o script é gerado daqui; ver [tmpUnitKey]).
+ */
+private val TMP_AGENT_DEPTHS: Map<String, Int> = linkedMapOf("claude-0" to 2, "commandcode-0" to 2, "opencode" to 1)
+
+/**
+ * Ferramenta que instala cada versão numa pasta ([dir]) e tem um link ([link]) para a que usa.
+ * [target]: início absoluto do alvo do link, dentro do Debian; o nome da versão vem logo depois.
+ * agy e OpenCode não entram: o binário deles é único (não guardam versões antigas).
+ */
+private class VersionedTool(val dir: Path, val link: Path, val target: String)
+
+private val VERSIONED_TOOLS = listOf(
+    VersionedTool(
+        Paths.get("root/.local/share/claude/versions"),
+        Paths.get("root/.local/bin/claude"),
+        "/root/.local/share/claude/versions/",
+    ),
+    VersionedTool(
+        Paths.get("root/.codex/packages/standalone/releases"),
+        Paths.get("root/.codex/packages/standalone/current"),
+        "/root/.codex/packages/standalone/releases/",
+    ),
+)
 
 /** Prefixo da linha que [CACHE_CLEAN_SCRIPT] imprime no fim, com os kB liberados. */
 const val CACHE_FREED_PREFIX = "JANGADA_FREED_KB="
@@ -67,12 +95,14 @@ const val CACHE_FREED_PREFIX = "JANGADA_FREED_KB="
 /**
  * Limpeza segura, rodada DENTRO do Debian (com bash, para enxergar o PATH). Apaga só o que os
  * programas baixam de novo sozinhos se precisarem: pacotes .deb, caches de download, log do
- * Claude Code, pastas temporárias de navegador sem nada mexido há 60 minutos e versões antigas do
- * Claude Code (mantém a atual, a mais nova e as que algum processo está usando).
- * Também apaga os itens parados de /tmp (ver [tmpUnitKey]) cujo item mais novo (de qualquer tipo) tem mais de
- * 7 dias (um find que falha mantém o item): a pasta da sessão em /tmp/claude-0/<projeto>/<sessão> e a entrada de 1º nível dos
- * demais. Uma unidade com arquivo recente fica inteira. Nunca apaga /tmp, /tmp/claude-0,
- * entradas .X11* ou .ICE*, nem segue links.
+ * Claude Code, pastas temporárias de navegador sem nada mexido há 60 minutos, versões antigas do
+ * Claude Code e do Codex (mantém a que o link aponta, a mais nova e as que algum processo está usando),
+ * e itens parados de /tmp (ver [tmpUnitKey]): a unidade só sai se o item mais novo dela tem mais de
+ * 7 dias (um find que falha mantém o item). Nas pastas de agente ([TMP_AGENT_DEPTHS]) a unidade é a
+ * profundidade da tabela; no resto de /tmp, a própria entrada. Arquivos .so ocultos soltos em /tmp
+ * (extraídos pelo Bun) saem se tiverem mais de 60 minutos e nenhum processo mapear o arquivo (o script
+ * procura o sufixo "/tmp/<nome>" em /proc/<pid>/maps; processos sem mapas legíveis não contam).
+ * Nunca apaga /tmp, as pastas de agente em si, entradas .X11* ou .ICE*, nem segue links.
  * Nunca apaga ~/.npm/_npx, ~/.cache/ms-playwright, ~/.cache/puppeteer, o resto do ~/.cache,
  * agentes, conversas, logins, configurações nem projetos.
  *
@@ -82,8 +112,31 @@ const val CACHE_FREED_PREFIX = "JANGADA_FREED_KB="
  */
 val CACHE_CLEAN_SCRIPT: String = """
 freed=0
-# Apaga os alvos (sem seguir links) somando antes quanto ocupavam, em kB.
-rmk() { for t in "${'$'}@"; do [ -e "${'$'}t" ] || [ -L "${'$'}t" ] || continue; k=${'$'}(du -sk "${'$'}t" 2>/dev/null | cut -f1); freed=${'$'}((freed + ${'$'}{k:-0})); rm -rf "${'$'}t"; done; }
+# Apaga os alvos (sem seguir links) somando antes quanto ocupavam, em kB. Só a 1ª linha do du e só
+# algarismos: nome com quebra de linha não pode quebrar a conta (e abortar o laço antes do rm).
+rmk() { for t in "${'$'}@"; do [ -e "${'$'}t" ] || [ -L "${'$'}t" ] || continue; k=${'$'}(du -sk -- "${'$'}t" 2>/dev/null | head -n 1 | cut -f1); k=${'$'}{k%%[!0-9]*}; freed=${'$'}((freed + ${'$'}{k:-0})); rm -rf "${'$'}t"; done; }
+# Versões antigas de uma ferramenta: ${'$'}1 = pasta das versões, ${'$'}2 = link para a em uso, ${'$'}3 = início do alvo do link.
+poda_versoes() {
+  t=${'$'}(readlink "${'$'}2" 2>/dev/null) || return 0
+  case "${'$'}t" in "${'$'}3"*) ;; *) return 0 ;; esac
+  cur=${'$'}{t#"${'$'}3"}; cur=${'$'}{cur%%/*}
+  [ -n "${'$'}cur" ] || return 0
+  newest=${'$'}(for n in "${'$'}1"/[0-9]*; do [ -e "${'$'}n" ] && printf '%s\n' "${'$'}{n##*/}"; done | sort -V | tail -n 1)
+  for old in "${'$'}1"/[0-9]*; do
+    [ -e "${'$'}old" ] || continue
+    name=${'$'}{old##*/}
+    [ "${'$'}name" = "${'$'}newest" ] && continue
+    [ "${'$'}name" = "${'$'}cur" ] && continue
+    in_use=0
+    for p in /proc/[0-9]*/exe; do
+      e=${'$'}(readlink "${'$'}p" 2>/dev/null) || continue
+      # Um agente de outra instância do proot pode aparecer com o caminho do Android na frente.
+      case "${'$'}e" in "${'$'}old"|"${'$'}old"/*|*"${'$'}old"|*"${'$'}old"/*) in_use=1; break ;; esac
+    done
+    [ "${'$'}in_use" = 1 ] && continue
+    rmk "${'$'}old"
+  done
+}
 for f in /etc/profile ~/.profile ~/.bashrc; do [ -f "${'$'}f" ] && . "${'$'}f"; done 2>/dev/null
 k=${'$'}(du -sk /var/cache/apt/archives 2>/dev/null | cut -f1)
 freed=${'$'}((freed + ${'$'}{k:-0}))
@@ -94,43 +147,32 @@ for d in /root/.cache/chromium-headless/scoped_dir*; do
   out=${'$'}(find "${'$'}d" -mmin -60 -print -quit 2>/dev/null) || continue
   [ -z "${'$'}out" ] && rmk "${'$'}d"
 done
-c=/tmp/claude-0
-if [ -d "${'$'}c" ] && [ ! -L "${'$'}c" ]; then
-  for p in "${'$'}c"/*; do
-    [ -d "${'$'}p" ] && [ ! -L "${'$'}p" ] || continue
-    for u in "${'$'}p"/*; do
-      [ -e "${'$'}u" ] || [ -L "${'$'}u" ] || continue
-      out=${'$'}(find "${'$'}u" -mtime -7 -print -quit 2>/dev/null) || continue
-      [ -z "${'$'}out" ] && rmk "${'$'}u"
-    done
+for spec in ${TMP_AGENT_DEPTHS.entries.joinToString(" ") { "${it.key}:${it.value}" }}; do
+  d=/tmp/${'$'}{spec%%:*}; depth=${'$'}{spec##*:}
+  [ -d "${'$'}d" ] && [ ! -L "${'$'}d" ] || continue
+  while IFS= read -r -d '' u; do
+    [ -e "${'$'}u" ] || [ -L "${'$'}u" ] || continue
+    out=${'$'}(find "${'$'}u" -mtime -7 -print -quit 2>/dev/null) || continue
+    [ -z "${'$'}out" ] && rmk "${'$'}u"
+  done < <(find "${'$'}d" -mindepth "${'$'}depth" -maxdepth "${'$'}depth" -print0 2>/dev/null)
+done
+maps=${'$'}(cat /proc/[0-9]*/maps 2>/dev/null)
+if [ -n "${'$'}maps" ]; then
+  for so in /tmp/.*.so; do
+    [ -f "${'$'}so" ] && [ ! -L "${'$'}so" ] || continue
+    out=${'$'}(find "${'$'}so" -mmin +60 -print 2>/dev/null) || continue
+    [ -z "${'$'}out" ] && continue
+    case "${'$'}maps" in *"/tmp/${'$'}{so##*/}"*) continue ;; esac
+    rmk "${'$'}so"
   done
 fi
 for u in /tmp/* /tmp/.[!.]*; do
   [ -e "${'$'}u" ] || [ -L "${'$'}u" ] || continue
-  case "${'$'}{u##*/}" in claude-0|.X11*|.ICE*) continue ;; esac
+  case "${'$'}{u##*/}" in ${TMP_AGENT_DEPTHS.keys.joinToString("|")}|.X11*|.ICE*|.*.so) continue ;; esac
   out=${'$'}(find "${'$'}u" -mtime -7 -print -quit 2>/dev/null) || continue
   [ -z "${'$'}out" ] && rmk "${'$'}u"
 done
-v=/root/.local/share/claude/versions
-cur=${'$'}(readlink -f "${'$'}(command -v claude 2>/dev/null)" 2>/dev/null)
-case "${'$'}cur" in
-  "${'$'}v"/*)
-    newest=${'$'}(for n in "${'$'}v"/[0-9]*; do [ -e "${'$'}n" ] && printf '%s\n' "${'$'}{n##*/}"; done | sort -V | tail -n 1)
-    for old in "${'$'}v"/[0-9]*; do
-      [ -e "${'$'}old" ] || continue
-      name=${'$'}{old##*/}
-      [ "${'$'}name" = "${'$'}newest" ] && continue
-      case "${'$'}cur" in "${'$'}old"|"${'$'}old"/*) continue ;; esac
-      in_use=0
-      for p in /proc/[0-9]*/exe; do
-        t=${'$'}(readlink "${'$'}p" 2>/dev/null) || continue
-        # Um agente de outra instância do proot pode aparecer com o caminho do Android na frente.
-        case "${'$'}t" in "${'$'}old"|"${'$'}old"/*|*"${'$'}old"|*"${'$'}old"/*) in_use=1; break ;; esac
-      done
-      [ "${'$'}in_use" = 1 ] && continue
-      rmk "${'$'}old"
-    done ;;
-esac
+${VERSIONED_TOOLS.joinToString("\n") { "poda_versoes \"/${it.dir}\" \"/${it.link}\" \"${it.target}\"" }}
 ctx_db=/root/.context-mode/context.db
 if [ -f "${'$'}ctx_db" ] && [ ! -L "${'$'}ctx_db" ] && command -v sqlite3 >/dev/null 2>&1; then
   db_before=${'$'}(du -sk "${'$'}ctx_db" 2>/dev/null | cut -f1)
@@ -162,44 +204,63 @@ private val PROJECT_PATHS: List<Path> = PROJECT_DIRS.map { Paths.get(it) }
 private val CONVERSATION_PATHS: List<Path> = CONVERSATION_DIRS.map { Paths.get(it) }
 private val CACHE_PATHS: List<Path> = (CACHE_DIRS + APT_CACHE_DIR).map { Paths.get(it) }
 
-/** Ordem de versão: números comparados como números (2.1.9 < 2.1.10); parte que falta conta como menor. */
+/**
+ * Ordem de versão: partes numéricas comparadas como números (2.1.9 < 2.1.10) e textos comparados
+ * como texto, partes que faltam contam como menores. Funciona com sufixo ("0.172.0-aarch64-...").
+ */
 private val VERSION_ORDER = Comparator<String> { a, b ->
-    val x = a.split('.')
-    val y = b.split('.')
+    val x = versionTokens(a)
+    val y = versionTokens(b)
     for (i in 0 until maxOf(x.size, y.size)) {
         val p = x.getOrNull(i) ?: return@Comparator (-1)
         val q = y.getOrNull(i) ?: return@Comparator (1)
-        val c = if (p.toLongOrNull() != null && q.toLongOrNull() != null) p.toLong().compareTo(q.toLong()) else p.compareTo(q)
+        val c = if (p[0].isDigit() && q[0].isDigit()) compareNumbers(p, q) else p.compareTo(q)
         if (c != 0) return@Comparator c
     }
     0
 }
 
+/** Partes de um nome de versão: sequências de algarismos e sequências do resto. */
+private fun versionTokens(s: String): List<String> = Regex("\\d+|\\D+").findAll(s).map { it.value }.toList()
+
+/** Compara dois números escritos com algarismos, sem limite de tamanho. */
+private fun compareNumbers(p: String, q: String): Int {
+    val a = p.trimStart('0')
+    val b = q.trimStart('0')
+    return if (a.length != b.length) a.length.compareTo(b.length) else a.compareTo(b)
+}
+
 /**
- * Versões do Claude Code que a limpeza apaga: todas menos [current] (a que o link aponta) e a mais
- * nova pela ordem de versão. Sem [current] conhecido, não apaga nenhuma (lista vazia).
+ * Versões antigas de uma ferramenta: todas menos [current] (a que o link aponta) e a mais nova pela
+ * ordem de versão. Sem [current] conhecido, não apaga nenhuma (lista vazia).
  */
-fun oldClaudeVersions(names: List<String>, current: String?): List<String> {
+fun oldVersions(names: List<String>, current: String?): List<String> {
     if (current == null) return emptyList()
     val newest = names.maxWithOrNull(VERSION_ORDER)
     return names.filter { it != current && it != newest }.sortedWith(VERSION_ORDER)
 }
 
-/** Nome da versão que ~/.local/bin/claude aponta, ou null se o link não aponta para dentro de versions/. */
-private fun currentClaudeVersion(root: Path): String? {
-    val link = root.resolve(CLAUDE_LINK)
+/** Versões antigas do Claude Code (ver [oldVersions]). */
+fun oldClaudeVersions(names: List<String>, current: String?): List<String> = oldVersions(names, current)
+
+/** Versões antigas do Codex (ver [oldVersions]): o nome é o da pasta em releases/. */
+fun oldCodexVersions(names: List<String>, current: String?): List<String> = oldVersions(names, current)
+
+/** Nome da versão que o link da ferramenta aponta, ou null se o link não aponta para dentro da pasta dela. */
+private fun currentVersion(root: Path, tool: VersionedTool): String? {
+    val link = root.resolve(tool.link)
     if (!Files.isSymbolicLink(link)) return null
     val target = runCatching { Files.readSymbolicLink(link).toString() }.getOrNull() ?: return null
-    if (!target.startsWith(CLAUDE_VERSIONS_PREFIX)) return null
-    return target.removePrefix(CLAUDE_VERSIONS_PREFIX).substringBefore('/').ifEmpty { null }
+    if (!target.startsWith(tool.target)) return null
+    return target.removePrefix(tool.target).substringBefore('/').ifEmpty { null }
 }
 
-/** Nomes das entradas de versions/ (sem seguir links). */
-private fun installedClaudeVersions(root: Path): List<String> {
-    val dir = root.resolve(CLAUDE_VERSIONS_DIR)
+/** Nomes das entradas da pasta de versões da ferramenta (sem seguir links). */
+private fun installedVersions(root: Path, tool: VersionedTool): List<String> {
+    val dir = root.resolve(tool.dir)
     if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) return emptyList()
     // DirectoryStream (e não Files.list().toList(): Stream.toList só existe no Android 14+).
-    // Só nomes que começam com algarismo, como o glob "$v"/[0-9]* do script.
+    // Só nomes que começam com algarismo, como o glob "$1"/[0-9]* do script.
     return runCatching {
         Files.newDirectoryStream(dir).use { s -> s.map { it.fileName.toString() }.filter { it.firstOrNull()?.isDigit() == true } }
     }.getOrDefault(emptyList())
@@ -258,27 +319,36 @@ fun topLevelKey(relative: Path): String {
 /** Idade a partir da qual um item de /tmp parado pode ser apagado: nenhum arquivo dentro dele mudou nesse prazo. */
 const val STALE_TMP_MILLIS = 7L * 24 * 3600 * 1000
 
-/** Pasta do Claude Code dentro de /tmp (saídas das tarefas, /tmp/claude-0/<projeto>/<sessão>). */
-private const val TMP_CLAUDE_DIR = "claude-0"
+/** Idade a partir da qual um .so oculto solto em /tmp (extraído pelo Bun) pode ser apagado, se nenhum processo o mapear. */
+const val STALE_LIB_MILLIS = 60L * 60 * 1000
+
+/** Nome de .so oculto do Bun: ponto na frente e ".so" no fim (o mesmo padrão do script, .*.so). */
+private fun isTmpLibName(name: String): Boolean = name.length >= 4 && name.startsWith(".") && name.endsWith(".so")
+
+/**
+ * Arquivo .so oculto solto na raiz de /tmp (/tmp/.<nome>.so) parado há mais de [STALE_LIB_MILLIS].
+ * O script ainda confere se algum processo mapeia o arquivo; a tela não confere, então conta como estimativa.
+ */
+fun isStaleTmpLib(relative: Path, mtimeMillis: Long, nowMillis: Long): Boolean =
+    relative.nameCount == 2 && relative.getName(0).toString() == "tmp" &&
+        isTmpLibName(relative.getName(1).toString()) && nowMillis - mtimeMillis > STALE_LIB_MILLIS
 
 /**
  * Unidade de limpeza de /tmp para um caminho relativo ao rootfs, ou null se o caminho não é de uma
  * unidade. Regra (a mesma do script [CACHE_CLEAN_SCRIPT]):
- * - /tmp/claude-0/<projeto>/<sessão>[/...]: a pasta da sessão ("tmp/claude-0/projeto/sessão").
- * - /tmp/claude-0/<projeto> sozinho (arquivo ali): null. Fica fora da limpeza, como o próprio /tmp/claude-0.
- * - /tmp/claude-0 em si e /tmp em si: null.
+ * - pasta de agente da tabela [TMP_AGENT_DEPTHS]: o caminho até a profundidade dela
+ *   (claude-0/projeto/sessão = "tmp/claude-0/proj/sess"; opencode/<x> = "tmp/opencode/x").
+ *   A pasta do agente e as pastas acima da profundidade (ex.: tmp/claude-0/proj) não são unidade.
  * - qualquer outro item de /tmp: a entrada de 1º nível ("tmp/a" para tmp/a/b, ou o próprio arquivo tmp/a).
- * - entradas .X11* e .ICE* de /tmp: null (nunca apagar).
+ * - entradas .X11*, .ICE* e .so ocultos de /tmp: null (nunca apagar como unidade; .so tem regra própria).
  */
 fun tmpUnitKey(relative: Path): String? {
     if (relative.nameCount < 2 || relative.getName(0).toString() != "tmp") return null
     val first = relative.getName(1).toString()
-    if (first.startsWith(".X11") || first.startsWith(".ICE")) return null
-    if (first == TMP_CLAUDE_DIR) {
-        if (relative.nameCount < 4) return null
-        return (0 until 4).joinToString("/") { relative.getName(it).toString() }
-    }
-    return (0 until 2).joinToString("/") { relative.getName(it).toString() }
+    if (first.startsWith(".X11") || first.startsWith(".ICE") || isTmpLibName(first)) return null
+    val depth = TMP_AGENT_DEPTHS[first] ?: 0
+    if (relative.nameCount < 2 + depth) return null
+    return (0 until 2 + depth).joinToString("/") { relative.getName(it).toString() }
 }
 
 /**
@@ -303,17 +373,18 @@ fun topDirs(map: Map<String, Long>, n: Int): List<Pair<String, Long>> =
 
 /**
  * Categoria de um caminho relativo ao rootfs (ex.: "root/projetos/app/a.txt"), ou null.
- * [oldClaude]: nomes das versões antigas do Claude Code (ver [oldClaudeVersions]).
+ * [oldVersionDirs]: pastas relativas de versões antigas (ex.: "root/.local/share/claude/versions/2.1.8"),
+ * como as que a limpeza apaga (ver [oldVersions]).
  */
-fun categoryOf(relative: String, oldClaude: Set<String> = emptySet()): Category? =
-    categoryOfPath(Paths.get(relative), oldClaude)
+fun categoryOf(relative: String, oldVersionDirs: Set<String> = emptySet()): Category? =
+    categoryOfPath(Paths.get(relative), oldVersionDirs.map { Paths.get(it) }.toSet())
 
-private fun categoryOfPath(relative: Path, oldClaude: Set<String>): Category? = when {
+private fun categoryOfPath(relative: Path, oldVersionDirs: Set<Path>): Category? = when {
     PROJECT_PATHS.any { relative.startsWith(it) } -> Category.PROJECTS
     CONVERSATION_PATHS.any { relative.startsWith(it) } -> Category.CONVERSATIONS
     CACHE_PATHS.any { relative.startsWith(it) } -> Category.CACHES
     isChromiumTempEntry(relative) -> Category.CACHES
-    isOldClaudeVersion(relative, oldClaude) -> Category.CACHES
+    isInOldVersion(relative, oldVersionDirs) -> Category.CACHES
     else -> null
 }
 
@@ -323,13 +394,9 @@ private fun isChromiumTempEntry(relative: Path): Boolean {
     return relative.getName(CHROMIUM_TEMP_DIR.nameCount).toString().startsWith("scoped_dir")
 }
 
-/** Qualquer coisa dentro de uma versão antiga do Claude Code. */
-private fun isOldClaudeVersion(relative: Path, oldClaude: Set<String>): Boolean {
-    if (oldClaude.isEmpty() || !relative.startsWith(CLAUDE_VERSIONS_DIR) ||
-        relative.nameCount <= CLAUDE_VERSIONS_DIR.nameCount
-    ) return false
-    return relative.getName(CLAUDE_VERSIONS_DIR.nameCount).toString() in oldClaude
-}
+/** Qualquer coisa dentro de uma versão antiga de alguma ferramenta. */
+private fun isInOldVersion(relative: Path, oldVersionDirs: Set<Path>): Boolean =
+    oldVersionDirs.any { relative.startsWith(it) && relative.nameCount > it.nameCount }
 
 /**
  * Mede o rootfs numa passada só, pelo tamanho dos arquivos (uma leitura por arquivo: a varredura é
@@ -348,7 +415,10 @@ fun measure(rootfs: File, cancelled: () -> Boolean): Breakdown? {
 private fun measureTree(root: Path, cancelled: () -> Boolean): Breakdown? {
     if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) return null
     // Antes do walk: as versões antigas que a limpeza apagaria (a conta é uma estimativa; ver a tela).
-    val oldClaude = oldClaudeVersions(installedClaudeVersions(root), currentClaudeVersion(root)).toSet()
+    val oldVersionDirs: Set<Path> = VERSIONED_TOOLS.flatMap { tool ->
+        oldVersions(installedVersions(root, tool), currentVersion(root, tool)).map { tool.dir.resolve(it) }
+    }.toSet()
+    val now = System.currentTimeMillis()
     var linux = 0L
     var projects = 0L
     var conversations = 0L
@@ -382,19 +452,25 @@ private fun measureTree(root: Path, cancelled: () -> Boolean): Breakdown? {
                 val size = attrs.size()
                 linux += size
                 val relative = root.relativize(file)
-                when (categoryOfPath(relative, oldClaude)) {
+                when (categoryOfPath(relative, oldVersionDirs)) {
                     Category.PROJECTS -> projects += size
                     Category.CONVERSATIONS -> conversations += size
                     Category.CACHES -> caches += size
                     null -> {
-                        val unit = tmpUnitKey(relative)
-                        if (unit != null) {
-                            val info = tmpUnits.getOrPut(unit) { TmpUnit() }
-                            info.bytes += size
-                            info.newestMillis = maxOf(info.newestMillis, attrs.lastModifiedTime().toMillis())
+                        val mtime = attrs.lastModifiedTime().toMillis()
+                        if (isStaleTmpLib(relative, mtime, now)) {
+                            // .so do Bun parado em /tmp: a limpeza apaga (se nenhum processo o mapear; estimativa).
+                            caches += size
                         } else {
-                            val key = topLevelKey(relative)
-                            otherByTop[key] = (otherByTop[key] ?: 0L) + size
+                            val unit = tmpUnitKey(relative)
+                            if (unit != null) {
+                                val info = tmpUnits.getOrPut(unit) { TmpUnit() }
+                                info.bytes += size
+                                info.newestMillis = maxOf(info.newestMillis, mtime)
+                            } else {
+                                val key = topLevelKey(relative)
+                                otherByTop[key] = (otherByTop[key] ?: 0L) + size
+                            }
                         }
                     }
                 }
@@ -408,7 +484,6 @@ private fun measureTree(root: Path, cancelled: () -> Boolean): Breakdown? {
         override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult = FileVisitResult.CONTINUE
     })
     // Unidades de /tmp: paradas vão para caches (a limpeza apaga); as outras seguem em "Linux e agentes".
-    val now = System.currentTimeMillis()
     for ((unit, info) in tmpUnits) {
         if (isStaleTmpUnit(info.newestMillis, now)) {
             caches += info.bytes

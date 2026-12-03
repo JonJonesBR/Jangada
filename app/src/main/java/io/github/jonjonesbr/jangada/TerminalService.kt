@@ -1079,7 +1079,7 @@ class TerminalService : Service() {
 
     /**
      * Limpeza segura do Linux ([CACHE_CLEAN_SCRIPT]) numa thread: caches de download, temporários de
-     * navegador e versões antigas do Claude Code. Não começa (devolve false) com outra limpeza ou uma
+     * navegador, versões antigas do Claude Code e do Codex, itens parados de /tmp (pastas de agente e .so do Bun). Não começa (devolve false) com outra limpeza ou uma
      * tarefa de agente rodando ou na fila. [done] roda na thread principal e recebe quantos kB o script
      * disse ter liberado (linha JANGADA_FREED_KB; 0 se não veio).
      * Entra em primeiro plano como as tarefas de agente, para o Android não matar a limpeza ao sair da tela.

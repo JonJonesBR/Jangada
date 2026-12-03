@@ -47,7 +47,8 @@ class CacheCleanRunTest {
         for (real in listOf("/root", "/tmp", "/var/", "/etc/", "~/")) {
             assertFalse("o script ainda usa $real fora da pasta do teste", marked.contains(real))
         }
-        return marked
+        // O cwd é a pasta do teste: um caminho relativo que sobra (ex.: nome com quebra de linha) cai aqui.
+        return "cd '${base.absolutePath}' || exit 1\n" + marked
             .replace("\u0001R/", "${base.absolutePath}/root/")
             .replace("\u0001T", "${base.absolutePath}/tmp")
             .replace("\u0001V", "${base.absolutePath}/var/cache")
@@ -65,7 +66,12 @@ class CacheCleanRunTest {
             mkdir -p home root/.npm/_cacache root/.npm/_npx root/.cache/pip root/.cache/ms-playwright \
               root/projetos/app root/.cache/chromium-headless/scoped_dir1 root/.cache/chromium-headless/scoped_dir2 \
               tmp/velho tmp/novo tmp/misto 'tmp/com espaço' tmp/.X11-unix tmp/claude-0/proj/sessao-velha \
-              tmp/claude-0/proj/sessao-nova var/cache/apt/archives fora bin root/.local/share/claude/versions
+              tmp/claude-0/proj/sessao-nova var/cache/apt/archives fora bin root/.local/share/claude/versions \
+              root/.local/bin tmp/opencode/velho-x tmp/opencode/novo-x tmp/commandcode-0/proj/sessao-velha \
+              tmp/commandcode-0/proj/sessao-nova \
+              root/.codex/packages/standalone/releases/0.171.0-aarch64-unknown-linux-musl \
+              root/.codex/packages/standalone/releases/0.172.0-aarch64-unknown-linux-musl \
+              root/.codex/packages/standalone/releases/0.173.0-aarch64-unknown-linux-musl
             head -c 20000 /dev/zero > root/.npm/_cacache/blob
             echo x > root/.npm/_npx/pacote
             echo x > root/.cache/pip/whl
@@ -83,15 +89,34 @@ class CacheCleanRunTest {
             echo x > tmp/claude-0/proj/sessao-nova/saida
             echo x > fora/importante
             ln -s '${base.absolutePath}/fora' tmp/link-para-fora
+            echo x > tmp/opencode/velho-x/a
+            echo x > tmp/opencode/novo-x/a
+            echo x > tmp/opencode/solto-velho
+            echo x > tmp/commandcode-0/proj/sessao-velha/saida
+            echo x > tmp/commandcode-0/proj/sessao-nova/saida
+            # Nome com quebra de linha: o segundo pedaço ("protegido") é relativo e não pode virar alvo.
+            mkdir -p "$(printf 'tmp/opencode/x\nprotegido')" protegido
+            echo x > "$(printf 'tmp/opencode/x\nprotegido')/a"
+            echo x > protegido/keep
+            echo x > tmp/.velho-00000000.so
+            echo x > tmp/.novo-00000000.so
+            echo x > tmp/naovisivel.so
+            ln -s '${base.absolutePath}/fora/importante' tmp/.link.so
             for v in 1.0.0 2.0.1 3.0.0; do echo x > root/.local/share/claude/versions/${'$'}v; chmod +x root/.local/share/claude/versions/${'$'}v; done
-            ln -s '${base.absolutePath}/root/.local/share/claude/versions/2.0.1' bin/claude
+            ln -s '${base.absolutePath}/root/.local/share/claude/versions/2.0.1' root/.local/bin/claude
+            for v in 0.171.0 0.172.0 0.173.0; do echo x > root/.codex/packages/standalone/releases/${'$'}v-aarch64-unknown-linux-musl/codex; done
+            ln -s '${base.absolutePath}/root/.codex/packages/standalone/releases/0.172.0-aarch64-unknown-linux-musl' root/.codex/packages/standalone/current
             antigo='10 days ago'
             touch -d '2 hours ago' root/.cache/chromium-headless/scoped_dir1/perfil root/.cache/chromium-headless/scoped_dir1
+            touch -d '2 hours ago' tmp/.velho-00000000.so tmp/naovisivel.so
             for p in tmp/velho/a tmp/velho tmp/misto/velho 'tmp/com espaço/a' 'tmp/com espaço' tmp/.X11-unix/X0 tmp/.X11-unix \
-              tmp/claude-0/proj/sessao-velha/saida tmp/claude-0/proj/sessao-velha root/projetos/app/codigo.kt fora/importante; do
+              tmp/claude-0/proj/sessao-velha/saida tmp/claude-0/proj/sessao-velha root/projetos/app/codigo.kt fora/importante \
+              tmp/opencode/velho-x/a tmp/opencode/velho-x tmp/opencode/solto-velho \
+              tmp/commandcode-0/proj/sessao-velha/saida tmp/commandcode-0/proj/sessao-velha; do
               touch -d "${'$'}antigo" "${'$'}p"
             done
-            touch -h -d "${'$'}antigo" tmp/link-para-fora
+            touch -h -d "${'$'}antigo" tmp/link-para-fora tmp/.link.so
+            touch -d "${'$'}antigo" "$(printf 'tmp/opencode/x\nprotegido')/a" "$(printf 'tmp/opencode/x\nprotegido')" protegido/keep protegido
             """.trimIndent(),
         )
         assertEquals(setupOut, 0, setupCode)
@@ -105,6 +130,12 @@ class CacheCleanRunTest {
             "root/.npm/_cacache", "root/.cache/pip", "root/.cache/chromium-headless/scoped_dir1",
             "tmp/velho", "tmp/com espaço", "tmp/claude-0/proj/sessao-velha", "tmp/link-para-fora",
             "root/.local/share/claude/versions/1.0.0",
+            // Pastas de agente: a unidade velha sai; o item solto de opencode (1 nível) também.
+            "tmp/opencode/velho-x", "tmp/opencode/solto-velho", "tmp/commandcode-0/proj/sessao-velha",
+            "tmp/opencode/x\nprotegido",
+            // .so oculto de mais de 60 min sem processo mapeando; Codex: versão antiga.
+            "tmp/.velho-00000000.so",
+            "root/.codex/packages/standalone/releases/0.171.0-aarch64-unknown-linux-musl",
         )) assertFalse("devia apagar $gone", exists(gone))
         // O que alguém usa, ou não volta sozinho: fica (projeto antigo, alvo do link, versão atual e a mais nova).
         for (kept in listOf(
@@ -112,11 +143,45 @@ class CacheCleanRunTest {
             "root/.cache/chromium-headless/scoped_dir2/perfil", "tmp/novo/a", "tmp/misto/velho", "tmp/misto/novo",
             "tmp/.X11-unix/X0", "tmp/claude-0", "tmp/claude-0/proj/sessao-nova/saida", "fora/importante",
             "root/.local/share/claude/versions/2.0.1", "root/.local/share/claude/versions/3.0.0",
+            "root/.local/bin/claude",
+            // Pastas de agente: a própria pasta e a unidade recente ficam.
+            "tmp/opencode", "tmp/opencode/novo-x/a", "tmp/commandcode-0", "tmp/commandcode-0/proj", "protegido/keep",
+            "tmp/commandcode-0/proj/sessao-nova/saida",
+            // .so recente, .so não oculto (regra do 7 dias) e link .so: ficam.
+            "tmp/.novo-00000000.so", "tmp/naovisivel.so", "tmp/.link.so",
+            // Codex: a em uso (link current), a mais nova, e o próprio link.
+            "root/.codex/packages/standalone/releases/0.172.0-aarch64-unknown-linux-musl",
+            "root/.codex/packages/standalone/releases/0.173.0-aarch64-unknown-linux-musl",
+            "root/.codex/packages/standalone/current",
         )) assertTrue("não devia apagar $kept", exists(kept))
         // Quanto liberou: o cache de 20 kB entra na conta.
         val freed = out.lineSequence().firstOrNull { it.startsWith(CACHE_FREED_PREFIX) }
             ?.removePrefix(CACHE_FREED_PREFIX)?.trim()?.toLongOrNull()
         assertTrue("sem $CACHE_FREED_PREFIX na saída: $out", freed != null && freed >= 20)
+    }
+
+    @Test
+    fun semLinkAtualNaoApagaVersoesDoCodex() {
+        assumeTrue(File("/bin/bash").canExecute())
+        base = tmp.newFolder("rootfs-codex")
+        val (setupCode, setupOut) = bash(
+            """
+            set -e
+            cd '${base.absolutePath}'
+            mkdir -p home root/.codex/packages/standalone/releases/0.1.0-aarch64-unknown-linux-musl \
+              root/.codex/packages/standalone/releases/0.2.0-aarch64-unknown-linux-musl
+            echo x > root/.codex/packages/standalone/releases/0.1.0-aarch64-unknown-linux-musl/codex
+            echo x > root/.codex/packages/standalone/releases/0.2.0-aarch64-unknown-linux-musl/codex
+            """.trimIndent(),
+        )
+        assertEquals(setupOut, 0, setupCode)
+
+        val (code, out) = bash(sandboxed())
+        assertEquals(out, 0, code)
+
+        // Sem link current válido, nenhuma versão do Codex sai (nem a antiga).
+        assertTrue(File(base, "root/.codex/packages/standalone/releases/0.1.0-aarch64-unknown-linux-musl").exists())
+        assertTrue(File(base, "root/.codex/packages/standalone/releases/0.2.0-aarch64-unknown-linux-musl").exists())
     }
 
     @Test
