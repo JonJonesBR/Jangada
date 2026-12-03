@@ -30,11 +30,11 @@ class HeadlessAgentTest {
         assertTrue(read.contains("--permission-mode plan"))
         assertTrue(read.contains("--output-format text"))
         assertTrue(read.contains("--append-system-prompt"))
-        assertTrue(read.contains("--model 'sonnet'"))
+        assertTrue(read.contains("--model 'claude-sonnet-5-5' --effort 'high'"))
         val write = HeadlessAgent.command("claude-code", role(AgentRoles.IMPLEMENTADOR), "faça isto", null)!!
         assertTrue(write.contains("env IS_SANDBOX=1 claude -p"))
         assertTrue(write.contains("--dangerously-skip-permissions"))
-        assertTrue(write.contains("--model 'haiku'"))
+        assertTrue(write.contains("--model 'claude-sonnet-5-5' --effort 'low'"))
     }
 
     @Test
@@ -98,7 +98,51 @@ class HeadlessAgentTest {
 
     @Test
     fun agenteDesconhecidoNaoTemChamada() {
-        assertNull(HeadlessAgent.command("codex", role(AgentRoles.REVISOR), "x", null))
+        assertNull(HeadlessAgent.command("freebuff", role(AgentRoles.REVISOR), "x", null))
+    }
+
+    @Test
+    fun codexUsaModeloEsforcoESandboxDoPapel() {
+        for (readRole in listOf(AgentRoles.REVISOR, AgentRoles.PLANEJADOR)) {
+            val read = HeadlessAgent.command("codex", role(readRole), "revise", null)!!
+            assertTrue(read.contains("codex sandbox -c 'sandbox_mode=\"read-only\"'"))
+            assertTrue(read.contains("codex exec --json --ephemeral --skip-git-repo-check --sandbox read-only"))
+            assertTrue(read.contains("--sandbox read-only --ignore-user-config"))
+            assertTrue(read.contains("--model 'gpt-6.2-sol' -c 'model_reasoning_effort=\"medium\"'"))
+            assertTrue(read.contains(role(readRole).prompt))
+        }
+        val write = HeadlessAgent.command("codex", role(AgentRoles.IMPLEMENTADOR), "faça", null)!!
+        assertTrue(write.contains("codex sandbox -c 'sandbox_mode=\"workspace-write\"'"))
+        assertTrue(write.contains("--sandbox workspace-write -c 'approval_policy=\"never\"'"))
+        assertTrue(write.contains("--model 'gpt-6.1-terra' -c 'model_reasoning_effort=\"medium\"'"))
+    }
+
+    @Test
+    fun codexIgnoraProgressoEDevolveUltimaMensagem() {
+        val collector = HeadlessAgent.OutputCollector("codex", limit = 12)
+        collector.accept("loading")
+        collector.accept("""{"type":"item.completed","item":{"type":"agent_message","text":"${"x".repeat(20)}"}}""")
+        collector.accept("""{"type":"item.completed","item":{"type":"command_execution","aggregated_output":"ignored"}}""")
+        collector.accept("""{"type":"item.completed","item":{"type":"agent_message","text":"final"}}""")
+        collector.accept("""{"type":"turn.completed","usage":{"input_tokens":60}}""")
+        assertEquals("final", collector.finish())
+    }
+
+    @Test
+    fun codexNaoReportaSucessoAposFalha() {
+        val result = HeadlessAgent.runWith(
+            agentId = "codex",
+            role = role(AgentRoles.REVISOR),
+            cwd = "/root/projetos",
+            prompt = "revise",
+            readOnlyConfig = { null },
+        ) { _, _, onLine ->
+            onLine("""{"type":"item.completed","item":{"type":"agent_message","text":"analisando"}}""")
+            onLine("""{"type":"turn.failed","error":{"message":"modelo indisponível"}}""")
+            1
+        }
+        assertFalse(result.ok)
+        assertEquals("modelo indisponível", result.text)
     }
 
     @Test

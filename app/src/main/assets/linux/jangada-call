@@ -7,7 +7,7 @@
 #
 # PAPEL: revisor | planejador | implementador | orquestrador (opcional quando o
 #        agente tem um papel fixo nos Ajustes do Jangada)
-# ID:    claude-code | opencode | antigravity
+# ID:    claude-code | opencode | codex | antigravity
 
 conf="$HOME/.config/jangada/call.conf"
 if [ ! -r "$conf" ]; then
@@ -49,7 +49,7 @@ while [ $# -gt 0 ]; do
     --cwd=*)
       cwd="${1#--cwd=}"; shift ;;
     --help|-h)
-      echo "uso: jangada-call --agent ID [--role revisor|planejador|implementador|orquestrador] [--cwd PASTA] [pedido]"
+      echo "uso: jangada-call --agent claude-code|opencode|codex|antigravity [--role revisor|planejador|implementador|orquestrador] [--cwd PASTA] [pedido]"
       exit 0
       ;;
     --) shift; break ;;

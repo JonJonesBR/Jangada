@@ -11,15 +11,18 @@ object AgentRoles {
 
     /**
      * Um papel: [prompt] é a instrução fixa (em inglês, porque é lida pelos agentes) e
-     * [models] é o modelo por agente (id da receita); sem entrada, usa o padrão da conta.
+     * [models] e [efforts] fixam modelo e esforço por agente (id da receita).
+     * Quando um valor é omitido, o próprio agente decide.
      */
     class Role(
         val id: String,
         val scope: Scope,
         val prompt: String,
         private val models: Map<String, String> = emptyMap(),
+        private val efforts: Map<String, String> = emptyMap(),
     ) {
         fun model(agentId: String): String? = models[agentId]
+        fun effort(agentId: String): String? = efforts[agentId]
     }
 
     const val REVISOR = "revisor"
@@ -35,27 +38,42 @@ object AgentRoles {
     const val AGY_HYDROGEN = "gemini-4-hydrogen-low"
     const val AGY_NEON = "gemini-4-neon-medium"
 
+    private const val CLAUDE_SONNET = "claude-sonnet-5-5"
+    private val reviewModels = mapOf(
+        "claude-code" to CLAUDE_SONNET,
+        "opencode" to GO_PRO,
+        "codex" to "gpt-6.2-sol",
+        "antigravity" to AGY_NEON,
+    )
+    private val reviewEfforts = mapOf("claude-code" to "high", "codex" to "medium")
+
     val ALL = listOf(
         Role(
             REVISOR, Scope.READ,
             "You are a reviewer called by another agent. Read the code and report concrete problems " +
                 "(correctness, security, missing tests), quoting file:line. Do not change any file. " +
                 "Answer with a short list, in the language of the request.",
-            mapOf("claude-code" to "sonnet", "opencode" to GO_PRO, "antigravity" to AGY_NEON),
+            reviewModels, reviewEfforts,
         ),
         Role(
             PLANEJADOR, Scope.READ,
             "You are a planner called by another agent. Inspect the code and answer with a short " +
                 "step-by-step plan: files to touch, order and risks. Do not change any file. " +
                 "Answer in the language of the request.",
-            mapOf("claude-code" to "sonnet", "opencode" to GO_PRO, "antigravity" to AGY_NEON),
+            reviewModels, reviewEfforts,
         ),
         Role(
             IMPLEMENTADOR, Scope.WRITE,
             "You are an implementer called by another agent. Make the requested change in the " +
                 "current folder, following the existing style, and answer briefly with what changed. " +
                 "Answer in the language of the request.",
-            mapOf("claude-code" to "haiku", "opencode" to GO_FLASH, "antigravity" to AGY_HYDROGEN),
+            mapOf(
+                "claude-code" to CLAUDE_SONNET,
+                "opencode" to GO_FLASH,
+                "codex" to "gpt-6.1-terra",
+                "antigravity" to AGY_HYDROGEN,
+            ),
+            mapOf("claude-code" to "low", "codex" to "medium"),
         ),
         Role(
             ORQUESTRADOR, Scope.WRITE,

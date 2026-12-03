@@ -37,7 +37,9 @@ object HeadlessAgent {
     class Result(val ok: Boolean, val text: String)
 
     /** Agentes que aceitam chamada hoje (os mesmos que o seletor oferece). */
-    val AGENTS = listOf("claude-code", "opencode", "antigravity")
+    val AGENTS = listOf("claude-code", "opencode", "codex", "antigravity")
+
+    private const val CODEX_SANDBOX_UNAVAILABLE = 78
 
     /** Registro dos processos ativos para encerrar tudo em [stopAll]. */
     private const val STOP_GRACE_MS = 2_000L
@@ -92,6 +94,7 @@ object HeadlessAgent {
         val read = role.scope == AgentRoles.Scope.READ
         val roleModel = if (agentId == "opencode" && !openCodeModel.isNullOrBlank()) openCodeModel else role.model(agentId)
         val model = roleModel?.let { " --model ${AgentRecipe.q(it)}" }.orEmpty()
+        val effort = role.effort(agentId)
         val rolePrompt = " --append-system-prompt ${AgentRecipe.q(role.prompt)}"
         val timeout = "timeout -k 5 $TIMEOUT_SECONDS "
         return when (agentId) {
@@ -101,13 +104,28 @@ object HeadlessAgent {
                 // o Claude recusa o flag nesse caso sem IS_SANDBOX.
                 val perms = if (read) "--permission-mode plan" else "--dangerously-skip-permissions"
                 val root = if (read) "" else "env IS_SANDBOX=1 "
-                timeout + root + "claude -p $q --output-format text $perms$model$rolePrompt"
+                val effortArg = effort?.let { " --effort ${AgentRecipe.q(it)}" }.orEmpty()
+                timeout + root + "claude -p $q --output-format text $perms$model$effortArg$rolePrompt"
             }
             "opencode" -> {
                 val config = if (read) "OPENCODE_CONFIG=${AgentRecipe.q(readOnlyConfig.orEmpty())} " else ""
                 val auto = if (read) "" else "--auto "
                 val qWithRole = AgentRecipe.q(prefixedPrompt(role, prompt))
                 timeout + "env $config" + "opencode run --standalone ${auto}--format json$model $qWithRole"
+            }
+            "codex" -> {
+                val sandbox = if (read) "read-only" else "workspace-write"
+                // O MCP do usuário pode executar fora do sandbox de leitura.
+                val config = if (read) " --ignore-user-config" else ""
+                val effortArg = effort?.let { " -c ${AgentRecipe.q("model_reasoning_effort=\"$it\"")}" }.orEmpty()
+                val qWithRole = AgentRecipe.q(prefixedPrompt(role, prompt))
+                // Detecta o sandbox indisponível antes de gastar quota com um turno sem ferramentas.
+                val sandboxConfig = AgentRecipe.q("sandbox_mode=\"$sandbox\"")
+                val check = "export PATH=\"\$PATH:\$HOME/.local/bin\"; " +
+                    "timeout -k 1 10 codex sandbox -c $sandboxConfig -- /bin/true " +
+                    "|| exit $CODEX_SANDBOX_UNAVAILABLE; "
+                check + timeout + "codex exec --json --ephemeral --skip-git-repo-check " +
+                    "--sandbox $sandbox$config -c 'approval_policy=\"never\"'$model$effortArg -- $qWithRole"
             }
             "antigravity" -> {
                 val perms = if (read) "--mode plan" else "--mode auto --dangerously-skip-permissions"
@@ -184,6 +202,10 @@ object HeadlessAgent {
         }
         val text = collector.finish()
         return when {
+            agentId == "codex" && code == CODEX_SANDBOX_UNAVAILABLE ->
+                Result(false, "A chamada precisa do Codex CLI instalado e de um sandbox compatível com este Linux.")
+            agentId == "codex" && code != 0 ->
+                Result(false, collector.error.ifBlank { "o agente terminou com erro (código $code)" })
             text.isNotBlank() -> Result(true, text)
             code != 0 -> Result(false, "o agente terminou com erro (código $code)")
             else -> Result(false, "o agente não respondeu")
@@ -208,16 +230,32 @@ object HeadlessAgent {
     }
 
     /**
-     * Acumula a saída linha a linha até [limit] caracteres: no OpenCode, extrai só os eventos
-     * `text` antes de limitar, para eventos de ferramentas/progresso não cortarem a resposta.
+     * Limita o texto devolvido a [limit] caracteres. OpenCode e Codex emitem eventos JSON,
+     * então só o texto do agente conta para o limite.
      */
     internal class OutputCollector(
         private val agentId: String,
         private val limit: Int = MAX_OUTPUT,
     ) {
         private val out = StringBuilder()
+        var error = ""
+            private set
 
         fun accept(line: String) {
+            if (agentId == "codex") {
+                val event = runCatching { JSONObject(line) }.getOrNull() ?: return
+                when (event.optString("type")) {
+                    "item.completed" -> {
+                        val item = event.optJSONObject("item") ?: return
+                        if (item.optString("type") != "agent_message") return
+                        out.setLength(0)
+                        appendLimited(item.optString("text"))
+                    }
+                    "turn.failed" -> error = event.optJSONObject("error")?.optString("message").orEmpty().take(limit)
+                    "error" -> error = event.optString("message").take(limit)
+                }
+                return
+            }
             if (out.length >= limit) return
             if (agentId == "opencode") {
                 val chunk = openCodeLineText(line) ?: return

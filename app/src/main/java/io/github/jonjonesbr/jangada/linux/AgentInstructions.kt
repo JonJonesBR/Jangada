@@ -30,14 +30,13 @@ object AgentInstructions {
         - Prefer headless browsers with a single page, and avoid running heavy builds or test suites in parallel subagents.
         - If a command dies with "Killed" or exit code 137, memory ran out: run it again alone, with less parallelism.
         - Save context and quota: search first (`ctx_search`/grep) to locate exact lines before reading a slice once (never page through whole files in repeated 100-line reads), batch independent tool calls in a single turn, ignore heavy folders (`node_modules/`, `.git/`, `dist/`, `build/`, `.log`), and keep responses concise without repeating unchanged code.
-        - When delegating or orchestrating subagents, offload multi-file exploration and routine implementation to lightweight models (Hydrogen/flash/flash_lite/haiku) and reserve stronger models (Neon/Sonnet/Pro) for planning and code review; keep subagent prompts and replies concise, avoid redundant `| head`/`| tail` pipes when `chop` is active, and avoid polling loops in long conversations.
+        - When delegating to native subagents, use lightweight models for exploration and routine implementation and reserve stronger models for planning and review. Keep prompts and replies concise, avoid redundant `| head`/`| tail` pipes when `chop` is active, and avoid polling loops in long conversations.
     """.trimIndent()
 
     /** Seção que só entra com as chamadas entre agentes ligadas (ver AgentRoles/jangada-call). */
     val CALLS = """
         ## Calling another agent (Jangada)
-        When delegating work to Antigravity, prefer `jangada-call --agent antigravity` so Jangada applies the role's model and effort. Use `implementador` for Hydrogen Low and `revisor` or `planejador` for Neon Medium.
-        `jangada-call --agent ID [--role ROLE] "request"` calls another agent for one turn (ID: claude-code, opencode, antigravity; ROLE: revisor, planejador, implementador, orquestrador). `implementador` uses a fast/cheap model (Hydrogen/Haiku/Flash) for execution, while `revisor`, `planejador`, and `orquestrador` use a stronger model (Neon/Sonnet/Pro) for review and planning. It sees only the request, not this conversation; a called agent cannot call another.
+        Use `jangada-call --agent ID [--role ROLE] "request"` to delegate one turn with Jangada's role presets. IDs: claude-code, opencode, codex, antigravity. Roles: revisor (review), planejador (plan), implementador (implement), orquestrador (coordinate). The called agent receives your request and cannot delegate again with jangada-call. Include the goal and relevant context.
     """.trimIndent()
 
     /** Arquivo maior que isso não é lido nem alterado pelo app. */

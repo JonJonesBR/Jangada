@@ -28,11 +28,20 @@ class AgentRolesTest {
     @Test
     fun cadaAgenteTemModeloQuandoFazSentido() {
         val implementador = AgentRoles.byId(AgentRoles.IMPLEMENTADOR)!!
-        assertEquals("haiku", implementador.model("claude-code"))
+        assertEquals("claude-sonnet-5-5", implementador.model("claude-code"))
+        assertEquals("low", implementador.effort("claude-code"))
+        assertEquals("gpt-6.1-terra", implementador.model("codex"))
+        assertEquals("medium", implementador.effort("codex"))
         assertEquals("opencode-go/deepseek-v4.1-flash", implementador.model("opencode"))
         assertEquals("gemini-4-hydrogen-low", implementador.model("antigravity"))
         val revisor = AgentRoles.byId(AgentRoles.REVISOR)!!
-        assertEquals("sonnet", revisor.model("claude-code"))
+        val planejador = AgentRoles.byId(AgentRoles.PLANEJADOR)!!
+        for (role in listOf(revisor, planejador)) {
+            assertEquals("claude-sonnet-5-5", role.model("claude-code"))
+            assertEquals("high", role.effort("claude-code"))
+            assertEquals("gpt-6.2-sol", role.model("codex"))
+            assertEquals("medium", role.effort("codex"))
+        }
         assertEquals("opencode-go/deepseek-v4-pro", revisor.model("opencode"))
         assertEquals("gemini-4-neon-medium", revisor.model("antigravity"))
         assertEquals("gemini-4-neon-medium", AgentRoles.byId(AgentRoles.PLANEJADOR)!!.model("antigravity"))
