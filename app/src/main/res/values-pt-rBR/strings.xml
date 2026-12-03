@@ -546,6 +546,13 @@
     <string name="settings_cleaning">Liberando espaço…</string>
     <string name="settings_auto_clean">Limpar sozinho uma vez por dia</string>
     <string name="settings_auto_clean_hint">Apaga caches, versões antigas e arquivos temporários parados, no máximo uma vez por dia, sem agente, terminal ou instalação rodando.</string>
+    <string name="settings_attachment_retention">Validade dos anexos</string>
+    <string name="settings_claude_retention">Validade das conversas do Claude Code</string>
+    <string name="settings_retention_value">%1$s · %2$s</string>
+    <string name="settings_retention_off">Desligada</string>
+    <string name="settings_retention_days">%1$d dias</string>
+    <string name="settings_attachment_retention_hint">Arquivos da pasta de anexos do Jangada que passarem do prazo são excluídos de forma permanente quando não há trabalhos abertos. Anexos em rascunhos são preservados.</string>
+    <string name="settings_claude_retention_hint">Conversas do Claude Code que passarem do prazo são excluídas de forma permanente quando não há trabalhos abertos.</string>
     <string name="settings_cleaned">Pronto: %1$s MB liberados. Agentes, logins, conversas e projetos não foram tocados.</string>
 
     <string name="settings_appearance">Aparência</string>

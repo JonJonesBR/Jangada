@@ -47,6 +47,7 @@ class CallServer(private val handle: (Call) -> Reply) {
     private val activeLock = Any()
     private var activeProcess: Process? = null
     private var activeWorker: Thread? = null
+    val hasActiveCall: Boolean get() = synchronized(activeLock) { activeWorker != null }
     @Volatile private var stopped = false
 
     /** Porta em uso (0 = desligado). */

@@ -545,6 +545,26 @@
                 android:textColor="@color/accent_text" />
 
             <Button
+                android:id="@+id/settings_attachment_retention"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/settings_attachment_retention"
+                android:textAllCaps="false"
+                android:minHeight="48dp"
+                android:textColor="@color/accent_text" />
+
+            <Button
+                android:id="@+id/settings_claude_retention"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/settings_claude_retention"
+                android:textAllCaps="false"
+                android:minHeight="48dp"
+                android:textColor="@color/accent_text" />
+
+            <Button
                 android:id="@+id/settings_repair"
                 style="?android:attr/borderlessButtonStyle"
                 android:layout_width="wrap_content"

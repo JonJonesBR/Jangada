@@ -398,6 +398,28 @@ class AppSettings(context: Context) {
         get() = prefs.getLong(KEY_LAST_AUTO_CLEAN, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_AUTO_CLEAN, value).apply()
 
+    var attachmentRetentionDays: Int
+        get() = retentionDays(KEY_ATTACHMENT_RETENTION_DAYS)
+        set(value) = setRetentionDays(KEY_ATTACHMENT_RETENTION_DAYS, value)
+
+    var claudeRetentionDays: Int
+        get() = retentionDays(KEY_CLAUDE_RETENTION_DAYS)
+        set(value) = setRetentionDays(KEY_CLAUDE_RETENTION_DAYS, value)
+
+    var lastAutoRetentionAt: Long
+        get() = prefs.getLong(KEY_LAST_AUTO_RETENTION, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_AUTO_RETENTION, value).apply()
+
+    private fun retentionDays(key: String): Int =
+        prefs.getInt(key, 0).takeIf { it in RETENTION_DAYS } ?: 0
+
+    private fun setRetentionDays(key: String, days: Int) {
+        require(days in RETENTION_DAYS)
+        if (days != retentionDays(key)) {
+            prefs.edit().putInt(key, days).remove(KEY_LAST_AUTO_RETENTION).apply()
+        }
+    }
+
     /** Tamanho do texto do chat: um de [CHAT_TEXT_SCALES]; outro valor guardado volta a 1f. */
     var chatTextScale: Float
         get() = prefs.getFloat(KEY_CHAT_TEXT_SCALE, 1f).takeIf { it in CHAT_TEXT_SCALES } ?: 1f
@@ -417,6 +439,8 @@ class AppSettings(context: Context) {
         val CHAT_TEXT_SCALES = listOf(0.85f, 1f, 1.15f, 1.3f, 1.5f)
         /** Escolhas de [chatStallSeconds], em segundos (1, 2, 5 e 10 minutos). */
         val CHAT_STALL_OPTIONS = listOf(60, 120, 300, 600)
+        /** Prazos de validade em dias (0 = desligada). */
+        internal val RETENTION_DAYS = listOf(0, 30, 90, 180)
         /** Escolhas de [sleepAfterMinutes] (0 = nunca). */
         val SLEEP_AFTER_MINUTES = listOf(0, 15, 30, 60, 120)
         const val THEME_SYSTEM = "system"
@@ -462,6 +486,9 @@ class AppSettings(context: Context) {
         private const val KEY_CALL_ROLE = "call_role|"
         private const val KEY_AUTO_CLEAN = "auto_clean"
         private const val KEY_LAST_AUTO_CLEAN = "last_auto_clean_at"
+        private const val KEY_ATTACHMENT_RETENTION_DAYS = "attachment_retention_days"
+        private const val KEY_CLAUDE_RETENTION_DAYS = "claude_retention_days"
+        private const val KEY_LAST_AUTO_RETENTION = "last_auto_retention_at"
         /** Pastas marcadas com "Sempre direto" no painel do novo trabalho (ver directFolder). */
         private const val KEY_DIRECT_FOLDERS = "direct_folders"
     }

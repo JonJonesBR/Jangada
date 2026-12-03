@@ -32,6 +32,7 @@ import io.github.jonjonesbr.jangada.chat.AgentChat
 import io.github.jonjonesbr.jangada.chat.AgentRoles
 import io.github.jonjonesbr.jangada.chat.AgyEconomy
 import io.github.jonjonesbr.jangada.chat.ChatAttention
+import io.github.jonjonesbr.jangada.chat.ChatDrafts
 import io.github.jonjonesbr.jangada.chat.ChatEngine
 import io.github.jonjonesbr.jangada.chat.ChatHistory
 import io.github.jonjonesbr.jangada.chat.ChatItem
@@ -53,6 +54,7 @@ import io.github.jonjonesbr.jangada.lan.TerminalLanBridge
 import io.github.jonjonesbr.jangada.linux.CACHE_CLEAN_SCRIPT
 import io.github.jonjonesbr.jangada.linux.CACHE_FREED_PREFIX
 import io.github.jonjonesbr.jangada.linux.CallServer
+import io.github.jonjonesbr.jangada.linux.DataRetention
 import io.github.jonjonesbr.jangada.linux.HeadlessAgent
 import io.github.jonjonesbr.jangada.linux.LinkWatcher
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
@@ -66,6 +68,7 @@ import java.nio.file.LinkOption
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /**
@@ -136,6 +139,7 @@ class TerminalService : Service() {
     fun startLanServer(): LanStatus {
         val current = lanServer
         if (current != null && current.isRunning) return lanStatus()
+        retentionCancellation?.set(true)
         val srv = LanServer(
             bridge = TerminalLanBridge(this),
             onClientsChanged = { main.post { sessionsChanged() } },
@@ -447,6 +451,7 @@ class TerminalService : Service() {
         val key = chatKey(agentId, folder)
         val current = chats[key]?.chat
         if (!restart && current != null && (current.running || resume == null && !continueLast)) return current
+        retentionCancellation?.set(true)
         // O chat anterior deste par é substituído: ele não pode mais mandar avisos.
         current?.onAttention = null
         val linux = LinuxEnv(this)
@@ -644,7 +649,9 @@ class TerminalService : Service() {
             leaveForegroundIfIdle()
             return
         }
+        closingChatCount++
         current.stop {
+            closingChatCount--
             then?.invoke()
             leaveForegroundIfIdle()
         }
@@ -670,6 +677,7 @@ class TerminalService : Service() {
         if (folder.isEmpty() || folder in busyFolders) return false
         // A pasta está sendo copiada (Duplicar): espera a cópia terminar ou ser cancelada.
         if (clones.values.any { it.source == folder && it.state == CloneTask.State.RUNNING }) return false
+        retentionCancellation?.set(true)
         busyFolders += folder
         sessionFolder.filterValues { it == folder }.keys.toList().forEach { closeSession(it) }
         cancelClone(folder)
@@ -717,6 +725,7 @@ class TerminalService : Service() {
         }
         watchNetworkDns()
         scheduleAutoClean()
+        main.postDelayed(retentionCheck, AUTO_CLEAN_DELAY_MS)
         thread(name = "jangada-calls") { ensureCallServer() }
         // Trocar o ajuste nas configurações acorda ou solta o processador na hora.
         cpuAwakeListener = AppSettings(this).watchCpuAwake { main.post { applyCpuAwake() } }
@@ -740,6 +749,7 @@ class TerminalService : Service() {
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_SETUP) {
+            retentionCancellation?.set(true)
             // Instalação do Linux em primeiro plano: a notificação mostra o progresso.
             started = true
             // Primeiro o primeiro plano: addListener já entrega o estado atual, e o fim pode sair dele.
@@ -766,7 +776,9 @@ class TerminalService : Service() {
         lanServer?.stop()
         lanServer = null
         memoryWatch.stop()
+        retentionCancellation?.set(true)
         main.removeCallbacks(autoCleanCheck)
+        main.removeCallbacks(retentionCheck)
         main.removeCallbacks(applyDns)
         pendingDns = null
         tearDownSessions().forEach { it.stop() }
@@ -820,6 +832,7 @@ class TerminalService : Service() {
      * deixa um shell aberto na mesma sessão.
      */
     fun createSession(title: String = DEFAULT_TITLE, script: String? = null, folder: String = ""): TerminalSession {
+        retentionCancellation?.set(true)
         val linux = LinuxEnv(this)
         val session = if (linux.isReady) {
             // A integração (PATH, jangada-open, /tmp) é refeita fora da thread principal. Enquanto o
@@ -889,7 +902,7 @@ class TerminalService : Service() {
 
     /** Troca uma sessão encerrada por uma nova (Enter depois de "exit"). */
     fun replaceSession(old: TerminalSession): TerminalSession {
-        old.finishIfRunning()
+        finishTerminal(old)
         sessions.remove(old)
         // A nova é um shell limpo: não herda agente nem conversa da antiga (só o título).
         forgetSession(old.mHandle)
@@ -899,7 +912,7 @@ class TerminalService : Service() {
     /** Fecha uma sessão; sem nenhuma aberta, o serviço sai do primeiro plano. */
     fun closeSession(handle: String) {
         val session = session(handle) ?: return
-        session.finishIfRunning()
+        finishTerminal(session)
         sessions.remove(session)
         forgetSession(handle)
         sessionsChanged()
@@ -1085,7 +1098,23 @@ class TerminalService : Service() {
      * Entra em primeiro plano como as tarefas de agente, para o Android não matar a limpeza ao sair da tela.
      * Só na thread principal.
      */
-    fun cleanCaches(done: (freedKb: Long) -> Unit): Boolean {
+    fun cleanCaches(done: (freedKb: Long) -> Unit): Boolean = runCleanup(
+        work = { linux ->
+            var freedKb = 0L
+            // Refaz o PATH sem mexer no ~/.claude.json de um chat que pode estar aberto.
+            linux.refreshIntegration(trustClaude = false)
+            linux.runBash(CACHE_CLEAN_SCRIPT) { line ->
+                if (line.startsWith(CACHE_FREED_PREFIX)) {
+                    freedKb = line.removePrefix(CACHE_FREED_PREFIX).trim().toLongOrNull() ?: 0L
+                }
+            }
+            freedKb
+        },
+        done = done,
+    )
+
+    /** As duas limpezas compartilham a fila, a notificação e a espera antes de restaurar o Linux. */
+    private fun runCleanup(work: (LinuxEnv) -> Long, done: (Long) -> Unit): Boolean {
         if (cleaningCaches() || agentTaskBusy()) return false
         cacheCleanerRunning = true
         // Pedido em segundo plano (limpeza automática), o Android pode recusar o primeiro plano: sem a marca presa.
@@ -1096,21 +1125,12 @@ class TerminalService : Service() {
             return false
         }
         val worker = thread(start = false, name = "jangada-limpeza") {
-            var freedKb = 0L
-            runCatching {
-                // As peças do app (PATH dos instaladores) antes do script. Sem mexer no ~/.claude.json:
-                // a limpeza não abre o Claude, e ele pode estar gravando o arquivo num chat aberto.
-                val linux = LinuxEnv(this)
-                linux.refreshIntegration(trustClaude = false)
-                linux.runBash(CACHE_CLEAN_SCRIPT) { line ->
-                    if (line.startsWith(CACHE_FREED_PREFIX)) {
-                        freedKb = line.removePrefix(CACHE_FREED_PREFIX).trim().toLongOrNull() ?: 0L
-                    }
-                }
+            val freed = runCatching { work(LinuxEnv(this)) }.getOrElse {
+                Log.w(TAG, "limpeza", it)
+                0L
             }
             // A marca cai antes do post: a fila da thread principal já pode andar.
             cacheCleanerRunning = false
-            val freed = freedKb
             main.post {
                 // Tarefas de agente pedidas durante a limpeza esperaram na fila (ver runAgentTask).
                 runNextQueued()
@@ -1154,6 +1174,51 @@ class TerminalService : Service() {
         // Grava antes de começar: se a limpeza falhar, não tenta de novo em loop.
         settings.lastAutoCleanAt = now
         cleanCaches { }
+    }
+
+    // A preferência pode mudar com o serviço já aberto. Tenta novamente quando um trabalho fecha.
+    private val retentionCheck = object : Runnable {
+        override fun run() {
+            maybeExpireData()
+            main.postDelayed(this, AUTO_CLEAN_DELAY_MS)
+        }
+    }
+    private var retentionCancellation: AtomicBoolean? = null
+    private var closingChatCount = 0
+    private val finishingTerminals = mutableSetOf<String>()
+
+    /** Validade de dados, independente da limpeza de caches. Nunca começa com um trabalho aberto. */
+    private fun maybeExpireData() {
+        val settings = AppSettings(this)
+        val attachmentDays = settings.attachmentRetentionDays
+        val claudeDays = settings.claudeRetentionDays
+        if (attachmentDays == 0 && claudeDays == 0) return
+        val now = System.currentTimeMillis()
+        val last = settings.lastAutoRetentionAt
+        if (last in 1..now && now - last < AUTO_CLEAN_INTERVAL_MS) return
+        if (hasWork() || busyFolders.isNotEmpty() || retentionCancellation != null ||
+            closingChatCount > 0 || finishingTerminals.isNotEmpty() || callServer?.hasActiveCall == true
+        ) return
+        if (!runCatching { LinuxEnv(this).isReady }.getOrDefault(false)) return
+
+        val cancelled = AtomicBoolean(false)
+        val canExpire = {
+            !cancelled.get() && callServer?.hasActiveCall != true &&
+                attachmentDays == settings.attachmentRetentionDays &&
+                claudeDays == settings.claudeRetentionDays
+        }
+        val started = runCleanup(
+            work = { linux ->
+                val protected = if (attachmentDays > 0) ChatDrafts(this).pendingAttachmentPaths() else emptySet()
+                DataRetention.clean(linux.rootfs, now, attachmentDays, claudeDays, protected) { !canExpire() }
+                0L
+            },
+            done = {
+                retentionCancellation = null
+                if (canExpire()) settings.lastAutoRetentionAt = now
+            },
+        )
+        if (started) retentionCancellation = cancelled
     }
 
     /** Ids dos agentes na fila; a tela compara com o que desenhou para saber se precisa redesenhar. */
@@ -1201,6 +1266,7 @@ class TerminalService : Service() {
 
     /** Roda o [script] de clone ou cópia de [task] numa thread (ver [runClone]). */
     private fun launchFolderTask(task: CloneTask, script: String): CloneTask {
+        retentionCancellation?.set(true)
         val folder = task.folder
         clones[folder] = task
         goForeground()
@@ -1404,6 +1470,7 @@ class TerminalService : Service() {
      * devolve true pede um [releaseForeground]. Só na thread principal.
      */
     fun holdForeground(): Boolean {
+        retentionCancellation?.set(true)
         try {
             goForeground()
         } catch (e: RuntimeException) {
@@ -1503,8 +1570,13 @@ class TerminalService : Service() {
      * saída espera de um jeito diferente. Não cancela tarefas nem avisa as telas;
      * isso fica com quem chama, na ordem que cada um precisa.
      */
+    private fun finishTerminal(session: TerminalSession) {
+        if (session.isRunning) finishingTerminals += session.mHandle
+        session.finishIfRunning()
+    }
+
     private fun tearDownSessions(): List<AgentChat> {
-        sessions.forEach { it.finishIfRunning() }
+        sessions.forEach(::finishTerminal)
         sessions.clear()
         sessionAgent.clear()
         sessionStartedAt.clear()
@@ -1518,6 +1590,7 @@ class TerminalService : Service() {
     }
 
     private fun exit() {
+        retentionCancellation?.set(true)
         val oldCallServer = detachCallServer(permanent = true)
         if (oldCallServer != null) thread(name = "jangada-call-stop") { oldCallServer.stop(stopAllAgents = false); oldCallServer.awaitStopped(5_000) }
         HeadlessAgent.stopAll()
@@ -1539,6 +1612,7 @@ class TerminalService : Service() {
      * navegador) e o serviço segue em primeiro plano para o trabalho terminar.
      */
     fun closeEverything(keepLanServer: Boolean = false, then: (Long) -> Unit) {
+        retentionCancellation?.set(true)
         val resetToken = callServerLifecycle.invalidate()
         val activeCall = callServer.also { callServer = null }
         HeadlessAgent.stopAll()
@@ -1989,6 +2063,7 @@ class TerminalService : Service() {
             screenClient?.onTitleChanged(changedSession)
         }
         override fun onSessionFinished(finishedSession: TerminalSession) {
+            finishingTerminals.remove(finishedSession.mHandle)
             screenClient?.onSessionFinished(finishedSession)
             // A aba fica, mas o processo acabou: o aviso conta de novo e o serviço pode sair do primeiro plano.
             main.post {

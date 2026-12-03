@@ -23,30 +23,37 @@ object Fs {
     fun exists(path: Path): Boolean = Files.exists(path, *NOFOLLOW)
 
     /** Apaga um arquivo, link ou pasta inteira, sem atravessar links. */
-    fun deleteTree(path: Path) {
-        if (!exists(path)) return
+    fun deleteTree(path: Path) = deleteTree(path) { true }
+
+    /** Ao interromper, preserva as entradas restantes para uma próxima tentativa. */
+    internal fun deleteTree(path: Path, canDelete: () -> Boolean) {
+        if (!canDelete() || !exists(path)) return
         if (!isDir(path)) {
             Files.delete(path)
             return
         }
         Files.walkFileTree(path, object : SimpleFileVisitor<Path>() {
             override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                if (!canDelete()) return FileVisitResult.TERMINATE
                 // Garante que dá para listar e apagar o conteúdo, mesmo de pastas 0555.
                 runCatching { setMode(dir, 0b111_000_000) }
                 return FileVisitResult.CONTINUE
             }
 
             override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                if (!canDelete()) return FileVisitResult.TERMINATE
                 Files.delete(file)
                 return FileVisitResult.CONTINUE
             }
 
             override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
+                if (!canDelete()) return FileVisitResult.TERMINATE
                 Files.deleteIfExists(file)
                 return FileVisitResult.CONTINUE
             }
 
             override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
+                if (!canDelete()) return FileVisitResult.TERMINATE
                 Files.delete(dir)
                 return FileVisitResult.CONTINUE
             }

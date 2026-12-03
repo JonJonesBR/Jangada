@@ -241,16 +241,19 @@ object ChatHistory {
     internal fun deleteIn(
         dir: File,
         id: String,
-        deleteTree: (Path) -> Unit = Fs::deleteTree,
+        canDelete: () -> Boolean = { true },
+        deleteTree: (Path) -> Unit = { Fs.deleteTree(it, canDelete) },
     ): Boolean {
         require(id.isNotBlank() && id != "." && id != ".." && '/' !in id && '\\' !in id)
         val transcript = File(dir, "$id$JSONL_EXT")
         val attachments = File(dir, id)
         // Só a pasta convencional é anexo; um arquivo homônimo pode ser alheio.
+        if (!canDelete()) return false
         if (Fs.isDir(attachments.toPath())) {
             deleteTree(attachments.toPath())
         }
         // Mantém o JSONL disponível para nova tentativa se a remoção dos anexos falhar.
+        if (!canDelete()) return false
         if (Fs.exists(transcript.toPath()) && !transcript.delete()) return false
         return !Fs.exists(transcript.toPath()) && !Fs.isDir(attachments.toPath())
     }

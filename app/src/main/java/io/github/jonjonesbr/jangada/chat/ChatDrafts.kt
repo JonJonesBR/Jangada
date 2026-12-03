@@ -28,6 +28,15 @@ class ChatDrafts(context: Context) {
         return decodeAttachments(prefs.getString(ATTACHMENTS_PREFIX + key, null))
     }
 
+    /** Caminhos que a validade de anexos deve preservar, inclusive em trabalhos fechados. */
+    internal fun pendingAttachmentPaths(): Set<String> = buildSet {
+        for ((key, value) in prefs.all) {
+            if (key.startsWith(ATTACHMENTS_PREFIX) && value is String) {
+                decodeAttachments(value).forEach { add(it.second) }
+            }
+        }
+    }
+
     /** Lista vazia apaga os anexos guardados do trabalho. */
     fun putAttachments(key: String, list: List<Triple<String, String, String>>) {
         val editor = prefs.edit()

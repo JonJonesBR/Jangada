@@ -435,10 +435,40 @@ class SettingsActivity : JangadaActivity() {
             startActivity(Intent(this, ApiKeysActivity::class.java))
         }
         bindSwitch(R.id.settings_auto_clean, settings.autoClean) { settings.autoClean = it }
+        bindRetention(
+            R.id.settings_attachment_retention, R.string.settings_attachment_retention,
+            R.string.settings_attachment_retention_hint,
+            { settings.attachmentRetentionDays }, { settings.attachmentRetentionDays = it },
+        )
+        bindRetention(
+            R.id.settings_claude_retention, R.string.settings_claude_retention,
+            R.string.settings_claude_retention_hint,
+            { settings.claudeRetentionDays }, { settings.claudeRetentionDays = it },
+        )
         findViewById<View>(R.id.settings_cleanup).setOnClickListener { freeSpace() }
         findViewById<View>(R.id.settings_repair).setOnClickListener { repairLinux() }
         findViewById<View>(R.id.settings_reinstall).setOnClickListener { confirmReinstall() }
         showLinuxSize()
+    }
+
+    private fun bindRetention(id: Int, label: Int, hint: Int, read: () -> Int, save: (Int) -> Unit) {
+        val button = findViewById<Button>(id)
+        fun period(days: Int) = if (days == 0) getString(R.string.settings_retention_off)
+        else getString(R.string.settings_retention_days, days)
+        fun render() { button.text = getString(R.string.settings_retention_value, getString(label), period(read())) }
+        render()
+        button.setOnClickListener {
+            Sheet(this)
+                .title(getString(label))
+                .message(getString(hint))
+                .rows(AppSettings.RETENTION_DAYS.map { days ->
+                    Sheet.Row(title = period(days), checked = days == read()) {
+                        save(days)
+                        render()
+                    }
+                })
+                .show()
+        }
     }
 
     private fun bindSwitch(id: Int, value: Boolean, save: (Boolean) -> Unit) {

@@ -548,6 +548,13 @@
     <string name="settings_cleaning">Freeing up space…</string>
     <string name="settings_auto_clean">Clear automatically once a day</string>
     <string name="settings_auto_clean_hint">Deletes caches, old versions and idle temporary files, at most once a day, when no agent, terminal or install is running.</string>
+    <string name="settings_attachment_retention">Attachment retention</string>
+    <string name="settings_claude_retention">Claude Code conversation retention</string>
+    <string name="settings_retention_value">%1$s · %2$s</string>
+    <string name="settings_retention_off">Off</string>
+    <string name="settings_retention_days">%1$d days</string>
+    <string name="settings_attachment_retention_hint">Files older than the selected period in the Jangada attachments folder are permanently deleted when idle. Attachments saved in drafts are kept.</string>
+    <string name="settings_claude_retention_hint">Claude Code conversations older than the selected period are permanently deleted when no jobs are open.</string>
     <string name="settings_cleaned">Done: %1$s MB freed. Agents, logins, conversations and projects were not touched.</string>
 
     <string name="settings_appearance">Appearance</string>
