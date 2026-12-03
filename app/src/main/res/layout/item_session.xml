@@ -38,7 +38,25 @@
             android:text="@string/session_back"
             android:textColor="@color/setup_muted_text"
             android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/session_review"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/accent_text"
+            android:textSize="12sp"
+            android:visibility="gone" />
     </LinearLayout>
+
+    <Button
+        android:id="@+id/session_changes"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="wrap_content"
+        android:layout_height="48dp"
+        android:text="@string/chat_menu_changes"
+        android:textAllCaps="false"
+        android:textColor="@color/setup_muted_text"
+        android:visibility="gone" />
 
     <Button
         android:id="@+id/session_close"

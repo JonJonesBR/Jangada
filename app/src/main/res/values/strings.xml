@@ -1170,4 +1170,13 @@
     <string name="lan_root_slug">root</string>
     <string name="lan_error_linux_not_ready">Linux is not ready.</string>
     <string name="lan_error_close_timeout">Timed out closing sessions</string>
+    <plurals name="home_review_commits">
+        <item quantity="one">+%d commit</item>
+        <item quantity="other">+%d commits</item>
+    </plurals>
+    <plurals name="home_review_uncommitted">
+        <item quantity="one">%d uncommitted</item>
+        <item quantity="other">%d uncommitted</item>
+    </plurals>
+    <string name="home_review_ready">ready for review</string>
 </resources>

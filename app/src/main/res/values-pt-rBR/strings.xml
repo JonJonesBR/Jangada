@@ -1166,4 +1166,13 @@
     <string name="lan_root_slug">raiz</string>
     <string name="lan_error_linux_not_ready">Linux não está pronto.</string>
     <string name="lan_error_close_timeout">tempo esgotado ao fechar as sessões</string>
+    <plurals name="home_review_commits">
+        <item quantity="one">+%d commit</item>
+        <item quantity="other">+%d commits</item>
+    </plurals>
+    <plurals name="home_review_uncommitted">
+        <item quantity="one">%d sem commit</item>
+        <item quantity="other">%d sem commit</item>
+    </plurals>
+    <string name="home_review_ready">pronto para revisar</string>
 </resources>

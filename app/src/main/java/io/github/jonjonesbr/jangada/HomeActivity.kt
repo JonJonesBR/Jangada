@@ -43,6 +43,7 @@ import io.github.jonjonesbr.jangada.chat.PlanLimitsParser
 import io.github.jonjonesbr.jangada.chat.PlanLimitsStore
 import io.github.jonjonesbr.jangada.chat.chatState
 import io.github.jonjonesbr.jangada.chat.limitsSummary
+import io.github.jonjonesbr.jangada.linux.Git
 import io.github.jonjonesbr.jangada.linux.JobMemory
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.Workspace
@@ -93,6 +94,20 @@ class HomeActivity : JangadaActivity() {
      */
     private class JobDetail(val detail: TextView, val row: View, val baseDescription: String)
     private val jobDetails = HashMap<String, JobDetail>()
+    /** Linha "pronto para revisar" de cada trabalho com chat (chave de chatKey), como [jobDetails]. */
+    private class ReviewRow(val text: TextView, val button: Button, val folder: String, val state: ChatState) {
+        /** Texto "+N commits · M sem commit" enquanto a linha mostra; null quando não mostra. */
+        var line: String? = null
+    }
+    private val reviewRows = HashMap<String, ReviewRow>()
+    /** Último instante em que cada pasta foi lida pelo git, e o resultado (null = nada a mostrar). */
+    private val reviewRead = HashMap<String, Long>()
+    private val reviewResults = HashMap<String, ReviewReady.Review?>()
+    /** Pastas pedidas e ainda não lidas; uma leitura roda por vez ([reviewing]). */
+    private val reviewPending = HashSet<String>()
+    private val reviewing = AtomicBoolean(false)
+    /** Muda ao pausar a tela: descarta a leitura que terminar depois. */
+    private var reviewGen = 0
     /** Filtro da lista de trabalhos; não é salvo. */
     private var jobFilter: JobFilter = JobFilter.All
     /** Cartão de boas-vindas; null depois de tirado da tela. */
@@ -159,6 +174,7 @@ class HomeActivity : JangadaActivity() {
             renderSessions()
         } else {
             renderMemory()
+            requestReviews(emptySet())
             scheduleJobsTick()
         }
     }
@@ -388,6 +404,7 @@ class HomeActivity : JangadaActivity() {
         if (service != null) {
             renderAgents()
             renderSessions()
+            requestReviews(allJobFolders())
             showPendingCloseAll()
         }
     }
@@ -395,6 +412,7 @@ class HomeActivity : JangadaActivity() {
     override fun onPause() {
         paused = true
         memoryGen++
+        reviewGen++
         service?.homeScreenVisible = false
         mainHandler.removeCallbacks(jobsTicker)
         super.onPause()
@@ -1076,6 +1094,7 @@ class HomeActivity : JangadaActivity() {
         renderLanStatus()
         sessionsList.removeAllViews()
         jobDetails.clear()
+        reviewRows.clear()
         val jobs = orderedJobs()
         val sessions = service?.sessions.orEmpty()
         val folders = (jobs.map { it.first.folder } + sessions.map { folderOf(it.mHandle) }).distinct()
@@ -1107,6 +1126,11 @@ class HomeActivity : JangadaActivity() {
             jobDetails[TerminalService.chatKey(slot.agentId, slot.folder)] =
                 JobDetail(detail, row, baseDescription)
             row.setOnClickListener { openChat(slot.agentId, slot.folder) }
+            val reviewKey = TerminalService.chatKey(slot.agentId, slot.folder)
+            val changesButton = row.findViewById<Button>(R.id.session_changes)
+            reviewRows[reviewKey] = ReviewRow(row.findViewById(R.id.session_review), changesButton, slot.folder, state)
+            changesButton.setOnClickListener { openChanges(slot.agentId, slot.folder) }
+            applyReview(reviewKey)
             row.findViewById<Button>(R.id.session_close).setOnClickListener {
                 // Trabalho rodando ou esperando você para na hora: pergunta antes. Parado ou pronto fecha direto.
                 val now = chatState(slot.chat)
@@ -1127,10 +1151,15 @@ class HomeActivity : JangadaActivity() {
             }
             sessionsList.addView(row)
         }
+        // Trabalho que mudou de estado desde a última lista é relido no git (ver requestReviews).
+        val drawnBefore = drawnJobStates.toMap()
+        val changed = jobs.filter { (slot, state) -> drawnBefore[TerminalService.chatKey(slot.agentId, slot.folder)] != state }
+            .mapTo(HashSet()) { it.first.folder }
         drawnJobStates = jobs.map { (slot, state) -> TerminalService.chatKey(slot.agentId, slot.folder) to state }
         renderJobsSection()
         scheduleJobsTick()
         renderMemory()
+        requestReviews(changed)
     }
 
     /**
@@ -1274,15 +1303,12 @@ class HomeActivity : JangadaActivity() {
             if (memory == null) {
                 if (job.detail.visibility != View.GONE) job.detail.visibility = View.GONE
                 if (job.detail.text.isNotEmpty()) job.detail.text = ""
-                if (job.row.contentDescription?.toString() != job.baseDescription) {
-                    job.row.contentDescription = job.baseDescription
-                }
+                setRowDescription(key, job, null)
                 continue
             }
             if (job.detail.visibility != View.VISIBLE) job.detail.visibility = View.VISIBLE
             if (job.detail.text.toString() != memory) job.detail.text = memory
-            val description = job.baseDescription + " " + memory
-            if (job.row.contentDescription?.toString() != description) job.row.contentDescription = description
+            setRowDescription(key, job, memory)
         }
     }
 
@@ -1333,6 +1359,96 @@ class HomeActivity : JangadaActivity() {
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
+
+    /** Descrição da linha: o nome, a revisão (se mostra) e a memória (se houver). Só troca o que mudou. */
+    private fun setRowDescription(key: String, job: JobDetail, memory: String?) {
+        val review = reviewRows[key]?.line?.let { "$it, ${getString(R.string.home_review_ready)}" }
+        val description = listOfNotNull(job.baseDescription, review, memory).joinToString(" ")
+        if (job.row.contentDescription?.toString() != description) job.row.contentDescription = description
+    }
+
+    /** Põe ou tira a linha "pronto para revisar" conforme o cache e o estado; só troca o que mudou. */
+    private fun applyReview(key: String) {
+        val row = reviewRows[key] ?: return
+        val job = jobDetails[key] ?: return
+        val line = reviewResults[row.folder]?.takeIf { ReviewReady.shows(row.state, it) }?.let { reviewLine(it) }
+        row.line = line
+        val visibility = if (line != null) View.VISIBLE else View.GONE
+        if (row.text.visibility != visibility) row.text.visibility = visibility
+        if (row.button.visibility != visibility) row.button.visibility = visibility
+        if (line != null && row.text.text.toString() != line) row.text.text = line
+        val memory = if (job.detail.visibility == View.VISIBLE) job.detail.text.toString() else null
+        setRowDescription(key, job, memory)
+    }
+
+    /** "+N commits · M sem commit", sem a parte zerada. */
+    private fun reviewLine(review: ReviewReady.Review): String = listOfNotNull(
+        review.commits.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.home_review_commits, it, it) },
+        review.uncommitted.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.home_review_uncommitted, it, it) },
+    ).joinToString(" · ")
+
+    /** Abre as mudanças (git) da pasta do trabalho, como [ChatActivity.openChanges]. */
+    private fun openChanges(agentId: String, folder: String) {
+        startActivity(
+            Intent(this, ChangesActivity::class.java)
+                .putExtra(ChangesActivity.EXTRA_FOLDER, folder)
+                .putExtra(ChatActivity.EXTRA_AGENT_ID, agentId),
+        )
+    }
+
+    /**
+     * Pede a leitura do git dos trabalhos parados: as pastas de [forced] (mudaram de estado) e as
+     * que estão há mais de 30 s sem leitura. Trabalho rodando ou esperando você não é lido.
+     */
+    private fun requestReviews(forced: Set<String>) {
+        if (paused || isDestroyed || isFinishing || !linux.isReady) return
+        val now = System.currentTimeMillis()
+        for ((slot, state) in orderedJobs()) {
+            if (state != ChatState.READY && state != ChatState.ASLEEP && state != ChatState.STOPPED) continue
+            if (slot.folder in forced || ReviewReady.isStale(reviewRead[slot.folder], now)) reviewPending.add(slot.folder)
+        }
+        startReviewRead()
+    }
+
+    /** Pastas de todos os trabalhos com chat (o onResume relê todas). */
+    private fun allJobFolders(): Set<String> = orderedJobs().mapTo(HashSet()) { it.first.folder }
+
+    /** Lê as pastas pedidas fora da thread principal, uma leitura por vez; o pedido durante a leitura roda depois. */
+    private fun startReviewRead() {
+        if (reviewPending.isEmpty() || !reviewing.compareAndSet(false, true)) return
+        val folders = reviewPending.toList()
+        reviewPending.clear()
+        val gen = reviewGen
+        thread(name = "jangada-review") {
+            val results = folders.associateWith { readReview(it) }
+            runOnUiThread {
+                reviewing.set(false)
+                if (gen == reviewGen && !paused && !isDestroyed && !isFinishing) {
+                    val now = System.currentTimeMillis()
+                    for ((folder, review) in results) {
+                        reviewResults[folder] = review
+                        reviewRead[folder] = now
+                    }
+                    for (key in reviewRows.keys.toList()) applyReview(key)
+                }
+                startReviewRead()
+            }
+        }
+    }
+
+    /**
+     * Lê o git de uma pasta de trabalho (fora da thread principal). Não é worktree, falha ou
+     * não tem o que mostrar: null. Mesma base que o encerramento de worktree (WorktreeFlow).
+     */
+    private fun readReview(folder: String): ReviewReady.Review? = runCatching {
+        val base = Workspace.worktreeOf(Workspace.hostPath(linux.rootfs, Workspace.path(folder))) ?: return@runCatching null
+        val path = Workspace.path(folder)
+        val baseHead = Git.run(linux, Workspace.path(base), "rev-parse", "--verify", "-q", "HEAD")
+        val sha = baseHead.output.trim().takeIf { baseHead.code == 0 && ReviewReady.isSha(it) } ?: return@runCatching null
+        val commits = Git.run(linux, path, "rev-list", "--count", "$sha..HEAD")
+        val status = Git.status(linux, path)
+        ReviewReady.parse(commits.code, commits.output, status.code, status.output, status.cut)
+    }.getOrNull()
 
     /** Trabalhos abertos agora (chave e estado, na ordem da lista), para o [jobsTicker] comparar. */
     private fun jobStates(): List<Pair<String, ChatState>> =
