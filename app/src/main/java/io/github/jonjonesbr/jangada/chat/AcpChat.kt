@@ -110,6 +110,7 @@ class AcpChat(
     override val model: String?
         get() = configOptions.firstOrNull { it.category == "model" }?.currentName ?: stateMachine.agentTitle
     override val supportsHistory: Boolean get() = stateMachine.canList
+    internal val sessionReady: Boolean get() = stateMachine.ready
 
     /**
      * Ajuste da conversa que o agente oferece (modelo, nível de raciocínio,

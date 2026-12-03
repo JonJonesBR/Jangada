@@ -186,6 +186,7 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
             })
         }
         footer.addView(copyButton(item.text.ifBlank { body.trimStart() }, R.string.chat_copy_user_desc, R.color.key_text))
+        if (activity.canManageMessage(item)) footer.addView(messageActionsButton(item, R.color.key_text))
         box.addView(footer)
         return box
     }
@@ -203,18 +204,22 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
             val last = index == answer.parts.size - 1
             if (body == null) box.addView(codeBlock(part)) else box.addView(prose(body, item, last))
         }
-        if (!item.streaming && item.timestampMs > 0L) {
+        val canManage = activity.canManageMessage(item)
+        if (!item.streaming && (item.timestampMs > 0L || canManage)) {
             val footer = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            footer.addView(TextView(activity).apply {
-                text = formatTime(item.timestampMs)
-                setTextColor(getColor(R.color.setup_muted_text))
-                textSize = 11.5f * chatScale
-                setPadding(dp(4), dp(2), dp(4), 0)
-            })
+            if (item.timestampMs > 0L) {
+                footer.addView(TextView(activity).apply {
+                    text = formatTime(item.timestampMs)
+                    setTextColor(getColor(R.color.setup_muted_text))
+                    textSize = 11.5f * chatScale
+                    setPadding(dp(4), dp(2), dp(4), 0)
+                })
+            }
             footer.addView(copyButton(item.text, R.string.chat_copy_answer_desc, R.color.accent_text))
+            if (canManage) footer.addView(messageActionsButton(item, R.color.accent_text))
             box.addView(footer)
         }
         return box
@@ -230,6 +235,17 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
         setPadding(dp(8), 0, dp(4), 0)
         contentDescription = getString(description)
         setOnClickListener { activity.copy(message) }
+    }
+
+    private fun messageActionsButton(item: ChatItem, color: Int) = TextView(activity).apply {
+        text = "⋯"
+        setTextColor(getColor(color))
+        textSize = 18f
+        gravity = Gravity.CENTER
+        minWidth = dp(48)
+        minHeight = dp(48)
+        contentDescription = getString(R.string.chat_message_actions)
+        setOnClickListener { activity.showMessageActions(item) }
     }
 
     /** Separador de dia discreto (Hoje, Ontem, 17 de nov.), centralizado em pílula. */

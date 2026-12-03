@@ -21,11 +21,15 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
+import io.github.jonjonesbr.jangada.agents.AgentCatalog
+import io.github.jonjonesbr.jangada.agents.AgentRecipe
 import io.github.jonjonesbr.jangada.chat.ChatDrafts
 import io.github.jonjonesbr.jangada.chat.ChatHistory
+import io.github.jonjonesbr.jangada.chat.LocalMessageEdits
 import io.github.jonjonesbr.jangada.linux.Fs
 import io.github.jonjonesbr.jangada.linux.Git
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
+import io.github.jonjonesbr.jangada.linux.ProjectFiles
 import io.github.jonjonesbr.jangada.linux.ProjectOps
 import io.github.jonjonesbr.jangada.linux.ProjectSize
 import io.github.jonjonesbr.jangada.linux.Projects
@@ -390,6 +394,21 @@ class ProjectsActivity : JangadaActivity() {
             )
         }
         val rows = mutableListOf(
+            Sheet.Row(getString(R.string.project_files)) {
+                ProjectFilesFlow(
+                    activity = this,
+                    files = ProjectFiles(linux.rootfs, name),
+                    project = name,
+                    canModify = {
+                        service?.let { svc ->
+                            !svc.folderBusy(name) && svc.clones.values.none { task ->
+                                task.state == TerminalService.CloneTask.State.RUNNING && (task.folder == name || task.source == name)
+                            }
+                        } == true
+                    },
+                    onModified = { reload() },
+                ).browse()
+            },
             Sheet.Row(
                 getString(R.string.projects_rename),
                 renameBlock?.let { blockReason(it, name, renaming = true) },
@@ -402,6 +421,17 @@ class ProjectsActivity : JangadaActivity() {
                 enabled = copyBlock == null,
             ) { askCopy(item) },
         )
+        val installed = AgentPrefs.installedCommands(this).orEmpty()
+        val agents = AgentCatalog.load(this).filter { it.hasChat && it.command in installed }
+        if (agents.isNotEmpty()) {
+            val chatActions = listOf(
+                Sheet.Row(getString(R.string.chat_new)) { chooseProjectAgent(item.name, agents, history = false) },
+                Sheet.Row(getString(R.string.chat_menu_history), getString(R.string.chat_menu_history_desc)) {
+                    chooseProjectAgent(item.name, agents, history = true)
+                },
+            )
+            rows.addAll(0, chatActions)
+        }
         if (convs != null && convs.count > 0) {
             rows += Sheet.Row(
                 getString(R.string.projects_conversations),
@@ -431,6 +461,25 @@ class ProjectsActivity : JangadaActivity() {
         sheet.rows(rows).show()
     }
 
+    private fun chooseProjectAgent(folder: String, agents: List<AgentRecipe>, history: Boolean) {
+        val rows = agents.map { agent ->
+            Sheet.Row(agent.name) {
+                if (Workspace.existing(linux.rootfs, folder) != folder) {
+                    toast(R.string.projects_gone)
+                    reload()
+                    return@Row
+                }
+                val intent = Intent(this, ChatActivity::class.java)
+                    .putExtra(ChatActivity.EXTRA_AGENT_ID, agent.id)
+                    .putExtra(ChatActivity.EXTRA_FOLDER, folder)
+                    .putExtra(if (history) ChatActivity.EXTRA_SHOW_HISTORY else ChatActivity.EXTRA_NEW, true)
+                startActivity(intent)
+            }
+        }
+        if (rows.size == 1) rows[0].action()
+        else if (rows.isNotEmpty()) Sheet(this).title(getString(R.string.home_job_pick_agent)).rows(rows).show()
+    }
+
     /**
      * Painel com as conversas do Claude do projeto (até 50, as mais recentes). Tocar abre a conversa
      * no chat. Por último, apaga as paradas há mais de 30 dias (se o projeto estiver com trabalho aberto, a linha fica desligada).
@@ -456,15 +505,18 @@ class ProjectsActivity : JangadaActivity() {
             }
         }.toMutableList()
         val busy = name in openFolders()
+        val busyNote = if (busy) getString(R.string.projects_conversations_clean_open) else null
         if (found.isNotEmpty()) {
-            val busyNote = if (busy) getString(R.string.projects_conversations_clean_open) else null
             rows += Sheet.Row(getString(R.string.projects_conversations_one), busyNote, enabled = !busy, destructive = true) {
                 showDeleteOne(item, found)
             }
-            rows += Sheet.Row(
-                resources.getQuantityString(R.plurals.projects_conversations_all, found.size, found.size), busyNote,
+        }
+        val allIds = convs.all.map { it.id }
+        if (allIds.isNotEmpty()) {
+            rows.add(0, Sheet.Row(
+                resources.getQuantityString(R.plurals.projects_conversations_all, allIds.size, allIds.size), busyNote,
                 enabled = !busy, destructive = true,
-            ) { confirmDeleteAll(item, found.map { it.id }) }
+            ) { confirmDeleteAll(item, allIds) })
         }
         val stale = ProjectSize.staleIds(convs.all, System.currentTimeMillis())
         if (stale.isNotEmpty()) {
@@ -525,10 +577,12 @@ class ProjectsActivity : JangadaActivity() {
         }
         thread(name = "jangada-projects-history") {
             var failed = 0
+            val deletedIds = mutableListOf<String>()
             for (id in stale) {
                 val gone = runCatching { ChatHistory.delete(linux, Workspace.path(name), id) }.getOrDefault(false)
-                if (!gone) failed++
+                if (gone) deletedIds += id else failed++
             }
+            LocalMessageEdits(applicationContext).removeConversations(TerminalService.CLAUDE, deletedIds)
             runOnUiThread {
                 if (!isDestroyed) {
                     Toast.makeText(
@@ -689,7 +743,15 @@ class ProjectsActivity : JangadaActivity() {
                     Removal(Projects.Deleted.Failed(""), historyFailed = false)
                 } else {
                     val deleted = Projects.delete(linux, fresh)
-                    val historyFailed = alsoHistory && deleted is Projects.Deleted.Ok && !Projects.deleteClaudeHistory(linux, name)
+                    val historyFailed = if (alsoHistory && deleted is Projects.Deleted.Ok) {
+                        val ids = runCatching {
+                            Projects.claudeHistoryDir(linux, name)?.toFile()?.let(ChatHistory::idsIn).orEmpty()
+                        }.getOrDefault(emptyList())
+                        if (Projects.deleteClaudeHistory(linux, name)) {
+                            LocalMessageEdits(applicationContext).removeConversations(TerminalService.CLAUDE, ids)
+                            false
+                        } else true
+                    } else false
                     Removal(deleted, historyFailed)
                 }
             },

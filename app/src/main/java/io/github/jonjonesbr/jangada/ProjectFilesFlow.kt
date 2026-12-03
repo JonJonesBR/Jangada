@@ -1,0 +1,160 @@
+package io.github.jonjonesbr.jangada
+
+import android.app.AlertDialog
+import android.text.InputType
+import android.view.Gravity
+import android.widget.EditText
+import android.widget.Toast
+import io.github.jonjonesbr.jangada.linux.ProjectFiles
+import io.github.jonjonesbr.jangada.ui.Sheet
+import java.nio.file.FileAlreadyExistsException
+import kotlin.concurrent.thread
+
+internal class ProjectFilesFlow(
+    private val activity: ProjectsActivity,
+    private val files: ProjectFiles,
+    private val project: String,
+    private val canModify: () -> Boolean,
+    private val onModified: () -> Unit,
+) {
+    private var pending = false
+
+    fun browse(folder: List<String> = emptyList(), page: Int = 0): Unit = run({ files.list(folder) }) { entries ->
+        val sheet = Sheet(activity).title((listOf(project) + folder).joinToString("/"))
+        if (folder.isNotEmpty()) {
+            sheet.row(Sheet.Row(activity.getString(R.string.project_files_parent), icon = "↑") { browse(folder.dropLast(1)) })
+        }
+        sheet.row(Sheet.Row(activity.getString(R.string.project_files_new_file), icon = "＋") {
+            askName(R.string.project_files_new_file, folder) { files.create(folder, it, isDirectory = false) }
+        })
+        sheet.row(Sheet.Row(activity.getString(R.string.project_files_new_folder), icon = "＋") {
+            askName(R.string.project_files_new_folder, folder) { files.create(folder, it, isDirectory = true) }
+        })
+        val start = page * PAGE_SIZE
+        if (page > 0) {
+            sheet.row(Sheet.Row(activity.getString(R.string.project_files_previous_page)) { browse(folder, page - 1) })
+        }
+        if (start + PAGE_SIZE < entries.size) {
+            sheet.row(Sheet.Row(activity.getString(R.string.project_files_next_page)) { browse(folder, page + 1) })
+        }
+        sheet.rows(entries.drop(start).take(PAGE_SIZE).map { entry ->
+            Sheet.Row(entry.name, icon = if (entry.directory) "📁" else null) { showEntry(folder, entry) }
+        }).show()
+    }
+
+    private fun showEntry(folder: List<String>, entry: ProjectFiles.Entry) {
+        val sheet = Sheet(activity).title(entry.name)
+        if (entry.directory) {
+            sheet.row(Sheet.Row(activity.getString(R.string.project_files_open_folder)) { browse(folder + entry.name) })
+        } else {
+            sheet.row(Sheet.Row(activity.getString(R.string.project_files_edit)) { openEditor(folder, entry.name) })
+        }
+        sheet.row(Sheet.Row(activity.getString(R.string.projects_rename)) {
+            askName(R.string.projects_rename, folder, entry.name) { files.rename(folder, entry.name, it) }
+        })
+        sheet.row(Sheet.Row(activity.getString(R.string.chat_delete), destructive = true) {
+            confirmDelete(folder, entry)
+        }).onDismiss { browse(folder) }.show()
+    }
+
+    private fun askName(title: Int, folder: List<String>, original: String = "", change: (String) -> Unit) {
+        val input = EditText(activity).apply {
+            isSingleLine = true
+            setText(original)
+            setSelection(text.length)
+        }
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle(title)
+            .setView(input)
+            .setNegativeButton(android.R.string.cancel) { _, _ -> browse(folder) }
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val name = input.text.toString()
+            if (!ProjectFiles.validName(name)) {
+                input.error = activity.getString(R.string.project_files_invalid_name)
+            } else if (name == original) {
+                dialog.dismiss()
+                browse(folder)
+            } else {
+                mutate(folder, { change(name) }) { dialog.dismiss() }
+            }
+        }
+    }
+
+    private fun openEditor(folder: List<String>, name: String) = run({ files.read(folder, name) }) { original ->
+        if (original == null) {
+            toast(R.string.project_files_text_only)
+            browse(folder)
+        } else {
+            val input = EditText(activity).apply {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                gravity = Gravity.TOP or Gravity.START
+                setHorizontallyScrolling(false)
+                minLines = 8
+                maxLines = 16
+                setText(original)
+                typeface = android.graphics.Typeface.MONOSPACE
+            }
+            val dialog = AlertDialog.Builder(activity)
+                .setTitle(name)
+                .setView(input)
+                .setNegativeButton(android.R.string.cancel) { _, _ -> browse(folder) }
+                .setPositiveButton(R.string.project_files_save, null)
+                .show()
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val edited = input.text.toString()
+                mutate(folder, { files.save(folder, name, original, edited) }) { dialog.dismiss() }
+            }
+        }
+    }
+
+    private fun confirmDelete(folder: List<String>, entry: ProjectFiles.Entry) {
+        AlertDialog.Builder(activity)
+            .setTitle(activity.getString(R.string.project_files_delete_title, entry.name))
+            .setMessage(if (entry.directory) R.string.project_files_delete_folder else R.string.project_files_delete_file)
+            .setNegativeButton(android.R.string.cancel) { _, _ -> browse(folder) }
+            .setPositiveButton(R.string.chat_delete) { _, _ ->
+                mutate(folder, { files.delete(folder, entry.name) })
+            }
+            .show()
+    }
+
+    private fun mutate(folder: List<String>, work: () -> Unit, close: () -> Unit = {}) {
+        if (!canModify()) {
+            toast(R.string.projects_folder_busy)
+            return
+        }
+        run(work) {
+            close()
+            onModified()
+            browse(folder)
+        }
+    }
+
+    private fun <T> run(work: () -> T, done: (T) -> Unit) {
+        if (pending) return
+        pending = true
+        thread(name = "jangada-project-files") {
+            val result = runCatching(work)
+            activity.runOnUiThread {
+                pending = false
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                result.fold(done) { error ->
+                    toast(when (error) {
+                        is FileAlreadyExistsException -> R.string.project_files_exists
+                        is ProjectFiles.FileChanged -> R.string.project_files_changed
+                        is ProjectFiles.TextTooLarge -> R.string.project_files_text_only
+                        else -> R.string.project_files_failed
+                    })
+                }
+            }
+        }
+    }
+
+    private fun toast(message: Int) = Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
+
+    private companion object {
+        const val PAGE_SIZE = 50
+    }
+}

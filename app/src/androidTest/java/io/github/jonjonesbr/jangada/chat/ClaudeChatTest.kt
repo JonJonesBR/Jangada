@@ -8,6 +8,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import io.github.jonjonesbr.jangada.ChatActivity
+import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.TerminalService
 import io.github.jonjonesbr.jangada.linux.LinuxFixture
 import org.junit.Assert.assertNotNull
@@ -65,6 +66,32 @@ class ClaudeChatTest {
             assertNotNull("a resposta do claude falso não apareceu.\nNa tela: ${ChatUi.screenTexts()}\nLog do falso:\n$log", reply)
             assertTrue("o falso não recebeu a mensagem. Log:\n$log", log.contains("\"oi\""))
             assertTrue("o app não abriu o Claude no modo stream-json. Log:\n$log", log.contains("--output-format stream-json"))
+        }
+    }
+
+    @Test
+    fun apagaUmaMensagemDaTelaERestauraSemApagarOChat() {
+        val question = "Mensagem que vai sair da tela"
+        val message = By.text(question)
+        ChatUi.open(TerminalService.CLAUDE).use { scenario ->
+            send(question)
+            ChatUi.waitText("Eco: ok", "claude")
+            val bubble = device.findObject(message)
+            val actions = bubble.parent.findObject(By.desc(context.getString(R.string.chat_message_actions)))
+            assertNotNull(actions)
+            actions!!.click()
+            ChatUi.tap(R.string.chat_message_delete, "claude")
+            ChatUi.tap(R.string.chat_delete, "claude")
+            assertTrue(device.wait(Until.gone(message), 10_000))
+            ChatUi.waitText("Eco: ok", "claude")
+
+            scenario.recreate()
+            ChatUi.waitText("Eco: ok", "claude")
+            assertTrue(device.wait(Until.gone(message), 10_000))
+            device.findObject(By.res(PKG, "chat_menu")).click()
+            ChatUi.tap(R.string.chat_message_restore, "claude")
+            ChatUi.tap(R.string.chat_message_restore, "claude")
+            ChatUi.waitText(question, "claude")
         }
     }
 }

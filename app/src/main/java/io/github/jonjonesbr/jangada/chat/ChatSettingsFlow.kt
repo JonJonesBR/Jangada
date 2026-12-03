@@ -49,7 +49,10 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
             if (!activity.busyBlocks(R.string.chat_new_wait)) activity.newConversation()
         }
         rows += Sheet.Row(title = getString(R.string.chat_menu_history), description = getString(R.string.chat_menu_history_desc), icon = "🕘") {
-            activity.history.showHistory()
+            activity.requestHistory()
+        }
+        if (activity.hasLocalMessageEdits()) {
+            rows += Sheet.Row(title = getString(R.string.chat_message_restore)) { activity.restoreLocalMessages() }
         }
         rows += Sheet.Row(title = getString(R.string.chat_jobs), description = getString(R.string.chat_menu_jobs_desc), icon = "⇄") {
             activity.jobSwitcher.showJobs()

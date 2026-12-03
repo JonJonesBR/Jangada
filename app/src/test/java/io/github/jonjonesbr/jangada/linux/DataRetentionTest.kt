@@ -1,12 +1,15 @@
 package io.github.jonjonesbr.jangada.linux
 
 import io.github.jonjonesbr.jangada.chat.ChatHistory
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 
@@ -31,6 +34,39 @@ class DataRetentionTest {
         assertTrue(draft.exists())
         assertTrue(nested.exists())
         assertTrue(transcript.exists())
+    }
+
+    @Test
+    fun exclusaoManualPreservaRascunhosArquivosAlteradosELinks() {
+        val selected = file("$attachments/selecionado.txt", 1)
+        val draft = file("$attachments/rascunho.txt", 1)
+        val changed = file("$attachments/alterado.txt", 1)
+        val outside = file("fora/alvo.txt", 1)
+        val link = File(selected.parentFile, "link")
+        Files.createSymbolicLink(link.toPath(), outside.toPath())
+
+        val shown = DataRetention.listAttachments(tmp.root)
+        assertEquals(setOf(selected.name, draft.name, changed.name), shown.map { it.name }.toSet())
+        changed.appendText(" edição posterior")
+
+        val deleted = DataRetention.deleteAttachments(tmp.root, shown, setOf("/$attachments/${draft.name}")) { false }
+        assertEquals(1L, deleted)
+        assertFalse(selected.exists())
+        assertTrue(draft.exists())
+        assertTrue(changed.exists())
+        assertTrue(outside.exists())
+        assertTrue(Files.isSymbolicLink(link.toPath()))
+    }
+
+    @Test
+    fun copiaLeApenasAVersaoSelecionadaDoAnexo() {
+        val file = file("$attachments/copia.txt", 1)
+        val shown = DataRetention.listAttachments(tmp.root).single()
+        val content = DataRetention.openAttachment(tmp.root, shown).bufferedReader().use { it.readText() }
+        assertEquals("teste", content)
+
+        file.appendText(" mudança")
+        assertThrows(IOException::class.java) { DataRetention.openAttachment(tmp.root, shown) }
     }
 
     @Test

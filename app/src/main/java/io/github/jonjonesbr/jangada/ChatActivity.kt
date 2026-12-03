@@ -76,6 +76,7 @@ import io.github.jonjonesbr.jangada.chat.ChatExport
 import io.github.jonjonesbr.jangada.chat.ChatHandoff
 import io.github.jonjonesbr.jangada.chat.ChatEngine
 import io.github.jonjonesbr.jangada.chat.ChatItem
+import io.github.jonjonesbr.jangada.chat.LocalMessageEdits
 import io.github.jonjonesbr.jangada.chat.ChildSummary
 import io.github.jonjonesbr.jangada.chat.HandoffFlow
 import io.github.jonjonesbr.jangada.chat.HistoryFlow
@@ -150,6 +151,8 @@ class ChatActivity : JangadaActivity() {
     internal var recipe: AgentRecipe? = null
         private set
     private val adapter = ChatAdapter(this)
+    private val messageEdits by lazy { LocalMessageEdits(this) }
+    private val messageSources = java.util.IdentityHashMap<ChatItem, ChatItem>()
     private val handler = Handler(Looper.getMainLooper())
 
     /**
@@ -237,6 +240,8 @@ class ChatActivity : JangadaActivity() {
     private val pendingAttachments = mutableListOf<Attachment>()
     /** Texto pedido por [EXTRA_SEND] (ex.: pedir o commit), enviado quando o chat deste trabalho estiver ligado. */
     private var pendingSend: String? = null
+    private var pendingHistory = false
+    private var historyWakeAttempted = false
     /** Seletor de arquivos do sistema (vários arquivos, qualquer tipo). */
     private val attachPicker = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isNotEmpty()) prepareAttachments(uris)
@@ -322,6 +327,7 @@ class ChatActivity : JangadaActivity() {
         // Pasta do trabalho: a pedida (terminal, lista de trabalhos, compartilhar) ou a última usada.
         // Pasta que não existe mais (apagada fora do app) ou que virou link volta para a raiz.
         val requested = intent.getStringExtra(EXTRA_FOLDER) ?: settings.chatFolder
+        pendingHistory = intent.getBooleanExtra(EXTRA_SHOW_HISTORY, false)
         intent.removeExtra(EXTRA_FOLDER)
         folder = Workspace.existing(linux.rootfs, requested)
         updateTitle()
@@ -473,6 +479,7 @@ class ChatActivity : JangadaActivity() {
         input.post { updateCommandSuggestions() }
         // Faixa de status: um relógio só, a cada segundo, para o tempo andar (ver statusClock).
         startStatusClock()
+        showRequestedHistory()
     }
 
     override fun onPause() {
@@ -605,7 +612,17 @@ class ChatActivity : JangadaActivity() {
                 resume != null -> openWhenReady(svc, requestEpoch) {
                     withRoom(svc) { if (consumeRequest()) attach(svc.openChat(agentId, folder = folder, resume = resume, restart = true)) }
                 }
-                fresh -> openWhenReady(svc, requestEpoch) { withRoom(svc) { if (consumeRequest()) attach(svc.openChat(agentId, folder = folder, restart = true)) } }
+                fresh -> openWhenReady(svc, requestEpoch) {
+                    withRoom(svc) {
+                        if (!consumeRequest()) return@withRoom
+                        val active = svc.chat(agentId, folder)
+                        if (active != null && busyBlocks(R.string.chat_new_wait, active)) {
+                            attach(active)
+                        } else {
+                            attach(svc.openChat(agentId, folder = folder, restart = true))
+                        }
+                    }
+                }
                 current != null -> {
                     if (!freshIfNone || consumeRequest()) attach(current)
                 }
@@ -994,7 +1011,8 @@ class ChatActivity : JangadaActivity() {
         adapter.chatScale = settings.chatTextScale
         // A lista mostra uma cópia; assim ela nunca vê a conversa mudar
         // "por baixo" entre um redesenho e outro (o que derrubava o app).
-        adapter.snapshot = ArrayList(ChatView.arrange(chat.items, mode))
+        val visible = messageEdits.apply(messageSession(), chat.items.toList(), messageSources)
+        adapter.snapshot = ArrayList(ChatView.arrange(visible, mode))
         adapter.notifyDataSetChanged()
         announceChanges(chat)
         // O turno que acabou pode ter editado arquivos: a contagem do atalho de mudanças é lida de novo.
@@ -1011,6 +1029,30 @@ class ChatActivity : JangadaActivity() {
         updateQuickbar()
         // Comandos que o agente acabou de anunciar também podem entrar na sugestão.
         updateCommandSuggestions()
+        showRequestedHistory()
+    }
+
+    private fun showRequestedHistory() {
+        val svc = service ?: return
+        val chat = engine ?: return
+        if (!pendingHistory || !resumed || !started || isFinishing) return
+        if (chat is AcpChat) {
+            if (chat.running && !chat.sessionReady) return
+            if (!chat.running && chat.supportsHistory && !historyWakeAttempted) {
+                historyWakeAttempted = true
+                withRoom(svc) { wake(svc) }
+                return
+            }
+        }
+        pendingHistory = false
+        intent.removeExtra(EXTRA_SHOW_HISTORY)
+        history.showHistory()
+    }
+
+    internal fun requestHistory() {
+        pendingHistory = true
+        historyWakeAttempted = false
+        showRequestedHistory()
     }
 
     /** A lista mostra o fim da conversa: o último item visível e inteiro até a borda de baixo. */
@@ -1643,7 +1685,7 @@ class ChatActivity : JangadaActivity() {
         input.setText("")
         drafts.put(chatKey, "")
         drafts.putAttachments(chatKey, emptyList())
-        history.showHistory()
+        requestHistory()
     }
 
     private fun send() {
@@ -1821,8 +1863,8 @@ class ChatActivity : JangadaActivity() {
      * segundo plano, pararia o que o agente ainda faz (o `sleep` também recusa). Nesses casos mostra
      * o aviso e devolve true (não reabre nem salva nada). [busyMessage] é o aviso do turno em andamento.
      */
-    internal fun busyBlocks(busyMessage: Int = R.string.chat_wait_turn): Boolean {
-        val chat = engine ?: return false
+    internal fun busyBlocks(busyMessage: Int = R.string.chat_wait_turn, chat: AgentChat? = engine): Boolean {
+        if (chat == null) return false
         val message = when {
             chat.busy -> busyMessage
             chat.running && chat.background.isNotEmpty() -> R.string.chat_wait_background
@@ -1855,7 +1897,7 @@ class ChatActivity : JangadaActivity() {
      * para [pendingExport] antes de abrir o seletor de arquivos (ver [exportPicker]).
      */
     internal fun exportConversation() {
-        val items = engine?.items?.toList().orEmpty()
+        val items = messageEdits.apply(messageSession(), engine?.items?.toList().orEmpty())
         if (items.isEmpty()) {
             Toast.makeText(this, R.string.chat_export_empty, Toast.LENGTH_SHORT).show()
             return
@@ -2006,6 +2048,78 @@ class ChatActivity : JangadaActivity() {
         Toast.makeText(this, if (copied) R.string.chat_copied else R.string.chat_copy_failed, Toast.LENGTH_SHORT).show()
     }
 
+    private fun messageSession(): String? =
+        engine?.sessionId?.takeIf { it.isNotBlank() }?.let { LocalMessageEdits.sessionKey(agentId, it) }
+
+    internal fun canManageMessage(item: ChatItem): Boolean =
+        messageSession() != null && engine?.reloading != true && LocalMessageEdits.textOf(item) != null
+
+    internal fun showMessageActions(item: ChatItem) {
+        if (!canManageMessage(item)) return
+        val session = messageSession() ?: return
+        val text = LocalMessageEdits.textOf(item) ?: return
+        val source = messageSources[item] ?: item
+        val key = messageEdits.keyOf(engine?.items?.toList().orEmpty(), source) ?: return
+        val save = { replacement: String? ->
+            if (messageSession() == session && messageEdits.keyOf(engine?.items?.toList().orEmpty(), source) == key) {
+                messageEdits.save(session, key, replacement)
+                refresh()
+            }
+        }
+        Sheet(this).title(getString(R.string.chat_message_actions)).rows(listOf(
+            Sheet.Row(getString(R.string.chat_copy_answer)) { copy(text) },
+            Sheet.Row(getString(R.string.chat_message_edit)) {
+                val input = android.widget.EditText(this).apply {
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                    gravity = android.view.Gravity.TOP or android.view.Gravity.START
+                    minLines = 4
+                    maxLines = 12
+                    setText(text)
+                    setSelection(length())
+                }
+                val dialog = AlertDialog.Builder(this)
+                    .setTitle(R.string.chat_message_edit)
+                    .setMessage(R.string.chat_message_local_note)
+                    .setView(input)
+                    .setPositiveButton(R.string.chat_message_save, null)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val replacement = input.text.toString()
+                    if (replacement.isNotBlank()) {
+                        save(replacement)
+                        dialog.dismiss()
+                    } else {
+                        input.error = getString(R.string.chat_message_empty)
+                    }
+                }
+            },
+            Sheet.Row(getString(R.string.chat_message_delete), destructive = true) {
+                AlertDialog.Builder(this)
+                    .setTitle(R.string.chat_message_delete_confirm)
+                    .setMessage(R.string.chat_message_local_note)
+                    .setPositiveButton(R.string.chat_delete) { _, _ -> save(null) }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            },
+        )).show()
+    }
+
+    internal fun hasLocalMessageEdits(): Boolean = messageEdits.hasChanges(messageSession())
+
+    internal fun restoreLocalMessages() {
+        val session = messageSession() ?: return
+        AlertDialog.Builder(this)
+            .setTitle(R.string.chat_message_restore)
+            .setMessage(R.string.chat_message_restore_confirm)
+            .setPositiveButton(R.string.chat_message_restore) { _, _ ->
+                messageEdits.restore(session)
+                refresh()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     internal fun dp(value: Int) =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
 
@@ -2116,6 +2230,7 @@ class ChatActivity : JangadaActivity() {
         const val COMPACT_PERCENT = 80
         const val EXTRA_AGENT_ID = "agent_id"
         const val EXTRA_RESUME = "resume"
+        const val EXTRA_SHOW_HISTORY = "show_history"
         const val EXTRA_NEW = "new"
         /** Conversa nova só se este par agente+pasta ainda não tiver chat aberto (reaproveita se tiver). */
         const val EXTRA_NEW_IF_NONE = "new_if_none"

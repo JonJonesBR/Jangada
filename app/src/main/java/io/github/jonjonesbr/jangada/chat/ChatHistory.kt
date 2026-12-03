@@ -230,6 +230,7 @@ object ChatHistory {
         val remainingIds: List<String>,
         val listFailed: Boolean,
         val hadFailure: Boolean,
+        val deletedIds: List<String>,
     ) {
         val allDeleted: Boolean get() = !listFailed && !hadFailure && remainingIds.isEmpty()
     }
@@ -282,6 +283,7 @@ object ChatHistory {
             remainingIds = remaining,
             listFailed = initial.isFailure || finalIds.isFailure,
             hadFailure = hadFailure,
+            deletedIds = if (finalIds.isSuccess) ids - remaining.toSet() else emptyList(),
         )
     }
 

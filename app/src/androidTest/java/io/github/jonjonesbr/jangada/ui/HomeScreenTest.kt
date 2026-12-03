@@ -5,16 +5,20 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import io.github.jonjonesbr.jangada.AppSettings
 import io.github.jonjonesbr.jangada.HomeActivity
 import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.chat.ChatUi
 import io.github.jonjonesbr.jangada.linux.LinuxFixture
+import io.github.jonjonesbr.jangada.linux.Workspace
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.BeforeClass
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 
 /**
  * Tela inicial com o Linux instalado e os agentes falsos (Claude Code e OpenCode instalados): a lista só com
@@ -39,6 +43,55 @@ class HomeScreenTest {
     private val context = ChatUi.context
     private val device = ChatUi.device
     private val naoInstalado get() = context.getString(R.string.agent_not_installed)
+
+    @Test
+    fun novaConversaEscolheProjetoEHistoricoPermiteRetomar() {
+        ChatUi.closeAllChats()
+        LinuxFixture.clearFakeLogs()
+        val settings = AppSettings(context)
+        val pastaAnterior = settings.chatFolder
+        val nome = "aaa-nova-conversa-teste"
+        val caminho = Workspace.path(nome)
+        val projeto = Workspace.hostPath(LinuxFixture.rootfs, caminho)
+        val historico = File(LinuxFixture.rootfs, "root/.claude/projects/${Workspace.claudeProjectKey(caminho)}")
+        try {
+            projeto.mkdirs()
+            historico.mkdirs()
+            File(historico, "conversa-anterior.jsonl").writeText(
+                """{"type":"user","message":{"role":"user","content":"Conversa anterior"}}""",
+            )
+            ActivityScenario.launch(HomeActivity::class.java).use {
+                ChatUi.tap(R.string.chat_new, FAKE, timeoutMs = 60_000)
+                ChatUi.waitText(context.getString(R.string.home_job_pick_agent), FAKE)
+                ChatUi.waitText(CLAUDE, FAKE).click()
+                ChatUi.waitText(context.getString(R.string.home_job_pick_folder), FAKE)
+                ChatUi.waitText(nome, FAKE).click()
+                ChatUi.openAnywayIfAsked()
+                assertTrue(device.wait(Until.hasObject(By.res(ChatUi.PKG, "chat_subtitle").textContains(nome)), 30_000))
+                val inicio = "\"subtype\":\"initialize\""
+                val log = ChatUi.waitLog(FAKE, inicio)
+                assertTrue("O agente não iniciou", log.contains(inicio))
+                assertFalse("A conversa anterior foi retomada", log.contains("--resume="))
+                device.pressBack()
+
+                ChatUi.tap(R.string.home_chat_data, FAKE)
+                ChatUi.tap(R.string.chat_menu_history, FAKE)
+                ChatUi.waitText(context.getString(R.string.home_job_pick_agent), FAKE)
+                ChatUi.waitText(CLAUDE, FAKE).click()
+                ChatUi.waitText(context.getString(R.string.home_job_pick_folder), FAKE)
+                ChatUi.waitText(nome, FAKE).click()
+                ChatUi.waitText("Conversa anterior", FAKE).click()
+                val resume = "--resume=conversa-anterior"
+                assertTrue("A conversa não foi retomada", ChatUi.waitLog(FAKE, resume).contains(resume))
+                device.pressBack()
+            }
+        } finally {
+            ChatUi.closeAllChats()
+            settings.chatFolder = pastaAnterior
+            projeto.deleteRecursively()
+            historico.deleteRecursively()
+        }
+    }
 
     /** Rola a lista para o alto (a tela abre no topo; a varredura começa de lá). */
     private fun rolarParaCima() {

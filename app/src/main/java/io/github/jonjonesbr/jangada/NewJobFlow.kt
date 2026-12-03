@@ -33,11 +33,15 @@ internal class NewJobFlow(private val activity: HomeActivity) {
     }
 
     /** Começa o Novo trabalho. Com um agente só, pula a escolha dele. */
-    fun startNewJob() {
-        val agents = jobAgents()
+    fun startNewJob(fresh: Boolean = false) {
+        val agents = jobAgents().filter { !fresh || it.hasChat }
+        chooseAgent(agents) { chooseJobFolder(it, fresh) }
+    }
+
+    fun chooseAgent(agents: List<AgentRecipe>, onSelect: (AgentRecipe) -> Unit) {
         if (agents.isEmpty()) return
         if (agents.size == 1) {
-            chooseJobFolder(agents[0])
+            onSelect(agents[0])
             return
         }
         Sheet(activity)
@@ -49,26 +53,30 @@ internal class NewJobFlow(private val activity: HomeActivity) {
                     recipe.hasChat -> getString(R.string.home_job_chat)
                     else -> getString(R.string.agent_terminal)
                 }
-                Sheet.Row(title = recipe.name, description = description) { chooseJobFolder(recipe) }
+                Sheet.Row(title = recipe.name, description = description) { onSelect(recipe) }
             })
             .show()
     }
 
     /** Lê as pastas de trabalho numa thread e mostra o painel de escolha. */
-    private fun chooseJobFolder(recipe: AgentRecipe) {
+    fun chooseJobFolder(recipe: AgentRecipe, fresh: Boolean) {
+        loadFolders { showJobFolders(recipe, it, fresh) }
+    }
+
+    fun loadFolders(onLoaded: (List<Workspace.Folder>) -> Unit) {
         thread(name = "jangada-job-folders") {
             val folders = runCatching { Workspace.list(activity.linux) }.getOrDefault(emptyList())
             activity.runOnUiThread {
-                if (!activity.isDestroyed && !activity.isFinishing) showJobFolders(recipe, folders)
+                if (!activity.isDestroyed && !activity.isFinishing) onLoaded(folders)
             }
         }
     }
 
     /** Painel de pastas: a raiz, cada subpasta (com o branch) e a última usada marcada. */
-    private fun showJobFolders(recipe: AgentRecipe, folders: List<Workspace.Folder>) {
+    private fun showJobFolders(recipe: AgentRecipe, folders: List<Workspace.Folder>, fresh: Boolean) {
         val last = AppSettings(activity).chatFolder
         val rows = mutableListOf<Sheet.Row>()
-        rows += jobFolderRow(recipe, null, checked = last.isEmpty())
+        rows += jobFolderRow(recipe, null, checked = last.isEmpty(), fresh = fresh)
         // Novo projeto: pasta nova em ~/projetos (com git, se marcado) e o trabalho abre nela.
         rows += Sheet.Row(
             title = getString(R.string.project_new),
@@ -81,15 +89,15 @@ internal class NewJobFlow(private val activity: HomeActivity) {
                 } else if (gitOutput != null) {
                     Toast.makeText(activity, R.string.project_git_failed, Toast.LENGTH_LONG).show()
                 }
-                activity.openJob(recipe, created)
+                activity.openJob(recipe, created, fresh)
             }
         }
         rows += Sheet.Row(
             title = getString(R.string.clone_new),
             icon = "⇣",
             description = getString(R.string.clone_new_desc),
-        ) { startClone(recipe) }
-        for (item in folders) rows += jobFolderRow(recipe, item, checked = item.name == last)
+        ) { startClone(recipe, fresh) }
+        for (item in folders) rows += jobFolderRow(recipe, item, checked = item.name == last, fresh = fresh)
         Sheet(activity).title(getString(R.string.home_job_pick_folder)).rows(rows).show()
     }
 
@@ -97,7 +105,7 @@ internal class NewJobFlow(private val activity: HomeActivity) {
      * Clonar um repositório para uma pasta nova de ~/projetos: pede o endereço, acompanha o clone e,
      * terminando bem, abre o chat do agente nessa pasta. Falhou, mostra o motivo.
      */
-    private fun startClone(recipe: AgentRecipe) {
+    private fun startClone(recipe: AgentRecipe, fresh: Boolean) {
         if (activity.service == null) return
         activity.askCloneRepo(activity.linux.rootfs) { url, folder ->
             // A tela pode ter saído e voltado com o diálogo aberto: usa o serviço ligado agora.
@@ -108,14 +116,14 @@ internal class NewJobFlow(private val activity: HomeActivity) {
                 return@askCloneRepo
             }
             activity.showCloneProgress(svc, task) { done ->
-                if (done.state == TerminalService.CloneTask.State.OK) activity.openJob(recipe, done.folder)
+                if (done.state == TerminalService.CloneTask.State.OK) activity.openJob(recipe, done.folder, fresh)
                 else activity.showCloneFailure(done)
             }
         }
     }
 
     /** Uma linha do painel de pastas; [item] null é a raiz (todos os projetos). "aberto" se o agente já tem trabalho ali. */
-    private fun jobFolderRow(recipe: AgentRecipe, item: Workspace.Folder?, checked: Boolean): Sheet.Row {
+    private fun jobFolderRow(recipe: AgentRecipe, item: Workspace.Folder?, checked: Boolean, fresh: Boolean): Sheet.Row {
         val folder = item?.name.orEmpty()
         val open = if (recipe.hasChat) {
             activity.service?.chats?.containsKey(TerminalService.chatKey(recipe.id, folder)) == true
@@ -127,7 +135,10 @@ internal class NewJobFlow(private val activity: HomeActivity) {
             description = item?.let { Workspace.describe(activity, it) },
             value = if (open) getString(R.string.home_job_open) else null,
             checked = checked,
-        ) { pickJobFolder(recipe, folder, item) }
+        ) {
+            if (fresh) activity.openJob(recipe, folder, fresh = true)
+            else pickJobFolder(recipe, folder, item)
+        }
     }
 
     /**

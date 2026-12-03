@@ -75,6 +75,7 @@ class HomeActivity : JangadaActivity() {
     private lateinit var filterChips: LinearLayout
     /** Botão "＋ Novo trabalho" e a frase de lista vazia, que fica acima dele. */
     private lateinit var newJobButton: Button
+    private lateinit var newConversationButton: Button
     private lateinit var jobsEmpty: TextView
     /** "Atualizar todos (N)", no título da seção de agentes. */
     private lateinit var updateAllButton: Button
@@ -186,6 +187,7 @@ class HomeActivity : JangadaActivity() {
     private val simpleMode get() = AppSettings(this).simpleMode
     private val storageFlow = HomeStorageFlow(this)
     private val newJobFlow = NewJobFlow(this)
+    private val dataFlow = HomeDataFlow(this, newJobFlow)
     internal var paused = true
     /** Views do bloco Sistema (ver renderSystem). */
     private lateinit var systemTitle: TextView
@@ -197,6 +199,7 @@ class HomeActivity : JangadaActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        dataFlow.restoreState(savedInstanceState)
         linux = LinuxEnv(this)
         if (linux.isDeviceSupported && !linux.isReady) {
             startActivity(Intent(this, SetupActivity::class.java))
@@ -216,6 +219,7 @@ class HomeActivity : JangadaActivity() {
         filterRow = findViewById(R.id.job_filter)
         filterChips = findViewById(R.id.job_filter_chips)
         newJobButton = findViewById(R.id.home_new_job)
+        newConversationButton = findViewById(R.id.home_new_conversation)
         jobsEmpty = findViewById(R.id.home_jobs_empty)
         updateAllButton = findViewById(R.id.update_all)
         memoryBlock = findViewById(R.id.home_memory)
@@ -235,6 +239,8 @@ class HomeActivity : JangadaActivity() {
         systemAlert.setOnClickListener { toggleSystem() }
         renderSystem()
         newJobButton.setOnClickListener { newJobFlow.startNewJob() }
+        newConversationButton.setOnClickListener { newJobFlow.startNewJob(fresh = true) }
+        findViewById<Button>(R.id.home_chat_data).setOnClickListener { dataFlow.show() }
         recipes = AgentCatalog.load(this)
 
         findViewById<Button>(R.id.open_terminal).setOnClickListener { openTerminal() }
@@ -1010,7 +1016,7 @@ class HomeActivity : JangadaActivity() {
     private fun showAgentMenu(recipe: AgentRecipe, installed: Boolean, chatReady: Boolean) {
         val rows = mutableListOf<Sheet.Row>()
         if (chatReady && recipe.hasChat) {
-            rows += Sheet.Row(title = getString(R.string.chat_new)) { openChat(recipe.id, fresh = true) }
+            rows += Sheet.Row(title = getString(R.string.chat_new)) { newJobFlow.chooseJobFolder(recipe, fresh = true) }
             // No Modo Simples o principal é Conversar, e o alternativo é o terminal; no Modo Pro, o contrário.
             val chatFirst = simpleMode
             rows += Sheet.Row(title = getString(if (chatFirst) R.string.agent_terminal else R.string.agent_chat)) {
@@ -1342,11 +1348,14 @@ class HomeActivity : JangadaActivity() {
      * trabalho aberto, a frase fica acima dele (a seção não some).
      */
     private fun renderJobsSection() {
-        val canStart = linux.isReady && newJobFlow.jobAgents().isNotEmpty()
+        val agents = newJobFlow.jobAgents()
+        val ready = linux.isReady
+        val canStart = ready && agents.isNotEmpty()
         val svc = service
         val hasJobs = svc != null && (svc.chats.isNotEmpty() || svc.sessions.isNotEmpty())
         runningTitle.visibility = if (hasJobs || canStart) View.VISIBLE else View.GONE
         newJobButton.visibility = if (canStart) View.VISIBLE else View.GONE
+        newConversationButton.visibility = if (ready && agents.any { it.hasChat }) View.VISIBLE else View.GONE
         // Sem o serviço ainda não se sabe se há trabalho: a frase só aparece depois da conexão.
         jobsEmpty.visibility = if (canStart && svc != null && !hasJobs) View.VISIBLE else View.GONE
     }
@@ -1557,11 +1566,12 @@ class HomeActivity : JangadaActivity() {
     }
 
     /** Abre a tela de chat de um agente; com [folder], a do trabalho dessa pasta (sem ela, a última usada). */
-    internal fun openChat(agentId: String, folder: String? = null, fresh: Boolean = false) {
+    internal fun openChat(agentId: String, folder: String? = null, fresh: Boolean = false, showHistory: Boolean = false) {
         val intent = Intent(this, ChatActivity::class.java).putExtra(ChatActivity.EXTRA_AGENT_ID, agentId)
         if (folder != null) intent.putExtra(ChatActivity.EXTRA_FOLDER, folder)
         // Nova conversa: o chat abre uma conversa nova em vez de continuar a última (ver ChatActivity.EXTRA_NEW).
         if (fresh) intent.putExtra(ChatActivity.EXTRA_NEW, true)
+        if (showHistory) intent.putExtra(ChatActivity.EXTRA_SHOW_HISTORY, true)
         startActivity(intent)
     }
 
@@ -1569,8 +1579,8 @@ class HomeActivity : JangadaActivity() {
      * Abre um trabalho na pasta [folder] com o agente escolhido: no chat quando o agente tem chat,
      * no terminal quando só funciona por lá (ex.: Freebuff).
      */
-    internal fun openJob(recipe: AgentRecipe, folder: String) {
-        if (recipe.hasChat) openChat(recipe.id, folder) else openTerminalJob(recipe, folder)
+    internal fun openJob(recipe: AgentRecipe, folder: String, fresh: Boolean = false) {
+        if (recipe.hasChat) openChat(recipe.id, folder, fresh = fresh) else openTerminalJob(recipe, folder)
     }
 
     /** Abre o agente só-terminal na pasta [folder], voltando para a sessão aberta ali, se já houver. */
@@ -1597,6 +1607,11 @@ class HomeActivity : JangadaActivity() {
             intent.putExtra(MainActivity.EXTRA_NEW_SHELL, true)
         }
         startActivity(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        dataFlow.saveState(outState)
     }
 
     private fun openUrl(url: String) {

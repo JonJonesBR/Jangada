@@ -3,6 +3,8 @@ package io.github.jonjonesbr.jangada.linux
 import io.github.jonjonesbr.jangada.chat.Attachments
 import io.github.jonjonesbr.jangada.chat.ChatHistory
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
@@ -16,12 +18,55 @@ internal object DataRetention {
     private val attachmentPath = "root/${LinuxEnv.WORKSPACE}/${Attachments.DIR}"
     private const val CLAUDE_PROJECTS = "root/.claude/projects"
 
+    data class AttachmentFile(val name: String, val bytes: Long, val modifiedAt: Long) {
+        val guestPath: String get() = "/$attachmentPath/$name"
+    }
+
+    fun listAttachments(rootfs: File): List<AttachmentFile> =
+        directory(rootfs, attachmentPath)?.listFiles().orEmpty()
+            .mapNotNull { attachmentFile(it) }
+            .sortedByDescending { it.bytes }
+
+    fun openAttachment(rootfs: File, entry: AttachmentFile): InputStream {
+        val file = findAttachment(rootfs, entry) ?: throw IOException("Attachment changed or disappeared")
+        return Files.newInputStream(file.toPath(), NOFOLLOW_LINKS)
+    }
+
+    fun deleteAttachments(
+        rootfs: File,
+        files: List<AttachmentFile>,
+        protectedAttachments: Set<String>,
+        cancelled: () -> Boolean,
+    ): Long {
+        var deleted = 0L
+        for (entry in files) {
+            if (cancelled()) break
+            if (entry.guestPath in protectedAttachments) continue
+            val file = findAttachment(rootfs, entry) ?: continue
+            if (cancelled()) break
+            if (runCatching { Files.deleteIfExists(file.toPath()) }.getOrDefault(false)) deleted++
+        }
+        return deleted
+    }
+
+    private fun findAttachment(rootfs: File, entry: AttachmentFile): File? {
+        if (entry.name.isEmpty() || '/' in entry.name) return null
+        val file = directory(rootfs, attachmentPath)?.resolve(entry.name) ?: return null
+        return file.takeIf { attachmentFile(it) == entry }
+    }
+
+    private fun attachmentFile(file: File): AttachmentFile? = runCatching {
+        val attrs = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+        if (attrs.isRegularFile) AttachmentFile(file.name, attrs.size(), attrs.lastModifiedTime().toMillis()) else null
+    }.getOrNull()
+
     fun clean(
         rootfs: File,
         now: Long,
         attachmentDays: Int,
         claudeDays: Int,
         protectedAttachments: Set<String>,
+        onClaudeDeleted: (String) -> Unit = {},
         cancelled: () -> Boolean,
     ) {
         if (attachmentDays > 0 && !cancelled()) {
@@ -53,7 +98,7 @@ internal object DataRetention {
                     if (oldTree(dir.resolve(id).toPath(), cutoff, cancelled) &&
                         directory(rootfs, relative) != null && oldFile(file, cutoff) && !cancelled()
                     ) {
-                        ChatHistory.deleteIn(dir, id, canDelete = { !cancelled() })
+                        if (ChatHistory.deleteIn(dir, id, canDelete = { !cancelled() })) onClaudeDeleted(id)
                     }
                 }
             }

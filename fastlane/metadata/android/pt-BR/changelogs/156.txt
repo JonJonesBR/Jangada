@@ -1,0 +1,5 @@
+- Inicie uma conversa nova escolhendo o agente e o projeto.
+- Retome conversas antigas, exclua sessões nos agentes compatíveis e salve ou apague anexos locais.
+- Gerencie projetos, pastas e arquivos de texto pelo app.
+- Edite, apague ou restaure mensagens individuais no histórico do Jangada e nas novas exportações. O agente mantém o contexto original.
+- Configure a limpeza de dados antigos e abra PRs ou MRs pelo app.

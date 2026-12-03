@@ -1,7 +1,10 @@
 # Novidades
 
-## Em desenvolvimento
+## 1.42.0
 
+- Tela inicial: comece uma nova conversa escolhendo o agente e o projeto. Use **Conversas e anexos** para retomar uma conversa antiga, excluir sessões quando o agente oferece essa opção e salvar ou excluir anexos locais.
+- Projetos: abra conversas e históricos por projeto. Crie, renomeie e exclua arquivos e pastas e edite arquivos de texto pelo app.
+- Mensagens: edite ou apague mensagens individuais na visualização e nas novas exportações. O agente retoma a conversa com seu próprio histórico. O menu do chat permite restaurar as mensagens originais.
 - Linux: prazos opcionais para excluir anexos antigos e conversas do Claude Code, desligados por padrão.
 - Mudanças e cópias isoladas: envie a branch e abra um PR no GitHub ou MR no GitLab pelo app.
 

@@ -40,6 +40,7 @@ import io.github.jonjonesbr.jangada.chat.CheapLimits
 import io.github.jonjonesbr.jangada.chat.ChildAgents
 import io.github.jonjonesbr.jangada.chat.Conciseness
 import io.github.jonjonesbr.jangada.chat.LimitWindow
+import io.github.jonjonesbr.jangada.chat.LocalMessageEdits
 import io.github.jonjonesbr.jangada.chat.OpenCodeEconomy
 import io.github.jonjonesbr.jangada.chat.formatLimitReset
 import io.github.jonjonesbr.jangada.chat.limitKindName
@@ -1187,6 +1188,30 @@ class TerminalService : Service() {
     private var closingChatCount = 0
     private val finishingTerminals = mutableSetOf<String>()
 
+    private fun canCleanStoredData() =
+        !hasWork() && busyFolders.isEmpty() && retentionCancellation == null &&
+            closingChatCount == 0 && finishingTerminals.isEmpty() && callServer?.hasActiveCall != true
+
+    /** Remove só os anexos selecionados e preserva os que estiverem em rascunhos. */
+    internal fun deleteAttachments(files: List<DataRetention.AttachmentFile>, done: (Long) -> Unit): Boolean {
+        if (!canCleanStoredData()) return false
+        val cancelled = AtomicBoolean(false)
+        val started = runCleanup(
+            work = { linux ->
+                val protected = ChatDrafts(this).pendingAttachmentPaths()
+                DataRetention.deleteAttachments(linux.rootfs, files, protected) {
+                    cancelled.get() || callServer?.hasActiveCall == true
+                }
+            },
+            done = { deleted ->
+                retentionCancellation = null
+                done(deleted)
+            },
+        )
+        if (started) retentionCancellation = cancelled
+        return started
+    }
+
     /** Validade de dados, independente da limpeza de caches. Nunca começa com um trabalho aberto. */
     private fun maybeExpireData() {
         val settings = AppSettings(this)
@@ -1196,9 +1221,7 @@ class TerminalService : Service() {
         val now = System.currentTimeMillis()
         val last = settings.lastAutoRetentionAt
         if (last in 1..now && now - last < AUTO_CLEAN_INTERVAL_MS) return
-        if (hasWork() || busyFolders.isNotEmpty() || retentionCancellation != null ||
-            closingChatCount > 0 || finishingTerminals.isNotEmpty() || callServer?.hasActiveCall == true
-        ) return
+        if (!canCleanStoredData()) return
         if (!runCatching { LinuxEnv(this).isReady }.getOrDefault(false)) return
 
         val cancelled = AtomicBoolean(false)
@@ -1210,7 +1233,11 @@ class TerminalService : Service() {
         val started = runCleanup(
             work = { linux ->
                 val protected = if (attachmentDays > 0) ChatDrafts(this).pendingAttachmentPaths() else emptySet()
-                DataRetention.clean(linux.rootfs, now, attachmentDays, claudeDays, protected) { !canExpire() }
+                val edits = LocalMessageEdits(this)
+                DataRetention.clean(
+                    linux.rootfs, now, attachmentDays, claudeDays, protected,
+                    onClaudeDeleted = { edits.removeConversations(CLAUDE, listOf(it)) },
+                ) { !canExpire() }
                 0L
             },
             done = {

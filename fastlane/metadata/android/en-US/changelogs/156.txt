@@ -1,0 +1,5 @@
+- Start a new conversation by choosing an agent and a project.
+- Resume older conversations, delete sessions on supported agents, and save or delete local attachments.
+- Manage projects, folders, and text files from the app.
+- Edit, delete, or restore individual messages in Jangada's history and new exports. The agent keeps its original context.
+- Set up automatic cleanup and open pull or merge requests from the app.
