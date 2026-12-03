@@ -9,6 +9,7 @@ import {
   scalesMatch,
   sleepLabel,
 } from "./logic.mjs";
+import { renderProjectFiles } from "./project-files.mjs";
 
 export function openModal(ctx, title, renderFn) {
   const { modalTitle, modalBody, modalBackdrop } = ctx.dom;
@@ -26,6 +27,7 @@ export function closeModal(ctx) {
   }
   state.catalogHadRunning = false;
   dom.modalBackdrop.classList.add("hidden");
+  dom.modalBody.replaceChildren();
 }
 
 // Download por formulário GET num iframe oculto: se o servidor recusar (409 JSON), a página
@@ -195,7 +197,7 @@ export function showContextModal(ctx, chat) {
 }
 
 export function renderCatalogInto(ctx, body, data) {
-  const { dom, state, i18n, client } = ctx;
+  const { state, i18n, client } = ctx;
   const { tr } = i18n;
   body.innerHTML = "";
   const agents = data.agents || [];
@@ -222,8 +224,6 @@ export function renderCatalogInto(ctx, body, data) {
       noteHtml = `<div class="muted small-text">${escapeHtml(a.taskLine)}</div>`;
     } else if (a.taskState === "FAILED") {
       noteHtml = `<div class="small-text" style="color:var(--coral)">${tr("Falhou", "Failed")}${a.taskLine ? `: ${escapeHtml(a.taskLine)}` : ""}</div>`;
-    } else if (a.taskState === "OK" && a.taskAction === "update") {
-      noteHtml = `<div class="small-text" style="color:var(--teal)">${tr("Atualizado nesta sessão.", "Updated in this session.")}</div>`;
     } else if (a.taskState === "OK" && a.taskAction === "install") {
       noteHtml = `<div class="small-text" style="color:var(--teal)">${tr("Instalado nesta sessão.", "Installed in this session.")}</div>`;
     }
@@ -234,6 +234,7 @@ export function renderCatalogInto(ctx, body, data) {
         <span class="state-pill ${pillCls}">${statusLabel}</span>
       </div>
       <div class="muted small-text">${escapeHtml(a.description || "")}</div>
+      ${a.installed && a.installedVersion ? `<div class="muted small-text">${tr("Versão instalada", "Installed version")} ${escapeHtml(a.installedVersion)}</div>` : ""}
       ${noteHtml}
     `;
     if (a.limits && a.limits.windows && a.limits.windows.length > 0) {
@@ -253,21 +254,29 @@ export function renderCatalogInto(ctx, body, data) {
         if (action === "uninstall" && !confirm(tr(`Desinstalar ${a.name}? Os chats abertos dele serão fechados; suas pastas e conversas continuam salvas.`, `Uninstall ${a.name}? Its open chats will be closed; your folders and conversations remain saved.`))) {
           return;
         }
-        await client.api("/api/agents/task", {
-          method: "POST",
-          body: JSON.stringify({ agentId: a.id, action }),
-        });
-        refreshCatalogModal(ctx);
+        b.disabled = true;
+        try {
+          const result = await client.apiJson("/api/agents/task", {
+            method: "POST",
+            body: JSON.stringify({ agentId: a.id, action }),
+          });
+          if (!result.ok) throw new Error(result.error);
+          await refreshCatalogModal(ctx, body);
+        } catch (err) {
+          if (err.message !== "unauthorized") alert(tr("Não foi possível executar a ação.", "Could not run the action."));
+        } finally {
+          b.disabled = false;
+        }
       };
       actions.appendChild(b);
     };
     if (a.taskState === "RUNNING" || a.queued) {
       addBtn(tr("Cancelar", "Cancel"), "cancel", "btn danger small");
     } else if (a.installed) {
-      if (a.taskState === "OK" && a.taskAction === "update") {
-        addBtn(tr("Reinstalar", "Reinstall"), "update", "btn ghost small");
+      if (a.updateVersion) {
+        addBtn(tr(`Atualizar para ${a.updateVersion}`, `Update to ${a.updateVersion}`), "update");
       } else {
-        addBtn(tr("Atualizar", "Update"), "update");
+        addBtn(tr("Reinstalar", "Reinstall"), "install", "btn ghost small");
       }
       addBtn(tr("Desinstalar", "Uninstall"), "uninstall", "btn danger small");
     } else {
@@ -281,34 +290,30 @@ export function renderCatalogInto(ctx, body, data) {
     clearTimeout(state.catalogTimer);
     state.catalogTimer = null;
   }
-  if (anyRunning && !dom.modalBackdrop.classList.contains("hidden")) {
-    state.catalogTimer = setTimeout(() => refreshCatalogModal(ctx), 2000);
+  if ((anyRunning || data.checkingVersions) && body.isConnected) {
+    state.catalogTimer = setTimeout(() => refreshCatalogModal(ctx, body), 2000);
   }
 }
 
-export async function refreshCatalogModal(ctx) {
-  const { dom, i18n, client } = ctx;
-  const { tr } = i18n;
-  if (dom.modalBackdrop.classList.contains("hidden")) return;
+async function refreshCatalogModal(ctx, view) {
+  const { i18n: { tr }, client } = ctx;
+  if (!view.isConnected) return;
   try {
-    const res = await client.api("/api/agents/catalog");
-    const data = await res.json();
-    if (!dom.modalBackdrop.classList.contains("hidden")) {
-      renderCatalogInto(ctx, dom.modalBody, data);
-    }
+    const data = await client.apiJson("/api/agents/catalog");
+    if (view.isConnected) renderCatalogInto(ctx, view, data);
   } catch {
-    dom.modalBody.innerHTML = `<div class="muted">${tr("Erro ao carregar catálogo.", "Error loading catalog.")}</div>`;
+    if (view.isConnected) view.textContent = tr("Erro ao carregar catálogo.", "Error loading catalog.");
   }
 }
 
 export async function showCatalogModal(ctx) {
-  const { state, i18n } = ctx;
-  const { tr } = i18n;
+  const { state, i18n: { tr } } = ctx;
   state.catalogHadRunning = false;
-  openModal(ctx, tr("Agentes & Quotas", "Agents & Quotas"), (body) => {
-    body.innerHTML = `<div class="muted">${tr("Carregando catálogo…", "Loading catalog…")}</div>`;
-  });
-  await refreshCatalogModal(ctx);
+  const view = document.createElement("div");
+  view.className = "list-stack";
+  view.textContent = tr("Carregando catálogo…", "Loading catalog…");
+  openModal(ctx, tr("Agentes & Quotas", "Agents & Quotas"), (body) => body.appendChild(view));
+  await refreshCatalogModal(ctx, view);
 }
 
 export function renderSettingsBody(ctx, cfg) {
@@ -324,10 +329,14 @@ export function renderSettingsBody(ctx, cfg) {
 
   const savePatch = async (patch) => {
     statusLine.textContent = tr("Salvando…", "Saving…");
-    const r = await client.api("/api/settings", { method: "POST", body: JSON.stringify(patch) });
-    const updated = await r.json();
-    statusLine.textContent = tr("Salvo!", "Saved!");
-    return updated;
+    try {
+      const updated = await client.apiJson("/api/settings", { method: "POST", body: JSON.stringify(patch) });
+      statusLine.textContent = tr("Salvo!", "Saved!");
+      return updated;
+    } catch {
+      statusLine.textContent = tr("Não foi possível salvar.", "Could not save.");
+      return null;
+    }
   };
 
   const addGroup = (title) => {
@@ -360,13 +369,17 @@ export function renderSettingsBody(ctx, cfg) {
       if (selected) o.selected = true;
       sel.appendChild(o);
     }
-    sel.addEventListener("change", () => {
-      const raw = sel.value;
-      const parsed = (key === "maxAgents" || key === "sleepAfterMinutes" || key === "chatStallSeconds")
-        ? Number(raw)
-        : key === "chatTextScale" ? parseFloat(raw) : raw;
-      savePatch({ [key]: parsed });
+    let savedValue = sel.value;
+    sel.addEventListener("change", async () => {
+      const selected = options.find(([value]) => String(value) === sel.value);
+      if (!selected) return;
+      sel.disabled = true;
+      const updated = await savePatch({ [key]: selected[0] });
+      if (updated) savedValue = sel.value;
+      else sel.value = savedValue;
+      sel.disabled = false;
     });
+    sel.setAttribute("aria-label", label);
     row.innerHTML = `<span>${escapeHtml(label)}</span>`;
     row.appendChild(sel);
     group.appendChild(row);
@@ -423,6 +436,23 @@ export function renderSettingsBody(ctx, cfg) {
   ]);
   addToggle(gChat, tr("Dicas de memória para agentes", "Memory tips for agents"), "agentMemoryTips", cfg.agentMemoryTips);
   addToggle(gChat, tr("Limpeza automática de caches", "Automatic cache cleanup"), "autoClean", cfg.autoClean);
+
+  if (cfg.retentionDaysOptions?.length) {
+    const retention = addGroup(tr("Retenção de dados", "Data retention"));
+    const periods = cfg.retentionDaysOptions.map((days) => [
+      days,
+      days === 0 ? tr("Desligada", "Off") : tr(`${days} dias`, `${days} days`),
+    ]);
+    addSelect(retention, tr("Anexos", "Attachments"), "attachmentRetentionDays", cfg.attachmentRetentionDays, periods);
+    addSelect(retention, tr("Conversas do Claude Code", "Claude Code conversations"), "claudeRetentionDays", cfg.claudeRetentionDays, periods);
+    const hint = document.createElement("div");
+    hint.className = "muted small-text";
+    hint.textContent = tr(
+      "O celular exclui permanentemente os itens que ultrapassam o prazo quando estiver ocioso e preserva os anexos de rascunhos.",
+      "The phone permanently deletes items older than the selected period when idle and keeps attachments saved in drafts.",
+    );
+    retention.appendChild(hint);
+  }
 
   const gEconomy = addGroup(tr("Economia & Agentes", "Economy & Agents"));
   addSelect(gEconomy, tr("Economia do OpenCode", "OpenCode Economy"), "openCodeEconomy", cfg.openCodeEconomy, [
@@ -703,12 +733,14 @@ export function renderSystemBody(ctx, info) {
     <div class="setting-row"><span>${tr("Espaço no celular", "Phone storage")}</span><strong>${diskText}</strong></div>
     <div class="catalog-actions">
       <button id="sys-measure-btn" type="button" class="btn small">${tr("Analisar espaço do Linux", "Analyze Linux space")}</button>
+      <button id="sys-attachments-btn" type="button" class="btn small">${tr("Gerenciar anexos", "Manage attachments")}</button>
       <button id="sys-clean-btn" type="button" class="btn primary small">${tr("Limpar caches", "Clear caches")}</button>
     </div>
     <div id="sys-storage-out" class="muted small-text"></div>
   `;
   body.appendChild(gDisk);
 
+  gDisk.querySelector("#sys-attachments-btn").onclick = () => showAttachmentsModal(ctx);
   const storageOut = gDisk.querySelector("#sys-storage-out");
   gDisk.querySelector("#sys-measure-btn").onclick = async () => {
     storageOut.textContent = tr("Calculando espaço do Linux…", "Measuring Linux space…");
@@ -732,19 +764,61 @@ export function renderSystemBody(ctx, info) {
       : tr(`Não foi possível limpar agora (${d.error || "ocupado"}).`, `Could not clean right now (${d.error || "busy"}).`);
   };
 
+  const projects = document.createElement("button");
+  projects.type = "button";
+  projects.className = "btn small";
+  projects.textContent = tr("Projetos", "Projects");
+  projects.onclick = () => showProjectsModal(ctx);
+  body.appendChild(projects);
+}
+
+export function showProjectsModal(ctx) {
+  const { client, dom, i18n } = ctx;
+  const { tr } = i18n;
+  openModal(ctx, tr("Projetos", "Projects"), (body) => {
+    const view = document.createElement("div");
+    body.appendChild(view);
+    const isOpen = () => body.contains(view) && !dom.modalBackdrop.classList.contains("hidden");
+    async function load() {
+      if (!isOpen()) return;
+      view.textContent = tr("Carregando projetos…", "Loading projects…");
+      try {
+        const { projects } = await client.apiJson("/api/projects");
+        if (isOpen()) renderProjects(ctx, projects, view, load);
+      } catch {
+        view.textContent = tr("Não foi possível carregar os projetos.", "Could not load projects.");
+      }
+    }
+    // openModal torna o modal visível depois de montar seu conteúdo.
+    queueMicrotask(load);
+  });
+}
+
+function renderProjects(ctx, projects, view, refresh) {
+  const { i18n, client } = ctx;
+  const { tr } = i18n;
+  view.replaceChildren();
   const gProj = document.createElement("div");
   gProj.className = "settings-group";
+  const refreshList = () => {
+    if (view.contains(gProj)) refresh();
+  };
   gProj.innerHTML = `<div class="section-title">${tr("Projetos (~/projetos)", "Projects (~/projetos)")}</div>`;
-  const projects = info.projects || [];
   if (projects.length === 0) {
     gProj.insertAdjacentHTML("beforeend", `<div class="muted small-text">${tr("Nenhum projeto criado.", "No projects created.")}</div>`);
   } else {
     for (const p of projects) {
       const row = document.createElement("div");
-      row.className = "setting-row";
+      row.className = "catalog-card project-entry";
       row.innerHTML = `<div><strong>${escapeHtml(p.name)}</strong>${p.branch ? ` <span class="muted small-text">(${escapeHtml(p.branch)})</span>` : ""}</div>`;
       const btns = document.createElement("div");
-      btns.className = "chat-row-actions";
+      btns.className = "catalog-actions";
+      const filesBtn = document.createElement("button");
+      filesBtn.type = "button";
+      filesBtn.className = "btn primary small";
+      filesBtn.textContent = tr("Arquivos", "Files");
+      filesBtn.onclick = () => renderProjectFiles(ctx, view, p.name, refresh);
+      btns.appendChild(filesBtn);
       if (p.branch && !p.worktreeOf) {
         const wtBtn = document.createElement("button");
         wtBtn.type = "button";
@@ -760,7 +834,7 @@ export function renderSystemBody(ctx, info) {
           const d = await r.json();
           if (d.ok) {
             await ctx.loadMetadata();
-            showSystemModal(ctx);
+            refreshList();
           } else {
             alert(`${tr("Não foi possível criar worktree", "Could not create worktree")}: ${d.output || d.error || tr("erro", "error")}`);
           }
@@ -780,7 +854,7 @@ export function renderSystemBody(ctx, info) {
         });
         const d = await r.json();
         if (d.ok) {
-          setTimeout(() => { ctx.loadMetadata(); showSystemModal(ctx); }, 2500);
+          setTimeout(() => { ctx.loadMetadata(); refreshList(); }, 2500);
         } else {
           alert(tr("Não foi possível duplicar agora.", "Could not duplicate right now."));
         }
@@ -800,7 +874,7 @@ export function renderSystemBody(ctx, info) {
         const d = await r.json();
         if (d.ok) {
           await ctx.loadMetadata();
-          showSystemModal(ctx);
+          refreshList();
         } else {
           alert(tr(`Não foi possível renomear (${d.status || d.error || "erro"}).`, `Could not rename (${d.status || d.error || "error"}).`));
         }
@@ -818,7 +892,7 @@ export function renderSystemBody(ctx, info) {
         const d = await r.json();
         if (d.ok) {
           await ctx.loadMetadata();
-          showSystemModal(ctx);
+          refreshList();
         } else {
           alert(`${tr("Erro ao excluir", "Error deleting")}: ${d.output || d.error || tr("falha", "failed")}`);
         }
@@ -829,7 +903,49 @@ export function renderSystemBody(ctx, info) {
       gProj.appendChild(row);
     }
   }
-  body.appendChild(gProj);
+  view.appendChild(gProj);
+}
+
+async function showAttachmentsModal(ctx) {
+  const { client, i18n: { tr } } = ctx;
+  const view = document.createElement("div");
+  view.className = "list-stack";
+  view.textContent = tr("Carregando anexos…", "Loading attachments…");
+  openModal(ctx, tr("Anexos armazenados", "Stored attachments"), (body) => body.appendChild(view));
+  try {
+    const data = await client.apiJson("/api/attachments");
+    if (!view.isConnected) return;
+    view.textContent = data.attachments.length
+      ? tr("Feche os trabalhos e terminais antes de excluir arquivos.", "Close jobs and terminals before deleting files.")
+      : tr("Nenhum anexo armazenado.", "No stored attachments.");
+    for (const file of data.attachments) {
+      const row = document.createElement("div");
+      row.className = "catalog-card setting-row";
+      const name = document.createElement("span");
+      name.className = "project-entry";
+      name.textContent = `${file.name} · ${formatBytes(file.bytes)}`;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "btn danger small";
+      remove.textContent = tr("Excluir", "Delete");
+      remove.setAttribute("aria-label", tr(`Excluir anexo ${file.name}`, `Delete attachment ${file.name}`));
+      remove.onclick = async () => {
+        if (!confirm(tr(`Excluir "${file.name}" do celular?`, `Delete "${file.name}" from the phone?`))) return;
+        remove.disabled = true;
+        try {
+          await client.apiJson("/api/attachments/delete", { method: "POST", body: JSON.stringify(file) });
+          if (view.isConnected) await showAttachmentsModal(ctx);
+        } catch (err) {
+          if (err.message !== "unauthorized") alert(tr("Não foi possível excluir o anexo. Ele pode estar em uso, em um rascunho ou já ter sido removido.", "Could not delete the attachment. It may be in use, in a draft, or already removed."));
+          remove.disabled = false;
+        }
+      };
+      row.append(name, remove);
+      view.appendChild(row);
+    }
+  } catch {
+    if (view.isConnected) view.textContent = tr("Erro ao carregar anexos.", "Error loading attachments.");
+  }
 }
 
 export async function showSystemModal(ctx) {

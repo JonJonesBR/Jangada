@@ -30,8 +30,10 @@ import kotlin.concurrent.thread
 interface LanBridge {
     fun snapshot(): JSONObject
     fun listProjects(): JSONArray
+    fun projectFiles(request: JSONObject): JSONObject
     fun listAgents(): JSONArray
     fun listHistory(agentId: String, folder: String, query: String? = null): JSONArray
+    fun exportHistory(agentId: String, folder: String, id: String, title: String): Pair<String, String>?
     fun openChat(agentId: String, folder: String, resume: String? = null, restart: Boolean = false): JSONObject
     fun closeChat(key: String): Boolean
     fun sleepChat(key: String): Boolean
@@ -39,6 +41,8 @@ interface LanBridge {
     fun cloneProject(url: String, folder: String): JSONObject
     fun sendMessage(key: String, text: String, attachments: List<JSONObject> = emptyList()): Boolean
     fun uploadAttachment(name: String, mimeType: String, bytes: ByteArray): JSONObject
+    fun listAttachments(): JSONArray
+    fun deleteAttachment(name: String, bytes: Long, modifiedAt: Long): Boolean
     fun stopChat(key: String): Boolean
     fun answerPermission(key: String, requestId: String, optionId: String?, answers: Map<String, String>?): Boolean
     fun setMode(key: String, modeId: String): Boolean
@@ -344,7 +348,7 @@ class LanServer(
             val input = socket.getInputStream()
             val out = socket.getOutputStream()
             val req = try {
-                LanHttp.parseRequest(input, deferBody = setOf(RESTORE_PATH, ATTACHMENTS_PATH))
+                LanHttp.parseRequest(input, deferBody = DEFERRED_BODY_PATHS)
             } catch (_: LanHttp.PayloadTooLargeException) {
                 LanHttp.writeJson(out, 413, "Payload Too Large", JSONObject().put("error", "payload_too_large"))
                 return
@@ -551,6 +555,21 @@ class LanServer(
             req.method == "GET" && req.path == "/api/projects" -> {
                 LanHttp.writeJson(out, 200, "OK", JSONObject().put("projects", bridge.listProjects()))
             }
+            req.method == "POST" && req.path == LanHttp.PROJECT_FILES_PATH -> {
+                if (req.bodyLength > LanHttp.PROJECT_FILES_MAX_BODY) {
+                    LanHttp.writeJson(out, 413, "Payload Too Large", JSONObject().put("error", "payload_too_large"))
+                    return false
+                }
+                val bytes = LanHttp.readBody(input, req.bodyLength, LanHttp.PROJECT_FILES_MAX_BODY)
+                val json = parseBodyJson(bytes) ?: return badRequest(out)
+                val result = bridge.projectFiles(json)
+                when (result.optString("error")) {
+                    "" -> LanHttp.writeJson(out, 200, "OK", result)
+                    "bad_request" -> LanHttp.writeJson(out, 400, "Bad Request", result)
+                    "payload_too_large" -> LanHttp.writeJson(out, 413, "Payload Too Large", result)
+                    else -> LanHttp.writeJson(out, 409, "Conflict", result)
+                }
+            }
             req.method == "GET" && req.path == "/api/agents" -> {
                 LanHttp.writeJson(out, 200, "OK", JSONObject().put("agents", bridge.listAgents()))
             }
@@ -559,6 +578,29 @@ class LanServer(
                 val folder = req.query["folder"].orEmpty()
                 val q = req.query["q"]?.trim()?.takeIf { it.isNotEmpty() }
                 LanHttp.writeJson(out, 200, "OK", JSONObject().put("conversations", bridge.listHistory(agentId, folder, q)))
+            }
+            req.method == "POST" && req.path == "/api/history/export" -> {
+                val json = parseBodyJson(req) ?: return badRequest(out)
+                val agentId = json.optString("agentId", "")
+                val folder = json.optString("folder", "")
+                val id = json.optString("id", "")
+                if (agentId.isEmpty() || id.isEmpty()) return badRequest(out)
+                val title = json.optString("title", "")
+                val exported = bridge.exportHistory(agentId, folder, id, title)
+                if (exported == null) {
+                    LanHttp.writeJson(out, 404, "Not Found", JSONObject().put("error", "history_not_found"))
+                } else {
+                    val (filename, md) = exported
+                    val safeFile = filename.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    LanHttp.writeResponse(
+                        out,
+                        200,
+                        "OK",
+                        "text/markdown; charset=utf-8",
+                        md.toByteArray(Charsets.UTF_8),
+                        mapOf("Content-Disposition" to "attachment; filename=\"$safeFile\""),
+                    )
+                }
             }
             req.method == "POST" && req.path == "/api/chats/close" -> {
                 val json = parseBodyJson(req) ?: return badRequest(out)
@@ -596,6 +638,17 @@ class LanServer(
                 val result = bridge.openChat(agentId, folder, resume, restart)
                 val status = if (result.optBoolean("ok", true)) 200 else 409
                 LanHttp.writeJson(out, status, if (status == 200) "OK" else "Conflict", result)
+            }
+            req.method == "GET" && req.path == ATTACHMENTS_PATH -> {
+                LanHttp.writeJson(out, 200, "OK", JSONObject().put("attachments", bridge.listAttachments()))
+            }
+            req.method == "POST" && req.path == "/api/attachments/delete" -> {
+                val json = parseBodyJson(req) ?: return badRequest(out)
+                val name = json.optString("name")
+                val bytes = json.optLong("bytes", -1)
+                val modifiedAt = json.optLong("modifiedAt", -1)
+                if (name.isBlank() || '/' in name || bytes < 0 || modifiedAt < 0) return badRequest(out)
+                writeActionResult(out, bridge.deleteAttachment(name, bytes, modifiedAt))
             }
             req.method == "POST" && req.path == ATTACHMENTS_PATH -> {
                 if (req.bodyLength <= 0) return badRequest(out)
@@ -923,9 +976,11 @@ class LanServer(
         return false
     }
 
-    private fun parseBodyJson(req: LanHttp.HttpRequest): JSONObject? {
-        if (req.body.isEmpty()) return null
-        return runCatching { JSONObject(String(req.body, Charsets.UTF_8)) }.getOrNull()
+    private fun parseBodyJson(req: LanHttp.HttpRequest): JSONObject? = parseBodyJson(req.body)
+
+    private fun parseBodyJson(body: ByteArray): JSONObject? {
+        if (body.isEmpty()) return null
+        return runCatching { JSONObject(String(body, Charsets.UTF_8)) }.getOrNull()
     }
 
     private fun badRequest(out: OutputStream): Boolean {
@@ -972,6 +1027,7 @@ class LanServer(
         private const val PING_SEC = 15L
         private const val RESTORE_PATH = "/api/backup/restore"
         private const val ATTACHMENTS_PATH = "/api/attachments"
+        private val DEFERRED_BODY_PATHS = setOf(RESTORE_PATH, ATTACHMENTS_PATH, LanHttp.PROJECT_FILES_PATH)
         private const val BACKUP_STALL_NS = 120_000L * 1_000_000
         private const val BACKUP_WATCH_TICK_MS = 5_000L
 
@@ -984,6 +1040,7 @@ class LanServer(
             "/api.mjs" to ("web/api.mjs" to "application/javascript; charset=utf-8"),
             "/chat.mjs" to ("web/chat.mjs" to "application/javascript; charset=utf-8"),
             "/panels.mjs" to ("web/panels.mjs" to "application/javascript; charset=utf-8"),
+            "/project-files.mjs" to ("web/project-files.mjs" to "application/javascript; charset=utf-8"),
             "/modals.mjs" to ("web/modals.mjs" to "application/javascript; charset=utf-8"),
         )
 

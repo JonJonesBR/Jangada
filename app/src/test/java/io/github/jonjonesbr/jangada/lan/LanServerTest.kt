@@ -1,12 +1,15 @@
 package io.github.jonjonesbr.jangada.lan
 
+import io.github.jonjonesbr.jangada.linux.ProjectFiles
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
@@ -20,6 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 class LanServerTest {
+    @get:Rule val tmp = TemporaryFolder()
 
     private class FakeBridge : LanBridge {
         val messages = CopyOnWriteArrayList<Pair<String, String>>()
@@ -52,6 +56,9 @@ class LanServerTest {
             )
         }
 
+        var files: ProjectFiles? = null
+        override fun projectFiles(request: JSONObject): JSONObject =
+            runProjectFileOperation(checkNotNull(files), request) { it() }
         override fun listProjects(): JSONArray = JSONArray().put(JSONObject().put("name", "demo"))
         override fun listAgents(): JSONArray = JSONArray().put(JSONObject().put("id", "claude-code").put("name", "Claude Code"))
         override fun listHistory(agentId: String, folder: String, query: String?): JSONArray =
@@ -85,6 +92,17 @@ class LanServerTest {
                 .put("isImage", mimeType.startsWith("image/"))
         }
 
+        var storedAttachment: Triple<String, Long, Long>? = null
+        override fun listAttachments(): JSONArray = JSONArray().apply {
+            storedAttachment?.let { (name, bytes, modifiedAt) ->
+                put(JSONObject().put("name", name).put("bytes", bytes).put("modifiedAt", modifiedAt))
+            }
+        }
+        override fun deleteAttachment(name: String, bytes: Long, modifiedAt: Long): Boolean {
+            if (storedAttachment != Triple(name, bytes, modifiedAt)) return false
+            storedAttachment = null
+            return true
+        }
         override fun stopChat(key: String): Boolean = true
 
         override fun answerPermission(
@@ -177,6 +195,11 @@ class LanServerTest {
         override fun renameProject(oldName: String, newName: String): JSONObject = JSONObject().put("ok", true).put("status", "OK")
         override fun deleteProject(name: String): JSONObject = JSONObject().put("ok", true)
         override fun exportChat(key: String): Pair<String, String>? = "chat.md" to "# Chat\n\nOi"
+        var exportHistoryCall: List<String>? = null
+        override fun exportHistory(agentId: String, folder: String, id: String, title: String): Pair<String, String>? {
+            exportHistoryCall = listOf(agentId, folder, id, title)
+            return "Conversa.md" to "# $title\n\n**Você:** oi\n"
+        }
         override fun deleteHistory(agentId: String, folder: String, conversationId: String): Boolean = true
         override fun createWorktree(repo: String, name: String): JSONObject = JSONObject().put("ok", true).put("folder", "$repo--$name")
         override fun copyProject(source: String, target: String): JSONObject = JSONObject().put("ok", true).put("folder", target)
@@ -416,6 +439,38 @@ class LanServerTest {
             outputStream.use { it.write("""{"folder":"demo","action":"rebase"}""".toByteArray()) }
         }
         assertEquals(400, badSync.responseCode)
+    }
+
+    @Test
+    fun listaAnexosEExcluiSomenteAEntradaSelecionada() {
+        val bridge = FakeBridge().apply { storedAttachment = Triple("print.png", 4L, 123L) }
+        val srv = LanServer(bridge, preferredPort = 0, bindAddress = InetAddress.getByName("127.0.0.1"))
+        server = srv
+        val base = "http://127.0.0.1:${srv.start()}"
+        val auth = (URL("$base/api/auth").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            outputStream.use { it.write("""{"pin":"${srv.auth.currentPin()}"}""".toByteArray()) }
+        }
+        val cookie = auth.getHeaderField("Set-Cookie").substringBefore(';')
+        fun list(): JSONArray = (URL("$base/api/attachments").openConnection() as HttpURLConnection).run {
+            setRequestProperty("Cookie", cookie)
+            inputStream.bufferedReader().use { JSONObject(it.readText()).getJSONArray("attachments") }
+        }
+        fun delete(entry: JSONObject): Int = (URL("$base/api/attachments/delete").openConnection() as HttpURLConnection).run {
+            requestMethod = "POST"
+            doOutput = true
+            setRequestProperty("Cookie", cookie)
+            outputStream.use { it.write(entry.toString().toByteArray()) }
+            responseCode
+        }
+
+        val entry = list().getJSONObject(0)
+        assertEquals("print.png", entry.getString("name"))
+        assertEquals(404, delete(JSONObject(entry.toString()).put("modifiedAt", 124)))
+        assertEquals(400, delete(JSONObject(entry.toString()).put("name", "../print.png")))
+        assertEquals(200, delete(entry))
+        assertEquals(0, list().length())
     }
 
     @Test
@@ -719,6 +774,28 @@ class LanServerTest {
         assertEquals(200, expConn.responseCode)
         assertTrue(expConn.inputStream.bufferedReader().readText().contains("# Chat"))
 
+        val histExp = (URL("$base/api/history/export").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            setRequestProperty("Cookie", cookie)
+            setRequestProperty("Content-Type", "application/json")
+            outputStream.use {
+                it.write("""{"agentId":"claude-code","folder":"demo","id":"c1","title":"Conversa"}""".toByteArray())
+            }
+        }
+        assertEquals(200, histExp.responseCode)
+        assertEquals("text/markdown; charset=utf-8", histExp.getHeaderField("Content-Type"))
+        assertTrue(histExp.inputStream.bufferedReader().readText().contains("**Você:** oi"))
+        assertEquals(listOf("claude-code", "demo", "c1", "Conversa"), bridge.exportHistoryCall)
+
+        val missingId = (URL("$base/api/history/export").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            setRequestProperty("Cookie", cookie)
+            outputStream.use { it.write("""{"agentId":"claude-code","folder":"demo"}""".toByteArray()) }
+        }
+        assertEquals(400, missingId.responseCode)
+
         val delHist = (URL("$base/api/history/delete").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
@@ -749,6 +826,63 @@ class LanServerTest {
         }
         assertEquals(200, handoffConn.responseCode)
         assertTrue(handoffConn.inputStream.bufferedReader().readText().contains("Resumo"))
+    }
+
+    @Test
+    fun arquivosDoProjetoExigemSessaoEPreservamEdicaoConcorrente() {
+        val project = tmp.newFolder("root", "projetos", "demo")
+        val note = project.resolve("nota.txt")
+        val original = "\t".repeat(ProjectFiles.MAX_TEXT_BYTES)
+        note.writeText(original)
+        val bridge = FakeBridge().apply { files = ProjectFiles(tmp.root, "demo") }
+        val srv = LanServer(bridge, preferredPort = 0, bindAddress = InetAddress.getByName("127.0.0.1"))
+        server = srv
+        val base = "http://127.0.0.1:${srv.start()}"
+        val route = "$base${LanHttp.PROJECT_FILES_PATH}"
+        fun post(url: String, body: JSONObject, cookie: String? = null): HttpURLConnection =
+            (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 5_000
+                readTimeout = 5_000
+                setRequestProperty("Content-Type", "application/json")
+                if (cookie != null) setRequestProperty("Cookie", cookie)
+                val bytes = body.toString().toByteArray(Charsets.UTF_8)
+                setFixedLengthStreamingMode(bytes.size)
+                outputStream.use { it.write(bytes) }
+            }
+
+        fun request(action: String): JSONObject =
+            JSONObject().put("project", "demo").put("path", JSONArray()).put("action", action)
+
+        val read = request("read").put("name", note.name)
+        val unauthorized = post(route, read)
+        assertEquals(401, unauthorized.responseCode)
+        unauthorized.disconnect()
+        val auth = post("$base/api/auth", JSONObject().put("pin", srv.auth.currentPin()))
+        val cookie = auth.getHeaderField("Set-Cookie").substringBefore(';')
+        auth.disconnect()
+
+        val listed = post(route, request("list").put("page", 0), cookie)
+        assertEquals(200, listed.responseCode)
+        assertTrue(listed.inputStream.bufferedReader().use { it.readText() }.contains(note.name))
+        listed.disconnect()
+
+        val invalid = post(route, read.put("path", JSONArray().put("..")), cookie)
+        assertEquals(400, invalid.responseCode)
+        invalid.disconnect()
+
+        val save = request("save").put("name", note.name).put("original", original).put("text", "editado")
+        val saved = post(route, save, cookie)
+        assertEquals(200, saved.responseCode)
+        saved.disconnect()
+
+        val stale = post(route, save.put("text", "desatualizado"), cookie)
+        assertEquals(409, stale.responseCode)
+        val error = stale.errorStream.bufferedReader().use { JSONObject(it.readText()).getString("error") }
+        assertEquals("file_changed", error)
+        assertEquals("editado", note.readText())
+        stale.disconnect()
     }
 
     @Test

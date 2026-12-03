@@ -14,7 +14,7 @@ internal class ProjectFilesFlow(
     private val activity: ProjectsActivity,
     private val files: ProjectFiles,
     private val project: String,
-    private val canModify: () -> Boolean,
+    private val service: () -> TerminalService?,
     private val onModified: () -> Unit,
 ) {
     private var pending = false
@@ -121,24 +121,27 @@ internal class ProjectFilesFlow(
     }
 
     private fun mutate(folder: List<String>, work: () -> Unit, close: () -> Unit = {}) {
-        if (!canModify()) {
+        if (pending) return
+        val svc = service()
+        if (svc == null || !svc.reserveProjectFiles(project)) {
             toast(R.string.projects_folder_busy)
             return
         }
-        run(work) {
+        run(work, onComplete = { svc.releaseFolder(project) }) {
             close()
             onModified()
             browse(folder)
         }
     }
 
-    private fun <T> run(work: () -> T, done: (T) -> Unit) {
+    private fun <T> run(work: () -> T, onComplete: () -> Unit = {}, done: (T) -> Unit) {
         if (pending) return
         pending = true
         thread(name = "jangada-project-files") {
             val result = runCatching(work)
             activity.runOnUiThread {
                 pending = false
+                onComplete()
                 if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                 result.fold(done) { error ->
                     toast(when (error) {

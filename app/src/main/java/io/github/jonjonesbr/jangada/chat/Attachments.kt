@@ -80,14 +80,14 @@ object Attachments {
 
     /**
      * Refaz um anexo guardado no rascunho, se o arquivo ainda estiver em ~/projetos/anexos. Só aceita
-     * um arquivo direto nessa pasta, sem ".." e sem link (no arquivo nem nas pastas acima). Imagem
+     * um arquivo direto nessa pasta, sem travessia de diretórios nem links (no arquivo nem nas pastas acima). Imagem
      * é reduzida de novo, como no envio. Null se não der. Rodar fora da thread principal.
      */
     fun restore(linux: LinuxEnv, name: String, guestPath: String, mime: String): Attachment? {
         val prefix = "/root/${LinuxEnv.WORKSPACE}/$DIR/"
         if (!guestPath.startsWith(prefix)) return null
         val leaf = guestPath.removePrefix(prefix)
-        if (leaf.isEmpty() || leaf.contains('/') || leaf.contains("..")) return null
+        if (leaf.isEmpty() || leaf == "." || leaf == ".." || '/' in leaf) return null
         val workspace = File(linux.rootfs, "root/${LinuxEnv.WORKSPACE}")
         val dir = File(workspace, DIR)
         for (path in listOf(File(linux.rootfs, "root"), workspace, dir)) {

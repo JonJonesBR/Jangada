@@ -34,6 +34,15 @@ object AgentPrefs {
     fun installedVersions(context: Context): Map<String, String> =
         pairs(prefs(context).getStringSet(KEY_VERSIONS, null)).toMap()
 
+    internal fun invalidateInstalledVersion(context: Context, command: String) {
+        val prefs = prefs(context)
+        val versions = prefs.getStringSet(KEY_VERSIONS, null).orEmpty()
+        prefs.edit()
+            .putStringSet(KEY_VERSIONS, versions.filterNot { it.substringBefore('=') == command }.toSet())
+            .remove(KEY_PROBED_AT)
+            .apply()
+    }
+
     /** Tamanhos guardados na última consulta (comando -> KB). */
     fun installedSizes(context: Context): Map<String, Long> =
         pairs(prefs(context).getStringSet(KEY_SIZES, null))

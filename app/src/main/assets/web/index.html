@@ -55,6 +55,7 @@
 
       <div class="sidebar-nav">
         <button id="catalog-btn" class="btn small" type="button" data-i18n="nav_agents">Agentes</button>
+        <button id="projects-btn" class="btn small" type="button" data-i18n="nav_projects">Projetos</button>
         <button id="system-btn" class="btn small" type="button" data-i18n="nav_system">Sistema</button>
         <button id="settings-btn" class="btn small" type="button" data-i18n="nav_settings">Configurações</button>
       </div>
@@ -97,6 +98,16 @@
           <button id="refresh-history-btn" class="btn ghost tiny" type="button" data-i18n="refresh">Atualizar</button>
         </div>
         <input id="history-search" class="compact-input" type="search" placeholder="Buscar conversas…" data-i18n-placeholder="history_search_placeholder" />
+        <div id="history-actions" class="history-actions hidden">
+          <label class="history-select-all">
+            <input id="history-select-all" type="checkbox" />
+            <span data-i18n="history_select_all">Selecionar todas da lista</span>
+          </label>
+          <div class="history-action-buttons">
+            <button id="history-download" class="btn tiny" type="button" disabled></button>
+            <button id="history-delete" class="btn danger tiny" type="button" disabled></button>
+          </div>
+        </div>
         <div id="history-list" class="list-stack"></div>
       </section>
 

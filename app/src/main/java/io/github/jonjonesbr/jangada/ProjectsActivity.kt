@@ -389,13 +389,7 @@ class ProjectsActivity : JangadaActivity() {
                     activity = this,
                     files = ProjectFiles(linux.rootfs, name),
                     project = name,
-                    canModify = {
-                        service?.let { svc ->
-                            !svc.folderBusy(name) && svc.clones.values.none { task ->
-                                task.state == TerminalService.CloneTask.State.RUNNING && (task.folder == name || task.source == name)
-                            }
-                        } == true
-                    },
+                    service = { service },
                     onModified = { reload() },
                 ).browse()
             },

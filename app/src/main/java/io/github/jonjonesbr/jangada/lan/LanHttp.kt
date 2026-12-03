@@ -28,6 +28,10 @@ object LanHttp {
     private const val DEFAULT_MAX_BODY = 262_144 // 256 KB
     const val UPLOAD_MAX_BODY = 20 * 1024 * 1024 // 20 MB
 
+    internal const val PROJECT_FILES_PATH = "/api/projects/files"
+    // Dois textos UTF-8 podem usar até 6 bytes JSON por byte de texto, além do caminho e dos campos.
+    internal const val PROJECT_FILES_MAX_BODY = 4 * 1024 * 1024
+
     /** Backup de centenas de MB: o corpo fica no socket e é lido em pedaços, nunca inteiro na memória. */
     const val BACKUP_MAX_BODY = 1_500_000_000
 
