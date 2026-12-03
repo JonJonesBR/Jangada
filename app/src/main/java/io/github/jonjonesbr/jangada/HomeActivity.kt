@@ -110,8 +110,10 @@ class HomeActivity : JangadaActivity() {
      */
     internal var installed: Set<String>? = null
     /** Versão instalada por comando. Trocada inteira na thread principal a cada rodada bem-sucedida. */
+    @Volatile
     internal var installedVersions: Map<String, String> = emptyMap()
     /** Espaço ocupado por cada agente instalado, em KB (por comando). Trocado como [installedVersions]. */
+    @Volatile
     private var installedSizes: Map<String, Long> = emptyMap()
     /** Versão mais nova publicada, por id do agente (quando há fonte). Fica no cache do processo. */
     private val latestVersions = LatestVersionCache.versions
@@ -521,9 +523,8 @@ class HomeActivity : JangadaActivity() {
         if (force) probeAgain.set(true)
         val probedAt = AgentPrefs.probedAt(this)
         val slow = probedAt == 0L || System.currentTimeMillis() - probedAt >= PROBE_TTL_MS
-        // Foto do que está na tela: a rodada em segundo plano não lê os campos da interface.
-        val cachedVersions = installedVersions
-        val cachedSizes = installedSizes
+        // Os mapas de versão e tamanho são lidos a cada volta do laço (não aqui), para a rodada
+        // seguinte pegar o que a anterior, ou acknowledgeFinished, acabou de trocar.
         val known = installed
         // O pedido é anotado antes de checar, para não se perder se a rodada atual acabar agora.
         detectAgain.set(true)
@@ -533,7 +534,8 @@ class HomeActivity : JangadaActivity() {
                 detectAgain.set(false)
                 val roundSlow = slow || probeAgain.getAndSet(false)
                 try {
-                    detectOnce(roundSlow, cachedVersions, cachedSizes, known)
+                    // Valor atual a cada volta: a versão nova gravada depois do início da rodada vale.
+                    detectOnce(roundSlow, installedVersions, installedSizes, known)
                 } finally {
                     detecting.set(false)
                 }
@@ -663,6 +665,10 @@ class HomeActivity : JangadaActivity() {
             if (task.state == AgentTask.State.OK && !task.acknowledged) {
                 task.acknowledged = true
                 prefs.edit().putLong(updatedKey(id), System.currentTimeMillis()).apply()
+                // A versão guardada é da instalação anterior: sai do mapa para não voltar
+                // ao cartão (o botão "Atualizar" voltaria) se a nova leitura não trouxer a versão.
+                val cmd = task.recipe.command
+                installedVersions = installedVersions - cmd
                 finished = true
             }
         }

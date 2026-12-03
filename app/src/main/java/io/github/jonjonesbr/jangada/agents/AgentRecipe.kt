@@ -304,6 +304,10 @@ object AgentCatalog {
      * desenha os cartões ali, sem esperar as consultas de versão e tamanho (a de `cmd`,
      * por exemplo, passa de 20 s para ler `--version` e medir a pasta). Com [slow] false,
      * só a lista é procurada; o app usa versões e tamanhos guardados da rodada anterior.
+     *
+     * Versão: se o comando é um pacote do npm (o alvo do link fica numa pasta node_modules), lê o
+     * `"version"` do package.json do pacote, sem rodar o comando (o `cmd --version` consulta a
+     * rede e passa de 20 s). Só se essa leitura vier vazia, roda `--version` com limite de 20 s.
      */
     fun detectScript(recipes: List<AgentRecipe>, slow: Boolean = true): String {
         val names = recipes.joinToString(" ") { AgentRecipe.q(it.command) }
@@ -313,7 +317,10 @@ object AgentCatalog {
         if (!slow) return found + "true"
         return found +
             "for b in $names; do command -v \"\$b\" >/dev/null || continue; " +
-            "v=\$(timeout 20 \"\$b\" --version </dev/null 2>/dev/null | head -n 1); " +
+            "t=\$(readlink -f \"\$(command -v \"\$b\")\"); v=\"\"; " +
+            "case \"\$t\" in */node_modules/*) d=\$(printf '%s' \"\$t\" | sed -E 's#(.*/node_modules/(@[^/]+/)?[^/]+).*#\\1#'); " +
+            "v=\$(grep -m1 '\"version\"' \"\$d/package.json\" 2>/dev/null) ;; esac; " +
+            "[ -n \"\$v\" ] || v=\$(timeout 20 \"\$b\" --version </dev/null 2>/dev/null | head -n 1); " +
             "echo \"JANGADA_VERSION \$b \$v\"; done; " +
             SIZE_FUNCTION +
             extraSizeFunction(recipes) +

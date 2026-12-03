@@ -7,8 +7,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
+import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 
 /**
@@ -134,6 +136,47 @@ class AgentRecipeTest {
         assertFalse(rapida.contains("JANGADA_VERSION"))
         assertFalse(rapida.contains("JANGADA_SIZE"))
         assertTrue(completa.contains("JANGADA_VERSION"))
+    }
+
+    @Test
+    fun versaoDePacoteNpmVemDoPackageJsonSemRodarOComando() {
+        assumeTrue("sem /bin/bash neste ambiente", File("/bin/bash").exists())
+        val base = File.createTempFile("jangada-npm", "")
+        base.delete()
+        base.mkdirs()
+        try {
+            // Pacote falso: o --version dorme 30 s; a versão tem de vir do package.json.
+            val pacote = base.resolve("node_modules/pacote-x")
+            val real = pacote.resolve("bin/x")
+            real.parentFile.mkdirs()
+            real.writeText("#!/bin/sh\nsleep 30\n")
+            real.setExecutable(true)
+            pacote.resolve("package.json").writeText("{\n  \"name\": \"pacote-x\",\n  \"version\": \"9.8.7\"\n}\n")
+            // Link "x" no PATH, como o npm faz com o comando global.
+            val bin = base.resolve("bin").apply { mkdirs() }
+            Files.createSymbolicLink(bin.resolve("x").toPath(), real.toPath())
+            val home = base.resolve("home").apply { mkdirs() }
+            val recipe = AgentRecipe(
+                id = "x", order = 0, name = "X", vendor = "teste", command = "x",
+                install = "true", update = null, requires = emptyList(), homepage = null,
+                description = emptyMap(), note = emptyMap(),
+            )
+            val script = AgentCatalog.detectScript(listOf(recipe))
+            val pb = ProcessBuilder("/bin/bash", "-c", script)
+            pb.environment()["PATH"] = bin.path + ":" + (System.getenv("PATH") ?: "/usr/bin:/bin")
+            pb.environment()["HOME"] = home.path
+            val inicio = System.nanoTime()
+            val proc = pb.start()
+            val saida = proc.inputStream.bufferedReader().use { it.readText() }
+            proc.waitFor(60, TimeUnit.SECONDS)
+            val segundos = (System.nanoTime() - inicio) / 1e9
+            assertTrue("a versão demorou ${segundos}s: o --version foi rodado", segundos < 15.0)
+            val linha = saida.lines().singleOrNull { it.startsWith("JANGADA_VERSION x") }
+            assertTrue("sem linha de versão: $saida", linha != null)
+            assertTrue("versão do package.json não lida: $linha", linha!!.contains("9.8.7"))
+        } finally {
+            base.deleteRecursively()
+        }
     }
 
     @Test
