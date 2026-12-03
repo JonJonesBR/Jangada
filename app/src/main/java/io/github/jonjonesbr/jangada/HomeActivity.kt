@@ -50,6 +50,7 @@ import io.github.jonjonesbr.jangada.linux.WorktreeOverlap
 import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.ui.ServiceBind
 import io.github.jonjonesbr.jangada.ui.Sheet
+import io.github.jonjonesbr.jangada.ui.showBatchSelection
 import io.github.jonjonesbr.jangada.ui.showCloneFailure
 import io.github.jonjonesbr.jangada.ui.resumeCloneProgress
 import java.util.concurrent.ConcurrentHashMap
@@ -70,6 +71,7 @@ class HomeActivity : JangadaActivity() {
     private lateinit var moreAgentsRow: TextView
     private lateinit var sessionsList: LinearLayout
     private lateinit var runningTitle: TextView
+    private lateinit var closeChatsButton: Button
     /** Fileira de filtros da lista de trabalhos (aparece com 4 ou mais linhas). */
     private lateinit var filterRow: View
     private lateinit var filterChips: LinearLayout
@@ -216,6 +218,9 @@ class HomeActivity : JangadaActivity() {
         moreAgentsRow = findViewById(R.id.more_agents)
         sessionsList = findViewById(R.id.sessions)
         runningTitle = findViewById(R.id.running_title)
+        closeChatsButton = findViewById<Button>(R.id.home_close_chats).apply {
+            setOnClickListener { showCloseChats() }
+        }
         filterRow = findViewById(R.id.job_filter)
         filterChips = findViewById(R.id.job_filter_chips)
         newJobButton = findViewById(R.id.home_new_job)
@@ -1354,10 +1359,34 @@ class HomeActivity : JangadaActivity() {
         val svc = service
         val hasJobs = svc != null && (svc.chats.isNotEmpty() || svc.sessions.isNotEmpty())
         runningTitle.visibility = if (hasJobs || canStart) View.VISIBLE else View.GONE
+        closeChatsButton.visibility = if (svc?.chats?.isNotEmpty() == true) View.VISIBLE else View.GONE
         newJobButton.visibility = if (canStart) View.VISIBLE else View.GONE
         newConversationButton.visibility = if (ready && agents.any { it.hasChat }) View.VISIBLE else View.GONE
         // Sem o serviço ainda não se sabe se há trabalho: a frase só aparece depois da conexão.
         jobsEmpty.visibility = if (canStart && svc != null && !hasJobs) View.VISIBLE else View.GONE
+    }
+
+    private fun showCloseChats() {
+        val svc = service ?: return
+        showBatchSelection(
+            this, R.string.home_close_chats_title, R.string.batch_close_selection, orderedJobs(),
+            label = { (slot, state) ->
+                val name = recipes.firstOrNull { it.id == slot.agentId }?.name ?: getString(R.string.chat_title)
+                jobLabel(name, slot.folder, state)
+            },
+        ) { selected ->
+            AlertDialog.Builder(this)
+                .setTitle(resources.getQuantityString(R.plurals.home_close_chats_selected, selected.size, selected.size))
+                .setMessage(R.string.home_close_chats_message)
+                .setPositiveButton(R.string.home_close_job_confirm) { _, _ ->
+                    if (service !== svc) return@setPositiveButton
+                    for ((slot, _) in selected) {
+                        if (svc.chat(slot.agentId, slot.folder) === slot.chat) svc.closeChat(slot.agentId, slot.folder)
+                    }
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
     }
 
     /** Fechar um trabalho que está rodando: avisa que o agente para (a conversa fica no histórico). */

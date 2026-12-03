@@ -771,22 +771,36 @@ internal class AcpStateMachine(
             callback(emptyList())
             return@collectEffects
         }
-        request("session/list", JSONObject().put("cwd", cwd)) { result, _ ->
-            if (result == null) return@request callback(null)
-            val sessions = result.optJSONArray("sessions") ?: JSONArray()
-            val list = (0 until sessions.length()).mapNotNull { i ->
-                val s = sessions.optJSONObject(i) ?: return@mapNotNull null
-                val updated = runCatching { java.time.Instant.parse(s.optText("updatedAt")).toEpochMilli() }.getOrDefault(0L)
-                ChatHistory.Conversation(s.optText("sessionId"), s.optText("title").ifEmpty { "—" }, updated)
+        val found = linkedMapOf<String, ChatHistory.Conversation>()
+        val cursors = mutableSetOf<String>()
+        fun page(cursor: String?) {
+            val params = JSONObject().put("cwd", cwd)
+            if (cursor != null) params.put("cursor", cursor)
+            request("session/list", params) { result, _ ->
+                if (result == null) return@request callback(null)
+                val sessions = result.optJSONArray("sessions") ?: JSONArray()
+                for (i in 0 until sessions.length()) {
+                    val session = sessions.optJSONObject(i) ?: continue
+                    val id = session.optText("sessionId").takeIf { it.isNotBlank() } ?: continue
+                    val date = session.optText("updatedAt")
+                    val updated = runCatching { java.time.Instant.parse(date).toEpochMilli() }.getOrDefault(0L)
+                    found[id] = ChatHistory.Conversation(id, session.optText("title").ifEmpty { "—" }, updated)
+                }
+                val next = result.optText("nextCursor")
+                when {
+                    next.isEmpty() -> callback(found.values.toList())
+                    cursors.add(next) -> page(next)
+                    else -> callback(null)
+                }
             }
-            callback(list)
         }
+        page(null)
     }
 
     /** Apaga uma conversa via `session/delete`. */
     fun deleteSession(id: String, callback: (error: String?) -> Unit): List<AcpEffect> = collectEffects {
         if (!canDelete) {
-            callback(null)
+            callback(strings.genericError)
             return@collectEffects
         }
         request("session/delete", JSONObject().put("sessionId", id)) { _, error ->

@@ -106,6 +106,27 @@ class AcpStateMachineTest {
         return sm.handle(rpcResult(sessionId, sessionResult))
     }
 
+    @Test
+    fun listaConversasAteUltimaPaginaSemRepetirSessoes() {
+        val sm = AcpStateMachine(cwd = "/projeto", appVersion = "1.0")
+        handshakeReady(sm)
+        var received: List<ChatHistory.Conversation>? = null
+        val first = sentByMethod(sm.listSessions { received = it }, "session/list").single()
+        val firstPage = JSONObject()
+            .put("sessions", JSONArray().put(JSONObject().put("sessionId", "a")))
+            .put("nextCursor", "pagina-2")
+        val next = sentByMethod(sm.handle(rpcResult(first.getInt("id"), firstPage)), "session/list").single()
+        assertNull(received)
+        assertEquals("/projeto", next.getJSONObject("params").getString("cwd"))
+        assertEquals("pagina-2", next.getJSONObject("params").getString("cursor"))
+
+        val second = JSONObject().put("sessions", JSONArray()
+            .put(JSONObject().put("sessionId", "a"))
+            .put(JSONObject().put("sessionId", "b")))
+        sm.handle(rpcResult(next.getInt("id"), second))
+        assertEquals(listOf("a", "b"), received?.map { it.id })
+    }
+
     // ---- Cenário 1: Handshake, timeouts e tokens de timer ----
 
     @Test

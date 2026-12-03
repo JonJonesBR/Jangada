@@ -9,6 +9,7 @@ import io.github.jonjonesbr.jangada.chat.ChatDrafts
 import io.github.jonjonesbr.jangada.linux.DataRetention
 import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.ui.Sheet
+import io.github.jonjonesbr.jangada.ui.showBatchSelection
 import kotlin.concurrent.thread
 
 /** Acesso ao histórico por agente e projeto e limpeza manual das cópias de anexos. */
@@ -94,7 +95,15 @@ internal class HomeDataFlow(private val activity: HomeActivity, private val jobs
                 title = activity.getString(R.string.home_attachments_delete_all),
                 value = Formatter.formatShortFileSize(activity, deletable.sumOf { it.bytes }),
                 destructive = true,
-            ) { confirmDelete(deletable) })
+            ) { confirmDelete(deletable, all = true) })
+        }
+        if (deletable.isNotEmpty()) {
+            sheet.row(Sheet.Row(activity.getString(R.string.home_attachments_delete_selection), destructive = true) {
+                showBatchSelection(
+                    activity, R.string.home_attachments_select_title, R.string.batch_delete_selection, deletable,
+                    label = { it.name },
+                ) { selected -> confirmDelete(selected) }
+            })
         }
         sheet.rows(files.map { file ->
             Sheet.Row(
@@ -120,12 +129,17 @@ internal class HomeDataFlow(private val activity: HomeActivity, private val jobs
         )).onDismiss { listAttachments() }.show()
     }
 
-    private fun confirmDelete(files: List<DataRetention.AttachmentFile>) {
-        val name = files.singleOrNull()?.name ?: activity.getString(R.string.home_attachments_delete_all)
+    private fun confirmDelete(files: List<DataRetention.AttachmentFile>, all: Boolean = false) {
+        val name = when {
+            all -> activity.getString(R.string.home_attachments_delete_all)
+            files.size == 1 -> files.single().name
+            else -> activity.resources.getQuantityString(R.plurals.home_attachments_delete_selected, files.size, files.size)
+        }
         AlertDialog.Builder(activity)
             .setTitle(name)
             .setMessage(R.string.home_attachments_confirm)
-            .setNegativeButton(android.R.string.cancel, null)
+            .setOnCancelListener { listAttachments() }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> listAttachments() }
             .setPositiveButton(R.string.chat_delete) { _, _ ->
                 val started = activity.service?.deleteAttachments(files) { deleted ->
                     if (activity.isFinishing || activity.isDestroyed) return@deleteAttachments
@@ -134,7 +148,10 @@ internal class HomeDataFlow(private val activity: HomeActivity, private val jobs
                     Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
                     listAttachments()
                 } == true
-                if (!started) Toast.makeText(activity, R.string.home_attachments_busy, Toast.LENGTH_LONG).show()
+                if (!started) {
+                    Toast.makeText(activity, R.string.home_attachments_busy, Toast.LENGTH_LONG).show()
+                    listAttachments()
+                }
             }
             .show()
     }

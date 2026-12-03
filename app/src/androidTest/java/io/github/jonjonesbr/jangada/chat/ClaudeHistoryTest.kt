@@ -58,6 +58,7 @@ class ClaudeHistoryTest {
             File(conversasRaiz, "regressao-arquivo-alheio.txt"),
             File(conversasRaiz, "apagar-individual.jsonl"),
             File(conversasRaiz, "apagar-individual"),
+            File(conversasRaiz, "apagar-lote.jsonl"),
             File(conversasRaiz, "manter-individual.jsonl"),
             File(conversasRaiz, "falha-atual.jsonl"),
             File(outraPasta, "preservar.jsonl"),
@@ -148,9 +149,8 @@ class ClaudeHistoryTest {
             history.setMaxSearchSwipes(20)
             assertTrue(
                 "a opção de apagar o histórico não apareceu",
-                history.scrollIntoView(UiSelector().text(context.getString(R.string.chat_history_delete_row))),
+                history.scrollIntoView(UiSelector().text(context.getString(R.string.chat_history_delete_all))),
             )
-            ChatUi.tap(R.string.chat_history_delete_row, FAKE)
             ChatUi.tap(R.string.chat_history_delete_all, FAKE)
             ChatUi.tap(R.string.chat_delete, FAKE)
 
@@ -165,7 +165,7 @@ class ClaudeHistoryTest {
     }
 
     @Test
-    fun apagarIndividualAtualizaListaERemoveAnexos() {
+    fun apagarLoteAtualizaListaERemoveAnexos() {
         fixturesApagar.forEach { Fs.deleteTree(it.toPath()) }
         conversasRaiz.mkdirs()
         val apagarJsonl = File(conversasRaiz, "apagar-individual.jsonl").apply {
@@ -176,6 +176,10 @@ class ClaudeHistoryTest {
             mkdir()
             File(this, "anexo.txt").writeText("anexo")
         }
+        val outroJsonl = File(conversasRaiz, "apagar-lote.jsonl").apply {
+            writeText(linha("Outra conversa para apagar"))
+            setLastModified(1_500_000L)
+        }
         val manterJsonl = File(conversasRaiz, "manter-individual.jsonl").apply {
             writeText(linha("Conversa manter"))
             setLastModified(1_000_000L)
@@ -185,16 +189,21 @@ class ClaudeHistoryTest {
             achar(By.res(PKG, "chat_menu"), "O botão de mais opções").click()
             ChatUi.tap(R.string.chat_menu_history, FAKE)
             ChatUi.tap(R.string.chat_history_delete_row, FAKE)
+            ChatUi.tap(R.string.batch_select_all, FAKE)
+            ChatUi.tap(R.string.batch_clear_selection, FAKE)
             achar(By.text("Conversa apagar"), "A conversa para apagar").click()
+            achar(By.text("Outra conversa para apagar"), "A segunda conversa para apagar").click()
+            confirmarSelecao(2)
             ChatUi.tap(R.string.chat_delete, FAKE)
 
             val deadline = System.currentTimeMillis() + 15_000
-            while ((apagarJsonl.exists() || apagarAnexos.exists()) && System.currentTimeMillis() < deadline) {
+            while ((apagarJsonl.exists() || apagarAnexos.exists() || outroJsonl.exists()) && System.currentTimeMillis() < deadline) {
                 Thread.sleep(200)
             }
             assertFalse("o arquivo da conversa deveria ter sido apagado", apagarJsonl.exists())
             assertFalse("a pasta de anexos deveria ter sido apagada", apagarAnexos.exists())
-            assertTrue("a outra conversa deveria continuar salva", manterJsonl.exists())
+            assertFalse("a segunda conversa deveria ter sido apagada", outroJsonl.exists())
+            assertTrue("a conversa desmarcada deveria continuar salva", manterJsonl.exists())
 
             achar(By.text(context.getString(R.string.chat_history_delete_title)), "A lista de exclusão reaberta")
             achar(By.text("Conversa manter"), "A conversa mantida na lista")
@@ -223,6 +232,7 @@ class ClaudeHistoryTest {
             ChatUi.tap(R.string.chat_menu_history, FAKE)
             ChatUi.tap(R.string.chat_history_delete_row, FAKE)
             achar(By.text("Resumo falha"), "A conversa atual na lista de exclusão").click()
+            confirmarSelecao(1)
 
             Fs.setMode(conversasRaiz.toPath(), 0b101_101_101)
             try {
@@ -238,6 +248,12 @@ class ClaudeHistoryTest {
             ChatUi.openAnywayIfAsked(waitMs = 2_000)
             achar(By.res(PKG, "chat_input"), "A caixa do chat recuperada após fechar a sessão")
         }
+    }
+
+    private fun confirmarSelecao(count: Int) {
+        val label = context.getString(R.string.batch_delete_selection, count)
+        val exact = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(label), java.util.regex.Pattern.CASE_INSENSITIVE)
+        achar(By.res("android", "button1").text(exact), "O botão para apagar a seleção").click()
     }
 
     @Test
