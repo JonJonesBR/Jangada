@@ -72,7 +72,7 @@ class HomeScreenTest {
                 val log = ChatUi.waitLog(FAKE, inicio)
                 assertTrue("O agente não iniciou", log.contains(inicio))
                 assertFalse("A conversa anterior foi retomada", log.contains("--resume="))
-                device.pressBack()
+                device.findObject(By.res(ChatUi.PKG, "chat_home")).click()
 
                 ChatUi.tap(R.string.home_chat_data, FAKE)
                 ChatUi.tap(R.string.chat_menu_history, FAKE)
@@ -83,7 +83,7 @@ class HomeScreenTest {
                 ChatUi.waitText("Conversa anterior", FAKE).click()
                 val resume = "--resume=conversa-anterior"
                 assertTrue("A conversa não foi retomada", ChatUi.waitLog(FAKE, resume).contains(resume))
-                device.pressBack()
+                device.findObject(By.res(ChatUi.PKG, "chat_home")).click()
             }
         } finally {
             ChatUi.closeAllChats()
