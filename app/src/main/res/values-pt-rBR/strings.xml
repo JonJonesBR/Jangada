@@ -835,6 +835,9 @@
     <string name="chat_worktree_title">Cópia isolada</string>
     <string name="chat_worktree_summary">Commits nesta cópia que não estão em %1$s: %2$d\nArquivos sem commit: %3$d</string>
     <string name="chat_worktree_base_missing">O repositório de origem desta cópia não está mais em ~/projetos como pasta git, então não dá para juntar nem apagar daqui.</string>
+    <string name="chat_worktree_overlap_header">Arquivos também alterados em outras cópias deste projeto (podem gerar conflito):</string>
+    <string name="chat_worktree_overlap_line">%1$s: %2$s</string>
+    <string name="chat_worktree_overlap_more">e mais %d</string>
     <string name="chat_worktree_merge">Juntar em %1$s</string>
     <string name="chat_worktree_discard">Descartar</string>
     <string name="chat_worktree_keep">Manter</string>
@@ -1173,6 +1176,10 @@
     <plurals name="home_review_uncommitted">
         <item quantity="one">%d sem commit</item>
         <item quantity="other">%d sem commit</item>
+    </plurals>
+    <plurals name="home_review_overlap">
+        <item quantity="one">⚠ %1$d arquivo em comum com %2$s</item>
+        <item quantity="other">⚠ %1$d arquivos em comum com %2$s</item>
     </plurals>
     <string name="home_review_ready">pronto para revisar</string>
 </resources>

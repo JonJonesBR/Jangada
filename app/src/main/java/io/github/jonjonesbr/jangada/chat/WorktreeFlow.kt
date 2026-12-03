@@ -8,6 +8,7 @@ import io.github.jonjonesbr.jangada.TerminalService
 import io.github.jonjonesbr.jangada.linux.Git
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.Workspace
+import io.github.jonjonesbr.jangada.linux.WorktreeOverlap
 import io.github.jonjonesbr.jangada.linux.Worktrees
 import kotlin.concurrent.thread
 
@@ -74,23 +75,53 @@ internal class WorktreeFlow(private val activity: ChatActivity) {
             val baseSha = baseHead.output.trim().takeIf { baseHead.code == 0 && SHA.matches(it) }
             val commits = if (baseSha == null) Git.Result(-1, baseHead.shown) else Git.run(linux, path, "rev-list", "--count", "$baseSha..HEAD")
             val status = Git.status(linux, path)
+            // Sobreposição com as irmãs só com a base lida; falha de leitura só omite o aviso (fora da thread principal).
+            val overlap = if (baseSha == null) emptyMap() else overlapWithSiblings(folders, baseName, jobFolder, baseSha)
             activity.onUi {
                 val failed = listOf(commits, status).firstOrNull { it.code != 0 }
                 if (failed != null) {
                     activity.showDetails(R.string.git_failed_title, failed.shown.ifBlank { getString(R.string.git_failed_title) })
                 } else {
                     val job = WorktreeJob(jobFolder, baseName, baseBranch, branch)
-                    showWorktreeDialog(job, commits.output.trim().toIntOrNull() ?: 0, Git.parseStatus(status.output).size)
+                    showWorktreeDialog(job, commits.output.trim().toIntOrNull() ?: 0, Git.parseStatus(status.output).size, overlap)
                 }
             }
         }
     }
 
     /**
-     * O resumo do trabalho e as três saídas: juntar, descartar ou manter. Com HEAD solto de um
-     * dos lados, juntar é recusado já aqui, com o motivo no texto.
+     * Arquivos em comum com as outras cópias do mesmo base (irmãs), por nome da irmã. Só as que o git
+     * conseguiu ler; vazio se a leitura desta cópia falhou. Fora da thread principal.
      */
-    private fun showWorktreeDialog(job: WorktreeJob, commits: Int, files: Int) {
+    private fun overlapWithSiblings(
+        folders: List<Workspace.Folder>,
+        baseName: String,
+        jobFolder: String,
+        baseSha: String,
+    ): Map<String, List<String>> = runCatching {
+        val mine = Git.changedSince(linux, Workspace.path(jobFolder), baseSha) ?: return@runCatching emptyMap<String, List<String>>()
+        val siblings = folders
+            .filter { it.worktreeOf == baseName && it.name != jobFolder }
+            .mapNotNull { sibling -> Git.changedSince(linux, Workspace.path(sibling.name), baseSha)?.let { sibling.name to it } }
+            .toMap()
+        WorktreeOverlap.overlaps(mine, siblings)
+    }.getOrDefault(emptyMap<String, List<String>>())
+
+    /** Um item por irmã: "nome: a.kt, b.kt, c.kt, d.kt, e.kt, e mais N". */
+    private fun overlapText(overlap: Map<String, List<String>>): String = buildString {
+        append(getString(R.string.chat_worktree_overlap_header))
+        for ((sibling, files) in overlap) {
+            val preview = WorktreeOverlap.preview(files)
+            val names = preview.files + listOfNotNull(preview.more.takeIf { it > 0 }?.let { getString(R.string.chat_worktree_overlap_more, it) })
+            append("\n").append(getString(R.string.chat_worktree_overlap_line, sibling, names.joinToString(", ")))
+        }
+    }
+
+    /**
+     * O resumo do trabalho e as três saídas: juntar, descartar ou manter. Com HEAD solto de um
+     * dos lados, juntar é recusado já aqui, com o motivo no texto. Com arquivos em comum com irmãs, lista-os.
+     */
+    private fun showWorktreeDialog(job: WorktreeJob, commits: Int, files: Int, overlap: Map<String, List<String>>) {
         val why = when {
             job.branch == null -> getString(R.string.chat_worktree_detached)
             job.baseBranch == null -> getString(R.string.chat_worktree_base_detached, job.base)
@@ -99,7 +130,9 @@ internal class WorktreeFlow(private val activity: ChatActivity) {
         val summary = getString(R.string.chat_worktree_summary, job.baseBranch ?: job.base, commits, files)
         val builder = AlertDialog.Builder(activity)
             .setTitle(R.string.chat_worktree_title)
-            .setMessage(if (why == null) summary else "$summary\n\n$why")
+            .setMessage(
+                listOfNotNull(summary, why, overlap.takeIf { it.isNotEmpty() }?.let { overlapText(it) }).joinToString("\n\n"),
+            )
             .setNeutralButton(R.string.chat_worktree_discard) { _, _ -> confirmDiscard(job, commits, files) }
             .setNegativeButton(R.string.chat_worktree_keep, null)
         val baseBranch = job.baseBranch

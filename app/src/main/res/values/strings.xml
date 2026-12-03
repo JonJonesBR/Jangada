@@ -838,6 +838,9 @@
     <string name="chat_worktree_finish">End isolated copy…</string>
     <string name="chat_worktree_title">Isolated copy</string>
     <string name="chat_worktree_summary">Commits in this copy that are not in %1$s: %2$d\nFiles not committed: %3$d</string>
+    <string name="chat_worktree_overlap_header">Files also changed in other copies of this project (they may conflict):</string>
+    <string name="chat_worktree_overlap_line">%1$s: %2$s</string>
+    <string name="chat_worktree_overlap_more">and %d more</string>
     <string name="chat_worktree_base_missing">The repository this copy came from is no longer a git folder in ~/projetos, so it cannot be merged or removed from here.</string>
     <string name="chat_worktree_merge">Merge into %1$s</string>
     <string name="chat_worktree_discard">Discard</string>
@@ -1177,6 +1180,10 @@
     <plurals name="home_review_uncommitted">
         <item quantity="one">%d uncommitted</item>
         <item quantity="other">%d uncommitted</item>
+    </plurals>
+    <plurals name="home_review_overlap">
+        <item quantity="one">⚠ %1$d file in common with %2$s</item>
+        <item quantity="other">⚠ %1$d files in common with %2$s</item>
     </plurals>
     <string name="home_review_ready">ready for review</string>
 </resources>

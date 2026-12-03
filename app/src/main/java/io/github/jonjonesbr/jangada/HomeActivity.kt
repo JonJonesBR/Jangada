@@ -46,6 +46,7 @@ import io.github.jonjonesbr.jangada.chat.limitsSummary
 import io.github.jonjonesbr.jangada.linux.Git
 import io.github.jonjonesbr.jangada.linux.JobMemory
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
+import io.github.jonjonesbr.jangada.linux.WorktreeOverlap
 import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.ui.ServiceBind
 import io.github.jonjonesbr.jangada.ui.Sheet
@@ -1371,7 +1372,9 @@ class HomeActivity : JangadaActivity() {
     private fun applyReview(key: String) {
         val row = reviewRows[key] ?: return
         val job = jobDetails[key] ?: return
-        val line = reviewResults[row.folder]?.takeIf { ReviewReady.shows(row.state, it) }?.let { reviewLine(it) }
+        val line = reviewResults[row.folder]?.takeIf { ReviewReady.shows(row.state, it) }?.let { review ->
+            listOfNotNull(reviewLine(review), overlapLine(row.folder, review)).joinToString(" · ")
+        }
         row.line = line
         val visibility = if (line != null) View.VISIBLE else View.GONE
         if (row.text.visibility != visibility) row.text.visibility = visibility
@@ -1386,6 +1389,24 @@ class HomeActivity : JangadaActivity() {
         review.commits.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.home_review_commits, it, it) },
         review.uncommitted.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.home_review_uncommitted, it, it) },
     ).joinToString(" · ")
+
+    /**
+     * "⚠ N em comum com pasta" quando esta cópia tem arquivos alterados também em outra cópia do
+     * mesmo base (lidas em reviewResults). Sem sobreposição: null.
+     */
+    private fun overlapLine(folder: String, review: ReviewReady.Review): String? {
+        val base = review.base ?: return null
+        if (review.files.isEmpty()) return null
+        // Só irmãs ainda na lista: leitura guardada de trabalho já fechado não conta.
+        val listed = reviewRows.values.mapTo(HashSet()) { it.folder }
+        val siblings = reviewResults.mapNotNull { (other, r) ->
+            if (other != folder && other in listed && r != null && r.base == base) other to r.files else null
+        }.toMap()
+        val overlap = WorktreeOverlap.overlaps(review.files, siblings)
+        if (overlap.isEmpty()) return null
+        val count = overlap.values.flatten().toSet().size
+        return resources.getQuantityString(R.plurals.home_review_overlap, count, count, overlap.keys.joinToString(", "))
+    }
 
     /** Abre as mudanças (git) da pasta do trabalho, como [ChatActivity.openChanges]. */
     private fun openChanges(agentId: String, folder: String) {
@@ -1447,7 +1468,9 @@ class HomeActivity : JangadaActivity() {
         val sha = baseHead.output.trim().takeIf { baseHead.code == 0 && ReviewReady.isSha(it) } ?: return@runCatching null
         val commits = Git.run(linux, path, "rev-list", "--count", "$sha..HEAD")
         val status = Git.status(linux, path)
-        ReviewReady.parse(commits.code, commits.output, status.code, status.output, status.cut)
+        val review = ReviewReady.parse(commits.code, commits.output, status.code, status.output, status.cut) ?: return@runCatching null
+        // Arquivos desta cópia desde o base (mesmo SHA de cima), para o aviso de sobreposição; sem leitura, só não avisa.
+        review.copy(base = base, files = Git.changedSince(linux, path, sha, status).orEmpty())
     }.getOrNull()
 
     /** Trabalhos abertos agora (chave e estado, na ordem da lista), para o [jobsTicker] comparar. */

@@ -95,6 +95,20 @@ object Git {
         run(linux, cwd, "--no-optional-locks", "status", "--porcelain=v1", "-z")
 
     /**
+     * Arquivos alterados desta cópia desde o [baseSha] (commits com `base...HEAD`, pelo merge-base)
+     * e os sem commit. Null se algum comando falhou ou a saída foi cortada: quem chama só omite o aviso.
+     * Fora da thread principal.
+     */
+    fun changedSince(linux: LinuxEnv, cwd: String, baseSha: String, statusRead: Result? = null): Set<String>? {
+        val diff = run(linux, cwd, "diff", "--name-only", "-z", "$baseSha...HEAD")
+        if (diff.code != 0 || diff.cut) return null
+        // Quem já leu o status agora (a Home) passa a leitura, para não rodar o git duas vezes.
+        val status = statusRead ?: status(linux, cwd)
+        if (status.code != 0 || status.cut) return null
+        return WorktreeOverlap.changedFiles(diff.output, status.output)
+    }
+
+    /**
      * Lê `git status --porcelain=v1 -z`: entradas separadas por NUL, "XY caminho". Em renomeação
      * ou cópia, o caminho antigo vem como a entrada seguinte. Entradas vazias ou incompletas
      * (o "\n" final de [run]) são ignoradas. Com a saída cortada, a última entrada pode estar

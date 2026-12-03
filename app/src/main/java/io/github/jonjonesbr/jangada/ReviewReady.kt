@@ -10,8 +10,11 @@ import io.github.jonjonesbr.jangada.linux.Git
  */
 internal object ReviewReady {
 
-    /** Commits desta cópia à frente do base e arquivos sem commit. */
-    data class Review(val commits: Int, val uncommitted: Int)
+    /**
+     * Commits desta cópia à frente do base e arquivos sem commit. [base] é o repositório de origem
+     * (worktreeOf) e [files] os arquivos alterados desde o base: para o aviso de sobreposição.
+     */
+    data class Review(val commits: Int, val uncommitted: Int, val base: String? = null, val files: Set<String> = emptySet())
 
     private val SHA = Regex("[0-9a-f]{40,64}")
 
