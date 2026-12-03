@@ -394,9 +394,9 @@ private fun isChromiumTempEntry(relative: Path): Boolean {
     return relative.getName(CHROMIUM_TEMP_DIR.nameCount).toString().startsWith("scoped_dir")
 }
 
-/** Qualquer coisa dentro de uma versão antiga de alguma ferramenta. */
+/** A versão antiga em si (o Claude guarda cada versão num arquivo só) ou qualquer coisa dentro dela (pasta do Codex). */
 private fun isInOldVersion(relative: Path, oldVersionDirs: Set<Path>): Boolean =
-    oldVersionDirs.any { relative.startsWith(it) && relative.nameCount > it.nameCount }
+    oldVersionDirs.any { relative.startsWith(it) }
 
 /**
  * Mede o rootfs numa passada só, pelo tamanho dos arquivos (uma leitura por arquivo: a varredura é
