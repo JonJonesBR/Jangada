@@ -663,17 +663,7 @@ class HomeActivity : JangadaActivity() {
      * para tentar de novo na próxima vez.
      */
     private fun fetchLatestVersions() {
-        if (!LatestVersionCache.expired(SystemClock.elapsedRealtime())) return
-        thread(name = "jangada-latest") {
-            var fetched = 0
-            for (recipe in recipes) {
-                val pkg = recipe.npm ?: continue
-                Versions.latestOnNpm(pkg)?.let {
-                    latestVersions[recipe.id] = it
-                    fetched++
-                }
-            }
-            if (fetched > 0) LatestVersionCache.checkedAt = SystemClock.elapsedRealtime()
+        LatestVersionCache.refresh(recipes) {
             runOnUiThread {
                 if (!isDestroyed && !isFinishing) scheduleRender()
             }
@@ -1763,14 +1753,41 @@ internal fun jobTitle(context: Context, agentName: String, folder: String, state
 
 /**
  * Versões mais novas do npm, guardadas na memória do processo por 1 hora,
- * para não consultar a rede a cada abertura da tela inicial.
- * [checkedAt] é o horário de [SystemClock.elapsedRealtime] da última consulta bem-sucedida (-1 = nunca).
+ * compartilhadas pela tela inicial e pelo catálogo da interface web.
  */
-private object LatestVersionCache {
+internal object LatestVersionCache {
     private const val TTL_MS = 60L * 60 * 1000
+    private const val RETRY_MS = 60_000L
     val versions = ConcurrentHashMap<String, String>()
-    @Volatile var checkedAt = -1L
+    private val checkedAt = mutableMapOf<String, Long>()
+    private val callbacks = mutableListOf<() -> Unit>()
+    @Volatile var checking = false
+        private set
 
-    /** true se nunca consultou ou se a última consulta tem mais de [TTL_MS]. */
-    fun expired(now: Long): Boolean = checkedAt < 0 || now - checkedAt > TTL_MS
+    @Synchronized
+    fun refresh(recipes: List<AgentRecipe>, onComplete: (() -> Unit)? = null) {
+        val now = SystemClock.elapsedRealtime()
+        val pending = recipes.filter { recipe ->
+            val expiry = checkedAt[recipe.id]
+            recipe.npm != null && (expiry == null || now >= expiry)
+        }
+        if (pending.isEmpty()) return
+        if (onComplete != null) callbacks += onComplete
+        if (checking) return
+        checking = true
+        thread(name = "jangada-latest") {
+            for (recipe in pending) {
+                val version = Versions.latestOnNpm(requireNotNull(recipe.npm))
+                if (version != null) versions[recipe.id] = version else versions.remove(recipe.id)
+                synchronized(this) {
+                    checkedAt[recipe.id] = SystemClock.elapsedRealtime() + if (version == null) RETRY_MS else TTL_MS
+                }
+            }
+            val complete = synchronized(this) {
+                checking = false
+                callbacks.toList().also { callbacks.clear() }
+            }
+            complete.forEach { it() }
+        }
+    }
 }

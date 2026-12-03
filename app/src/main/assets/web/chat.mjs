@@ -12,66 +12,55 @@ import {
 } from "./logic.mjs";
 
 export function renderPendingAttachments(ctx) {
-  const { dom, state } = ctx;
-  const pendingAttachmentsEl = dom.pendingAttachmentsEl;
-  pendingAttachmentsEl.innerHTML = "";
-  if (state.pendingAttachments.length === 0) {
-    pendingAttachmentsEl.classList.add("hidden");
-    return;
-  }
-  pendingAttachmentsEl.classList.remove("hidden");
-  state.pendingAttachments.forEach((att, idx) => {
+  const { dom, state, i18n: { tr } } = ctx;
+  const chat = currentChat(state.snapshot, state.selectedKey);
+  const attachments = state.pendingAttachments.get(chat?.key) || [];
+  const container = dom.pendingAttachmentsEl;
+  container.replaceChildren();
+  container.classList.toggle("hidden", attachments.length === 0);
+  for (const att of attachments) {
     const chip = document.createElement("div");
     chip.className = "attach-chip";
     if (att.previewUrl) {
       const img = document.createElement("img");
       img.className = "attach-thumb";
       img.src = att.previewUrl;
-      img.alt = att.name;
+      img.alt = "";
       chip.appendChild(img);
     }
-    const lbl = document.createElement("span");
-    lbl.textContent = att.name;
-    chip.appendChild(lbl);
-    const rm = document.createElement("button");
-    rm.type = "button";
-    rm.className = "attach-remove";
-    rm.textContent = "×";
-    rm.onclick = () => {
+    const label = document.createElement("span");
+    label.textContent = att.name;
+    chip.appendChild(label);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "attach-remove";
+    remove.textContent = tr("Remover", "Remove");
+    remove.setAttribute("aria-label", tr(`Remover ${att.name}`, `Remove ${att.name}`));
+    remove.disabled = state.sending.has(chat.key);
+    remove.onclick = () => {
       if (att.previewUrl) URL.revokeObjectURL(att.previewUrl);
-      state.pendingAttachments.splice(idx, 1);
+      state.pendingAttachments.set(chat.key, attachments.filter((entry) => entry !== att));
       renderPendingAttachments(ctx);
     };
-    chip.appendChild(rm);
-    pendingAttachmentsEl.appendChild(chip);
-  });
+    chip.appendChild(remove);
+    container.appendChild(chip);
+  }
 }
 
-export async function uploadFile(ctx, file) {
-  if (!file) return;
-  const { state, i18n, client } = ctx;
-  const { tr } = i18n;
-  const defaultName = tr("anexo", "attachment");
-  const name = file.name || (file.type && file.type.startsWith("image/") ? "print.png" : defaultName);
-  const result = await client.uploadAttachment(file, defaultName);
-  if (result.status === 0) {
-    alert(tr(`Não foi possível enviar o anexo "${name}". Confira a conexão e tente de novo.`, `Could not upload attachment "${name}". Check the connection and try again.`));
-    return;
+export function addAttachments(ctx, files) {
+  const { state, i18n: { tr } } = ctx;
+  const chat = currentChat(state.snapshot, state.selectedKey);
+  if (!chat || files.length === 0) return;
+  const attachments = state.pendingAttachments.get(chat.key) || [];
+  for (const file of files) {
+    const image = file.type.startsWith("image/");
+    attachments.push({
+      file,
+      name: file.name || (image ? "print.png" : tr("anexo", "attachment")),
+      previewUrl: image ? URL.createObjectURL(file) : null,
+    });
   }
-  if (result.status === 401) return;
-  const data = result.data || {};
-  if (!result.ok || !data.ok) {
-    alert(tr(`Não foi possível anexar "${name}": ${result.error}.`, `Could not attach "${name}": ${result.error}.`));
-    return;
-  }
-  const previewUrl = data.isImage ? URL.createObjectURL(file) : null;
-  state.pendingAttachments.push({
-    name: data.name,
-    guestPath: data.guestPath,
-    mimeType: data.mimeType,
-    isImage: !!data.isImage,
-    previewUrl,
-  });
+  state.pendingAttachments.set(chat.key, attachments);
   renderPendingAttachments(ctx);
 }
 
@@ -272,6 +261,12 @@ export function renderChat(ctx) {
   messagesEl.innerHTML = "";
 
   const visibleItems = arrangeVisibleItems(chat.items || [], state.viewMode);
+  if ((chat.items || []).length === 0 && chat.state === "READY") {
+    const prompt = document.createElement("div");
+    prompt.className = "empty-state";
+    prompt.textContent = tr("Envie uma mensagem para começar a conversa.", "Send a message to start the conversation.");
+    messagesEl.appendChild(prompt);
+  }
   for (let itemIdx = 0; itemIdx < visibleItems.length; itemIdx++) {
     const item = visibleItems[itemIdx];
     const card = document.createElement("div");
@@ -450,13 +445,16 @@ export function renderChat(ctx) {
 /** Limpa a caixa, os anexos e o rascunho do trabalho antes de um comando do app. */
 export function clearComposerForCommand(ctx, chat) {
   const { dom, state } = ctx;
+  localStorage.removeItem(`jangada_draft_${chat.key}`);
+  for (const attachment of state.pendingAttachments.get(chat.key) || []) {
+    if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
+  }
+  state.pendingAttachments.delete(chat.key);
+  if (state.composerKey !== chat.key) return;
   dom.messageInput.value = "";
   dom.messageInput.style.height = "auto";
-  localStorage.removeItem(`jangada_draft_${chat.key}`);
-  state.pendingAttachments.forEach((a) => { if (a.previewUrl) URL.revokeObjectURL(a.previewUrl); });
-  state.pendingAttachments = [];
-  renderPendingAttachments(ctx);
   dom.slashPopover.classList.add("hidden");
+  renderPendingAttachments(ctx);
 }
 
 /**
@@ -496,7 +494,7 @@ export async function startNewConversation(ctx, chat) {
 
 /** Abre e recarrega o histórico do chat atual (o /resume do app). */
 export function showHistoryFor(ctx, chat) {
-  const { dom, state, i18n } = ctx;
+  const { dom, i18n } = ctx;
   const { tr } = i18n;
   if (!chat.supportsHistory) {
     alert(tr(`O ${chat.agentName} não compartilha as conversas anteriores com o app.`, `${chat.agentName} does not share earlier conversations with the app.`));
@@ -509,10 +507,7 @@ export function showHistoryFor(ctx, chat) {
   dom.historySection.classList.remove("hidden");
   // Força a recarga, já com a lista inteira (o /resume não herda a busca anterior).
   dom.historySearch.value = "";
-  state.historyLoadedKey = null;
   ctx.loadHistory(chat.agentId, chat.folder, "");
-  // Marca de novo com a pasta atual: sem isso, o próximo snapshot zeraria a busca digitada.
-  state.historyLoadedKey = `${chat.agentId}|${chat.folder}`;
   // Só tem efeito na largura de celular; no computador o painel já está visível.
   dom.sidebar.classList.add("open");
   setTimeout(() => {

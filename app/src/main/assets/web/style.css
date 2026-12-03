@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   /* Paleta oficial Jangada — Mar à Noite */
   --bg: #0B2129;
   --surface: #0E2A33;
@@ -242,6 +243,12 @@ select {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+#history-list { max-height: min(40vh, 24rem); overflow-y: auto; }
+.history-row { display: flex; align-items: center; gap: 6px; }
+.history-row .chat-item-btn { min-width: 0; overflow-wrap: anywhere; }
+.history-row .btn.danger { flex-shrink: 0; }
+.history-snippet { max-width: 100%; }
 
 /* Main chat */
 .chat-main {
@@ -539,10 +546,14 @@ details > summary { cursor: pointer; font-weight: 600; }
   border: none;
   color: var(--muted);
   cursor: pointer;
-  font-size: 14px;
-  padding: 0 2px;
+  font: inherit;
+  padding: 4px 6px;
+  color: var(--coral);
 }
-.attach-remove:hover { color: var(--coral); }
+.attach-remove:hover { background: var(--surface-3); }
+.attach-chip { max-width: 100%; }
+.attach-chip span { overflow-wrap: anywhere; min-width: 0; }
+.composer .btn:disabled, .attach-remove:disabled { opacity: 0.6; cursor: default; }
 .msg-attachments { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .composer {
   display: flex;
@@ -552,6 +563,7 @@ details > summary { cursor: pointer; font-weight: 600; }
 }
 .composer textarea {
   flex: 1;
+  min-width: 0;
   resize: none;
   min-height: 40px;
   max-height: 160px;
@@ -778,3 +790,5 @@ details > summary { cursor: pointer; font-weight: 600; }
   }
   .git-files { border-right: none; border-bottom: 1px solid var(--border); }
 }
+
+.stored-attachment-name { overflow-wrap: anywhere; }

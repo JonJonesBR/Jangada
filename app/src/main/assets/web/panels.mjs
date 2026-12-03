@@ -18,6 +18,8 @@ export async function loadMetadata(ctx) {
   const agentsData = await agentsRes.json();
   const projData = await projRes.json();
 
+  const selectedAgent = dom.agentSelect.value;
+  const selectedProject = dom.projectSelect.value;
   dom.agentSelect.innerHTML = "";
   const agents = agentsData.agents || [];
   if (agents.length === 0) {
@@ -47,62 +49,126 @@ export async function loadMetadata(ctx) {
     opt.textContent = p.branch ? `${p.name} (${p.branch})` : p.name;
     dom.projectSelect.appendChild(opt);
   }
+  if (agents.some((agent) => agent.id === selectedAgent)) dom.agentSelect.value = selectedAgent;
+  if ((projData.projects || []).some((project) => project.name === selectedProject)) {
+    dom.projectSelect.value = selectedProject;
+  }
+  renderHistoryPanel(ctx);
+}
+
+export function renderHistoryPanel(ctx) {
+  const { dom, state, i18n: { tr } } = ctx;
+  const active = currentChat(state.snapshot, state.selectedKey);
+  const { agentId, folder } = active || { agentId: dom.agentSelect.value, folder: dom.projectSelect.value };
+  const available = agentId === "claude-code" || !!(active?.running && active.supportsHistory);
+  const key = agentId ? JSON.stringify([agentId, folder, available, active?.sessionId]) : null;
+  dom.historySection.classList.toggle("hidden", !key);
+  if (state.historyLoadedKey === key) return;
+  state.historyLoadedKey = key;
+  dom.historySearch.value = "";
+  dom.historySearch.disabled = dom.refreshHistoryBtn.disabled = !available;
+  if (available) {
+    loadHistory(ctx, agentId, folder);
+  } else {
+    state.historyRequest = null;
+    dom.historyList.textContent = !key ? "" : active
+      ? tr("Histórico indisponível para este trabalho.", "History unavailable for this job.")
+      : tr("Abra um trabalho para consultar o histórico deste agente.", "Open a job to view this agent’s history.");
+  }
+}
+
+export function refreshHistory(ctx) {
+  if (ctx.dom.historySearch.disabled || !ctx.state.historyLoadedKey) return;
+  const [agentId, folder] = JSON.parse(ctx.state.historyLoadedKey);
+  return loadHistory(ctx, agentId, folder, ctx.dom.historySearch.value);
 }
 
 export async function loadHistory(ctx, agentId, folder, query = "") {
-  const { dom, i18n, client } = ctx;
+  const { dom, state, i18n, client } = ctx;
   const { tr } = i18n;
-  dom.historyList.innerHTML = `<div class="muted">${tr("Carregando…", "Loading…")}</div>`;
+  const request = {};
+  state.historyRequest = request;
+  const context = state.historyLoadedKey;
+  dom.historyList.textContent = tr("Carregando…", "Loading…");
   try {
     const qs = new URLSearchParams({ agentId, folder });
     if (query.trim()) qs.set("q", query.trim());
-    const res = await client.api(`/api/history?${qs.toString()}`);
-    const data = await res.json();
+    const data = await client.apiJson(`/api/history?${qs.toString()}`);
+    if (state.historyRequest !== request) return;
     const convs = data.conversations || [];
-    dom.historyList.innerHTML = "";
+    dom.historyList.replaceChildren();
     if (convs.length === 0) {
-      dom.historyList.innerHTML = `<div class="muted">${tr("Sem conversas anteriores nesta pasta.", "No earlier conversations in this folder.")}</div>`;
+      dom.historyList.textContent = query.trim()
+        ? tr("Nenhuma conversa encontrada.", "No matching conversations.")
+        : tr("Sem conversas anteriores nesta pasta.", "No earlier conversations in this folder.");
       return;
     }
-    // Apagar conversa só existe no histórico do Claude (os agentes ACP apagam pelo próprio chat).
-    const canDelete = agentId === "claude-code";
     for (const c of convs) {
-      const btn = document.createElement("div");
-      btn.className = "chat-item-btn";
-      const snippetHtml = c.snippet ? `<div class="history-snippet">${escapeHtml(c.snippet)}</div>` : "";
-      const deleteHtml = canDelete
-        ? `<button type="button" class="btn ghost tiny del-hist-btn" title="${tr("Excluir conversa", "Delete conversation")}">×</button>`
-        : "";
-      btn.innerHTML = `
-        <div class="chat-item-top">
-          <span>${escapeHtml(c.title)}</span>
-          ${deleteHtml}
-        </div>
-        ${snippetHtml}
-      `;
-      btn.onclick = async () => {
-        await client.api("/api/chats/open", {
-          method: "POST",
-          body: JSON.stringify({ agentId, folder, resume: c.id, restart: true }),
-        });
-        dom.sidebar.classList.remove("open");
-      };
-      const delBtn = btn.querySelector(".del-hist-btn");
-      if (delBtn) {
-        delBtn.onclick = async (ev) => {
-          ev.stopPropagation();
-          if (!confirm(tr(`Excluir a conversa "${c.title}" do histórico?`, `Delete conversation "${c.title}" from history?`))) return;
-          await client.api("/api/history/delete", {
-            method: "POST",
-            body: JSON.stringify({ agentId, folder, id: c.id }),
-          });
-          loadHistory(ctx, agentId, folder, dom.historySearch.value);
-        };
+      const row = document.createElement("div");
+      row.className = "history-row";
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "chat-item-btn";
+      open.textContent = c.title || tr("Conversa sem título", "Untitled conversation");
+      if (c.snippet) {
+        const snippet = document.createElement("span");
+        snippet.className = "history-snippet";
+        snippet.textContent = c.snippet;
+        open.appendChild(snippet);
       }
-      dom.historyList.appendChild(btn);
+      open.onclick = async () => {
+        open.disabled = true;
+        try {
+          const data = await client.apiJson("/api/chats/open", {
+            method: "POST",
+            body: JSON.stringify({ agentId, folder, resume: c.id, restart: true }),
+          });
+          if (data.key) state.selectedKey = data.key;
+          dom.sidebar.classList.remove("open");
+          ctx.renderAll();
+        } catch (err) {
+          if (err.message !== "unauthorized") alert(tr("Não foi possível abrir a conversa.", "Could not open the conversation."));
+        } finally {
+          open.disabled = false;
+        }
+      };
+      row.appendChild(open);
+      if (c.canDelete ?? (agentId === "claude-code")) {
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "btn danger tiny";
+        remove.textContent = tr("Excluir", "Delete");
+        remove.setAttribute("aria-label", tr(`Excluir conversa ${c.title}`, `Delete conversation ${c.title}`));
+        remove.onclick = async () => {
+          if (!confirm(tr(`Excluir a conversa "${c.title}" do histórico?`, `Delete "${c.title}" from history?`))) return;
+          remove.disabled = true;
+          open.disabled = true;
+          try {
+            await client.apiJson("/api/history/delete", {
+              method: "POST",
+              body: JSON.stringify({ agentId, folder, id: c.id }),
+            });
+            if (state.historyLoadedKey === context) refreshHistory(ctx);
+          } catch (err) {
+            if (err.message !== "unauthorized") {
+              alert(tr("Não foi possível excluir a conversa. Se houver um turno ou terminal em uso, encerre-o e tente novamente.", "Could not delete the conversation. If a turn or terminal is active, finish it and retry."));
+            }
+            remove.disabled = false;
+            open.disabled = false;
+          }
+        };
+        row.appendChild(remove);
+      }
+      dom.historyList.appendChild(row);
+    }
+    if (agentId !== "claude-code" && !convs.some((c) => c.canDelete)) {
+      const note = document.createElement("div");
+      note.className = "muted small-text";
+      note.textContent = tr("Este agente não oferece exclusão pelo histórico.", "This agent does not support deleting history.");
+      dom.historyList.appendChild(note);
     }
   } catch {
-    dom.historyList.innerHTML = `<div class="muted">${tr("Erro ao carregar histórico.", "Error loading history.")}</div>`;
+    if (state.historyRequest === request) dom.historyList.textContent = tr("Erro ao carregar histórico.", "Error loading history.");
   }
 }
 
@@ -160,18 +226,7 @@ export function renderSidebar(ctx) {
     }
   }
 
-  if (active && active.supportsHistory) {
-    dom.historySection.classList.remove("hidden");
-    const hKey = `${active.agentId}|${active.folder}`;
-    if (state.historyLoadedKey !== hKey) {
-      state.historyLoadedKey = hKey;
-      dom.historySearch.value = "";
-      loadHistory(ctx, active.agentId, active.folder);
-    }
-  } else {
-    dom.historySection.classList.add("hidden");
-    state.historyLoadedKey = null;
-  }
+  renderHistoryPanel(ctx);
 
   const terms = state.snapshot.terminals || [];
   dom.terminalsList.innerHTML = "";

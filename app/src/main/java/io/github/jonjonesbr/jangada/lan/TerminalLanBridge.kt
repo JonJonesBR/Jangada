@@ -8,6 +8,7 @@ import android.os.StatFs
 import android.os.SystemClock
 import io.github.jonjonesbr.jangada.AgentLimit
 import io.github.jonjonesbr.jangada.AgentPrefs
+import io.github.jonjonesbr.jangada.LatestVersionCache
 import io.github.jonjonesbr.jangada.AppSettings
 import io.github.jonjonesbr.jangada.Backup
 import io.github.jonjonesbr.jangada.MemoryReport
@@ -16,6 +17,7 @@ import io.github.jonjonesbr.jangada.SecretStore
 import io.github.jonjonesbr.jangada.SetupActivity
 import io.github.jonjonesbr.jangada.TerminalService
 import io.github.jonjonesbr.jangada.agents.AgentCatalog
+import io.github.jonjonesbr.jangada.agents.Versions
 import io.github.jonjonesbr.jangada.chat.AcpChat
 import io.github.jonjonesbr.jangada.chat.AgentChat
 import io.github.jonjonesbr.jangada.chat.Attachments
@@ -30,8 +32,10 @@ import io.github.jonjonesbr.jangada.chat.CodeMode
 import io.github.jonjonesbr.jangada.chat.Conciseness
 import io.github.jonjonesbr.jangada.chat.OpenCodeEconomy
 import io.github.jonjonesbr.jangada.chat.PlanLimitsStore
+import io.github.jonjonesbr.jangada.chat.LocalMessageEdits
 import io.github.jonjonesbr.jangada.chat.SecretScan
 import io.github.jonjonesbr.jangada.linux.Fs
+import io.github.jonjonesbr.jangada.linux.DataRetention
 import io.github.jonjonesbr.jangada.linux.Git
 import io.github.jonjonesbr.jangada.linux.HeadlessAgent
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
@@ -188,6 +192,7 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         val linux = LinuxEnv(service)
         if (!linux.isReady) return arr
         val cleanFolder = Workspace.existing(linux.rootfs, folder)
+        if (cleanFolder != folder) return arr
         val cwd = Workspace.path(cleanFolder)
         if (query.isNullOrBlank()) {
             for (conv in ChatHistory.list(linux, cwd)) {
@@ -220,7 +225,10 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         // Interrupção (servidor encerrando) ou agente que não responde: lista vazia, sem derrubar a conexão.
         val done = runCatching { latch.await(10, TimeUnit.SECONDS) }.getOrDefault(false)
         if (!done) return JSONArray()
-        return LanJson.sessionsToJson(result.get(), query)
+        val entries = LanJson.sessionsToJson(result.get(), query)
+        val canDelete = onMain { chat.running && chat.canDelete && service.chat(agentId, folder) === chat }
+        for (i in 0 until entries.length()) entries.getJSONObject(i).put("canDelete", canDelete)
+        return entries
     }
 
     override fun closeChat(key: String): Boolean = onMain {
@@ -341,6 +349,30 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         }
     }
 
+    override fun listAttachments(): JSONArray {
+        val files = JSONArray()
+        val linux = LinuxEnv(service)
+        if (!linux.isReady) return files
+        DataRetention.listAttachments(linux.rootfs).forEach { file ->
+            files.put(JSONObject().put("name", file.name).put("bytes", file.bytes).put("modifiedAt", file.modifiedAt))
+        }
+        return files
+    }
+
+    override fun deleteAttachment(name: String, bytes: Long, modifiedAt: Long): Boolean {
+        if (backupRunning.get()) return false
+        val file = DataRetention.AttachmentFile(name, bytes, modifiedAt)
+        val result = AtomicBoolean(false)
+        val done = CountDownLatch(1)
+        val started = onMain {
+            service.deleteAttachments(listOf(file)) { count ->
+                result.set(count == 1L)
+                done.countDown()
+            }
+        }
+        return started && done.await(15, TimeUnit.SECONDS) && result.get()
+    }
+
     override fun sendMessage(key: String, text: String, attachments: List<JSONObject>): Boolean {
         val restored = if (attachments.isNotEmpty()) {
             val linux = LinuxEnv(service)
@@ -355,8 +387,9 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
             emptyList()
         }
         return onMain {
-            val chat = service.chats[key]?.chat ?: return@onMain false
-            if (text.isBlank() && restored.isEmpty()) return@onMain false
+            val slot = service.chats[key] ?: return@onMain false
+            if (restored.size != attachments.size || (text.isBlank() && restored.isEmpty())) return@onMain false
+            val chat = slot.chat
             chat.sendMessage(text, restored)
             true
         }
@@ -446,6 +479,8 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
     override fun listCatalog(): JSONObject {
         val recipes = AgentCatalog.load(service)
         val installed = AgentPrefs.installedCommands(service)
+        val versions = AgentPrefs.installedVersions(service)
+        LatestVersionCache.refresh(recipes.filter { it.command in installed.orEmpty() })
         return onMain {
             val arr = JSONArray()
             for (r in recipes) {
@@ -470,11 +505,18 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
                     task.updating -> "update"
                     else -> "install"
                 }
+                val version = versions[r.command]
+                val latest = if (r.npm != null) LatestVersionCache.versions[r.id] else null
+                val updateVersion = latest?.takeIf {
+                    isInstalled && version != null && Versions.isNewer(it, version)
+                }
                 arr.put(
                     JSONObject()
                         .put("id", r.id)
                         .put("name", r.name)
                         .put("description", r.description())
+                        .put("installedVersion", version ?: JSONObject.NULL)
+                        .put("updateVersion", updateVersion ?: JSONObject.NULL)
                         .put("command", r.command)
                         .put("installed", isInstalled)
                         .put("supportsChat", r.id == TerminalService.CLAUDE || r.acp != null)
@@ -485,7 +527,7 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
                         .put("limits", limits?.let { LanJson.limitsToJson(it) } ?: JSONObject.NULL),
                 )
             }
-            JSONObject().put("agents", arr)
+            JSONObject().put("agents", arr).put("checkingVersions", LatestVersionCache.checking)
         }
     }
 
@@ -819,6 +861,9 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
             .put("hapticOnFinish", settings.hapticOnFinish)
             .put("agentMemoryTips", settings.agentMemoryTips)
             .put("autoClean", settings.autoClean)
+            .put("retentionDaysOptions", JSONArray(AppSettings.RETENTION_DAYS))
+            .put("attachmentRetentionDays", settings.attachmentRetentionDays)
+            .put("claudeRetentionDays", settings.claudeRetentionDays)
             .put("appTheme", settings.appTheme)
             .put("terminalTheme", settings.terminalTheme)
             .put("acpDefaults", acpArr)
@@ -878,6 +923,10 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         if (patch.has("hapticOnFinish")) settings.hapticOnFinish = patch.optBoolean("hapticOnFinish", settings.hapticOnFinish)
         if (patch.has("agentMemoryTips")) settings.agentMemoryTips = patch.optBoolean("agentMemoryTips", settings.agentMemoryTips)
         if (patch.has("autoClean")) settings.autoClean = patch.optBoolean("autoClean", settings.autoClean)
+        val attachmentDays = patch.optInt("attachmentRetentionDays", -1)
+        if (attachmentDays in AppSettings.RETENTION_DAYS) settings.attachmentRetentionDays = attachmentDays
+        val claudeDays = patch.optInt("claudeRetentionDays", -1)
+        if (claudeDays in AppSettings.RETENTION_DAYS) settings.claudeRetentionDays = claudeDays
         if (patch.has("appTheme")) settings.appTheme = patch.optString("appTheme", AppSettings.THEME_SYSTEM)
         if (patch.has("terminalTheme")) {
             val theme = patch.optString("terminalTheme", TerminalThemes.DEFAULT)
@@ -1050,13 +1099,70 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
     }
 
     override fun deleteHistory(agentId: String, folder: String, conversationId: String): Boolean {
-        if (agentId != TerminalService.CLAUDE) return false
-        if (conversationId.isEmpty() || '/' in conversationId || ".." in conversationId) return false
+        if (backupRunning.get() || conversationId.isBlank()) return false
         val linux = LinuxEnv(service)
-        if (!linux.isReady) return false
-        val cleanFolder = Workspace.existing(linux.rootfs, folder)
-        ChatHistory.delete(linux, Workspace.path(cleanFolder), conversationId)
-        return true
+        if (!linux.isReady || Workspace.existing(linux.rootfs, folder) != folder) return false
+        val claudeDir = if (agentId == TerminalService.CLAUDE) ChatHistory.dir(linux, Workspace.path(folder)) else null
+        fun safeClaudeDirectory() = claudeDir != null && generateSequence(claudeDir) { it.parentFile }
+            .takeWhile { it != linux.rootfs }.all { Fs.isDir(it.toPath()) }
+        if (claudeDir != null) {
+            if (!safeClaudeDirectory()) return false
+            val ids = runCatching { ChatHistory.idsIn(claudeDir) }.getOrDefault(emptyList())
+            if (conversationId !in ids) return false
+        }
+
+        val done = CountDownLatch(1)
+        val expired = AtomicBoolean(false)
+        val deleted = AtomicBoolean(false)
+        val started = onMain {
+            val chat = service.chat(agentId, folder)
+            val current = chat?.sessionId == conversationId
+            if (current && chat != null && (chat.busy || chat.background.isNotEmpty())) return@onMain false
+            if (folder in service.sessionFolder.values) return@onMain false
+            if (claudeDir == null && (chat !is AcpChat || !chat.running || !chat.canDelete)) return@onMain false
+            if (!service.reserveProjectFiles(folder)) return@onMain false
+            if (claudeDir != null) {
+                if (current) service.closeChat(agentId, folder) { done.countDown() } else done.countDown()
+            } else if (chat is AcpChat) {
+                chat.listSessions { sessions ->
+                    if (expired.get() || sessions?.any { it.id == conversationId } != true ||
+                        service.chat(agentId, folder) !== chat || !chat.running ||
+                        (current && (chat.busy || chat.background.isNotEmpty()))
+                    ) {
+                        done.countDown()
+                    } else {
+                        chat.deleteSession(conversationId) { error ->
+                            deleted.set(error == null)
+                            if (error == null && current && service.chat(agentId, folder) === chat) {
+                                main.post {
+                                    if (service.chat(agentId, folder) === chat) {
+                                        service.closeChat(agentId, folder) { done.countDown() }
+                                    } else {
+                                        done.countDown()
+                                    }
+                                }
+                            } else {
+                                done.countDown()
+                            }
+                        }
+                    }
+                }
+            }
+            true
+        }
+        if (!started) return false
+        try {
+            if (!done.await(15, TimeUnit.SECONDS)) return false
+            if (claudeDir != null) {
+                deleted.set(safeClaudeDirectory() &&
+                    runCatching { ChatHistory.deleteIn(claudeDir, conversationId) }.getOrDefault(false))
+            }
+            if (deleted.get()) LocalMessageEdits(service).removeConversations(agentId, listOf(conversationId))
+            return deleted.get()
+        } finally {
+            expired.set(true)
+            onMain { service.releaseFolder(folder) }
+        }
     }
 
     override fun createWorktree(repo: String, name: String): JSONObject {

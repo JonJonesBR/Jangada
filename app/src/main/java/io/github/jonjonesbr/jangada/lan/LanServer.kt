@@ -39,6 +39,8 @@ interface LanBridge {
     fun cloneProject(url: String, folder: String): JSONObject
     fun sendMessage(key: String, text: String, attachments: List<JSONObject> = emptyList()): Boolean
     fun uploadAttachment(name: String, mimeType: String, bytes: ByteArray): JSONObject
+    fun listAttachments(): JSONArray
+    fun deleteAttachment(name: String, bytes: Long, modifiedAt: Long): Boolean
     fun stopChat(key: String): Boolean
     fun answerPermission(key: String, requestId: String, optionId: String?, answers: Map<String, String>?): Boolean
     fun setMode(key: String, modeId: String): Boolean
@@ -596,6 +598,17 @@ class LanServer(
                 val result = bridge.openChat(agentId, folder, resume, restart)
                 val status = if (result.optBoolean("ok", true)) 200 else 409
                 LanHttp.writeJson(out, status, if (status == 200) "OK" else "Conflict", result)
+            }
+            req.method == "GET" && req.path == ATTACHMENTS_PATH -> {
+                LanHttp.writeJson(out, 200, "OK", JSONObject().put("attachments", bridge.listAttachments()))
+            }
+            req.method == "POST" && req.path == "/api/attachments/delete" -> {
+                val json = parseBodyJson(req) ?: return badRequest(out)
+                val name = json.optString("name")
+                val bytes = json.optLong("bytes", -1)
+                val modifiedAt = json.optLong("modifiedAt", -1)
+                if (name.isBlank() || '/' in name || bytes < 0 || modifiedAt < 0) return badRequest(out)
+                writeActionResult(out, bridge.deleteAttachment(name, bytes, modifiedAt))
             }
             req.method == "POST" && req.path == ATTACHMENTS_PATH -> {
                 if (req.bodyLength <= 0) return badRequest(out)

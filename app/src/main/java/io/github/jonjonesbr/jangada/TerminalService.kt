@@ -991,6 +991,7 @@ class TerminalService : Service() {
                     val current = AgentPrefs.installedCommands(this)?.toMutableSet() ?: HashSet()
                     if (task.uninstalling) current -= task.recipe.command else current += task.recipe.command
                     AgentPrefs.saveInstalledCommands(this, current)
+                    AgentPrefs.invalidateInstalledVersion(this, task.recipe.command)
                 }
                 onTasksChanged?.invoke()
                 sessionsChanged()

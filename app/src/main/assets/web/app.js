@@ -10,7 +10,7 @@ import {
   showHistoryFor,
   startNewConversation,
   updateSlashPopover,
-  uploadFile,
+  addAttachments,
 } from "./chat.mjs";
 import {
   TERM_KEYS,
@@ -18,6 +18,8 @@ import {
   closeTerminalPanel,
   currentGitFolder,
   loadHistory,
+  refreshHistory,
+  renderHistoryPanel,
   loadMetadata,
   openGitPanel,
   openTerminalPanel,
@@ -130,7 +132,9 @@ const state = {
   historyLoadedKey: null,
   gitOpen: false,
   selectedGitPath: "",
-  pendingAttachments: [],
+  pendingAttachments: new Map(),
+  sending: new Set(),
+  composerKey: null,
   historySearchTimer: null,
   activeTermHandle: null,
   termEventSource: null,
@@ -196,6 +200,7 @@ function showAuth(msg) {
     clearTimeout(state.historySearchTimer);
     state.historySearchTimer = null;
   }
+  closeModal(ctx);
   dom.appScreen.classList.add("hidden");
   dom.authScreen.classList.remove("hidden");
   if (msg) {
@@ -218,17 +223,15 @@ function renderAll() {
   renderSidebar(ctx);
   renderChat(ctx);
   const chat = currentChat(state.snapshot, state.selectedKey);
-  if (chat) {
-    const draftKey = `jangada_draft_${chat.key}`;
-    if (document.activeElement !== dom.messageInput) {
-      const saved = localStorage.getItem(draftKey) || "";
-      if (dom.messageInput.value !== saved) {
-        dom.messageInput.value = saved;
-        dom.messageInput.style.height = "auto";
-        dom.messageInput.style.height = `${Math.min(dom.messageInput.scrollHeight, 160)}px`;
-      }
-    }
+  const key = chat?.key ?? null;
+  if (state.composerKey !== key) {
+    state.composerKey = key;
+    dom.messageInput.value = key ? localStorage.getItem(`jangada_draft_${key}`) || "" : "";
+    dom.messageInput.style.height = "auto";
+    dom.messageInput.style.height = `${Math.min(dom.messageInput.scrollHeight, 160)}px`;
+    renderPendingAttachments(ctx);
   }
+  dom.composer.querySelector('[type="submit"]').disabled = state.sending.has(key);
 }
 
 const client = createClient({
@@ -384,17 +387,13 @@ dom.viewSelect.addEventListener("change", () => {
   renderChat(ctx);
 });
 
-dom.refreshHistoryBtn.addEventListener("click", () => {
-  const chat = currentChat(state.snapshot, state.selectedKey);
-  if (chat) loadHistory(ctx, chat.agentId, chat.folder, dom.historySearch.value);
-});
+dom.agentSelect.addEventListener("change", () => renderHistoryPanel(ctx));
+dom.projectSelect.addEventListener("change", () => renderHistoryPanel(ctx));
+dom.refreshHistoryBtn.addEventListener("click", () => refreshHistory(ctx));
 
 dom.historySearch.addEventListener("input", () => {
   clearTimeout(state.historySearchTimer);
-  state.historySearchTimer = setTimeout(() => {
-    const chat = currentChat(state.snapshot, state.selectedKey);
-    if (chat) loadHistory(ctx, chat.agentId, chat.folder, dom.historySearch.value);
-  }, 300);
+  state.historySearchTimer = setTimeout(() => refreshHistory(ctx), 300);
 });
 
 dom.toggleProjectToolsBtn.addEventListener("click", () => {
@@ -474,50 +473,78 @@ dom.composer.addEventListener("submit", async (e) => {
   e.preventDefault();
   const chat = currentChat(state.snapshot, state.selectedKey);
   const text = dom.messageInput.value;
-  if (!chat || (!text.trim() && state.pendingAttachments.length === 0)) return;
+  if (!chat || state.sending.has(chat.key)) return;
+  const pending = [...(state.pendingAttachments.get(chat.key) || [])];
+  if (!text.trim() && pending.length === 0) return;
   // Comandos do app não vão para o agente; com anexos, o envio segue normal.
   const appCmd = text.trim().toLowerCase();
-  if (state.pendingAttachments.length === 0 && ["/new", "/clear", "/reset"].includes(appCmd)) {
+  if (pending.length === 0 && ["/new", "/clear", "/reset"].includes(appCmd)) {
     // Se a conversa não pôde começar (agente respondendo), o texto fica na caixa.
     if (await startNewConversation(ctx, chat)) clearComposerForCommand(ctx, chat);
     return;
   }
-  if (state.pendingAttachments.length === 0 && appCmd === "/resume") {
+  if (pending.length === 0 && appCmd === "/resume") {
     clearComposerForCommand(ctx, chat);
     showHistoryFor(ctx, chat);
     return;
   }
-  const attachments = state.pendingAttachments.map((a) => ({
-    name: a.name,
-    guestPath: a.guestPath,
-    mimeType: a.mimeType,
-  }));
-  state.pendingAttachments.forEach((a) => { if (a.previewUrl) URL.revokeObjectURL(a.previewUrl); });
-  state.pendingAttachments = [];
+  state.sending.add(chat.key);
+  const sendButton = dom.composer.querySelector('[type="submit"]');
+  sendButton.disabled = true;
   renderPendingAttachments(ctx);
-  dom.messageInput.value = "";
-  dom.messageInput.style.height = "auto";
-  localStorage.removeItem(`jangada_draft_${chat.key}`);
-  dom.slashPopover.classList.add("hidden");
-  await client.api("/api/chats/send", {
-    method: "POST",
-    body: JSON.stringify({ key: chat.key, text, attachments }),
-  });
+  try {
+    const attachments = [];
+    for (const att of pending) {
+      if (!att.uploaded) {
+        const result = await client.uploadAttachment(att.file, att.name);
+        if (result.status === 401) return;
+        if (!result.ok) {
+          alert(tr(`Não foi possível enviar o anexo "${att.name}".`, `Could not upload "${att.name}".`));
+          return;
+        }
+        const { name, guestPath, mimeType } = result.data;
+        att.uploaded = { name, guestPath, mimeType };
+      }
+      attachments.push(att.uploaded);
+    }
+    await client.apiJson("/api/chats/send", {
+      method: "POST",
+      body: JSON.stringify({ key: chat.key, text, attachments }),
+    });
+    for (const att of pending) {
+      if (att.previewUrl) URL.revokeObjectURL(att.previewUrl);
+    }
+    const remaining = (state.pendingAttachments.get(chat.key) || []).filter((att) => !pending.includes(att));
+    state.pendingAttachments.set(chat.key, remaining);
+    const draftKey = `jangada_draft_${chat.key}`;
+    if (localStorage.getItem(draftKey) === text) localStorage.removeItem(draftKey);
+    if (state.composerKey === chat.key && dom.messageInput.value === text) {
+      dom.messageInput.value = "";
+      dom.messageInput.style.height = "auto";
+      dom.slashPopover.classList.add("hidden");
+    }
+  } catch (err) {
+    if (err.message !== "unauthorized") alert(tr("Não foi possível enviar a mensagem.", "Could not send the message."));
+  } finally {
+    state.sending.delete(chat.key);
+    sendButton.disabled = state.sending.has(state.composerKey);
+    renderPendingAttachments(ctx);
+  }
 });
 
 dom.attachBtn.addEventListener("click", () => dom.fileInput.click());
-dom.fileInput.addEventListener("change", async () => {
+dom.fileInput.addEventListener("change", () => {
   const files = [...(dom.fileInput.files || [])];
   dom.fileInput.value = "";
-  for (const f of files) await uploadFile(ctx, f);
+  addAttachments(ctx, files);
 });
 
-dom.messageInput.addEventListener("paste", async (e) => {
+dom.messageInput.addEventListener("paste", (e) => {
   const items = [...(e.clipboardData?.items || [])];
   const files = items.filter((it) => it.kind === "file").map((it) => it.getAsFile()).filter(Boolean);
   if (files.length === 0) return;
   e.preventDefault();
-  for (const f of files) await uploadFile(ctx, f);
+  addAttachments(ctx, files);
 });
 
 dom.chatMain.addEventListener("dragover", (e) => {
@@ -526,12 +553,12 @@ dom.chatMain.addEventListener("dragover", (e) => {
   dom.chatMain.classList.add("drop-active");
 });
 dom.chatMain.addEventListener("dragleave", () => dom.chatMain.classList.remove("drop-active"));
-dom.chatMain.addEventListener("drop", async (e) => {
+dom.chatMain.addEventListener("drop", (e) => {
   dom.chatMain.classList.remove("drop-active");
   if (!currentChat(state.snapshot, state.selectedKey)) return;
   e.preventDefault();
   const files = [...(e.dataTransfer?.files || [])];
-  for (const f of files) await uploadFile(ctx, f);
+  addAttachments(ctx, files);
 });
 
 dom.messageInput.addEventListener("keydown", (e) => {

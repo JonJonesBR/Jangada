@@ -85,6 +85,17 @@ class LanServerTest {
                 .put("isImage", mimeType.startsWith("image/"))
         }
 
+        var storedAttachment: Triple<String, Long, Long>? = null
+        override fun listAttachments(): JSONArray = JSONArray().apply {
+            storedAttachment?.let { (name, bytes, modifiedAt) ->
+                put(JSONObject().put("name", name).put("bytes", bytes).put("modifiedAt", modifiedAt))
+            }
+        }
+        override fun deleteAttachment(name: String, bytes: Long, modifiedAt: Long): Boolean {
+            if (storedAttachment != Triple(name, bytes, modifiedAt)) return false
+            storedAttachment = null
+            return true
+        }
         override fun stopChat(key: String): Boolean = true
 
         override fun answerPermission(
@@ -416,6 +427,38 @@ class LanServerTest {
             outputStream.use { it.write("""{"folder":"demo","action":"rebase"}""".toByteArray()) }
         }
         assertEquals(400, badSync.responseCode)
+    }
+
+    @Test
+    fun listaAnexosEExcluiSomenteAEntradaSelecionada() {
+        val bridge = FakeBridge().apply { storedAttachment = Triple("print.png", 4L, 123L) }
+        val srv = LanServer(bridge, preferredPort = 0, bindAddress = InetAddress.getByName("127.0.0.1"))
+        server = srv
+        val base = "http://127.0.0.1:${srv.start()}"
+        val auth = (URL("$base/api/auth").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            outputStream.use { it.write("""{"pin":"${srv.auth.currentPin()}"}""".toByteArray()) }
+        }
+        val cookie = auth.getHeaderField("Set-Cookie").substringBefore(';')
+        fun list(): JSONArray = (URL("$base/api/attachments").openConnection() as HttpURLConnection).run {
+            setRequestProperty("Cookie", cookie)
+            inputStream.bufferedReader().use { JSONObject(it.readText()).getJSONArray("attachments") }
+        }
+        fun delete(entry: JSONObject): Int = (URL("$base/api/attachments/delete").openConnection() as HttpURLConnection).run {
+            requestMethod = "POST"
+            doOutput = true
+            setRequestProperty("Cookie", cookie)
+            outputStream.use { it.write(entry.toString().toByteArray()) }
+            responseCode
+        }
+
+        val entry = list().getJSONObject(0)
+        assertEquals("print.png", entry.getString("name"))
+        assertEquals(404, delete(JSONObject(entry.toString()).put("modifiedAt", 124)))
+        assertEquals(400, delete(JSONObject(entry.toString()).put("name", "../print.png")))
+        assertEquals(200, delete(entry))
+        assertEquals(0, list().length())
     }
 
     @Test
