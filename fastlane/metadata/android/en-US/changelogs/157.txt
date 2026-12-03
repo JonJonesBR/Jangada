@@ -1,0 +1,3 @@
+- Select multiple conversations to delete from History or by project in supported agents.
+- Select multiple local attachments to delete and close multiple active chats from Home. Closing a chat keeps its history.
+- Delete multiple messages at once from the Jangada chat view. The agent keeps its original context.

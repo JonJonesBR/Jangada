@@ -1,0 +1,3 @@
+- Selecione várias conversas para apagar pelo Histórico ou por projeto, nos agentes que oferecem essa opção.
+- Selecione vários anexos locais para apagar e feche vários chats ativos pela tela inicial. Fechar um chat preserva seu histórico.
+- Apague várias mensagens de uma vez na visualização do Jangada. O agente mantém o contexto original.

@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.43.0
+
+- Selecione várias conversas para apagar pelo Histórico ou por projeto, nos agentes que oferecem essa opção.
+- Selecione vários anexos locais para apagar e feche vários chats ativos pela tela inicial. Fechar um chat preserva seu histórico.
+- Apague várias mensagens de uma vez na visualização do Jangada. O agente mantém o contexto original.
+
 ## 1.42.0
 
 - Tela inicial: comece uma nova conversa escolhendo o agente e o projeto. Use **Conversas e anexos** para retomar uma conversa antiga, excluir sessões quando o agente oferece essa opção e salvar ou excluir anexos locais.
