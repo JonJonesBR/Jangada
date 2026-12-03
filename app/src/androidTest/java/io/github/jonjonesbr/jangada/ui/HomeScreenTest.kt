@@ -1,7 +1,9 @@
 package io.github.jonjonesbr.jangada.ui
 
+import android.content.Intent
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -54,38 +56,41 @@ class HomeScreenTest {
         val caminho = Workspace.path(nome)
         val projeto = Workspace.hostPath(LinuxFixture.rootfs, caminho)
         val historico = File(LinuxFixture.rootfs, "root/.claude/projects/${Workspace.claudeProjectKey(caminho)}")
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val home = instrumentation.startActivitySync(
+            Intent(context, HomeActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+        )
         try {
             projeto.mkdirs()
             historico.mkdirs()
             File(historico, "conversa-anterior.jsonl").writeText(
                 """{"type":"user","message":{"role":"user","content":"Conversa anterior"}}""",
             )
-            ActivityScenario.launch(HomeActivity::class.java).use {
-                ChatUi.tap(R.string.chat_new, FAKE, timeoutMs = 60_000)
-                ChatUi.waitText(context.getString(R.string.home_job_pick_agent), FAKE)
-                ChatUi.waitText(CLAUDE, FAKE).click()
-                ChatUi.waitText(context.getString(R.string.home_job_pick_folder), FAKE)
-                ChatUi.waitText(nome, FAKE).click()
-                ChatUi.openAnywayIfAsked()
-                assertTrue(device.wait(Until.hasObject(By.res(ChatUi.PKG, "chat_subtitle").textContains(nome)), 30_000))
-                val inicio = "\"subtype\":\"initialize\""
-                val log = ChatUi.waitLog(FAKE, inicio)
-                assertTrue("O agente não iniciou", log.contains(inicio))
-                assertFalse("A conversa anterior foi retomada", log.contains("--resume="))
-                device.findObject(By.res(ChatUi.PKG, "chat_home")).click()
+            ChatUi.tap(R.string.chat_new, FAKE, timeoutMs = 60_000)
+            ChatUi.waitText(context.getString(R.string.home_job_pick_agent), FAKE)
+            ChatUi.waitText(CLAUDE, FAKE).click()
+            ChatUi.waitText(context.getString(R.string.home_job_pick_folder), FAKE)
+            ChatUi.waitText(nome, FAKE).click()
+            ChatUi.openAnywayIfAsked()
+            assertTrue(device.wait(Until.hasObject(By.res(ChatUi.PKG, "chat_subtitle").textContains(nome)), 30_000))
+            val inicio = "\"subtype\":\"initialize\""
+            val log = ChatUi.waitLog(FAKE, inicio)
+            assertTrue("O agente não iniciou", log.contains(inicio))
+            assertFalse("A conversa anterior foi retomada", log.contains("--resume="))
+            device.findObject(By.res(ChatUi.PKG, "chat_home")).click()
 
-                ChatUi.tap(R.string.home_chat_data, FAKE)
-                ChatUi.tap(R.string.chat_menu_history, FAKE)
-                ChatUi.waitText(context.getString(R.string.home_job_pick_agent), FAKE)
-                ChatUi.waitText(CLAUDE, FAKE).click()
-                ChatUi.waitText(context.getString(R.string.home_job_pick_folder), FAKE)
-                ChatUi.waitText(nome, FAKE).click()
-                ChatUi.waitText("Conversa anterior", FAKE).click()
-                val resume = "--resume=conversa-anterior"
-                assertTrue("A conversa não foi retomada", ChatUi.waitLog(FAKE, resume).contains(resume))
-                device.findObject(By.res(ChatUi.PKG, "chat_home")).click()
-            }
+            ChatUi.tap(R.string.home_chat_data, FAKE)
+            ChatUi.tap(R.string.chat_menu_history, FAKE)
+            ChatUi.waitText(context.getString(R.string.home_job_pick_agent), FAKE)
+            ChatUi.waitText(CLAUDE, FAKE).click()
+            ChatUi.waitText(context.getString(R.string.home_job_pick_folder), FAKE)
+            ChatUi.waitText(nome, FAKE).click()
+            ChatUi.waitText("Conversa anterior", FAKE).click()
+            val resume = "--resume=conversa-anterior"
+            assertTrue("A conversa não foi retomada", ChatUi.waitLog(FAKE, resume).contains(resume))
         } finally {
+            instrumentation.runOnMainSync { home.finishAndRemoveTask() }
             ChatUi.closeAllChats()
             settings.chatFolder = pastaAnterior
             projeto.deleteRecursively()
