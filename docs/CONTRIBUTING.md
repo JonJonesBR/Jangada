@@ -39,6 +39,10 @@ Cada agente é um arquivo JSON em [`app/src/main/assets/agents/`](../app/src/mai
 
 **Checagem semanal:** o workflow `.github/workflows/recipes.yml` (toda segunda, às 06:00 UTC, e também pelo botão no GitHub) confere se os endereços https do campo `install` de todas as receitas ainda respondem. Ele não baixa nem executa nada. Se algum não responde, o workflow falha e o GitHub avisa o dono do repositório por e-mail. `update`, `uninstall` e `npm` ficam de fora dessa checagem.
 
+## Sandbox do Codex nas chamadas entre agentes
+
+O `jangada-call` verifica o sandbox da CLI antes de delegar ao Codex. Revisão e planejamento usam `read-only`. Implementação usa `workspace-write`. Se o teste falhar, o Jangada encerra a chamada antes de iniciar um turno do Codex. O uso interativo no chat ou terminal continua disponível, com possível aprovação manual para comandos afetados. A falha de isolamento dos sockets no Android com Debian em PRoot está registrada no [repositório do Codex](https://github.com/openai/codex/issues/47402).
+
 ## Compilar
 
 Cada push na `main` gera o APK pelo GitHub Actions (`.github/workflows/build.yml`). Para compilar localmente: JDK 17 e Android SDK com NDK. O Gradle 8.11.1 já vem com o projeto (`./gradlew`).
@@ -97,6 +101,10 @@ Each agent is a JSON file in [`app/src/main/assets/agents/`](../app/src/main/ass
   Example: `"instructions": { "files": ["~/.codex/AGENTS.override.md", "~/.codex/AGENTS.md"], "create": "~/.codex/AGENTS.md" }`.
 
 **Weekly check:** the `.github/workflows/recipes.yml` workflow (every Monday at 06:00 UTC, and also from the GitHub button) checks whether the https addresses in the `install` field of every recipe still respond. It neither downloads nor runs anything. If one does not respond, the workflow fails and GitHub emails the repository owner. `update`, `uninstall` and `npm` are not part of this check.
+
+## Codex sandbox for agent-to-agent calls
+
+`jangada-call` checks the CLI sandbox before delegating to Codex. Review and planning use `read-only`. Implementation uses `workspace-write`. If the check fails, Jangada stops the call before starting a Codex turn. Interactive use in chat or in the terminal remains available, and affected shell commands may need manual approval. The socket isolation failure on Android with Debian under PRoot is tracked in the [Codex repository](https://github.com/openai/codex/issues/47402).
 
 ## Building
 

@@ -63,6 +63,7 @@ O Jangada coloca um Linux Debian completo dentro do app e transforma o celular n
 - Telas largas (tablets, modo paisagem) com o conteúdo centralizado.
 - Os agentes continuam em segundo plano, com a tela apagada ou em outro app, e um aviso chega quando a resposta fica pronta (o gasto de bateria é maior; dá para desligar nas configurações).
 - Se você ativar as chamadas entre agentes, pode delegar revisão, planejamento ou implementação pelo `jangada-call`. Na nightly, Antigravity usa Gemini 4 Neon `medium` para revisão e planejamento e Gemini 4 Hydrogen `low` para implementação. Claude Code usa Sonnet 5.5 com esforço `high` para revisão e planejamento e `low` para implementação. O Codex usa GPT-6.2 Sol `medium` para revisão e planejamento e GPT-6.1 Terra `medium` para implementação, quando o sandbox da CLI está disponível. O OpenCode também aceita chamadas.
+- **Codex no seu projeto:** abra o Codex no chat ou no terminal para ler, editar e testar o código. Se o sandbox do Codex falhar no Android com Debian em PRoot, comandos do terminal podem exigir aprovação manual. O `jangada-call` é opcional. Ele permite, por exemplo, que o Claude Code peça uma revisão ao Codex. O Jangada só inicia essa chamada automática se o sandbox do Codex passar na verificação.
 
 ### 🖥️ Acessar pelo computador
 - Abra o Jangada no navegador de um computador na mesma rede, com acesso protegido por PIN. Use o chat e o terminal, revise mudanças no Git e gerencie projetos e backups enquanto o trabalho continua no celular.
@@ -171,6 +172,7 @@ Jangada puts a full Debian Linux inside the app and turns your phone into a plac
   - wide screens (tablets, landscape) with centered content;
   - agents keep going in the background and notify you when they are done (this uses more battery; you can turn it off in Settings);
   - enable agent-to-agent calls to delegate review, planning or implementation via `jangada-call`. In the nightly build, Antigravity uses Gemini 4 Neon `medium` for review and planning and Gemini 4 Hydrogen `low` for implementation. Claude Code uses Sonnet 5.5 at `high` effort for review and planning and `low` for implementation. Codex uses GPT-6.2 Sol `medium` for review and planning and GPT-6.1 Terra `medium` for implementation when the CLI sandbox is available. OpenCode also accepts calls.
+  - **Codex in your project:** open Codex in chat or in the terminal to read, edit and test code. If the Codex sandbox fails on Android with Debian under PRoot, shell commands may need manual approval. The optional `jangada-call` lets agents delegate work, for example letting Claude Code ask Codex for a review. Jangada starts that automated call only if the Codex sandbox passes its check.
 - **🖥️ Access from a computer:** Open Jangada in a browser on the same network using a PIN. Use chat and the terminal, review Git changes, and manage projects and backups while the work runs on your phone.
 - **⌨️ Full terminal:**
   - Termux's terminal with tabs, agent-friendly extra keys, a text box with your keyboard's autocorrect and voice typing, clickable links and color schemes;
