@@ -44,13 +44,15 @@ O Jangada coloca um Linux Debian completo dentro do app e transforma o celular n
 - No Claude Code, a mesma conversa no chat e no terminal.
 - Faixa de status com o que o agente está fazendo e há quanto tempo; no OpenCode, cada subagente aparece num cartão próprio.
 - Histórico de conversas por pasta, com busca, retomada, exportação e exclusão; compactação automática do contexto.
-- **Limites do plano à vista** (Claude, Codex e OpenCode), com aviso ao chegar perto do limite.
+- **Limites do plano à vista** no Claude Code, Codex, OpenCode e Antigravity, com aviso ao chegar perto do limite.
+- Presets de economia de contexto e cota para OpenCode e Antigravity. O do Antigravity vem ligado por padrão.
+- Prazo opcional para excluir anexos antigos e conversas do Claude Code, disponível na nightly.
 
 ### 📁 Trabalhar em projetos de verdade
 - **Novo projeto:** cria a pasta com git e, se você quiser, o repositório no GitHub ou no GitLab (com o login do `gh` ou do `glab`).
 - **Clonar** um repositório pelo endereço (https ou ssh), do GitHub, do GitLab ou de outro site. Repositórios privados pedem login.
-- **Mudanças:** veja os arquivos alterados e o diff colorido, faça o commit (ou peça ao agente) e envie com `git push` para o repositório remoto.
-- **Trabalho isolado:** uma cópia do repositório numa branch própria (git worktree), para o agente experimentar sem mexer no seu código. Depois, junte, descarte ou mantenha.
+- **Mudanças:** revise o diff colorido, faça commits e envie a branch ao remoto. Na nightly, também dá para abrir pull requests no GitHub e merge requests no GitLab pelo app.
+- **Trabalho isolado:** use uma branch própria em outra pasta (git worktree). Quando o trabalho estiver pronto para revisão, confira as mudanças pela tela inicial e decida se quer integrar, manter ou descartar a cópia.
 - **Projetos:** renomeie, duplique ou exclua pastas, veja o espaço de cada uma (git e dependências) e quantos arquivos estão sem commit.
 - Se você permitir, os agentes também leem e salvam nos arquivos do celular (`~/celular`: Downloads, Documentos…).
 
@@ -60,13 +62,17 @@ O Jangada coloca um Linux Debian completo dentro do app e transforma o celular n
 - A tela inicial mostra quem está trabalhando, quem espera você e quem terminou, com quem espera você em destaque.
 - Telas largas (tablets, modo paisagem) com o conteúdo centralizado.
 - Os agentes continuam em segundo plano, com a tela apagada ou em outro app, e um aviso chega quando a resposta fica pronta (o gasto de bateria é maior; dá para desligar nas configurações).
+- Se você ativar as chamadas entre agentes, pode delegar revisão, planejamento ou implementação pelo `jangada-call`. Na nightly, Antigravity usa Gemini 4 Neon `medium` para revisão e planejamento e Gemini 4 Hydrogen `low` para implementação. Claude Code usa Sonnet 5.5 com esforço `high` para revisão e planejamento e `low` para implementação. O Codex usa GPT-6.2 Sol `medium` para revisão e planejamento e GPT-6.1 Terra `medium` para implementação, quando o sandbox da CLI está disponível. O OpenCode também aceita chamadas.
+
+### 🖥️ Acessar pelo computador
+- Abra o Jangada no navegador de um computador na mesma rede, com acesso protegido por PIN. Use o chat e o terminal, revise mudanças no Git e gerencie projetos e backups enquanto o trabalho continua no celular.
 
 ### ⌨️ Terminal completo
 - O terminal do Termux, com abas, teclas extras pensadas para agentes, caixa de texto com o corretor e o ditado do teclado, links clicáveis, fontes com os símbolos que os agentes usam e esquemas de cores.
 - Um Debian de verdade: `apt install` o que precisar.
 
 ### 🔒 Seu, e só seu
-- **Sem anúncios e sem rastreamento.** O próprio app só acessa a internet para instalar o Linux e os agentes e para ver se há versões novas. O resto do tráfego é dos agentes e do git que você usar.
+- **Sem anúncios e sem rastreamento no Jangada.** Cada agente tem seus próprios termos e pode oferecer um plano com anúncios.
 - Suas conversas vão só para o serviço de IA que você escolher, com a sua conta ou chave.
 - As chaves de API ficam guardadas com criptografia (Android Keystore). Há backup dos projetos e das configurações dos agentes.
 - Código aberto (GPL-3.0).
@@ -94,7 +100,9 @@ O chat funciona com o Claude Code e com os agentes que falam o [Agent Client Pro
 
 **Atualizações automáticas:** adicione `https://github.com/JonJonesBR/jangada` no [Obtainium](https://github.com/ImranR98/Obtainium).
 
-**Requisitos:** Android 8 ou mais novo, processador ARM de 64 bits (arm64) e cerca de 700 MB livres, mais o espaço dos agentes que você instalar.
+**Versão de teste:** o [APK nightly](https://github.com/JonJonesBR/Jangada/releases/download/nightly/Jangada.apk) inclui as alterações mais recentes do projeto.
+
+**Requisitos:** Android 8 ou mais novo, aparelho arm64 ou x86_64 e cerca de 700 MB livres, mais o espaço dos agentes que você instalar.
 
 ## Perguntas frequentes
 
@@ -146,12 +154,14 @@ Jangada puts a full Debian Linux inside the app and turns your phone into a plac
   - for Claude Code, the same conversation in chat and terminal;
   - a status bar with what the agent is doing and for how long; in OpenCode, each subagent gets its own card;
   - per-folder conversation history with search, resume, export and delete; automatic context compaction;
-  - plan limits at a glance (Claude, Codex and OpenCode), with a warning when you get close.
+  - plan limits at a glance for Claude Code, Codex, OpenCode and Antigravity, with a warning when you get close;
+  - presets to reduce context and quota usage for OpenCode and Antigravity, with the Antigravity preset on by default;
+  - optional retention limits for old attachments and Claude Code conversations, available in the nightly build.
 - **📁 Work on real projects:**
   - New project with git and, optionally, a GitHub or GitLab repository (using your `gh` or `glab` login);
   - clone a repository by its address (private ones need a login);
-  - Changes screen with diff, commit and `git push`;
-  - isolated jobs (git worktree) for the agent to experiment safely;
+  - color-coded diffs, commits and push from the Changes screen. The nightly build also lets you open GitHub pull requests and GitLab merge requests in the app;
+  - isolated jobs on their own branches (git worktree). Review completed work from the home screen and merge, keep or discard the copy;
   - Projects screen to rename, duplicate or delete folders, with the space each one uses (git and dependencies) and how many files are uncommitted;
   - access to your phone files (`~/celular`), if you allow it.
 - **⚡ Several agents at once:**
@@ -159,12 +169,14 @@ Jangada puts a full Debian Linux inside the app and turns your phone into a plac
   - memory care: if memory runs low, Linux stops the agents' commands first (such as test browsers), not the agents; idle agents sleep to free memory and pick up the conversation when you write;
   - the home screen shows who is working, who is waiting for you and who is done;
   - wide screens (tablets, landscape) with centered content;
-  - agents keep going in the background and notify you when they are done (this uses more battery; you can turn it off in Settings).
+  - agents keep going in the background and notify you when they are done (this uses more battery; you can turn it off in Settings);
+  - enable agent-to-agent calls to delegate review, planning or implementation via `jangada-call`. In the nightly build, Antigravity uses Gemini 4 Neon `medium` for review and planning and Gemini 4 Hydrogen `low` for implementation. Claude Code uses Sonnet 5.5 at `high` effort for review and planning and `low` for implementation. Codex uses GPT-6.2 Sol `medium` for review and planning and GPT-6.1 Terra `medium` for implementation when the CLI sandbox is available. OpenCode also accepts calls.
+- **🖥️ Access from a computer:** Open Jangada in a browser on the same network using a PIN. Use chat and the terminal, review Git changes, and manage projects and backups while the work runs on your phone.
 - **⌨️ Full terminal:**
   - Termux's terminal with tabs, agent-friendly extra keys, a text box with your keyboard's autocorrect and voice typing, clickable links and color schemes;
   - a real Debian, so you can `apt install` anything.
 - **🔒 Yours only:**
-  - no ads, no tracking;
+  - Jangada has no ads or tracking. Each agent has its own terms and may offer an ad-supported plan;
   - your conversations go only to the AI service you choose;
   - encrypted API keys (Android Keystore), backup, and open source code.
 
@@ -180,7 +192,9 @@ Claude Code, Codex, OpenCode, Command Code and Antigravity CLI work in both chat
 
 For automatic updates, add `https://github.com/JonJonesBR/jangada` to [Obtainium](https://github.com/ImranR98/Obtainium).
 
-**Requirements:** Android 8 or newer, a 64-bit ARM (arm64) device and about 700 MB free. Jangada is free; each agent uses your own account or API key with its AI provider.
+**Test build:** The [nightly APK](https://github.com/JonJonesBR/Jangada/releases/download/nightly/Jangada.apk) includes the latest project changes.
+
+**Requirements:** Android 8 or newer, an arm64 or x86_64 device and about 700 MB of free space, plus space for the agents you install.
 
 ### FAQ
 
