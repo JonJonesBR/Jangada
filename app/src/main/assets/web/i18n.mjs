@@ -26,6 +26,7 @@ export const STATIC_I18N = {
   nav_projects: ["Projetos", "Projects"],
   nav_system: ["Sistema", "System"],
   nav_settings: ["Configurações", "Settings"],
+  nav_stored_attachments: ["Anexos armazenados", "Stored attachments"],
   active_jobs: ["Trabalhos ativos", "Active jobs"],
   new_job: ["Novo trabalho", "New job"],
   add_project: ["+ Projeto", "+ Project"],

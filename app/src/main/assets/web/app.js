@@ -31,6 +31,7 @@ import {
 } from "./panels.mjs";
 import {
   closeModal,
+  showAttachmentsModal,
   showCatalogModal,
   showContextModal,
   showHandoffModal,
@@ -52,6 +53,7 @@ const dom = {
   projectsBtn: document.getElementById("projects-btn"),
   systemBtn: document.getElementById("system-btn"),
   settingsBtn: document.getElementById("settings-btn"),
+  storedAttachmentsBtn: document.getElementById("stored-attachments-btn"),
   sidebar: document.getElementById("sidebar"),
   menuToggle: document.getElementById("menu-toggle"),
   chatsList: document.getElementById("chats-list"),
@@ -319,6 +321,7 @@ dom.catalogBtn.addEventListener("click", () => showCatalogModal(ctx));
 dom.projectsBtn.addEventListener("click", () => showProjectsModal(ctx));
 dom.systemBtn.addEventListener("click", () => showSystemModal(ctx));
 dom.settingsBtn.addEventListener("click", () => showSettingsModal(ctx));
+dom.storedAttachmentsBtn.addEventListener("click", () => showAttachmentsModal(ctx));
 dom.modalClose.addEventListener("click", () => closeModal(ctx));
 dom.modalBackdrop.addEventListener("click", (e) => {
   if (e.target === dom.modalBackdrop) closeModal(ctx);

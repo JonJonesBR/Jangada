@@ -906,7 +906,7 @@ function renderProjects(ctx, projects, view, refresh) {
   view.appendChild(gProj);
 }
 
-async function showAttachmentsModal(ctx) {
+export async function showAttachmentsModal(ctx) {
   const { client, i18n: { tr } } = ctx;
   const view = document.createElement("div");
   view.className = "list-stack";
