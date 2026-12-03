@@ -588,8 +588,62 @@ class LinuxEnv(context: Context) {
         }
     }
 
+    /**
+     * Copia para [to] a configuração de MCP e de confiança do Claude que [from] tem no
+     * ~/.claude.json (regras em [inheritProject]). Usado quando um trabalho isolado nasce de outro.
+     * Mesmas guardas de [trustWorkspaceInClaude]: só arquivo comum, JSON inválido não é mexido e a
+     * gravação é atômica. Lê e grava o JSON: chame fora da thread principal.
+     */
+    fun inheritClaudeProject(from: String, to: String) {
+        synchronized(TRUST_LOCK) {
+            val file = File(rootfs, "root/.claude.json")
+            if (!Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) return
+            val json = runCatching { org.json.JSONObject(file.readText()) }.getOrNull() ?: return
+            if (!inheritProject(json, from, to)) return
+            var moved = false
+            // Nome único, apagado se não virar o arquivo (mesmo cuidado de trustWorkspaceInClaude).
+            val temp = File.createTempFile(".claude.json.", ".jangada", file.parentFile)
+            try {
+                temp.writeText(json.toString(2))
+                moved = temp.renameTo(file)
+            } finally {
+                if (!moved) temp.delete()
+            }
+        }
+    }
+
     companion object {
         private const val TAG = "LinuxEnv"
+
+        /** Chaves de `projects[pasta]` que um trabalho novo herda da pasta de origem (ver [inheritProject]). */
+        private val INHERITED_PROJECT_KEYS = listOf(
+            "mcpServers",
+            "enabledMcpjsonServers",
+            "disabledMcpjsonServers",
+            "enableAllProjectMcpServers",
+            "hasTrustDialogAccepted",
+        )
+
+        /**
+         * Copia de `projects[from]` para `projects[to]` as chaves de [INHERITED_PROJECT_KEYS] que a
+         * origem tem e o destino não tem. Nunca sobrescreve o destino. Sem `projects[from]` não muda
+         * nada; `projects[to]` só é criada se houver o que copiar. Devolve true se o JSON mudou.
+         */
+        internal fun inheritProject(json: org.json.JSONObject, from: String, to: String): Boolean {
+            val projects = json.optJSONObject("projects") ?: return false
+            val origin = projects.optJSONObject(from) ?: return false
+            val keys = INHERITED_PROJECT_KEYS.filter { origin.has(it) }
+            if (keys.isEmpty()) return false
+            val target = projects.optJSONObject(to) ?: org.json.JSONObject()
+            var changed = false
+            for (key in keys) {
+                if (target.has(key)) continue
+                target.put(key, origin.get(key))
+                changed = true
+            }
+            if (changed) projects.put(to, target)
+            return changed
+        }
 
         /**
          * Garante que [dir] (dentro de [root]) existe como pasta real e toda a cadeia de ancestrais
