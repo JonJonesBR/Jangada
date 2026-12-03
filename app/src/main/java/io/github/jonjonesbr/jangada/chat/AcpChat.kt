@@ -142,6 +142,7 @@ class AcpChat(
     }
 
     val canDelete: Boolean get() = stateMachine.canDelete
+    internal val canLoadHistory: Boolean get() = stateMachine.canLoad
 
     /** Comandos "/" que o agente anunciou (podem mudar durante a conversa). */
     override val commands: List<SlashCommand> get() = stateMachine.commands
@@ -165,13 +166,30 @@ class AcpChat(
             emptyList()
         }
         applyEffects(stateMachine.prepareStart(resume, previousItems))
+        launchAgent(refreshIntegration = true)
+        applyEffects(stateMachine.sendInitialize(resume))
+    }
+
+    /** Abre só a conexão ACP, sem registrar um trabalho nem pedir session/new. */
+    internal fun startHistory(initialized: (Boolean) -> Unit) {
+        applyEffects(stateMachine.prepareStart())
+        launchAgent(refreshIntegration = false)
+        applyEffects(stateMachine.sendInitialize(historyOnly = initialized))
+    }
+
+    internal fun readHistory(id: String, callback: (List<ChatItem>?) -> Unit) {
+        applyEffects(stateMachine.readSession(id, callback))
+    }
+
+    private fun launchAgent(refreshIntegration: Boolean) {
         launch(interactive = true) {
-            runCatching { linux.refreshIntegration(trustFolder = cwd) }.onFailure { Log.w(TAG, "integração", it) }
+            if (refreshIntegration) {
+                runCatching { linux.refreshIntegration(trustFolder = cwd) }.onFailure { Log.w(TAG, "integração", it) }
+            }
             val env = buildLaunchEnv()
             val caller = if (callerKey.isNotEmpty()) "export JANGADA_CHAT=${AgentRecipe.q(callerKey)}; " else ""
             "$caller$env${AgentRecipe.enterDir(cwd)} && exec ${AgentRecipe.wrap(launchCommand(command, agentId, autoApprove), jobId)}"
         }
-        applyEffects(stateMachine.sendInitialize(resume))
     }
 
     private fun buildLaunchEnv(): String = when (agentId) {

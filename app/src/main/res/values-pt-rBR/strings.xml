@@ -1140,11 +1140,23 @@
         <item quantity="other">%1$d arquivos sem commit; eles também serão perdidos</item>
     </plurals>
     <string name="projects_size_detail">Total %1$s · git %2$s · dependências %3$s</string>
-    <string name="projects_conversations">Conversas do Claude</string>
+    <string name="projects_conversations">Conversas</string>
     <plurals name="projects_conversations_desc">
         <item quantity="one">%1$d conversa · %2$s</item>
         <item quantity="other">%1$d conversas · %2$s</item>
     </plurals>
+    <string name="project_history_by_project">Conversas por projeto</string>
+    <string name="project_history_description">Baixe, apague ou retome conversas</string>
+    <string name="project_history_loading_agent">Carregando conversas de %1$s…</string>
+    <string name="project_history_unavailable">Histórico indisponível para %1$s.</string>
+    <string name="project_history_download">Baixar conversa (.md)</string>
+    <string name="project_history_action_unavailable">Indisponível para este agente</string>
+    <string name="project_history_delete_busy">Feche a conversa ou o terminal em uso e tente novamente.</string>
+    <string name="project_history_resume">Retomar conversa</string>
+    <string name="project_history_back">Voltar às conversas</string>
+    <string name="project_history_untitled">Conversa sem título</string>
+    <string name="project_history_deleting">Apagando conversas…</string>
+    <string name="project_history_preparing">Preparando download…</string>
     <string name="projects_conversations_title">Conversas em %1$s</string>
     <plurals name="projects_conversations_clean">
         <item quantity="one">Apagar %1$d parada há mais de 30 dias</item>

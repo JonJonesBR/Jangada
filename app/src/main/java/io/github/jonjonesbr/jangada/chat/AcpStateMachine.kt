@@ -275,7 +275,10 @@ internal class AcpStateMachine(
     }
 
     /** Envia o `initialize` e arma o timer [AcpTimerKind.INIT]. */
-    fun sendInitialize(resume: String? = null): List<AcpEffect> = collectEffects {
+    fun sendInitialize(
+        resume: String? = null,
+        historyOnly: ((Boolean) -> Unit)? = null,
+    ): List<AcpEffect> = collectEffects {
         val capabilities = JSONObject()
             .put("fs", JSONObject().put("readTextFile", false).put("writeTextFile", false))
             .put("terminal", false)
@@ -293,6 +296,10 @@ internal class AcpStateMachine(
             timers.cancel(AcpTimerKind.INIT)
             emit(AcpEffect.CancelTimer(AcpTimerKind.INIT))
             if (result == null) {
+                if (historyOnly != null) {
+                    historyOnly(false)
+                    return@request
+                }
                 if (isStopped(error)) return@request
                 addItem(ChatItem.Info(strings.initFailed(error.optText("message")), isError = true))
                 emit(AcpEffect.StopAgent)
@@ -314,7 +321,23 @@ internal class AcpStateMachine(
                     if (m.terminal) AuthOption.Kind.TERMINAL else AuthOption.Kind.AGENT, m.args, m.env,
                 )
             }
-            openSession(resume)
+            if (historyOnly != null) historyOnly(true) else openSession(resume)
+        }
+    }
+
+    /** Relê uma conversa em uma conexão de histórico, sem criar uma sessão de substituição. */
+    fun readSession(id: String, callback: (List<ChatItem>?) -> Unit): List<AcpEffect> = collectEffects {
+        if (!canLoad) {
+            callback(null)
+            return@collectEffects
+        }
+        sessionId = id
+        loadingHistory = true
+        val params = JSONObject().put("cwd", cwd).put("mcpServers", JSONArray()).put("sessionId", id)
+        request("session/load", params) { result, _ ->
+            loadingHistory = false
+            finishDrafts(nowEpochMs = 0L)
+            callback(if (result == null) null else items.toList())
         }
     }
 
@@ -781,6 +804,8 @@ internal class AcpStateMachine(
                 val sessions = result.optJSONArray("sessions") ?: JSONArray()
                 for (i in 0 until sessions.length()) {
                     val session = sessions.optJSONObject(i) ?: continue
+                    val sessionCwd = session.optText("cwd")
+                    if (sessionCwd.isNotBlank() && sessionCwd.trimEnd('/') != cwd.trimEnd('/')) continue
                     val id = session.optText("sessionId").takeIf { it.isNotBlank() } ?: continue
                     val date = session.optText("updatedAt")
                     val updated = runCatching { java.time.Instant.parse(date).toEpochMilli() }.getOrDefault(0L)

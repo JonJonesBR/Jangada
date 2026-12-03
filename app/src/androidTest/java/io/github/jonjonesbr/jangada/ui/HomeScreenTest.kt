@@ -81,12 +81,13 @@ class HomeScreenTest {
             device.findObject(By.res(ChatUi.PKG, "chat_home")).click()
 
             ChatUi.tap(R.string.home_chat_data, FAKE)
-            ChatUi.tap(R.string.chat_menu_history, FAKE)
-            ChatUi.waitText(context.getString(R.string.home_job_pick_agent), FAKE)
-            ChatUi.waitText(CLAUDE, FAKE).click()
+            ChatUi.tap(R.string.project_history_by_project, FAKE)
             ChatUi.waitText(context.getString(R.string.home_job_pick_folder), FAKE)
             ChatUi.waitText(nome, FAKE).click()
             ChatUi.waitText("Conversa anterior", FAKE).click()
+            ChatUi.waitText(context.getString(R.string.project_history_download), FAKE)
+            assertFalse(device.hasObject(By.res(ChatUi.PKG, "chat_subtitle")))
+            ChatUi.tap(R.string.project_history_resume, FAKE)
             val resume = "--resume=conversa-anterior"
             assertTrue("A conversa não foi retomada", ChatUi.waitLog(FAKE, resume).contains(resume))
         } finally {

@@ -12,8 +12,9 @@ import io.github.jonjonesbr.jangada.ui.Sheet
 import io.github.jonjonesbr.jangada.ui.showBatchSelection
 import kotlin.concurrent.thread
 
-/** Acesso ao histórico por agente e projeto e limpeza manual das cópias de anexos. */
+/** Acesso ao histórico por projeto e limpeza manual das cópias de anexos. */
 internal class HomeDataFlow(private val activity: HomeActivity, private val jobs: NewJobFlow) {
+    private val projectHistory = ProjectHistoryFlow(activity, { activity.linux }, { activity.service })
     private var pendingCopy: DataRetention.AttachmentFile? = null
     private val copyPicker = activity.registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val file = pendingCopy
@@ -34,6 +35,7 @@ internal class HomeDataFlow(private val activity: HomeActivity, private val jobs
     }
 
     fun saveState(state: Bundle) {
+        projectHistory.saveState(state)
         val file = pendingCopy ?: return
         state.putString("attachment_copy_name", file.name)
         state.putLong("attachment_copy_bytes", file.bytes)
@@ -41,31 +43,30 @@ internal class HomeDataFlow(private val activity: HomeActivity, private val jobs
     }
 
     fun restoreState(state: Bundle?) {
+        projectHistory.restoreState(state)
         val name = state?.getString("attachment_copy_name") ?: return
         pendingCopy = DataRetention.AttachmentFile(name, state.getLong("attachment_copy_bytes"), state.getLong("attachment_copy_modified"))
     }
 
     fun show() {
-        val agents = jobs.jobAgents().filter { it.hasChat }
         Sheet(activity).title(activity.getString(R.string.home_chat_data)).rows(
             listOf(
                 Sheet.Row(
-                    title = activity.getString(R.string.chat_menu_history),
-                    description = activity.getString(R.string.chat_menu_history_desc),
-                    enabled = agents.isNotEmpty(),
-                ) { jobs.chooseAgent(agents) { chooseHistoryFolder(it.id) } },
+                    title = activity.getString(R.string.project_history_by_project),
+                    description = activity.getString(R.string.project_history_description),
+                ) { chooseHistoryFolder() },
                 Sheet.Row(title = activity.getString(R.string.home_chat_attachments)) { listAttachments() },
             ),
         ).show()
     }
 
-    private fun chooseHistoryFolder(agentId: String) {
+    private fun chooseHistoryFolder() {
         jobs.loadFolders { folders ->
             val rows = listOf(Sheet.Row(activity.getString(R.string.chat_folder_root)) {
-                activity.openChat(agentId, "", showHistory = true)
+                projectHistory.show("")
             }) + folders.map { folder ->
                 Sheet.Row(folder.name, Workspace.describe(activity, folder)) {
-                    activity.openChat(agentId, folder.name, showHistory = true)
+                    projectHistory.show(folder.name)
                 }
             }
             Sheet(activity).title(activity.getString(R.string.home_job_pick_folder)).rows(rows).show()

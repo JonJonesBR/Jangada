@@ -695,6 +695,14 @@ class TerminalService : Service() {
         return true
     }
 
+    /** Reserva uma pasta para editar seus arquivos sem fechar as sessões existentes. Thread principal. */
+    internal fun reserveProjectFiles(folder: String): Boolean {
+        if (folderBusy(folder) || clones.values.any {
+            it.state == CloneTask.State.RUNNING && (it.folder == folder || it.source == folder)
+        }) return false
+        return busyFolders.add(folder)
+    }
+
     /** Fim da operação na pasta [folder]: chats e clones podem voltar a abrir nela. Thread principal. */
     fun releaseFolder(folder: String) {
         busyFolders -= folder

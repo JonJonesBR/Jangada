@@ -1144,11 +1144,23 @@
         <item quantity="other">%1$d files not committed; they will be lost too</item>
     </plurals>
     <string name="projects_size_detail">Total %1$s · git %2$s · dependencies %3$s</string>
-    <string name="projects_conversations">Claude conversations</string>
+    <string name="projects_conversations">Conversations</string>
     <plurals name="projects_conversations_desc">
         <item quantity="one">%1$d conversation · %2$s</item>
         <item quantity="other">%1$d conversations · %2$s</item>
     </plurals>
+    <string name="project_history_by_project">Conversations by project</string>
+    <string name="project_history_description">Download, delete or resume conversations</string>
+    <string name="project_history_loading_agent">Loading %1$s conversations…</string>
+    <string name="project_history_unavailable">History unavailable for %1$s.</string>
+    <string name="project_history_download">Download conversation (.md)</string>
+    <string name="project_history_action_unavailable">Unavailable for this agent</string>
+    <string name="project_history_delete_busy">Close the open conversation or terminal and try again.</string>
+    <string name="project_history_resume">Resume conversation</string>
+    <string name="project_history_back">Back to conversations</string>
+    <string name="project_history_untitled">Untitled conversation</string>
+    <string name="project_history_deleting">Deleting conversations…</string>
+    <string name="project_history_preparing">Preparing download…</string>
     <string name="projects_conversations_title">Conversations in %1$s</string>
     <plurals name="projects_conversations_clean">
         <item quantity="one">Delete %1$d idle for over 30 days</item>

@@ -127,6 +127,59 @@ class AcpStateMachineTest {
         assertEquals(listOf("a", "b"), received?.map { it.id })
     }
 
+    @Test
+    fun historicoListaConversasSemCriarSessao() {
+        val sm = AcpStateMachine(cwd = "/projeto", appVersion = "1.0")
+        sm.prepareStart()
+        var listed: List<ChatHistory.Conversation>? = null
+        val init = sm.sendInitialize(historyOnly = { ok ->
+            assertTrue(ok)
+            sm.listSessions { listed = it }
+        })
+        val initId = sentByMethod(init, "initialize").single().getInt("id")
+        val list = sentJsons(sm.handle(rpcResult(initId, initResult()))).single()
+        assertEquals("session/list", list.getString("method"))
+        assertEquals("/projeto", list.getJSONObject("params").getString("cwd"))
+        val sessions = JSONArray()
+            .put(JSONObject().put("sessionId", "saved").put("cwd", "/projeto"))
+            .put(JSONObject().put("sessionId", "other").put("cwd", "/outro-projeto"))
+        sm.handle(rpcResult(list.getInt("id"), JSONObject().put("sessions", sessions)))
+        assertEquals(listOf("saved"), listed?.map { it.id })
+        assertNull(sm.sessionId)
+    }
+
+    @Test
+    fun historicoLeConversaExistenteSemCriarOutraSeFalhar() {
+        for (success in listOf(true, false)) {
+            val sm = AcpStateMachine(cwd = "/projeto", appVersion = "1.0")
+            sm.prepareStart()
+            val init = sm.sendInitialize(historyOnly = { ok -> assertTrue(ok) })
+            val initId = sentByMethod(init, "initialize").single().getInt("id")
+            assertTrue(sentJsons(sm.handle(rpcResult(initId, initResult()))).isEmpty())
+            var called = false
+            var read: List<ChatItem>? = null
+            val load = sentByMethod(sm.readSession("saved") {
+                called = true
+                read = it
+            }, "session/load").single()
+            val loadId = load.getInt("id")
+            assertEquals("saved", load.getJSONObject("params").getString("sessionId"))
+            if (success) {
+                sm.handle(sessionUpdate(chunk("user_message_chunk", "Mensagem salva")))
+                sm.handle(sessionUpdate(chunk("agent_message_chunk", "Resposta salva")))
+            }
+            val result = if (success) rpcResult(loadId) else rpcError(loadId, -32603, "load failed")
+            assertTrue(sentJsons(sm.handle(result)).isEmpty())
+            assertTrue(called)
+            if (success) {
+                assertEquals("Mensagem salva", read?.filterIsInstance<ChatItem.User>()?.single()?.text)
+                assertEquals("Resposta salva", read?.filterIsInstance<ChatItem.Assistant>()?.single()?.text)
+            } else {
+                assertNull(read)
+            }
+        }
+    }
+
     // ---- Cenário 1: Handshake, timeouts e tokens de timer ----
 
     @Test

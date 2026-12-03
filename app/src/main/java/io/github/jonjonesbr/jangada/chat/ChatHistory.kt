@@ -54,6 +54,15 @@ object ChatHistory {
             .take(limit)
             .toList()
 
+    /** Inclui arquivos sem título e históricos além do limite da lista do chat. */
+    internal fun listForProject(linux: LinuxEnv, cwd: String): List<Conversation> {
+        val folder = dir(linux, cwd)
+        return idsIn(folder).map { id ->
+            val file = File(folder, "$id$JSONL_EXT")
+            Conversation(id, title(file).orEmpty(), file.lastModified())
+        }
+    }
+
     /** IDs de todos os JSONL, sem limite de UI nem exigir título legível. */
     internal fun idsIn(folder: File): List<String> {
         if (!folder.exists()) return emptyList()
