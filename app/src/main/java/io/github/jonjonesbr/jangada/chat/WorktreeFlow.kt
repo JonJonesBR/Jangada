@@ -1,12 +1,14 @@
 package io.github.jonjonesbr.jangada.chat
 
 import android.app.AlertDialog
+import android.widget.Button
 import android.widget.Toast
 import io.github.jonjonesbr.jangada.ChatActivity
 import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.TerminalService
 import io.github.jonjonesbr.jangada.linux.Git
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
+import io.github.jonjonesbr.jangada.linux.ReviewRequests
 import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.linux.WorktreeOverlap
 import io.github.jonjonesbr.jangada.linux.Worktrees
@@ -77,13 +79,17 @@ internal class WorktreeFlow(private val activity: ChatActivity) {
             val status = Git.status(linux, path)
             // Sobreposição com as irmãs só com a base lida; falha de leitura só omite o aviso (fora da thread principal).
             val overlap = if (baseSha == null) emptyMap() else overlapWithSiblings(folders, baseName, jobFolder, baseSha)
+            val commitCount = commits.output.trim().toIntOrNull() ?: 0
+            val canReview = commitCount > 0 && branch != null &&
+                Git.run(linux, path, "remote", "get-url", "origin")
+                    .takeIf { it.code == 0 && !it.cut }?.output?.let(ReviewRequests::repository) != null
             activity.onUi {
                 val failed = listOf(commits, status).firstOrNull { it.code != 0 }
                 if (failed != null) {
                     activity.showDetails(R.string.git_failed_title, failed.shown.ifBlank { getString(R.string.git_failed_title) })
                 } else {
                     val job = WorktreeJob(jobFolder, baseName, baseBranch, branch)
-                    showWorktreeDialog(job, commits.output.trim().toIntOrNull() ?: 0, Git.parseStatus(status.output).size, overlap)
+                    showWorktreeDialog(job, commitCount, Git.parseStatus(status.output).size, overlap, canReview)
                 }
             }
         }
@@ -121,7 +127,13 @@ internal class WorktreeFlow(private val activity: ChatActivity) {
      * O resumo do trabalho e as três saídas: juntar, descartar ou manter. Com HEAD solto de um
      * dos lados, juntar é recusado já aqui, com o motivo no texto. Com arquivos em comum com irmãs, lista-os.
      */
-    private fun showWorktreeDialog(job: WorktreeJob, commits: Int, files: Int, overlap: Map<String, List<String>>) {
+    private fun showWorktreeDialog(
+        job: WorktreeJob,
+        commits: Int,
+        files: Int,
+        overlap: Map<String, List<String>>,
+        canReview: Boolean,
+    ) {
         val why = when {
             job.branch == null -> getString(R.string.chat_worktree_detached)
             job.baseBranch == null -> getString(R.string.chat_worktree_base_detached, job.base)
@@ -139,7 +151,17 @@ internal class WorktreeFlow(private val activity: ChatActivity) {
         if (why == null && baseBranch != null) {
             builder.setPositiveButton(getString(R.string.chat_worktree_merge, baseBranch)) { _, _ -> mergeWorktree(job) }
         }
-        builder.show()
+        val dialog = builder.create()
+        if (canReview) {
+            dialog.setView(Button(activity).apply {
+                setText(R.string.chat_worktree_open_review)
+                setOnClickListener {
+                    dialog.dismiss()
+                    activity.openChanges(openReview = true, reviewBase = baseBranch)
+                }
+            })
+        }
+        dialog.show()
     }
 
     /**

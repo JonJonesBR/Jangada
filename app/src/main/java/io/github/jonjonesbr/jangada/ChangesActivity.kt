@@ -3,6 +3,7 @@ package io.github.jonjonesbr.jangada
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Bundle
 import android.text.Editable
 import android.text.InputType
@@ -31,6 +32,7 @@ import io.github.jonjonesbr.jangada.linux.Git
 import io.github.jonjonesbr.jangada.linux.Hosting
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.Projects
+import io.github.jonjonesbr.jangada.linux.ReviewRequests
 import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.ui.Sheet
 import java.io.File
@@ -89,6 +91,7 @@ class ChangesActivity : JangadaActivity() {
     /** Endereço do origin (null = sem remoto) e se a branch tem upstream. */
     private var remote: String? = null
     private var hasUpstream = false
+    private var openReviewOnLoad = false
     /** Uma ação do remoto (vincular, trocar, desvincular) ou um envio está rodando. */
     private var remoteBusy = false
     /** Diálogo de progresso do envio, da criação no host ou da checagem dos hosts; fecha também se a tela for destruída no meio. */
@@ -128,6 +131,7 @@ class ChangesActivity : JangadaActivity() {
         commitButton = findViewById(R.id.changes_commit)
         askAgentButton = findViewById(R.id.changes_ask_agent)
         agentId = intent.getStringExtra(ChatActivity.EXTRA_AGENT_ID)
+        openReviewOnLoad = savedInstanceState == null && intent.getBooleanExtra(EXTRA_OPEN_REVIEW, false)
         list.adapter = adapter
         list.setOnItemClickListener { _, _, position, _ -> changes.getOrNull(position)?.let { openChange(it) } }
         findViewById<View>(R.id.changes_back).setOnClickListener { finish() }
@@ -220,6 +224,8 @@ class ChangesActivity : JangadaActivity() {
 
     /** Mostra a leitura: título, resumo, lista ou o aviso de vazio, e o campo de commit. */
     private fun show(read: State) {
+        val openReview = openReviewOnLoad
+        openReviewOnLoad = false
         shown = true
         isRepo = read.isRepo
         hasHead = read.hasHead
@@ -257,6 +263,9 @@ class ChangesActivity : JangadaActivity() {
         empty.visibility = if (any) View.GONE else View.VISIBLE
         adapter.notifyDataSetChanged()
         updateCommit()
+        if (openReview && folder == intent.getStringExtra(EXTRA_FOLDER)) {
+            showReview(ReviewRequests.repository(remote.orEmpty()))
+        }
     }
 
     /**
@@ -299,7 +308,7 @@ class ChangesActivity : JangadaActivity() {
             detectHosts()
             return
         }
-        val rows = listOf(
+        val rows = mutableListOf(
             Sheet.Row(
                 title = getString(R.string.remote_push),
                 description = getString(if (hasHead) R.string.remote_push_desc else R.string.remote_push_no_commit),
@@ -321,7 +330,132 @@ class ChangesActivity : JangadaActivity() {
                 destructive = true,
             ) { confirmUnlink() },
         )
+        ReviewRequests.repository(current)?.let { repo ->
+            rows.add(1, Sheet.Row(
+                title = getString(reviewTitle(repo.host)),
+                description = getString(R.string.review_remote_desc),
+                icon = "↗",
+            ) { showReview(repo) })
+        }
         Sheet(this).title(getString(R.string.remote_title)).rows(rows).show()
+    }
+
+    private fun reviewTitle(host: Hosting.Host) = when (host) {
+        Hosting.Host.GITHUB -> R.string.review_open_pr
+        Hosting.Host.GITLAB -> R.string.review_open_mr
+    }
+
+    private fun showReview(repo: ReviewRequests.Repository?) {
+        if (remoteBusy || committing) return
+        if (repo == null || !hasHead) {
+            val message = if (repo == null) R.string.review_origin else R.string.remote_push_no_commit
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            return
+        }
+        val preferredBase = intent.getStringExtra(EXTRA_REVIEW_BASE)
+        runReviewTask(R.string.review_loading, { ReviewRequests.prepare(linux, cwd, repo, preferredBase) }) { result ->
+            val draft = result.draft
+            if (draft != null) {
+                confirmReview(draft)
+            } else {
+                val hint = getString(R.string.review_prepare_failed, repo.host.tool)
+                showText(R.string.review_failed, listOf(hint, result.error).filter { it.isNotBlank() }.joinToString("\n\n"))
+            }
+        }
+    }
+
+    private fun confirmReview(draft: ReviewRequests.Draft) {
+        val title = EditText(this).apply {
+            hint = getString(R.string.review_title)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setSingleLine(true)
+            setText(draft.title)
+        }
+        val base = EditText(this).apply {
+            hint = getString(R.string.review_base)
+            setSingleLine(true)
+            setText(draft.base)
+        }
+        val body = EditText(this).apply {
+            hint = getString(R.string.review_body)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(8))
+            addView(TextView(this@ChangesActivity).apply {
+                text = getString(R.string.review_source, draft.branch, "${draft.repository.hostname}/${draft.repository.path}")
+            })
+            addView(TextView(this@ChangesActivity).apply { setText(R.string.review_title) })
+            addView(title)
+            addView(TextView(this@ChangesActivity).apply { setText(R.string.review_base) })
+            addView(base)
+            addView(body)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(reviewTitle(draft.repository.host))
+            .setView(ScrollView(this).apply { addView(content) })
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.review_submit, null)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val titleText = title.text.toString().trim()
+            val baseText = base.text.toString().trim()
+            val bodyText = body.text.toString()
+            when {
+                titleText.isEmpty() -> title.error = getString(R.string.review_title_required)
+                baseText.isEmpty() || baseText == draft.branch -> base.error = getString(R.string.review_base_required)
+                else -> {
+                    dialog.dismiss()
+                    submitReview(draft, baseText, titleText, bodyText)
+                }
+            }
+        }
+    }
+
+    private fun submitReview(draft: ReviewRequests.Draft, base: String, title: String, body: String) {
+        runReviewTask(R.string.review_creating, { ReviewRequests.create(linux, cwd, draft, base, title, body) }) { result ->
+            if (result.created) {
+                val dialog = AlertDialog.Builder(this)
+                    .setTitle(R.string.review_created)
+                    .setMessage(result.url ?: getString(R.string.review_created_no_link))
+                    .setNegativeButton(android.R.string.ok, null)
+                result.url?.let { url ->
+                    dialog.setPositiveButton(R.string.review_open_link) { _, _ ->
+                        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                            .onFailure { showText(R.string.review_created, url) }
+                    }
+                }
+                dialog.show()
+            } else {
+                val hint = when {
+                    result.pushed -> getString(R.string.review_pushed_failed)
+                    result.error.isBlank() -> getString(R.string.review_check_refs)
+                    else -> Projects.authHint(result.error)?.let { getString(it) }
+                }
+                showText(R.string.review_failed, listOfNotNull(hint, result.error.takeIf { it.isNotBlank() }).joinToString("\n\n"))
+            }
+            load()
+        }
+    }
+
+    private fun <T> runReviewTask(title: Int, action: () -> T, onDone: (T) -> Unit) {
+        if (remoteBusy || committing) return
+        remoteBusy = true
+        val progress = busyDialog(getString(title))
+        pushDialog = progress
+        thread(name = "changes-review") {
+            val result = runCatching(action)
+            runOnUiThread {
+                progress.dismiss()
+                if (pushDialog === progress) pushDialog = null
+                remoteBusy = false
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                result.onSuccess(onDone).onFailure {
+                    showText(R.string.review_failed, getString(R.string.review_failed))
+                }
+            }
+        }
     }
 
     /**
@@ -820,6 +954,8 @@ class ChangesActivity : JangadaActivity() {
     companion object {
         /** Pasta do projeto a mostrar ("" = a raiz dos projetos). */
         const val EXTRA_FOLDER = "folder"
+        internal const val EXTRA_OPEN_REVIEW = "open_review"
+        internal const val EXTRA_REVIEW_BASE = "review_base"
         /** Acima disso o diff é cortado (a tela não precisa de mais). */
         private const val MAX_DIFF_LINES = 3000
         /** Arquivos mostrados de uma pasta não rastreada. */

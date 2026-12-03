@@ -1871,10 +1871,12 @@ class ChatActivity : JangadaActivity() {
     }
 
     /** Mudanças (git) da pasta do trabalho: arquivos alterados, diff e commit. */
-    internal fun openChanges() {
+    internal fun openChanges(openReview: Boolean = false, reviewBase: String? = null) {
         startActivity(
             Intent(this, ChangesActivity::class.java)
                 .putExtra(ChangesActivity.EXTRA_FOLDER, folder)
+                .putExtra(ChangesActivity.EXTRA_OPEN_REVIEW, openReview)
+                .putExtra(ChangesActivity.EXTRA_REVIEW_BASE, reviewBase)
                 .putExtra(EXTRA_AGENT_ID, agentId),
         )
     }

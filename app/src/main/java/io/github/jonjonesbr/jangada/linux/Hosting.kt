@@ -119,15 +119,24 @@ object Hosting {
      */
     fun create(linux: LinuxEnv, folder: String, host: Host, isPrivate: Boolean, push: Boolean): Git.Result {
         if (!canCreate(folder)) return Git.Result(-1, "")
+        var noRemote = false
+        val result = runCommand(linux, createScript(host, folder, isPrivate, push)) { line ->
+            (line.trim() == NO_REMOTE_LINE).also { if (it) noRemote = true }
+        }
+        return Git.Result(exitCode(result.code, noRemote), result.output, result.cut)
+    }
+
+    /** Executa os CLIs no mesmo ambiente do login e limita a saída trazida à tela. */
+    internal fun runCommand(
+        linux: LinuxEnv,
+        script: String,
+        skipLine: (String) -> Boolean = { false },
+    ): Git.Result {
         val out = StringBuilder()
         var cut = false
-        var noRemote = false
         return try {
-            val code = linux.runBash(createScript(host, folder, isPrivate, push)) { line ->
-                if (line.trim() == NO_REMOTE_LINE) {
-                    noRemote = true
-                    return@runBash
-                }
+            val code = linux.runBash(script) { line ->
+                if (skipLine(line)) return@runBash
                 if (cut) return@runBash
                 val room = MAX_OUTPUT - out.length
                 if (line.length + 1 <= room) {
@@ -138,7 +147,7 @@ object Hosting {
                     cut = true
                 }
             }
-            Git.Result(exitCode(code, noRemote), out.toString(), cut)
+            Git.Result(code, out.toString(), cut)
         } catch (e: Exception) {
             Git.Result(-1, e.message ?: e.javaClass.simpleName)
         }

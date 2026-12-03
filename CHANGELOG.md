@@ -1,5 +1,9 @@
 # Novidades
 
+## Em desenvolvimento
+
+- Mudanças e cópias isoladas: envie a branch e abra um PR no GitHub ou MR no GitLab pelo app.
+
 ## 1.41.2
 
 - Hermes Agent, OpenClaw, Qwen Code, Pi e oh-my-pi foram removidos do catálogo de agentes.
