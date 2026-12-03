@@ -90,7 +90,9 @@ class ClaudeChatTest {
             assertTrue(device.wait(Until.gone(message), 10_000))
             device.findObject(By.res(PKG, "chat_menu")).click()
             ChatUi.tap(R.string.chat_message_restore, "claude")
-            ChatUi.tap(R.string.chat_message_restore, "claude")
+            val confirm = device.wait(Until.findObject(By.res("android", "button1")), 10_000)
+            assertNotNull("O diálogo de restauração não abriu", confirm)
+            confirm!!.click()
             ChatUi.waitText(question, "claude")
         }
     }
