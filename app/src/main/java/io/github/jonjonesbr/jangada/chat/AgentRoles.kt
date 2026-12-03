@@ -32,7 +32,7 @@ object AgentRoles {
     private const val GO_PRO = "opencode-go/deepseek-v4-pro"
 
     /** Modelos do Antigravity (agy): Hydrogen para volume/implementação, Neon para revisão/planejamento. */
-    const val AGY_HYDROGEN = "gemini-4-hydrogen-medium"
+    const val AGY_HYDROGEN = "gemini-4-hydrogen-low"
     const val AGY_NEON = "gemini-4-neon-medium"
 
     val ALL = listOf(

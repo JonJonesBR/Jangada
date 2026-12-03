@@ -111,11 +111,10 @@ object HeadlessAgent {
             }
             "antigravity" -> {
                 val perms = if (read) "--mode plan" else "--mode auto --dangerously-skip-permissions"
-                // Economia do agy: variáveis de corte/compactação + esforço médio. O modelo vem do papel (Hydrogen/Neon).
+                // O ID do modelo do papel já fixa o esforço. A economia controla os cortes e a compactação.
                 val env = if (agyEconomy) AgyEconomy.envPrefix() else ""
-                val effort = if (agyEconomy) " --effort ${AgyEconomy.EFFORT}" else ""
                 val qWithRole = AgentRecipe.q(prefixedPrompt(role, prompt))
-                env + timeout + "agy $perms$model$effort -p $qWithRole"
+                env + timeout + "agy $perms$model -p $qWithRole"
             }
             else -> null
         }

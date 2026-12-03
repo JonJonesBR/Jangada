@@ -30,7 +30,7 @@ class AgentRolesTest {
         val implementador = AgentRoles.byId(AgentRoles.IMPLEMENTADOR)!!
         assertEquals("haiku", implementador.model("claude-code"))
         assertEquals("opencode-go/deepseek-v4.1-flash", implementador.model("opencode"))
-        assertEquals("gemini-4-hydrogen-medium", implementador.model("antigravity"))
+        assertEquals("gemini-4-hydrogen-low", implementador.model("antigravity"))
         val revisor = AgentRoles.byId(AgentRoles.REVISOR)!!
         assertEquals("sonnet", revisor.model("claude-code"))
         assertEquals("opencode-go/deepseek-v4-pro", revisor.model("opencode"))

@@ -36,6 +36,7 @@ object AgentInstructions {
     /** Seção que só entra com as chamadas entre agentes ligadas (ver AgentRoles/jangada-call). */
     val CALLS = """
         ## Calling another agent (Jangada)
+        When delegating work to Antigravity, prefer `jangada-call --agent antigravity` so Jangada applies the role's model and effort. Use `implementador` for Hydrogen Low and `revisor` or `planejador` for Neon Medium.
         `jangada-call --agent ID [--role ROLE] "request"` calls another agent for one turn (ID: claude-code, opencode, antigravity; ROLE: revisor, planejador, implementador, orquestrador). `implementador` uses a fast/cheap model (Hydrogen/Haiku/Flash) for execution, while `revisor`, `planejador`, and `orquestrador` use a stronger model (Neon/Sonnet/Pro) for review and planning. It sees only the request, not this conversation; a called agent cannot call another.
     """.trimIndent()
 
