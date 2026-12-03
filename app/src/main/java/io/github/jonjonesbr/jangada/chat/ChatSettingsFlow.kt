@@ -51,6 +51,11 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
         rows += Sheet.Row(title = getString(R.string.chat_menu_history), description = getString(R.string.chat_menu_history_desc), icon = "🕘") {
             activity.requestHistory()
         }
+        if (activity.hasDeletableMessages()) {
+            rows += Sheet.Row(title = getString(R.string.chat_messages_delete_selection), destructive = true) {
+                activity.showDeleteMessages()
+            }
+        }
         if (activity.hasLocalMessageEdits()) {
             rows += Sheet.Row(title = getString(R.string.chat_message_restore)) { activity.restoreLocalMessages() }
         }

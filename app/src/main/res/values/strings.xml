@@ -917,7 +917,7 @@
     <string name="sheet_desc_close_job">Close this job</string>
     <string name="sheet_desc_sleep_job">Put to sleep (the conversation continues later)</string>
     <string name="chat_history_delete_row">Delete conversations…</string>
-    <string name="chat_history_delete_title">Delete which conversation?</string>
+    <string name="chat_history_delete_title">Select conversations to delete</string>
     <string name="chat_history_search">Search conversations</string>
     <string name="chat_history_search_hint">Words to find</string>
     <string name="chat_history_search_go">Search</string>
@@ -1170,7 +1170,7 @@
     <string name="chat_history_delete_all">Delete all conversations</string>
     <string name="chat_history_delete_all_confirm">All conversations of this project will be deleted, including the open one. This can’t be undone.</string>
     <string name="chat_history_deleted_all">Conversations deleted</string>
-    <string name="chat_history_delete_all_failed">Some conversation files could not be deleted</string>
+    <string name="chat_history_delete_all_failed">Some conversations could not be deleted</string>
     <plurals name="projects_conversations_all">
         <item quantity="one">Delete %1$d conversation</item>
         <item quantity="other">Delete all %1$d conversations</item>
@@ -1179,7 +1179,6 @@
         <item quantity="one">%1$d conversation will be deleted. This can’t be undone.</item>
         <item quantity="other">%1$d conversations will be deleted. This can’t be undone.</item>
     </plurals>
-    <string name="projects_conversations_one">Delete one conversation…</string>
 
     <string name="mode_default">Ask first</string>
     <string name="mode_default_desc">Asks before editing files or running commands.</string>
@@ -1253,4 +1252,35 @@
         <item quantity="other">⚠ %1$d files in common with %2$s</item>
     </plurals>
     <string name="home_review_ready">ready for review</string>
+    <string name="batch_select_all">Select all</string>
+    <string name="batch_clear_selection">Clear selection</string>
+    <string name="batch_delete_selection">Delete (%1$d)</string>
+    <string name="batch_close_selection">Close (%1$d)</string>
+    <string name="batch_delete_confirm">This action can’t be undone.</string>
+    <string name="chat_history_delete_current_confirm">The open conversation is selected. Deleting it starts a new conversation. This can’t be undone.</string>
+    <string name="home_attachments_delete_selection">Delete selected attachments…</string>
+    <string name="home_attachments_select_title">Select attachments to delete</string>
+    <string name="home_close_chats">Close chats…</string>
+    <string name="home_close_chats_title">Select chats to close</string>
+    <string name="home_close_chats_message">Agents in the selected chats will stop. The conversations stay in the history.</string>
+    <string name="chat_messages_delete_selection">Delete messages…</string>
+    <string name="chat_messages_select_title">Select messages to delete</string>
+    <string name="chat_message_preview">%1$s · %2$s</string>
+    <string name="chat_message_preview_you">You</string>
+    <plurals name="chat_history_delete_selected">
+        <item quantity="one">Delete %1$d conversation?</item>
+        <item quantity="other">Delete %1$d conversations?</item>
+    </plurals>
+    <plurals name="home_attachments_delete_selected">
+        <item quantity="one">Delete %1$d attachment?</item>
+        <item quantity="other">Delete %1$d attachments?</item>
+    </plurals>
+    <plurals name="home_close_chats_selected">
+        <item quantity="one">Close %1$d chat?</item>
+        <item quantity="other">Close %1$d chats?</item>
+    </plurals>
+    <plurals name="chat_messages_delete_selected">
+        <item quantity="one">Delete %1$d message?</item>
+        <item quantity="other">Delete %1$d messages?</item>
+    </plurals>
 </resources>

@@ -913,7 +913,7 @@
     <string name="sheet_desc_close_job">Fechar este trabalho</string>
     <string name="sheet_desc_sleep_job">Pôr para dormir (a conversa continua depois)</string>
     <string name="chat_history_delete_row">Apagar conversas…</string>
-    <string name="chat_history_delete_title">Qual conversa apagar?</string>
+    <string name="chat_history_delete_title">Selecione as conversas para apagar</string>
     <string name="chat_history_search">Buscar nas conversas</string>
     <string name="chat_history_search_hint">Palavras para achar</string>
     <string name="chat_history_search_go">Buscar</string>
@@ -1166,7 +1166,7 @@
     <string name="chat_history_delete_all">Apagar todas as conversas</string>
     <string name="chat_history_delete_all_confirm">Todas as conversas deste projeto serão apagadas, inclusive a aberta. Não dá para desfazer.</string>
     <string name="chat_history_deleted_all">Conversas apagadas</string>
-    <string name="chat_history_delete_all_failed">Alguns arquivos das conversas não puderam ser apagados</string>
+    <string name="chat_history_delete_all_failed">Algumas conversas não puderam ser apagadas</string>
     <plurals name="projects_conversations_all">
         <item quantity="one">Apagar %1$d conversa</item>
         <item quantity="other">Apagar todas as %1$d conversas</item>
@@ -1175,7 +1175,6 @@
         <item quantity="one">%1$d conversa será apagada. Não dá para desfazer.</item>
         <item quantity="other">%1$d conversas serão apagadas. Não dá para desfazer.</item>
     </plurals>
-    <string name="projects_conversations_one">Apagar uma conversa…</string>
 
     <string name="mode_default">Perguntar antes</string>
     <string name="mode_default_desc">Pergunta antes de editar arquivos ou rodar comandos.</string>
@@ -1249,4 +1248,35 @@
         <item quantity="other">⚠ %1$d arquivos em comum com %2$s</item>
     </plurals>
     <string name="home_review_ready">pronto para revisar</string>
+    <string name="batch_select_all">Selecionar tudo</string>
+    <string name="batch_clear_selection">Limpar seleção</string>
+    <string name="batch_delete_selection">Apagar (%1$d)</string>
+    <string name="batch_close_selection">Fechar (%1$d)</string>
+    <string name="batch_delete_confirm">Não dá para desfazer esta ação.</string>
+    <string name="chat_history_delete_current_confirm">A conversa aberta está selecionada. Ao apagá-la, uma nova conversa será iniciada. Não dá para desfazer.</string>
+    <string name="home_attachments_delete_selection">Apagar anexos selecionados…</string>
+    <string name="home_attachments_select_title">Selecione os anexos para apagar</string>
+    <string name="home_close_chats">Fechar chats…</string>
+    <string name="home_close_chats_title">Selecione os chats para fechar</string>
+    <string name="home_close_chats_message">Os agentes dos chats selecionados vão parar. As conversas ficam no histórico.</string>
+    <string name="chat_messages_delete_selection">Apagar mensagens…</string>
+    <string name="chat_messages_select_title">Selecione as mensagens para apagar</string>
+    <string name="chat_message_preview">%1$s · %2$s</string>
+    <string name="chat_message_preview_you">Você</string>
+    <plurals name="chat_history_delete_selected">
+        <item quantity="one">Apagar %1$d conversa?</item>
+        <item quantity="other">Apagar %1$d conversas?</item>
+    </plurals>
+    <plurals name="home_attachments_delete_selected">
+        <item quantity="one">Apagar %1$d anexo?</item>
+        <item quantity="other">Apagar %1$d anexos?</item>
+    </plurals>
+    <plurals name="home_close_chats_selected">
+        <item quantity="one">Fechar %1$d chat?</item>
+        <item quantity="other">Fechar %1$d chats?</item>
+    </plurals>
+    <plurals name="chat_messages_delete_selected">
+        <item quantity="one">Apagar %1$d mensagem?</item>
+        <item quantity="other">Apagar %1$d mensagens?</item>
+    </plurals>
 </resources>

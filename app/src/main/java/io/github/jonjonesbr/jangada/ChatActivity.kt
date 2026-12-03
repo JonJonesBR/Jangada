@@ -95,6 +95,7 @@ import io.github.jonjonesbr.jangada.linux.OpenCodeAuth
 import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.ui.ServiceBind
 import io.github.jonjonesbr.jangada.ui.Sheet
+import io.github.jonjonesbr.jangada.ui.showBatchSelection
 import java.text.SimpleDateFormat
 import java.util.Collections
 import java.util.Date
@@ -2103,6 +2104,39 @@ class ChatActivity : JangadaActivity() {
                     .show()
             },
         )).show()
+    }
+
+    internal fun hasDeletableMessages(): Boolean {
+        val session = messageSession() ?: return false
+        val chat = engine ?: return false
+        return !chat.reloading && messageEdits.visibleMessages(session, chat.items.toList()).any()
+    }
+
+    internal fun showDeleteMessages() {
+        val session = messageSession() ?: return
+        val chat = engine ?: return
+        if (chat.reloading) return
+        val messages = messageEdits.visibleMessages(session, chat.items.toList()).toList().asReversed()
+        showBatchSelection(
+            this, R.string.chat_messages_select_title, R.string.batch_delete_selection, messages,
+            label = { message ->
+                val author = if (message.fromUser) getString(R.string.chat_message_preview_you) else agentName
+                val preview = message.text.trim().take(120).replace('\n', ' ')
+                getString(R.string.chat_message_preview, author, preview)
+            },
+        ) { selected ->
+            AlertDialog.Builder(this)
+                .setTitle(resources.getQuantityString(R.plurals.chat_messages_delete_selected, selected.size, selected.size))
+                .setMessage(R.string.chat_message_local_note)
+                .setPositiveButton(R.string.chat_delete) { _, _ ->
+                    if (engine !== chat || messageSession() != session || chat.reloading) return@setPositiveButton
+                    val currentKeys = messageEdits.visibleMessages(session, chat.items.toList()).map { it.key }.toSet()
+                    messageEdits.save(session, selected.map { it.key }.filter { it in currentKeys }, null)
+                    refresh()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
     }
 
     internal fun hasLocalMessageEdits(): Boolean = messageEdits.hasChanges(messageSession())

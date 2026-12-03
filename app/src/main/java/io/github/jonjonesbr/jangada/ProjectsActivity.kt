@@ -36,6 +36,7 @@ import io.github.jonjonesbr.jangada.linux.Projects
 import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.ui.ServiceBind
 import io.github.jonjonesbr.jangada.ui.Sheet
+import io.github.jonjonesbr.jangada.ui.showBatchSelection
 import io.github.jonjonesbr.jangada.ui.askCloneRepo
 import io.github.jonjonesbr.jangada.ui.askNewProject
 import io.github.jonjonesbr.jangada.ui.showCloneFailure
@@ -507,8 +508,8 @@ class ProjectsActivity : JangadaActivity() {
         val busy = name in openFolders()
         val busyNote = if (busy) getString(R.string.projects_conversations_clean_open) else null
         if (found.isNotEmpty()) {
-            rows += Sheet.Row(getString(R.string.projects_conversations_one), busyNote, enabled = !busy, destructive = true) {
-                showDeleteOne(item, found)
+            rows += Sheet.Row(getString(R.string.chat_history_delete_row), busyNote, enabled = !busy, destructive = true) {
+                showDeleteSelection(item, found)
             }
         }
         val allIds = convs.all.map { it.id }
@@ -532,19 +533,18 @@ class ProjectsActivity : JangadaActivity() {
         sheet.rows(rows).show()
     }
 
-    /** Lista para apagar uma conversa: tocar numa pede a confirmação. */
-    private fun showDeleteOne(item: Workspace.Folder, found: List<ChatHistory.Conversation>) {
-        val rows = found.map { conversation ->
-            Sheet.Row(conversation.title, DateUtils.getRelativeTimeSpanString(conversation.updatedAt), destructive = true) {
-                AlertDialog.Builder(this)
-                    .setTitle(R.string.chat_delete_title)
-                    .setMessage(conversation.title)
-                    .setPositiveButton(R.string.chat_delete) { _, _ -> cleanStale(item, listOf(conversation.id)) }
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show()
-            }
+    private fun showDeleteSelection(item: Workspace.Folder, found: List<ChatHistory.Conversation>) {
+        showBatchSelection(
+            this, R.string.chat_history_delete_title, R.string.batch_delete_selection, found,
+            label = { it.title },
+        ) { selected ->
+            AlertDialog.Builder(this)
+                .setTitle(resources.getQuantityString(R.plurals.chat_history_delete_selected, selected.size, selected.size))
+                .setMessage(R.string.batch_delete_confirm)
+                .setPositiveButton(R.string.chat_delete) { _, _ -> deleteConversations(item, selected.map { it.id }) }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
         }
-        Sheet(this).title(getString(R.string.chat_history_delete_title)).rows(rows).show()
     }
 
     /** Pede a confirmação de apagar todas as conversas do projeto. */
@@ -552,7 +552,7 @@ class ProjectsActivity : JangadaActivity() {
         AlertDialog.Builder(this)
             .setTitle(resources.getQuantityString(R.plurals.projects_conversations_all, ids.size, ids.size))
             .setMessage(resources.getQuantityString(R.plurals.projects_conversations_all_confirm, ids.size, ids.size))
-            .setPositiveButton(R.string.projects_conversations_clean_ok) { _, _ -> cleanStale(item, ids) }
+            .setPositiveButton(R.string.projects_conversations_clean_ok) { _, _ -> deleteConversations(item, ids) }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
@@ -562,13 +562,13 @@ class ProjectsActivity : JangadaActivity() {
         AlertDialog.Builder(this)
             .setTitle(resources.getQuantityString(R.plurals.projects_conversations_clean, stale.size, stale.size))
             .setMessage(resources.getQuantityString(R.plurals.projects_conversations_clean_confirm, stale.size, stale.size))
-            .setPositiveButton(R.string.projects_conversations_clean_ok) { _, _ -> cleanStale(item, stale) }
+            .setPositiveButton(R.string.projects_conversations_clean_ok) { _, _ -> deleteConversations(item, stale) }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
     /** Apaga as conversas (uma a uma, fora da principal) e avisa se alguma ficou. */
-    private fun cleanStale(item: Workspace.Folder, stale: List<String>) {
+    private fun deleteConversations(item: Workspace.Folder, ids: List<String>) {
         val name = item.name
         // Um chat pode ter aberto no projeto depois do painel: não apaga conversa de trabalho aberto.
         if (name in openFolders() || service?.folderBusy(name) == true) {
@@ -576,18 +576,13 @@ class ProjectsActivity : JangadaActivity() {
             return
         }
         thread(name = "jangada-projects-history") {
-            var failed = 0
-            val deletedIds = mutableListOf<String>()
-            for (id in stale) {
-                val gone = runCatching { ChatHistory.delete(linux, Workspace.path(name), id) }.getOrDefault(false)
-                if (gone) deletedIds += id else failed++
-            }
+            val deletedIds = ChatHistory.deleteSelected(linux, Workspace.path(name), ids)
             LocalMessageEdits(applicationContext).removeConversations(TerminalService.CLAUDE, deletedIds)
             runOnUiThread {
                 if (!isDestroyed) {
                     Toast.makeText(
                         applicationContext,
-                        if (failed == 0) R.string.chat_history_deleted_all else R.string.projects_conversations_clean_failed,
+                        if (deletedIds.size == ids.size) R.string.chat_history_deleted_all else R.string.projects_conversations_clean_failed,
                         Toast.LENGTH_LONG,
                     ).show()
                 }

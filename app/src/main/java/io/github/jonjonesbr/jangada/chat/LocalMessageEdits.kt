@@ -40,9 +40,26 @@ internal class LocalMessageEdits(context: Context) {
         }
     }
 
-    fun save(session: String, key: String, text: String?) {
+    data class VisibleMessage(val key: String, val text: String, val fromUser: Boolean)
+
+    fun visibleMessages(session: String, items: List<ChatItem>): Sequence<VisibleMessage> {
+        val edited = read(session)
+        return keys.entries(items).mapNotNull { (item, key) ->
+            val text = if (edited?.has(key) == true) {
+                if (edited.isNull(key)) null else edited.getString(key)
+            } else {
+                textOf(item)
+            }
+            text?.let { VisibleMessage(key, it, item is ChatItem.User) }
+        }
+    }
+
+    fun save(session: String, key: String, text: String?) = save(session, listOf(key), text)
+
+    fun save(session: String, keys: List<String>, text: String?) {
+        if (keys.isEmpty()) return
         val edited = read(session) ?: JSONObject()
-        edited.put(key, text ?: JSONObject.NULL)
+        for (key in keys) edited.put(key, text ?: JSONObject.NULL)
         prefs.edit().putString(session, edited.toString()).apply()
     }
 

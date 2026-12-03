@@ -321,6 +321,16 @@
             android:text="@string/home_running"
             android:visibility="gone" />
 
+        <Button
+            android:id="@+id/home_close_chats"
+            style="@style/CardTextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/home_close_chats"
+            android:textColor="@color/accent_text"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/home_jobs_empty"
             android:layout_width="match_parent"
