@@ -24,6 +24,7 @@ import io.github.jonjonesbr.jangada.chat.AgentChat
 import io.github.jonjonesbr.jangada.chat.Attachments
 import io.github.jonjonesbr.jangada.chat.AgyEconomy
 import io.github.jonjonesbr.jangada.chat.AutoCompact
+import io.github.jonjonesbr.jangada.chat.ChatDrafts
 import io.github.jonjonesbr.jangada.chat.ChatEngine
 import io.github.jonjonesbr.jangada.chat.ChatExport
 import io.github.jonjonesbr.jangada.chat.ChatHandoff
@@ -51,6 +52,7 @@ import io.github.jonjonesbr.jangada.terminal.TerminalThemes
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.file.Files
@@ -69,7 +71,7 @@ import kotlin.concurrent.thread
 class TerminalLanBridge(private val service: TerminalService) : LanBridge {
 
     private val main = Handler(Looper.getMainLooper())
-    /** Ligado enquanto um backup ou restauração roda pela web: o tar não pode se sobrepor a outro. */
+    /** Slot exclusivo de backup, restauração e exclusão de anexos pela web. */
     private val backupRunning = AtomicBoolean(false)
     private val limitsStore by lazy { PlanLimitsStore(service) }
     private val settings by lazy { AppSettings(service) }
@@ -379,24 +381,49 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         val files = JSONArray()
         val linux = LinuxEnv(service)
         if (!linux.isReady) return files
+        val protected = ChatDrafts(service).pendingAttachmentPaths()
         DataRetention.listAttachments(linux.rootfs).forEach { file ->
-            files.put(JSONObject().put("name", file.name).put("bytes", file.bytes).put("modifiedAt", file.modifiedAt))
+            val entry = StoredAttachment(file.name, file.bytes, file.modifiedAt)
+            files.put(JSONObject()
+                .put("name", file.name)
+                .put("bytes", file.bytes)
+                .put("modifiedAt", file.modifiedAt)
+                .put("protected", file.guestPath in protected)
+                .put("previewType", entry.previewType))
         }
         return files
     }
 
-    override fun deleteAttachment(name: String, bytes: Long, modifiedAt: Long): Boolean {
-        if (backupRunning.get()) return false
-        val file = DataRetention.AttachmentFile(name, bytes, modifiedAt)
-        val result = AtomicBoolean(false)
+    override fun openAttachment(file: StoredAttachment): InputStream? {
+        val linux = LinuxEnv(service)
+        if (!linux.isReady) return null
+        return try {
+            DataRetention.openAttachment(linux.rootfs, DataRetention.AttachmentFile(file.name, file.bytes, file.modifiedAt))
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    override fun deleteAttachments(files: List<StoredAttachment>): Long? {
+        val entries = files.map { DataRetention.AttachmentFile(it.name, it.bytes, it.modifiedAt) }
+        val result = AtomicReference<Long>()
         val done = CountDownLatch(1)
         val started = onMain {
-            service.deleteAttachments(listOf(file)) { count ->
-                result.set(count == 1L)
-                done.countDown()
+            // Usa o mesmo slot para impedir um backup simultâneo à exclusão.
+            if (!beginBackup()) return@onMain false
+            var scheduled = false
+            try {
+                scheduled = service.deleteAttachments(entries, fromLan = true) { count ->
+                    endBackup()
+                    result.set(count)
+                    done.countDown()
+                }
+                scheduled
+            } finally {
+                if (!scheduled) endBackup()
             }
         }
-        return started && done.await(15, TimeUnit.SECONDS) && result.get()
+        return if (started && done.await(15, TimeUnit.SECONDS)) result.get() else null
     }
 
     override fun sendMessage(key: String, text: String, attachments: List<JSONObject>): Boolean {

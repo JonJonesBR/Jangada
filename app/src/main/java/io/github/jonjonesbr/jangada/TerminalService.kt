@@ -1197,13 +1197,18 @@ class TerminalService : Service() {
     private var closingChatCount = 0
     private val finishingTerminals = mutableSetOf<String>()
 
-    private fun canCleanStoredData() =
-        !hasWork() && busyFolders.isEmpty() && retentionCancellation == null &&
-            closingChatCount == 0 && finishingTerminals.isEmpty() && callServer?.hasActiveCall != true
+    private fun canCleanStoredData(allowLan: Boolean = false) =
+        (allowLan || !isLanRunning) && !hasLocalWork() && busyFolders.isEmpty() &&
+            retentionCancellation == null && closingChatCount == 0 && finishingTerminals.isEmpty() &&
+            callServer?.hasActiveCall != true
 
     /** Remove só os anexos selecionados e preserva os que estiverem em rascunhos. */
-    internal fun deleteAttachments(files: List<DataRetention.AttachmentFile>, done: (Long) -> Unit): Boolean {
-        if (!canCleanStoredData()) return false
+    internal fun deleteAttachments(
+        files: List<DataRetention.AttachmentFile>,
+        fromLan: Boolean = false,
+        done: (Long) -> Unit,
+    ): Boolean {
+        if (!canCleanStoredData(allowLan = fromLan)) return false
         val cancelled = AtomicBoolean(false)
         val started = runCleanup(
             work = { linux ->
@@ -1493,9 +1498,11 @@ class TerminalService : Service() {
      */
     private fun liveSessions() = sessions.count { it.isRunning }
 
-    private fun hasWork() =
+    private fun hasWork() = isLanRunning || hasLocalWork()
+
+    private fun hasLocalWork() =
         liveSessions() > 0 || chats.isNotEmpty() || hasRunningTasks() || taskQueue.isNotEmpty() ||
-            cleaningCaches() || Setup.state is Setup.State.Running || foregroundHolds > 0 || isLanRunning
+            cleaningCaches() || Setup.state is Setup.State.Running || foregroundHolds > 0
 
     /** Tarefas das telas que pediram o primeiro plano (backup, restauração). Só a thread principal mexe. */
     private var foregroundHolds = 0

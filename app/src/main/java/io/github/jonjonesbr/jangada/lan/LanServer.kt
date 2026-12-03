@@ -7,6 +7,7 @@ import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -42,7 +43,8 @@ interface LanBridge {
     fun sendMessage(key: String, text: String, attachments: List<JSONObject> = emptyList()): Boolean
     fun uploadAttachment(name: String, mimeType: String, bytes: ByteArray): JSONObject
     fun listAttachments(): JSONArray
-    fun deleteAttachment(name: String, bytes: Long, modifiedAt: Long): Boolean
+    fun deleteAttachments(files: List<StoredAttachment>): Long?
+    fun openAttachment(file: StoredAttachment): InputStream?
     fun stopChat(key: String): Boolean
     fun answerPermission(key: String, requestId: String, optionId: String?, answers: Map<String, String>?): Boolean
     fun setMode(key: String, modeId: String): Boolean
@@ -86,6 +88,31 @@ interface LanBridge {
     fun repairLinux(): JSONObject
     fun reinstallLinux(): JSONObject
     fun subscribe(onUpdate: () -> Unit): () -> Unit
+}
+
+data class StoredAttachment(val name: String, val bytes: Long, val modifiedAt: Long) {
+    internal val previewType: String?
+        get() = when (name.substringAfterLast('.', "").lowercase()) {
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "gif" -> "image/gif"
+            "webp" -> "image/webp"
+            "avif" -> "image/avif"
+            "bmp" -> "image/bmp"
+            "pdf" -> "application/pdf"
+            "txt", "md", "log", "csv", "json" -> "text/plain; charset=utf-8".takeIf { bytes <= 1024 * 1024 }
+            else -> null
+        }
+
+    internal companion object {
+        fun parse(name: String, bytes: Long, modifiedAt: Long): StoredAttachment? =
+            if (name.isBlank() || name == "." || name == ".." || '/' in name || '\u0000' in name ||
+                bytes < 0 || modifiedAt < 0
+            ) null else StoredAttachment(name, bytes, modifiedAt)
+
+        fun parse(json: JSONObject): StoredAttachment? =
+            parse(json.optString("name"), json.optLong("bytes", -1), json.optLong("modifiedAt", -1))
+    }
 }
 
 /**
@@ -644,11 +671,46 @@ class LanServer(
             }
             req.method == "POST" && req.path == "/api/attachments/delete" -> {
                 val json = parseBodyJson(req) ?: return badRequest(out)
-                val name = json.optString("name")
-                val bytes = json.optLong("bytes", -1)
-                val modifiedAt = json.optLong("modifiedAt", -1)
-                if (name.isBlank() || '/' in name || bytes < 0 || modifiedAt < 0) return badRequest(out)
-                writeActionResult(out, bridge.deleteAttachment(name, bytes, modifiedAt))
+                if (!json.has("attachments")) {
+                    val file = StoredAttachment.parse(json) ?: return badRequest(out)
+                    writeActionResult(out, bridge.deleteAttachments(listOf(file)) == 1L)
+                } else {
+                    val items = json.optJSONArray("attachments") ?: return badRequest(out)
+                    if (items.length() == 0) return badRequest(out)
+                    val files = (0 until items.length()).map { index ->
+                        val item = items.optJSONObject(index) ?: return badRequest(out)
+                        StoredAttachment.parse(item) ?: return badRequest(out)
+                    }
+                    val deleted = bridge.deleteAttachments(files)
+                    if (deleted == null) {
+                        LanHttp.writeJson(out, 409, "Conflict", JSONObject().put("error", "attachments_busy"))
+                    } else {
+                        LanHttp.writeJson(out, 200, "OK", JSONObject().put("deleted", deleted))
+                    }
+                }
+            }
+            req.method == "GET" && req.path == "/api/attachments/file" -> {
+                val file = StoredAttachment.parse(
+                    req.query["name"].orEmpty(),
+                    req.query["bytes"]?.toLongOrNull() ?: -1L,
+                    req.query["modifiedAt"]?.toLongOrNull() ?: -1L,
+                ) ?: return badRequest(out)
+                val input = bridge.openAttachment(file)
+                if (input == null) {
+                    LanHttp.writeJson(out, 404, "Not Found", JSONObject().put("error", "attachment_not_found"))
+                } else {
+                    val previewType = file.previewType.takeUnless { req.query["download"] == "1" }
+                    val disposition = if (previewType == null) "attachment" else "inline"
+                    val filename = URLEncoder.encode(file.name, "UTF-8").replace("+", "%20").replace("*", "%2A")
+                    input.use {
+                        LanHttp.writeStream(out, previewType ?: "application/octet-stream", it, file.bytes, mapOf(
+                            "Content-Disposition" to "$disposition; filename*=UTF-8''$filename",
+                            "X-Content-Type-Options" to "nosniff",
+                            "Content-Security-Policy" to "default-src 'none'; frame-ancestors 'self'",
+                            "Cross-Origin-Resource-Policy" to "same-origin",
+                        ))
+                    }
+                }
             }
             req.method == "POST" && req.path == ATTACHMENTS_PATH -> {
                 if (req.bodyLength <= 0) return badRequest(out)
@@ -1040,6 +1102,7 @@ class LanServer(
             "/api.mjs" to ("web/api.mjs" to "application/javascript; charset=utf-8"),
             "/chat.mjs" to ("web/chat.mjs" to "application/javascript; charset=utf-8"),
             "/panels.mjs" to ("web/panels.mjs" to "application/javascript; charset=utf-8"),
+            "/stored-attachments.mjs" to ("web/stored-attachments.mjs" to "application/javascript; charset=utf-8"),
             "/project-files.mjs" to ("web/project-files.mjs" to "application/javascript; charset=utf-8"),
             "/modals.mjs" to ("web/modals.mjs" to "application/javascript; charset=utf-8"),
         )

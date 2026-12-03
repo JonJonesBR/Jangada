@@ -11,6 +11,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.BufferedReader
+import java.io.ByteArrayInputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.InetAddress
@@ -92,17 +93,18 @@ class LanServerTest {
                 .put("isImage", mimeType.startsWith("image/"))
         }
 
-        var storedAttachment: Triple<String, Long, Long>? = null
+        val storedAttachments = linkedMapOf<StoredAttachment, ByteArray>()
+        var attachmentsBusy = false
         override fun listAttachments(): JSONArray = JSONArray().apply {
-            storedAttachment?.let { (name, bytes, modifiedAt) ->
-                put(JSONObject().put("name", name).put("bytes", bytes).put("modifiedAt", modifiedAt))
+            storedAttachments.keys.forEach { file ->
+                put(JSONObject().put("name", file.name).put("bytes", file.bytes).put("modifiedAt", file.modifiedAt))
             }
         }
-        override fun deleteAttachment(name: String, bytes: Long, modifiedAt: Long): Boolean {
-            if (storedAttachment != Triple(name, bytes, modifiedAt)) return false
-            storedAttachment = null
-            return true
-        }
+        override fun deleteAttachments(files: List<StoredAttachment>): Long? =
+            if (attachmentsBusy) null else files.count { storedAttachments.remove(it) != null }.toLong()
+
+        override fun openAttachment(file: StoredAttachment) = storedAttachments[file]?.let(::ByteArrayInputStream)
+
         override fun stopChat(key: String): Boolean = true
 
         override fun answerPermission(
@@ -443,7 +445,7 @@ class LanServerTest {
 
     @Test
     fun listaAnexosEExcluiSomenteAEntradaSelecionada() {
-        val bridge = FakeBridge().apply { storedAttachment = Triple("print.png", 4L, 123L) }
+        val bridge = FakeBridge().apply { storedAttachments[StoredAttachment("print.png", 4L, 123L)] = ByteArray(4) }
         val srv = LanServer(bridge, preferredPort = 0, bindAddress = InetAddress.getByName("127.0.0.1"))
         server = srv
         val base = "http://127.0.0.1:${srv.start()}"
@@ -471,6 +473,86 @@ class LanServerTest {
         assertEquals(400, delete(JSONObject(entry.toString()).put("name", "../print.png")))
         assertEquals(200, delete(entry))
         assertEquals(0, list().length())
+    }
+
+    @Test
+    fun loteValidaTodasAsEntradasEInformaExclusaoParcial() {
+        val first = StoredAttachment("foto.png", 4, 123)
+        val second = StoredAttachment("nota.txt", 3, 124)
+        val bridge = FakeBridge().apply {
+            storedAttachments[first] = ByteArray(4)
+            storedAttachments[second] = ByteArray(3)
+        }
+        val srv = LanServer(bridge, preferredPort = 0, bindAddress = InetAddress.getByName("127.0.0.1"))
+        server = srv
+        val base = "http://127.0.0.1:${srv.start()}"
+        val cookie = authCookie(srv, base)
+        val firstJson = """{"name":"foto.png","bytes":4,"modifiedAt":123}"""
+        fun delete(secondJson: String) = (URL("$base/api/attachments/delete").openConnection() as HttpURLConnection).run {
+            try {
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Cookie", cookie)
+                outputStream.use { it.write("""{"attachments":[$firstJson,$secondJson]}""".toByteArray()) }
+                val responseBody = (if (responseCode == 200) inputStream else errorStream).bufferedReader().use { it.readText() }
+                responseCode to JSONObject(responseBody)
+            } finally {
+                disconnect()
+            }
+        }
+
+        assertEquals(400, delete("""{"name":"../nota.txt","bytes":3,"modifiedAt":124}""").first)
+        assertEquals(setOf(first, second), bridge.storedAttachments.keys)
+        val stale = """{"name":"nota.txt","bytes":3,"modifiedAt":120}"""
+        bridge.attachmentsBusy = true
+        assertEquals(409, delete(stale).first)
+        bridge.attachmentsBusy = false
+        val (status, response) = delete(stale)
+        assertEquals(200, status)
+        assertEquals(1L, response.getLong("deleted"))
+        assertEquals(setOf(second), bridge.storedAttachments.keys)
+    }
+
+    @Test
+    fun anexoExigeSessaoEForcaDownloadDeConteudoAtivo() {
+        val bridge = FakeBridge().apply {
+            storedAttachments[StoredAttachment("nota.txt", 3, 123)] = "abc".toByteArray()
+            storedAttachments[StoredAttachment("teste.html", 3, 123)] = "<b>".toByteArray()
+        }
+        val srv = LanServer(bridge, preferredPort = 0, bindAddress = InetAddress.getByName("127.0.0.1"))
+        server = srv
+        val base = "http://127.0.0.1:${srv.start()}"
+        val cookie = authCookie(srv, base)
+        fun open(name: String, version: Int = 123, authenticated: Boolean = true, download: Boolean = false) =
+            (URL("$base/api/attachments/file?name=$name&bytes=3&modifiedAt=$version&download=${if (download) 1 else 0}")
+                .openConnection() as HttpURLConnection).apply {
+                if (authenticated) setRequestProperty("Cookie", cookie)
+            }
+
+        open("nota.txt", authenticated = false).run {
+            try { assertEquals(401, responseCode) } finally { disconnect() }
+        }
+        open("nota.txt", version = 122).run {
+            try { assertEquals(404, responseCode) } finally { disconnect() }
+        }
+        open("nota.txt").run {
+            try {
+                assertEquals("text/plain; charset=utf-8", contentType)
+                assertTrue(getHeaderField("Content-Disposition").startsWith("inline;"))
+                assertEquals("nosniff", getHeaderField("X-Content-Type-Options"))
+                assertEquals("abc", inputStream.bufferedReader().use { it.readText() })
+            } finally {
+                disconnect()
+            }
+        }
+        for (connection in listOf(open("teste.html"), open("nota.txt", download = true))) {
+            try {
+                assertEquals("application/octet-stream", connection.contentType)
+                assertTrue(connection.getHeaderField("Content-Disposition").startsWith("attachment;"))
+            } finally {
+                connection.disconnect()
+            }
+        }
     }
 
     @Test

@@ -12,8 +12,13 @@ import io.github.jonjonesbr.jangada.Backup
 import io.github.jonjonesbr.jangada.MainActivity
 import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.TerminalService
+import io.github.jonjonesbr.jangada.chat.ChatDrafts
 import io.github.jonjonesbr.jangada.chat.ChatUi
 import io.github.jonjonesbr.jangada.linux.LinuxFixture
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.BeforeClass
@@ -21,6 +26,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.net.Socket
 
 /** Serviço em primeiro plano: a aba encerrada solta o aviso; o backup o segura até o fim. */
 @RunWith(AndroidJUnit4::class)
@@ -75,6 +81,66 @@ class ServiceForegroundTest {
             assertTrue("o terminal abriu $tabs abas, e não uma", tabs == 1)
             UiDevice.getInstance(instrumentation).pressHome()
             assertTrue("com a única aba encerrada, o aviso do serviço continuou", waitFor(20_000) { serviceNotice() == null })
+        }
+    }
+
+    @Test
+    fun excluiLotePeloPainelComLanAtivaEPreservaRascunho() {
+        val svc = (serviceRule.bindService(Intent(context, TerminalService::class.java)) as TerminalService.LocalBinder).service
+        val dir = File(LinuxFixture.rootfs, "root/projetos/anexos").apply { mkdirs() }
+        val files = List(3) { File.createTempFile("anexo-lan-", ".txt", dir) }
+        val draft = files.last()
+        val draftKey = "claude-code|${draft.name}"
+        val drafts = ChatDrafts(context)
+        try {
+            files.forEach { it.writeText("anexo") }
+            drafts.putAttachments(draftKey, listOf(Triple(draft.name, "/root/projetos/anexos/${draft.name}", "text/plain")))
+            instrumentation.runOnMainSync { assertTrue(svc.startLanServer().running) }
+            val status = svc.lanStatus()
+            val host = "127.0.0.1:${status.port}"
+            fun request(path: String, json: JSONObject? = null, cookie: String? = null): Pair<List<String>, JSONObject> =
+                Socket("127.0.0.1", status.port).use { socket ->
+                    socket.soTimeout = 20_000
+                    val body = json?.toString()?.toByteArray() ?: byteArrayOf()
+                    val method = if (json == null) "GET" else "POST"
+                    val headers = buildString {
+                        append("$method $path HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n")
+                        if (cookie != null) append("Cookie: $cookie\r\n")
+                        if (json != null) append("Content-Type: application/json\r\nContent-Length: ${body.size}\r\n")
+                        append("\r\n")
+                    }
+                    socket.getOutputStream().apply {
+                        write(headers.toByteArray())
+                        write(body)
+                        flush()
+                    }
+                    val input = socket.getInputStream().bufferedReader()
+                    assertEquals("HTTP/1.1 200 OK", input.readLine())
+                    val responseHeaders = generateSequence { input.readLine()?.takeIf(String::isNotEmpty) }.toList()
+                    responseHeaders to JSONObject(input.readText())
+                }
+
+            val (authHeaders) = request("/api/auth", JSONObject().put("pin", status.pin))
+            val cookie = authHeaders.first { it.startsWith("Set-Cookie:", ignoreCase = true) }
+                .substringAfter(':').substringBefore(';').trim()
+            val (_, listing) = request("/api/attachments", cookie = cookie)
+            val attachments = listing.getJSONArray("attachments")
+            val names = files.map { it.name }.toSet()
+            val entries = (0 until attachments.length()).map(attachments::getJSONObject)
+                .filter { it.getString("name") in names }
+            assertEquals(3, entries.size)
+            assertTrue(entries.first { it.getString("name") == draft.name }.getBoolean("protected"))
+
+            val batch = JSONObject().put("attachments", JSONArray(entries))
+            val (_, deletion) = request("/api/attachments/delete", batch, cookie)
+            assertEquals(2, deletion.getInt("deleted"))
+            assertFalse(files.dropLast(1).any(File::exists))
+            assertTrue(draft.exists())
+            assertTrue(svc.isLanRunning)
+        } finally {
+            instrumentation.runOnMainSync { svc.stopLanServer() }
+            drafts.putAttachments(draftKey, emptyList())
+            files.forEach { it.delete() }
         }
     }
 
