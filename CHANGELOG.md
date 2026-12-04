@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.43.1
+
+- Corrige o atraso ou a ausência de respostas dos agentes no navegador e recupera o estado do chat após falhas de conexão.
+- Unifica o histórico por projeto e amplia o gerenciamento pelo painel web, com acesso direto aos anexos armazenados.
+
 ## 1.43.0
 
 - Selecione várias conversas para apagar pelo Histórico ou por projeto, nos agentes que oferecem essa opção.

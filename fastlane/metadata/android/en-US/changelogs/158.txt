@@ -1,0 +1,2 @@
+Fixes delayed or missing agent replies in the browser and restores chat state after connection failures.
+Unifies history by project and expands management in the web panel, with direct access to stored attachments.
