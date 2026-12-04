@@ -113,21 +113,21 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         else -> emptyList()
     }
 
-    private class ChatEntry(
-        val key: String,
-        val agentId: String,
-        val agentName: String,
-        val folder: String,
-        val chat: AgentChat,
-        val configOptions: List<LanJson.ConfigOptionDto>,
-    )
-
     override fun snapshot(): JSONObject {
-        val now = SystemClock.elapsedRealtime()
         val (chatEntries, termsArr) = onMain {
+            val now = SystemClock.elapsedRealtime()
             val entries = service.chats.map { (key, slot) ->
-                val name = agentNames[slot.agentId] ?: slot.agentId
-                ChatEntry(key, slot.agentId, name, slot.folder, slot.chat, configOptionsFor(slot.chat))
+                // O estado e os itens mutáveis do chat pertencem à thread principal.
+                slot.agentId to LanJson.chatToJson(
+                    key = key,
+                    agentId = slot.agentId,
+                    agentName = agentNames[slot.agentId] ?: slot.agentId,
+                    folder = slot.folder,
+                    chat = slot.chat,
+                    includeItems = true,
+                    configOptions = configOptionsFor(slot.chat),
+                    nowElapsedMs = now,
+                )
             }
             val terms = JSONArray()
             for (s in service.sessions) {
@@ -143,20 +143,9 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
             entries to terms
         }
         val chatsArr = JSONArray()
-        for (entry in chatEntries) {
-            chatsArr.put(
-                LanJson.chatToJson(
-                    key = entry.key,
-                    agentId = entry.agentId,
-                    agentName = entry.agentName,
-                    folder = entry.folder,
-                    chat = entry.chat,
-                    includeItems = true,
-                    configOptions = entry.configOptions,
-                    limits = limitsStore.load(entry.agentId),
-                    nowElapsedMs = now,
-                ),
-            )
+        for ((agentId, chat) in chatEntries) {
+            val limits = limitsStore.load(agentId)
+            chatsArr.put(chat.put("limits", limits?.let { LanJson.limitsToJson(it) } ?: JSONObject.NULL))
         }
         return JSONObject()
             .put("chats", chatsArr)

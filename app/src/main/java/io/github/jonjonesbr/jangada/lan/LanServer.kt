@@ -301,7 +301,11 @@ class LanServer(
         synchronized(broadcastLock) {
             if (pendingBroadcast?.isDone == false) return
             pendingBroadcast = scheduler?.schedule(
-                { broadcastSnapshot() },
+                {
+                    // Uma mudança durante a captura ou o envio precisa de outro snapshot.
+                    synchronized(broadcastLock) { pendingBroadcast = null }
+                    broadcastSnapshot()
+                },
                 BROADCAST_DEBOUNCE_MS,
                 TimeUnit.MILLISECONDS,
             )
@@ -309,11 +313,13 @@ class LanServer(
     }
 
     private fun broadcastSnapshot() {
-        if (!running.get() || sseClients.isEmpty()) return
-        val data = runCatching { bridge.snapshot().toString() }.getOrNull() ?: return
+        if (!running.get()) return
+        val targets = sseClients.toList()
+        if (targets.isEmpty()) return
+        val data = runCatching { bridge.snapshot().toString() }.getOrNull()
         var removed = false
-        for (client in sseClients) {
-            if (!client.send("snapshot", data)) {
+        for (client in targets) {
+            if (data == null || !client.send("snapshot", data)) {
                 if (sseClients.remove(client)) removed = true
                 client.close()
             }
@@ -479,10 +485,6 @@ class LanServer(
                 socket.soTimeout = 0
                 LanHttp.writeSseHeaders(out)
                 val client = SseClient(socket, out)
-                val initial = runCatching { bridge.snapshot().toString() }.getOrElse { "{\"chats\":[]}" }
-                if (!client.send("snapshot", initial)) {
-                    return false
-                }
                 val active = synchronized(sseLock) {
                     if (!running.get()) {
                         false
@@ -494,6 +496,8 @@ class LanServer(
                     }
                 }
                 if (!active) return false
+                // A primeira atualização passa pela mesma fila das demais.
+                scheduleBroadcast()
                 onClientsChanged?.invoke()
                 return true
             } finally {

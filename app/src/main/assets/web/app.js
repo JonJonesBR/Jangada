@@ -286,14 +286,16 @@ async function bootstrap() {
       showAuth(params.get("error") === "invalid" ? tr("PIN inválido.", "Invalid PIN.") : null);
       return;
     }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     state.snapshot = await res.json();
     showApp();
-    await loadMetadata(ctx);
     renderAll();
     connectEvents();
   } catch {
     showAuth();
+    return;
   }
+  loadMetadata(ctx).catch((error) => console.warn("Falha ao carregar agentes e projetos", error));
 }
 
 dom.authForm.addEventListener("submit", async (e) => {

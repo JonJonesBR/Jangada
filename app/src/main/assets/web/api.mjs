@@ -110,20 +110,71 @@ export function createClient({
   } = {}) {
     const stateCb = onStateArg || onState;
     const connCb = onConnectionChangeArg || onConnectionChange;
-    const es = new EventSourceImpl("/api/events");
-    es.onopen = () => connCb(true);
-    es.addEventListener("snapshot", (ev) => {
-      stateCb(JSON.parse(ev.data));
-    });
-    es.onerror = async () => {
-      connCb(false);
+    let source;
+    let timer;
+    let recovery;
+
+    async function refreshState(signal) {
       try {
-        await api("/api/state");
+        const res = await api("/api/state", { signal, cache: "no-store" });
+        if (!res.ok) return;
+        const snapshot = await res.json();
+        if (!signal.aborted) stateCb(snapshot);
       } catch {
-        // 401 já aciona onUnauthorized.
+        // A conexão será refeita mesmo se a consulta falhar. Um 401 aciona onUnauthorized.
       }
+    }
+
+    function connect() {
+      const es = new EventSourceImpl("/api/events");
+      source = es;
+      let receivedSnapshot = false;
+
+      function recover() {
+        if (source !== es) return;
+        source = null;
+        es.close();
+        clearTimeout(timer);
+        connCb(false);
+        recovery = new AbortController();
+        refreshState(recovery.signal);
+        timer = setTimeout(() => {
+          recovery.abort();
+          recovery = null;
+          connect();
+        }, 3000);
+      }
+
+      function watchStream() {
+        clearTimeout(timer);
+        // O servidor envia ping a cada 15 s, inclusive quando não há mudanças.
+        timer = setTimeout(recover, 35_000);
+      }
+
+      es.addEventListener("snapshot", (ev) => {
+        if (source !== es) return;
+        const snapshot = JSON.parse(ev.data);
+        watchStream();
+        if (!receivedSnapshot) connCb(true);
+        receivedSnapshot = true;
+        stateCb(snapshot);
+      });
+      es.addEventListener("ping", () => {
+        if (source === es && receivedSnapshot) watchStream();
+      });
+      es.onerror = recover;
+      watchStream();
+    }
+
+    connect();
+    return {
+      close() {
+        clearTimeout(timer);
+        source?.close();
+        source = null;
+        recovery?.abort();
+      },
     };
-    return es;
   }
 
   function connectTerminalStream(handle, {

@@ -279,6 +279,52 @@ class LanServerTest {
     }
 
     @Test
+    fun sseEntregaFimDoTurnoOcorridoDuranteCapturaInicial() {
+        val updates = FakeBridge()
+        val captures = AtomicInteger()
+        val bridge = object : LanBridge by updates {
+            override fun snapshot(): JSONObject {
+                val busy = captures.getAndIncrement() == 0
+                val items = JSONArray()
+                if (!busy) {
+                    items.put(JSONObject().put("type", "assistant").put("text", "Resposta final"))
+                }
+                val chat = JSONObject()
+                    .put("key", "claude-code|demo")
+                    .put("busy", busy)
+                    .put("items", items)
+                val snapshot = JSONObject().put("chats", JSONArray().put(chat))
+                if (busy) updates.emitUpdate()
+                return snapshot
+            }
+        }
+        val srv = LanServer(bridge, preferredPort = 0, bindAddress = InetAddress.getByName("127.0.0.1"))
+        server = srv
+        val base = "http://127.0.0.1:${srv.start()}"
+        val cookie = authCookie(srv, base)
+        val connection = (URL("$base/api/events").openConnection() as HttpURLConnection).apply {
+            setRequestProperty("Cookie", cookie)
+            readTimeout = 5_000
+        }
+        try {
+            assertEquals(200, connection.responseCode)
+            val reader = connection.inputStream.bufferedReader()
+            fun nextChat(): JSONObject {
+                assertEquals("event: snapshot", reader.readLine())
+                val snapshot = JSONObject(reader.readLine().removePrefix("data: "))
+                assertEquals("", reader.readLine())
+                return snapshot.getJSONArray("chats").getJSONObject(0)
+            }
+            assertEquals(true, nextChat().getBoolean("busy"))
+            val finished = nextChat()
+            assertEquals(false, finished.getBoolean("busy"))
+            assertEquals("Resposta final", finished.getJSONArray("items").getJSONObject(0).getString("text"))
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    @Test
     fun fluxoCompletoAuthEstadoSseEAcoes() {
         val bridge = FakeBridge()
         val srv = LanServer(bridge, preferredPort = 0, bindAddress = InetAddress.getByName("127.0.0.1"))
@@ -327,10 +373,6 @@ class LanServerTest {
         }
         assertNotNull(firstEvent)
         assertTrue(firstEvent!!.contains("claude-code|demo"))
-        // O servidor manda o snapshot e só depois registra o cliente (LanServer): espera o registro,
-        // senão o teste corre com a thread do servidor e falha de vez em quando.
-        val deadline = System.currentTimeMillis() + 2_000
-        while (srv.connectedClients == 0 && System.currentTimeMillis() < deadline) Thread.sleep(10)
         assertEquals(1, srv.connectedClients)
 
         val sendConn = (URL("$base/api/chats/send").openConnection() as HttpURLConnection).apply {

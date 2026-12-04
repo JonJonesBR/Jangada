@@ -114,36 +114,92 @@ test("authenticate trata 200, 401 e 429 com retryAfter, e logout faz POST", asyn
   assert.equal(logoutCall.opts.credentials, "same-origin");
 });
 
-test("connectEvents entrega snapshot JSON e checa /api/state no onerror", async () => {
+test("connectEvents recupera o fim do turno e reconecta após erro", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const { FakeEventSource, instances } = makeFakeEventSourceClass();
   const states = [];
   const connChanges = [];
   const fetchPaths = [];
-  let unauth = 0;
-
+  const busy = { chats: [{ key: "c1", busy: true }] };
+  const finished = { chats: [{ key: "c1", busy: false, items: [{ text: "Resposta" }] }] };
   const client = createClient({
     EventSourceImpl: FakeEventSource,
     onState: (s) => states.push(s),
     onConnectionChange: (c) => connChanges.push(c),
-    onUnauthorized: () => { unauth++; },
     fetchImpl: async (path) => {
       fetchPaths.push(path);
-      return makeJsonResponse(401, { error: "unauthorized" });
+      return makeJsonResponse(200, finished);
     },
   });
 
-  const es = client.connectEvents();
-  assert.equal(instances.length, 1);
+  const subscription = client.connectEvents();
+  const [es] = instances;
   assert.equal(es.url, "/api/events");
+  es.emit("snapshot", busy);
+  es.onerror();
+  await new Promise(setImmediate);
 
-  es.onopen();
-  es.emit("snapshot", { chats: [{ key: "c1" }], terminals: [] });
-  await es.onerror();
-
-  assert.deepEqual(connChanges, [true, false]);
-  assert.deepEqual(states, [{ chats: [{ key: "c1" }], terminals: [] }]);
+  assert.equal(es.closed, true);
+  assert.deepEqual(states, [busy, finished]);
   assert.deepEqual(fetchPaths, ["/api/state"]);
+  t.mock.timers.tick(3000);
+  assert.equal(instances.length, 2);
+  instances[1].emit("snapshot", finished);
+  assert.deepEqual(connChanges, [true, false, true]);
+
+  subscription.close();
+  t.mock.timers.tick(40_000);
+  assert.equal(instances.length, 2);
+});
+
+test("connectEvents detecta fluxo sem eventos, respeita pings e cancela recuperação ao fechar", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { FakeEventSource, instances } = makeFakeEventSourceClass();
+  const states = [];
+  let finishFetch;
+  const client = createClient({
+    EventSourceImpl: FakeEventSource,
+    onState: (s) => states.push(s),
+    fetchImpl: () => new Promise((resolve) => { finishFetch = resolve; }),
+  });
+
+  const subscription = client.connectEvents();
+  const [es] = instances;
+  es.emit("snapshot", { chats: [] });
+  t.mock.timers.tick(15_000);
+  es.emit("ping", {});
+  t.mock.timers.tick(20_000);
+  assert.equal(es.closed, false);
+  t.mock.timers.tick(15_000);
+  assert.equal(es.closed, true);
+
+  subscription.close();
+  finishFetch(makeJsonResponse(200, { chats: [{ key: "obsoleto" }] }));
+  await new Promise(setImmediate);
+  t.mock.timers.tick(3000);
+  assert.equal(instances.length, 1);
+  assert.deepEqual(states, [{ chats: [] }]);
+});
+
+test("connectEvents para de reconectar quando a sessão expira", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { FakeEventSource, instances } = makeFakeEventSourceClass();
+  let unauth = 0;
+  const client = createClient({
+    EventSourceImpl: FakeEventSource,
+    fetchImpl: async () => makeJsonResponse(401, { error: "unauthorized" }),
+    onUnauthorized: () => {
+      unauth++;
+      subscription.close();
+    },
+  });
+  const subscription = client.connectEvents();
+
+  instances[0].onerror();
+  await new Promise(setImmediate);
+  t.mock.timers.tick(3000);
   assert.equal(unauth, 1);
+  assert.equal(instances.length, 1);
 });
 
 test("connectTerminalStream entrega chunks screen e trata 404 como encerrado", async () => {
