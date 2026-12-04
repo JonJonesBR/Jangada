@@ -10,6 +10,7 @@ import {
   sleepLabel,
 } from "./logic.mjs";
 import { renderProjectFiles } from "./project-files.mjs";
+import { renderStoredAttachments } from "./stored-attachments.mjs";
 
 export function openModal(ctx, title, renderFn) {
   const { modalTitle, modalBody, modalBackdrop } = ctx.dom;
@@ -906,46 +907,9 @@ function renderProjects(ctx, projects, view, refresh) {
   view.appendChild(gProj);
 }
 
-export async function showAttachmentsModal(ctx) {
-  const { client, i18n: { tr } } = ctx;
-  const view = document.createElement("div");
-  view.className = "list-stack";
-  view.textContent = tr("Carregando anexos…", "Loading attachments…");
-  openModal(ctx, tr("Anexos armazenados", "Stored attachments"), (body) => body.appendChild(view));
-  try {
-    const data = await client.apiJson("/api/attachments");
-    if (!view.isConnected) return;
-    view.textContent = data.attachments.length
-      ? tr("Feche os trabalhos e terminais antes de excluir arquivos.", "Close jobs and terminals before deleting files.")
-      : tr("Nenhum anexo armazenado.", "No stored attachments.");
-    for (const file of data.attachments) {
-      const row = document.createElement("div");
-      row.className = "catalog-card setting-row";
-      const name = document.createElement("span");
-      name.className = "project-entry";
-      name.textContent = `${file.name} · ${formatBytes(file.bytes)}`;
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "btn danger small";
-      remove.textContent = tr("Excluir", "Delete");
-      remove.setAttribute("aria-label", tr(`Excluir anexo ${file.name}`, `Delete attachment ${file.name}`));
-      remove.onclick = async () => {
-        if (!confirm(tr(`Excluir "${file.name}" do celular?`, `Delete "${file.name}" from the phone?`))) return;
-        remove.disabled = true;
-        try {
-          await client.apiJson("/api/attachments/delete", { method: "POST", body: JSON.stringify(file) });
-          if (view.isConnected) await showAttachmentsModal(ctx);
-        } catch (err) {
-          if (err.message !== "unauthorized") alert(tr("Não foi possível excluir o anexo. Ele pode estar em uso, em um rascunho ou já ter sido removido.", "Could not delete the attachment. It may be in use, in a draft, or already removed."));
-          remove.disabled = false;
-        }
-      };
-      row.append(name, remove);
-      view.appendChild(row);
-    }
-  } catch {
-    if (view.isConnected) view.textContent = tr("Erro ao carregar anexos.", "Error loading attachments.");
-  }
+export function showAttachmentsModal(ctx) {
+  const { tr } = ctx.i18n;
+  openModal(ctx, tr("Anexos armazenados", "Stored attachments"), (body) => renderStoredAttachments(ctx, body));
 }
 
 export async function showSystemModal(ctx) {

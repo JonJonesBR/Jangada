@@ -123,10 +123,42 @@ object LanHttp {
         body: ByteArray,
         extraHeaders: Map<String, String> = emptyMap(),
     ) {
+        writeResponseHeaders(out, status, reason, contentType, body.size.toLong(), extraHeaders)
+        if (body.isNotEmpty()) out.write(body)
+        out.flush()
+    }
+
+    internal fun writeStream(
+        out: OutputStream,
+        contentType: String,
+        input: InputStream,
+        length: Long,
+        extraHeaders: Map<String, String>,
+    ) {
+        writeResponseHeaders(out, 200, "OK", contentType, length, extraHeaders)
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var remaining = length
+        while (remaining > 0) {
+            val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+            if (read < 0) throw EOFException("File shrank while streaming")
+            out.write(buffer, 0, read)
+            remaining -= read
+        }
+        out.flush()
+    }
+
+    private fun writeResponseHeaders(
+        out: OutputStream,
+        status: Int,
+        reason: String,
+        contentType: String,
+        length: Long,
+        extraHeaders: Map<String, String>,
+    ) {
         val sb = StringBuilder()
         sb.append("HTTP/1.1 ").append(status).append(' ').append(reason).append("\r\n")
         sb.append("Content-Type: ").append(contentType).append("\r\n")
-        sb.append("Content-Length: ").append(body.size).append("\r\n")
+        sb.append("Content-Length: ").append(length).append("\r\n")
         sb.append("Connection: close\r\n")
         sb.append("Cache-Control: no-store\r\n")
         for ((k, v) in extraHeaders) {
@@ -134,8 +166,6 @@ object LanHttp {
         }
         sb.append("\r\n")
         out.write(sb.toString().toByteArray(Charsets.ISO_8859_1))
-        if (body.isNotEmpty()) out.write(body)
-        out.flush()
     }
 
     fun writeJson(
