@@ -4,6 +4,7 @@
 
 - Corrige o atraso ou a ausência de respostas dos agentes no navegador e recupera o estado do chat após falhas de conexão.
 - Unifica o histórico por projeto e amplia o gerenciamento pelo painel web, com acesso direto aos anexos armazenados.
+- No painel web, visualize, baixe e exclua anexos armazenados individualmente ou em lote. A exclusão funciona com a LAN ativa e preserva os anexos em rascunhos.
 
 ## 1.43.0
 

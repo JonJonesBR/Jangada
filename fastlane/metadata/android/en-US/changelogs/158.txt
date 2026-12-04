@@ -1,2 +1,3 @@
 Fixes delayed or missing agent replies in the browser and restores chat state after connection failures.
 Unifies history by project and expands management in the web panel, with direct access to stored attachments.
+Preview, download, and delete stored attachments from the web panel, including batch deletion. Deletion works with LAN access enabled and preserves draft attachments.
