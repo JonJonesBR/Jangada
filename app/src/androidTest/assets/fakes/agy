@@ -1,11 +1,18 @@
 #!/bin/bash
-# Antigravity CLI (agy) falso do teste: só "agy acp" (ACP, JSON-RPC por linha) e --version.
+# Antigravity CLI (agy) falso do teste: ACP por linha, exclusão individual e --version.
 # Com o arquivo $LOGDIR/sem-login, session/new responde "login necessário" (-32000), como o agy deslogado.
 LOGDIR=${FAKE_LOGDIR:-/var/log/jangada-fake}; mkdir -p "$LOGDIR"; LOG=$LOGDIR/agy.log
 echo "ARGV $*" >> "$LOG"
+OLD_ID=01234567-89ab-4def-8123-456789abcdef
 case "$1" in
   --version) echo "0.0.0-fake"; exit 0 ;;
   acp) ;;
+  conversations)
+    if [ "$#" -eq 5 ] && [ "$2" = clean ] && [ "$3" = --yes ] && [ "$4" = -- ] && [ "$5" = "$OLD_ID" ]; then
+      rm -- "$LOGDIR/agy-old"
+      exit $?
+    fi
+    exit 1 ;;
   *) exit 1 ;;
 esac
 
@@ -20,7 +27,13 @@ while IFS= read -r line; do
   id=$(printf '%s' "$line" | sed -n 's/^{"jsonrpc":"2.0","id":\([0-9]*\),.*/\1/p')
   case "$line" in
     *'"method":"initialize"'*)
-      reply "$id" '{"protocolVersion":1,"agentCapabilities":{"loadSession":false,"promptCapabilities":{"image":false}},"agentInfo":{"name":"agy","version":"0.0.0-fake"},"authMethods":[{"id":"terminal-login","name":"Entrar pelo terminal","description":"Cole o codigo da conta Google","type":"terminal","args":["acp","--login"]}]}' ;;
+      reply "$id" '{"protocolVersion":1,"agentCapabilities":{"loadSession":false,"sessionCapabilities":{"list":{}},"promptCapabilities":{"image":false}},"agentInfo":{"name":"agy","version":"0.0.0-fake"},"authMethods":[{"id":"terminal-login","name":"Entrar pelo terminal","description":"Cole o codigo da conta Google","type":"terminal","args":["acp","--login"]}]}' ;;
+    *'"method":"session/list"'*)
+      if [ -f "$LOGDIR/agy-old" ]; then
+        reply "$id" '{"sessions":[{"sessionId":"'"$OLD_ID"'","title":"Agy conversa antiga"}]}'
+      else
+        reply "$id" '{"sessions":[]}'
+      fi ;;
     *'"method":"session/new"'*)
       if [ -e "$LOGDIR/sem-login" ]; then
         emit '{"jsonrpc":"2.0","id":'"$id"',"error":{"code":-32000,"message":"Authentication required"}}'

@@ -53,7 +53,7 @@ internal class HistoryFlow(private val activity: ChatActivity) {
                 val found = runCatching { ChatHistory.list(linux, cwd) }.getOrDefault(emptyList())
                 activity.runOnUiThread {
                     listing = false
-                    if (!activity.isDestroyed) showHistoryDialog(found, canDelete = true)
+                    if (!activity.isDestroyed) showHistoryDialog(found)
                 }
             }
         } else if (chat is AcpChat && chat.supportsHistory && !chat.running) {
@@ -66,14 +66,14 @@ internal class HistoryFlow(private val activity: ChatActivity) {
                 if (activity.isDestroyed) return@listSessions
                 // Lista nula = falhou (agente parado ou erro): não mostra "sem conversas".
                 if (sessions == null) activity.runOnUiThread { Toast.makeText(activity, R.string.chat_history_list_failed, Toast.LENGTH_LONG).show() }
-                else showHistoryDialog(sessions, chat.canDelete)
+                else showHistoryDialog(sessions, chat)
             }
         } else {
             Toast.makeText(activity, getString(R.string.chat_history_unsupported, agentName), Toast.LENGTH_LONG).show()
         }
     }
 
-    private fun showHistoryDialog(found: List<ChatHistory.Conversation>, canDelete: Boolean) {
+    private fun showHistoryDialog(found: List<ChatHistory.Conversation>, acp: AcpChat? = null) {
         val svc = service ?: return
         if (found.isEmpty() && !isClaude) {
             Toast.makeText(activity, R.string.chat_history_empty, Toast.LENGTH_SHORT).show()
@@ -94,9 +94,10 @@ internal class HistoryFlow(private val activity: ChatActivity) {
         if (isClaude) rows.add(0, Sheet.Row(getString(R.string.chat_history_delete_all), destructive = true) {
             confirmDeleteAll()
         })
-        if (canDelete && found.isNotEmpty()) {
+        val deletable = if (acp == null) emptyList() else found.filter { acp.canDeleteSession(it.id) }
+        if (isClaude || deletable.isNotEmpty()) {
             rows.add(0, Sheet.Row(getString(R.string.chat_history_delete_row), destructive = true) {
-                showDeleteHistory(found)
+                if (isClaude) loadClaudeHistoryForDeletion() else showDeleteHistory(deletable)
             })
         }
         // Busca nas conversas (só o Claude: a lista dos outros agentes é do próprio agente).
@@ -155,10 +156,29 @@ internal class HistoryFlow(private val activity: ChatActivity) {
         }).rows(rows).show()
     }
 
+    private fun loadClaudeHistoryForDeletion() {
+        if (listing || deleting) return
+        val cwd = chatCwd
+        listing = true
+        thread(name = "chat-list-for-delete") {
+            val found = runCatching { ChatHistory.listForProject(linux, cwd).sortedByDescending { it.updatedAt } }
+            activity.runOnUiThread {
+                listing = false
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                val conversations = found.getOrNull()
+                when {
+                    conversations == null -> Toast.makeText(activity, R.string.chat_history_list_failed, Toast.LENGTH_LONG).show()
+                    conversations.isEmpty() -> Toast.makeText(activity, R.string.chat_history_empty, Toast.LENGTH_SHORT).show()
+                    else -> showDeleteHistory(conversations)
+                }
+            }
+        }
+    }
+
     private fun showDeleteHistory(conversations: List<ChatHistory.Conversation>) {
         showBatchSelection(
             activity, R.string.chat_history_delete_title, R.string.batch_delete_selection, conversations,
-            label = { it.title },
+            label = { it.title.ifBlank { getString(R.string.project_history_untitled) } },
         ) { selected ->
             val includesCurrent = selected.any { it.id == engine?.sessionId }
             AlertDialog.Builder(activity)
@@ -174,8 +194,11 @@ internal class HistoryFlow(private val activity: ChatActivity) {
                     val currentId = current?.sessionId
                     val includesOpen = currentId != null && currentId in ids
                     val finish: (List<String>, Int?) -> Unit = { deleted, message ->
-                        val reopen = currentId != null && includesOpen && (isClaude || currentId in deleted)
-                        finishDeletion(svc, message ?: R.string.chat_history_deleted_all, reopen)
+                        val closedForCli = current is AcpChat && current.usesAgyHistoryCli &&
+                            svc.chat(agentId, folder) == null
+                        val reopen = currentId != null && includesOpen && (isClaude || currentId in deleted || closedForCli)
+                        val resume = currentId?.takeIf { closedForCli && it !in deleted }
+                        finishDeletion(svc, message ?: R.string.chat_history_deleted_all, reopen, resume)
                         val deletedIds = deleted.toSet()
                         val remaining = conversations.filterNot { it.id in deletedIds }
                         showDeleteHistory(remaining)
@@ -188,7 +211,7 @@ internal class HistoryFlow(private val activity: ChatActivity) {
                         }, done = finish)
                     } else {
                         val acp = current as? AcpChat
-                        if (acp == null || !acp.canDelete || !acp.running) {
+                        if (acp == null || !acp.running || ids.any { !acp.canDeleteSession(it) }) {
                             finish(emptyList(), R.string.chat_history_delete_all_failed)
                         } else if (!includesOpen || !activity.busyBlocks(chat = acp)) {
                             deleteAcp(svc, acp, ids, finish)
@@ -245,22 +268,31 @@ internal class HistoryFlow(private val activity: ChatActivity) {
         ids: List<String>,
         done: (List<String>, Int?) -> Unit,
     ) {
+        val usesCli = acp.usesAgyHistoryCli
+        if (usesCli && !svc.reserveProjectFiles(folder)) {
+            done(emptyList(), R.string.project_history_delete_busy)
+            return
+        }
         deleting = true
         val currentId = acp.sessionId
         val pending = ids.sortedBy { it == currentId }.iterator()
         val deleted = mutableListOf<String>()
         val main = Handler(Looper.getMainLooper())
         fun next() {
-            if (pending.hasNext() && svc.chat(agentId, folder) === acp && acp.running && acp.canDelete) {
+            if (pending.hasNext() && svc.chat(agentId, folder) === acp && acp.running) {
                 val id = pending.next()
                 if (id != currentId || !activity.busyBlocks(chat = acp)) {
-                    acp.deleteSession(id) { error ->
-                        if (error == null) deleted += id
-                        main.post { next() }
+                    val remove = {
+                        acp.deleteSession(id) { error ->
+                            if (error == null) deleted += id
+                            main.post { next() }
+                        }
                     }
+                    if (usesCli && id == currentId) svc.closeChat(agentId, folder, remove) else remove()
                     return
                 }
             }
+            if (usesCli) svc.releaseFolder(folder)
             LocalMessageEdits(activity).removeConversations(agentId, deleted)
             val message = if (deleted.size == ids.size) null else R.string.chat_history_delete_all_failed
             if (currentId != null && currentId in deleted && svc.chat(agentId, folder) === acp) {
@@ -272,14 +304,14 @@ internal class HistoryFlow(private val activity: ChatActivity) {
         next()
     }
 
-    private fun finishDeletion(svc: TerminalService, message: Int, reopen: Boolean) {
+    private fun finishDeletion(svc: TerminalService, message: Int, reopen: Boolean, resume: String? = null) {
         deleting = false
         if (activity.isFinishing || activity.isDestroyed) return
         Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
         if (!reopen) return
         val chat = svc.chat(agentId, folder)
         if (chat == null) {
-            activity.withRoom(svc) { activity.attach(svc.openChat(agentId, folder)) }
+            activity.withRoom(svc) { activity.attach(svc.openChat(agentId, folder, resume = resume)) }
         } else if (chat !== engine) {
             activity.attach(chat)
         }

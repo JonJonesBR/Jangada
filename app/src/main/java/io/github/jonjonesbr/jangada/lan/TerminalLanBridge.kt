@@ -240,10 +240,14 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         val done = runCatching { latch.await(10, TimeUnit.SECONDS) }.getOrDefault(false)
         if (!done) return JSONArray()
         val entries = LanJson.sessionsToJson(result.get(), query)
-        val canDelete = onMain { chat.running && chat.canDelete && service.chat(agentId, folder) === chat }
-        val canExport = onMain { chat.running && chat.canLoadHistory }
-        for (i in 0 until entries.length()) {
-            entries.getJSONObject(i).put("canDelete", canDelete).put("canExport", canExport)
+        onMain {
+            val current = chat.running && service.chat(agentId, folder) === chat
+            val canExport = chat.running && chat.canLoadHistory
+            for (i in 0 until entries.length()) {
+                val entry = entries.getJSONObject(i)
+                entry.put("canDelete", current && chat.canDeleteSession(entry.getString("id")))
+                    .put("canExport", canExport)
+            }
         }
         return entries
     }
@@ -1161,7 +1165,7 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
             val current = chat?.sessionId == conversationId
             if (current && chat != null && (chat.busy || chat.background.isNotEmpty())) return@onMain false
             if (folder in service.sessionFolder.values) return@onMain false
-            if (claudeDir == null && (chat !is AcpChat || !chat.running || !chat.canDelete)) return@onMain false
+            if (claudeDir == null && (chat !is AcpChat || !chat.running || !chat.canDeleteSession(conversationId))) return@onMain false
             if (!service.reserveProjectFiles(folder)) return@onMain false
             if (claudeDir != null) {
                 if (current) service.closeChat(agentId, folder) { done.countDown() } else done.countDown()
@@ -1173,20 +1177,28 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
                     ) {
                         done.countDown()
                     } else {
-                        chat.deleteSession(conversationId) { error ->
-                            deleted.set(error == null)
-                            if (error == null && current && service.chat(agentId, folder) === chat) {
-                                main.post {
-                                    if (service.chat(agentId, folder) === chat) {
-                                        service.closeChat(agentId, folder) { done.countDown() }
+                        val remove = {
+                            if (expired.get()) {
+                                done.countDown()
+                            } else {
+                                chat.deleteSession(conversationId) { error ->
+                                    deleted.set(error == null)
+                                    if (error == null && current && service.chat(agentId, folder) === chat) {
+                                        main.post {
+                                            if (service.chat(agentId, folder) === chat) {
+                                                service.closeChat(agentId, folder) { done.countDown() }
+                                            } else {
+                                                done.countDown()
+                                            }
+                                        }
                                     } else {
                                         done.countDown()
                                     }
                                 }
-                            } else {
-                                done.countDown()
                             }
                         }
+                        if (current && chat.usesAgyHistoryCli) service.closeChat(agentId, folder, remove)
+                        else remove()
                     }
                 }
             }

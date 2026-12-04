@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import io.github.jonjonesbr.jangada.agents.AgentCatalog
 import io.github.jonjonesbr.jangada.agents.AgentRecipe
 import io.github.jonjonesbr.jangada.chat.AcpChat
+import io.github.jonjonesbr.jangada.chat.AgyHistory
 import io.github.jonjonesbr.jangada.chat.ChatExport
 import io.github.jonjonesbr.jangada.chat.ChatHistory
 import io.github.jonjonesbr.jangada.chat.ChatItem
@@ -34,6 +35,7 @@ internal class ProjectHistoryFlow(
         val conversation: ChatHistory.Conversation,
         val canDelete: Boolean,
         val canDownload: Boolean,
+        val deleteWithAgyCli: Boolean = false,
     )
 
     private val main = Handler(Looper.getMainLooper())
@@ -94,7 +96,9 @@ internal class ProjectHistoryFlow(
             progress.setMessage(activity.getString(R.string.project_history_loading_agent, agent.name))
             cancelAgent = withAgent<List<Entry>>(folder, agent, action = { acp, finish ->
                 acp.listSessions { sessions ->
-                    finish(sessions?.takeIf { acp.supportsHistory }?.map { Entry(agent, it, acp.canDelete, acp.canLoadHistory) })
+                    finish(sessions?.takeIf { acp.supportsHistory }?.map {
+                        Entry(agent, it, acp.canDeleteSession(it.id), acp.canLoadHistory, acp.usesAgyHistoryCli)
+                    })
                 }
             }) { found ->
                 cancelAgent = null
@@ -291,17 +295,20 @@ internal class ProjectHistoryFlow(
             }
             if (agent.id == TerminalService.CLAUDE) {
                 record { ChatHistory.deleteSelected(linux(), Workspace.path(folder), ids) }
+            } else if (group.first().deleteWithAgyCli) {
+                val env = linux()
+                record { ids.filter { AgyHistory.delete(env, it) } }
             } else {
                 val deleted = mutableListOf<String>()
                 withAgent<Unit>(folder, agent, action = { acp, finish ->
                     val pending = group.iterator()
                     fun removeNext() {
-                        if (!pending.hasNext() || !acp.running || !acp.canDelete) {
+                        if (!pending.hasNext() || !acp.running) {
                             finish(Unit)
                             return
                         }
                         val entry = pending.next()
-                        if (inUse(svc, folder, entry)) {
+                        if (inUse(svc, folder, entry) || !acp.canDeleteSession(entry.conversation.id)) {
                             main.post { removeNext() }
                             return
                         }

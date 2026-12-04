@@ -165,6 +165,40 @@ class ClaudeHistoryTest {
     }
 
     @Test
+    fun selecaoIncluiConversaAntigaForaDasCinquentaMaisRecentes() {
+        conversasRaiz.mkdirs()
+        repeat(55) { index ->
+            File(conversasRaiz, "regressao-$index.jsonl").apply {
+                writeText(linha("Conversa recente $index"))
+                setLastModified(1_000_000L + index)
+            }
+        }
+        val antiga = File(conversasRaiz, "regressao-antiga.jsonl").apply {
+            writeText(linha("Conversa antiga para apagar"))
+            setLastModified(1_000L)
+        }
+        val recente = File(conversasRaiz, "regressao-0.jsonl")
+
+        ChatUi.open(TerminalService.CLAUDE).use {
+            achar(By.res(PKG, "chat_menu"), "O botão de mais opções").click()
+            ChatUi.tap(R.string.chat_menu_history, FAKE)
+            ChatUi.tap(R.string.chat_history_delete_row, FAKE)
+            achar(By.text(context.getString(R.string.chat_history_delete_title)), "A lista de exclusão")
+            val selecao = UiScrollable(UiSelector().scrollable(true))
+            selecao.setMaxSearchSwipes(30)
+            assertTrue(selecao.scrollIntoView(UiSelector().text("Conversa antiga para apagar")))
+            achar(By.text("Conversa antiga para apagar"), "A conversa antiga").click()
+            confirmarSelecao(1)
+            ChatUi.tap(R.string.chat_delete, FAKE)
+
+            val limite = System.currentTimeMillis() + 15_000
+            while (antiga.exists() && System.currentTimeMillis() < limite) Thread.sleep(100)
+            assertFalse("A conversa antiga deveria ser apagada", antiga.exists())
+            assertTrue("A conversa não selecionada deveria continuar salva", recente.exists())
+        }
+    }
+
+    @Test
     fun apagarLoteAtualizaListaERemoveAnexos() {
         fixturesApagar.forEach { Fs.deleteTree(it.toPath()) }
         conversasRaiz.mkdirs()

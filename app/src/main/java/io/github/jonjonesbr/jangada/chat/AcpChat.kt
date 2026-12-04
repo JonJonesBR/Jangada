@@ -141,7 +141,10 @@ class AcpChat(
         if (option.choices.any { it.first == id }) setOption(option, id)
     }
 
-    val canDelete: Boolean get() = stateMachine.canDelete
+    internal val usesAgyHistoryCli: Boolean get() = agentId == "antigravity" && !stateMachine.canDelete
+
+    internal fun canDeleteSession(id: String): Boolean =
+        stateMachine.canDelete || (usesAgyHistoryCli && AgyHistory.canDelete(id))
     internal val canLoadHistory: Boolean get() = stateMachine.canLoad
 
     /** Comandos "/" que o agente anunciou (podem mudar durante a conversa). */
@@ -438,7 +441,14 @@ class AcpChat(
 
     /** [callback] recebe null se a conversa foi apagada; senão, o motivo da falha. */
     fun deleteSession(id: String, callback: (error: String?) -> Unit) {
-        applyEffects(stateMachine.deleteSession(id, callback))
+        if (!usesAgyHistoryCli) {
+            applyEffects(stateMachine.deleteSession(id, callback))
+            return
+        }
+        thread(name = "agy-delete-history") {
+            val error = if (AgyHistory.delete(linux, id)) null else strings.genericError
+            main.post { callback(error) }
+        }
     }
 
     override fun continueStuck() {
