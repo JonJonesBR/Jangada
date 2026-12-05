@@ -139,7 +139,9 @@ internal class ProjectHistoryFlow(
             sheet.row(Sheet.Row(activity.getString(R.string.chat_history_delete_row), destructive = true) {
                 showBatchSelection(
                     activity, R.string.chat_history_delete_title, R.string.batch_delete_selection, deletable,
-                    label = { "${titleOf(it)}\n${descriptionOf(it)}" },
+                    label = ::titleOf,
+                    description = ::descriptionOf,
+                    onCancel = { afterDeletion(emptySet()) },
                 ) { confirmDelete(folder, it, ::afterDeletion) }
             })
         }

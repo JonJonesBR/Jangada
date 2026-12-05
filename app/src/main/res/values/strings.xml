@@ -917,7 +917,7 @@
     <string name="sheet_desc_close_job">Close this job</string>
     <string name="sheet_desc_sleep_job">Put to sleep (the conversation continues later)</string>
     <string name="chat_history_delete_row">Delete conversations…</string>
-    <string name="chat_history_delete_title">Select conversations to delete</string>
+    <string name="chat_history_delete_title">Delete conversations</string>
     <string name="chat_history_search">Search conversations</string>
     <string name="chat_history_search_hint">Words to find</string>
     <string name="chat_history_search_go">Search</string>

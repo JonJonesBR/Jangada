@@ -55,6 +55,8 @@ class Sheet(private val activity: Activity) {
     private var titleText: CharSequence? = null
     private var messageText: CharSequence? = null
     private var contentView: View? = null
+    private var scrollingView: View? = null
+    private var footerView: View? = null
     private val items = mutableListOf<Row>()
     private var onDismissAction: (() -> Unit)? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -65,6 +67,12 @@ class Sheet(private val activity: Activity) {
 
     /** Uma view própria (ex.: uma barra) logo abaixo do título e acima da mensagem. Ela cuida das próprias margens. */
     fun content(view: View): Sheet = apply { contentView = view }
+
+    /** Área rolável própria, usada em vez das linhas do painel. */
+    fun scrollingContent(view: View): Sheet = apply { scrollingView = view }
+
+    /** Ações fixas abaixo da área rolável. */
+    fun footer(view: View): Sheet = apply { footerView = view }
 
     fun row(row: Row): Sheet = apply { items += row }
 
@@ -219,14 +227,23 @@ class Sheet(private val activity: Activity) {
             })
         }
 
-        if (items.isNotEmpty()) {
+        val body = scrollingView ?: if (items.isNotEmpty()) {
             val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
             for (row in items) list.addView(rowView(row, choose))
             // As linhas rolam dentro de no máximo ~75% da altura da tela.
             val maxHeight = (activity.resources.displayMetrics.heightPixels * 0.75f).toInt()
             val scroll = MaxHeightScrollView(activity, maxHeight)
             scroll.addView(list, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            scroll
+        } else {
+            null
+        }
+        body?.let {
+            // Quando falta altura, a lista cede espaço ao título e às ações fixas.
+            root.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        footerView?.let {
+            root.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
 
         // O título da janela é anunciado pelo leitor de tela quando o painel aparece (API 28+).

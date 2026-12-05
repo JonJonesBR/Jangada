@@ -913,7 +913,7 @@
     <string name="sheet_desc_close_job">Fechar este trabalho</string>
     <string name="sheet_desc_sleep_job">Pôr para dormir (a conversa continua depois)</string>
     <string name="chat_history_delete_row">Apagar conversas…</string>
-    <string name="chat_history_delete_title">Selecione as conversas para apagar</string>
+    <string name="chat_history_delete_title">Apagar conversas</string>
     <string name="chat_history_search">Buscar nas conversas</string>
     <string name="chat_history_search_hint">Palavras para achar</string>
     <string name="chat_history_search_go">Buscar</string>

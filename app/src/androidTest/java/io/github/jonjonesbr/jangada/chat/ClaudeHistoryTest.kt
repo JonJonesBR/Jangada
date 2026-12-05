@@ -188,7 +188,15 @@ class ClaudeHistoryTest {
             selecao.setMaxSearchSwipes(30)
             assertTrue(selecao.scrollIntoView(UiSelector().text("Conversa antiga para apagar")))
             achar(By.text("Conversa antiga para apagar"), "A conversa antiga").click()
-            confirmarSelecao(1)
+            val apagar = botaoApagarSelecao(1)
+            val cancelar = achar(By.text(context.getString(android.R.string.cancel)), "O botão para cancelar")
+            val areaApagar = apagar.visibleBounds
+            val areaCancelar = cancelar.visibleBounds
+            assertTrue("O rodapé deve ficar abaixo da lista",
+                minOf(areaApagar.top, areaCancelar.top) >= selecao.visibleBounds.bottom)
+            assertTrue("Os dois botões devem ficar visíveis na mesma linha",
+                areaApagar.top < areaCancelar.bottom && areaCancelar.top < areaApagar.bottom)
+            apagar.click()
             ChatUi.tap(R.string.chat_delete, FAKE)
 
             val limite = System.currentTimeMillis() + 15_000
@@ -285,9 +293,13 @@ class ClaudeHistoryTest {
     }
 
     private fun confirmarSelecao(count: Int) {
+        botaoApagarSelecao(count).click()
+    }
+
+    private fun botaoApagarSelecao(count: Int): UiObject2 {
         val label = context.getString(R.string.batch_delete_selection, count)
         val exact = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(label), java.util.regex.Pattern.CASE_INSENSITIVE)
-        achar(By.res("android", "button1").text(exact), "O botão para apagar a seleção").click()
+        return achar(By.text(exact), "O botão para apagar a seleção")
     }
 
     @Test
