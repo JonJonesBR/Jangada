@@ -69,8 +69,8 @@ class AgyChatTest {
             waitText("Agy conversa antiga", FAKE).click()
             val botao = ChatUi.context.getString(R.string.batch_delete_selection, 1)
             val rotulo = Pattern.compile(Pattern.quote(botao), Pattern.CASE_INSENSITIVE)
-            val confirmar = By.res("android", "button1").text(rotulo)
-            device.wait(Until.findObject(confirmar), 30_000)!!.click()
+            val confirmar = By.text(rotulo)
+            requireNotNull(device.wait(Until.findObject(confirmar), 30_000)) { botao }.click()
             tap(R.string.chat_delete, FAKE)
 
             val limite = System.currentTimeMillis() + 15_000
