@@ -194,10 +194,10 @@ internal class HistoryFlow(private val activity: ChatActivity) {
                     val currentId = current?.sessionId
                     val includesOpen = currentId != null && currentId in ids
                     val finish: (List<String>, Int?) -> Unit = { deleted, message ->
-                        val closedForCli = current is AcpChat && current.usesAgyHistoryCli &&
+                        val closedForLocalDeletion = current is AcpChat && current.localHistoryDeletion != null &&
                             svc.chat(agentId, folder) == null
-                        val reopen = currentId != null && includesOpen && (isClaude || currentId in deleted || closedForCli)
-                        val resume = currentId?.takeIf { closedForCli && it !in deleted }
+                        val reopen = currentId != null && includesOpen && (isClaude || currentId in deleted || closedForLocalDeletion)
+                        val resume = currentId?.takeIf { closedForLocalDeletion && it !in deleted }
                         finishDeletion(svc, message ?: R.string.chat_history_deleted_all, reopen, resume)
                         val deletedIds = deleted.toSet()
                         val remaining = conversations.filterNot { it.id in deletedIds }
@@ -268,8 +268,8 @@ internal class HistoryFlow(private val activity: ChatActivity) {
         ids: List<String>,
         done: (List<String>, Int?) -> Unit,
     ) {
-        val usesCli = acp.usesAgyHistoryCli
-        if (usesCli && !svc.reserveProjectFiles(folder)) {
+        val deletesLocally = acp.localHistoryDeletion != null
+        if (deletesLocally && !svc.reserveProjectFiles(folder)) {
             done(emptyList(), R.string.project_history_delete_busy)
             return
         }
@@ -288,11 +288,11 @@ internal class HistoryFlow(private val activity: ChatActivity) {
                             main.post { next() }
                         }
                     }
-                    if (usesCli && id == currentId) svc.closeChat(agentId, folder, remove) else remove()
+                    if (deletesLocally && id == currentId) svc.closeChat(agentId, folder, remove) else remove()
                     return
                 }
             }
-            if (usesCli) svc.releaseFolder(folder)
+            if (deletesLocally) svc.releaseFolder(folder)
             LocalMessageEdits(activity).removeConversations(agentId, deleted)
             val message = if (deleted.size == ids.size) null else R.string.chat_history_delete_all_failed
             if (currentId != null && currentId in deleted && svc.chat(agentId, folder) === acp) {

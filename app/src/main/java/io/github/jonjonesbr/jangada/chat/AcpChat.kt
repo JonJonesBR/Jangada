@@ -141,10 +141,16 @@ class AcpChat(
         if (option.choices.any { it.first == id }) setOption(option, id)
     }
 
-    internal val usesAgyHistoryCli: Boolean get() = agentId == "antigravity" && !stateMachine.canDelete
+    internal val localHistoryDeletion: LocalAcpHistory?
+        get() = when {
+            stateMachine.canDelete -> null
+            agentId == "antigravity" -> LocalAcpHistory.ANTIGRAVITY
+            agentId == "command-code" -> LocalAcpHistory.COMMAND_CODE
+            else -> null
+        }
 
     internal fun canDeleteSession(id: String): Boolean =
-        stateMachine.canDelete || (usesAgyHistoryCli && AgyHistory.canDelete(id))
+        stateMachine.canDelete || localHistoryDeletion?.canDelete(id) == true
     internal val canLoadHistory: Boolean get() = stateMachine.canLoad
 
     /** Comandos "/" que o agente anunciou (podem mudar durante a conversa). */
@@ -441,12 +447,13 @@ class AcpChat(
 
     /** [callback] recebe null se a conversa foi apagada; senão, o motivo da falha. */
     fun deleteSession(id: String, callback: (error: String?) -> Unit) {
-        if (!usesAgyHistoryCli) {
+        val deletion = localHistoryDeletion
+        if (deletion == null) {
             applyEffects(stateMachine.deleteSession(id, callback))
             return
         }
-        thread(name = "agy-delete-history") {
-            val error = if (AgyHistory.delete(linux, id)) null else strings.genericError
+        thread(name = "local-acp-delete-history") {
+            val error = if (id in deletion.delete(linux, cwd, listOf(id))) null else strings.genericError
             main.post { callback(error) }
         }
     }

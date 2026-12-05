@@ -11,10 +11,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import io.github.jonjonesbr.jangada.agents.AgentCatalog
 import io.github.jonjonesbr.jangada.agents.AgentRecipe
 import io.github.jonjonesbr.jangada.chat.AcpChat
-import io.github.jonjonesbr.jangada.chat.AgyHistory
 import io.github.jonjonesbr.jangada.chat.ChatExport
 import io.github.jonjonesbr.jangada.chat.ChatHistory
 import io.github.jonjonesbr.jangada.chat.ChatItem
+import io.github.jonjonesbr.jangada.chat.LocalAcpHistory
 import io.github.jonjonesbr.jangada.chat.LocalMessageEdits
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.ProjectSize
@@ -35,7 +35,7 @@ internal class ProjectHistoryFlow(
         val conversation: ChatHistory.Conversation,
         val canDelete: Boolean,
         val canDownload: Boolean,
-        val deleteWithAgyCli: Boolean = false,
+        val localHistoryDeletion: LocalAcpHistory? = null,
     )
 
     private val main = Handler(Looper.getMainLooper())
@@ -97,7 +97,7 @@ internal class ProjectHistoryFlow(
             cancelAgent = withAgent<List<Entry>>(folder, agent, action = { acp, finish ->
                 acp.listSessions { sessions ->
                     finish(sessions?.takeIf { acp.supportsHistory }?.map {
-                        Entry(agent, it, acp.canDeleteSession(it.id), acp.canLoadHistory, acp.usesAgyHistoryCli)
+                        Entry(agent, it, acp.canDeleteSession(it.id), acp.canLoadHistory, acp.localHistoryDeletion)
                     })
                 }
             }) { found ->
@@ -295,11 +295,12 @@ internal class ProjectHistoryFlow(
                     }
                 }
             }
+            val localDeletion = group.first().localHistoryDeletion
             if (agent.id == TerminalService.CLAUDE) {
                 record { ChatHistory.deleteSelected(linux(), Workspace.path(folder), ids) }
-            } else if (group.first().deleteWithAgyCli) {
+            } else if (localDeletion != null) {
                 val env = linux()
-                record { ids.filter { AgyHistory.delete(env, it) } }
+                record { localDeletion.delete(env, Workspace.path(folder), ids) }
             } else {
                 val deleted = mutableListOf<String>()
                 withAgent<Unit>(folder, agent, action = { acp, finish ->

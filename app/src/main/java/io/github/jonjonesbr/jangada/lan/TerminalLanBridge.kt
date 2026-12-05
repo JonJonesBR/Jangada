@@ -1197,7 +1197,7 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
                                 }
                             }
                         }
-                        if (current && chat.usesAgyHistoryCli) service.closeChat(agentId, folder, remove)
+                        if (current && chat.localHistoryDeletion != null) service.closeChat(agentId, folder, remove)
                         else remove()
                     }
                 }
