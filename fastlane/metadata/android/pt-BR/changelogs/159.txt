@@ -1,0 +1,2 @@
+Permite excluir conversas antigas do Command Code e do Antigravity pelo histórico.
+Melhora a seleção em lote de conversas e a limpeza de históricos antigos do Claude.

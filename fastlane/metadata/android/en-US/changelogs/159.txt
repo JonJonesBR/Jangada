@@ -1,0 +1,2 @@
+Delete older Command Code and Antigravity conversations from the history.
+Improves bulk conversation selection and cleanup of older Claude history.

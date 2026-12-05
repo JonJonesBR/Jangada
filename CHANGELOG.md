@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.43.2
+
+- Permite excluir conversas antigas do Command Code e do Antigravity pelo histórico.
+- Melhora a seleção em lote de conversas e a limpeza de históricos antigos do Claude.
+
 ## 1.43.1
 
 - Corrige o atraso ou a ausência de respostas dos agentes no navegador e recupera o estado do chat após falhas de conexão.
