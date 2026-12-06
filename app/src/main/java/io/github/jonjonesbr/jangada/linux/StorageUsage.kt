@@ -55,6 +55,13 @@ private val CACHE_DIRS = listOf(
     "root/.cache/uv",
     "root/.bun/install/cache",
     "root/.cache/claude-cli-nodejs",
+    "root/.gemini/antigravity-cli/cache",
+    "root/.gemini/antigravity-cli/updater",
+    "root/.gemini/antigravity-cli/crashes",
+    "root/.hermes/cache",
+    "root/.hermes/audio_cache",
+    "root/.codex/cache",
+    "root/.gradle/daemon",
 )
 
 private const val APT_CACHE_DIR = "var/cache/apt/archives"
@@ -110,7 +117,8 @@ const val CACHE_FREED_PREFIX = "JANGADA_FREED_KB="
  * antes de apagar (função `rmk`, espaço alocado, aproximado; o apt conta /var/cache/apt/archives).
  * No fim o script imprime `JANGADA_FREED_KB=<kB>`, lido por TerminalService.cleanCaches.
  */
-val CACHE_CLEAN_SCRIPT: String = """
+/** Bloco comum: helpers + limpezas seguras mesmo com chat ou terminal aberto. */
+private val SAFE_CLEAN_BODY: String = """
 freed=0
 # Apaga os alvos (sem seguir links) somando antes quanto ocupavam, em kB. Só a 1ª linha do du e só
 # algarismos: nome com quebra de linha não pode quebrar a conta (e abortar o laço antes do rm).
@@ -138,10 +146,6 @@ poda_versoes() {
   done
 }
 for f in /etc/profile ~/.profile ~/.bashrc; do [ -f "${'$'}f" ] && . "${'$'}f"; done 2>/dev/null
-k=${'$'}(du -sk /var/cache/apt/archives 2>/dev/null | cut -f1)
-freed=${'$'}((freed + ${'$'}{k:-0}))
-apt-get clean >/dev/null 2>&1
-rmk ${CACHE_DIRS.joinToString(" ") { "/$it" }} 2>/dev/null
 for d in /root/.cache/chromium-headless/scoped_dir*; do
   [ -e "${'$'}d" ] || continue
   out=${'$'}(find "${'$'}d" -mmin -60 -print -quit 2>/dev/null) || continue
@@ -152,13 +156,13 @@ for spec in ${TMP_AGENT_DEPTHS.entries.joinToString(" ") { "${it.key}:${it.value
   [ -d "${'$'}d" ] && [ ! -L "${'$'}d" ] || continue
   while IFS= read -r -d '' u; do
     [ -e "${'$'}u" ] || [ -L "${'$'}u" ] || continue
-    out=${'$'}(find "${'$'}u" -mtime -7 -print -quit 2>/dev/null) || continue
+    out=${'$'}(find "${'$'}u" -mmin -1440 -print -quit 2>/dev/null) || continue
     [ -z "${'$'}out" ] && rmk "${'$'}u"
   done < <(find "${'$'}d" -mindepth "${'$'}depth" -maxdepth "${'$'}depth" -print0 2>/dev/null)
 done
 maps=${'$'}(cat /proc/[0-9]*/maps 2>/dev/null)
 if [ -n "${'$'}maps" ]; then
-  for so in /tmp/.*.so; do
+  for so in /tmp/.*.so /tmp/.*.node; do
     [ -f "${'$'}so" ] && [ ! -L "${'$'}so" ] || continue
     out=${'$'}(find "${'$'}so" -mmin +60 -print 2>/dev/null) || continue
     [ -z "${'$'}out" ] && continue
@@ -168,8 +172,8 @@ if [ -n "${'$'}maps" ]; then
 fi
 for u in /tmp/* /tmp/.[!.]*; do
   [ -e "${'$'}u" ] || [ -L "${'$'}u" ] || continue
-  case "${'$'}{u##*/}" in ${TMP_AGENT_DEPTHS.keys.joinToString("|")}|.X11*|.ICE*|.*.so) continue ;; esac
-  out=${'$'}(find "${'$'}u" -mtime -7 -print -quit 2>/dev/null) || continue
+  case "${'$'}{u##*/}" in ${TMP_AGENT_DEPTHS.keys.joinToString("|")}|.X11*|.ICE*|.*.so|.*.node) continue ;; esac
+  out=${'$'}(find "${'$'}u" -mmin -1440 -print -quit 2>/dev/null) || continue
   [ -z "${'$'}out" ] && rmk "${'$'}u"
 done
 ${VERSIONED_TOOLS.joinToString("\n") { "poda_versoes \"/${it.dir}\" \"/${it.link}\" \"${it.target}\"" }}
@@ -189,6 +193,43 @@ if [ -f "${'$'}ctx_db" ] && [ ! -L "${'$'}ctx_db" ] && command -v sqlite3 >/dev/
     freed=${'$'}((freed + db_before - db_after))
   fi
 fi
+for lg in /root/.gemini/antigravity-cli/log/*.log; do
+  [ -f "${'$'}lg" ] && [ ! -L "${'$'}lg" ] || continue
+  out=${'$'}(find "${'$'}lg" -mtime +3 -print -quit 2>/dev/null) || continue
+  [ -n "${'$'}out" ] && rmk "${'$'}lg"
+done
+codex_db=/root/.codex/logs_2.sqlite
+if [ -f "${'$'}codex_db" ] && [ ! -L "${'$'}codex_db" ] && command -v sqlite3 >/dev/null 2>&1; then
+  db_before=${'$'}(du -sk "${'$'}codex_db" 2>/dev/null | cut -f1)
+  sqlite3 "${'$'}codex_db" ".timeout 2000" \
+    "DELETE FROM logs WHERE ts < strftime('%s','now') - 604800;" >/dev/null 2>&1 || true
+  sqlite3 "${'$'}codex_db" ".timeout 2000" "VACUUM;" >/dev/null 2>&1 || true
+  db_after=${'$'}(du -sk "${'$'}codex_db" 2>/dev/null | cut -f1)
+  if [ "${'$'}{db_before:-0}" -gt "${'$'}{db_after:-0}" ] 2>/dev/null; then
+    freed=${'$'}((freed + db_before - db_after))
+  fi
+fi
+"""
+
+/**
+ * Limpeza segura para rodar automaticamente mesmo com chat ou terminal aberto: não mexe nos
+ * caches de download (apt, npm, pip, uv, bun, gradle) que um comando pode estar usando agora.
+ */
+val SAFE_CACHE_CLEAN_SCRIPT: String = SAFE_CLEAN_BODY + """
+echo "$CACHE_FREED_PREFIX${'$'}freed"
+true
+"""
+
+val CACHE_CLEAN_SCRIPT: String = SAFE_CLEAN_BODY + """
+k=${'$'}(du -sk /var/cache/apt/archives 2>/dev/null | cut -f1)
+freed=${'$'}((freed + ${'$'}{k:-0}))
+apt-get clean >/dev/null 2>&1
+rmk ${CACHE_DIRS.joinToString(" ") { "/$it" }} 2>/dev/null
+for bc in /root/.gradle/caches/build-cache-*; do
+  [ -d "${'$'}bc" ] && [ ! -L "${'$'}bc" ] || continue
+  out=${'$'}(find "${'$'}bc" -mtime -3 -print -quit 2>/dev/null) || continue
+  [ -z "${'$'}out" ] && rmk "${'$'}bc"
+done
 echo "$CACHE_FREED_PREFIX${'$'}freed"
 true
 """
@@ -317,13 +358,14 @@ fun topLevelKey(relative: Path): String {
 }
 
 /** Idade a partir da qual um item de /tmp parado pode ser apagado: nenhum arquivo dentro dele mudou nesse prazo. */
-const val STALE_TMP_MILLIS = 7L * 24 * 3600 * 1000
+const val STALE_TMP_MILLIS = 24L * 3600 * 1000
 
-/** Idade a partir da qual um .so oculto solto em /tmp (extraído pelo Bun) pode ser apagado, se nenhum processo o mapear. */
+/** Idade a partir da qual um .so/.node oculto solto em /tmp (extraído pelo Bun) pode ser apagado, se nenhum processo o mapear. */
 const val STALE_LIB_MILLIS = 60L * 60 * 1000
 
-/** Nome de .so oculto do Bun: ponto na frente e ".so" no fim (o mesmo padrão do script, .*.so). */
-private fun isTmpLibName(name: String): Boolean = name.length >= 4 && name.startsWith(".") && name.endsWith(".so")
+/** Nome de .so/.node oculto do Bun: ponto na frente e ".so" ou ".node" no fim (o mesmo padrão do script). */
+private fun isTmpLibName(name: String): Boolean =
+    name.startsWith(".") && ((name.length >= 4 && name.endsWith(".so")) || (name.length >= 6 && name.endsWith(".node")))
 
 /**
  * Arquivo .so oculto solto na raiz de /tmp (/tmp/.<nome>.so) parado há mais de [STALE_LIB_MILLIS].

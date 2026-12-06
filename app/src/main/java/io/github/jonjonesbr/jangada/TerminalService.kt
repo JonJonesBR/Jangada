@@ -52,7 +52,9 @@ import io.github.jonjonesbr.jangada.chat.PlanLimitsStore
 import io.github.jonjonesbr.jangada.lan.LanNetwork
 import io.github.jonjonesbr.jangada.lan.LanServer
 import io.github.jonjonesbr.jangada.lan.TerminalLanBridge
+import android.os.StatFs
 import io.github.jonjonesbr.jangada.linux.CACHE_CLEAN_SCRIPT
+import io.github.jonjonesbr.jangada.linux.SAFE_CACHE_CLEAN_SCRIPT
 import io.github.jonjonesbr.jangada.linux.CACHE_FREED_PREFIX
 import io.github.jonjonesbr.jangada.linux.CallServer
 import io.github.jonjonesbr.jangada.linux.DataRetention
@@ -1108,12 +1110,19 @@ class TerminalService : Service() {
      * Entra em primeiro plano como as tarefas de agente, para o Android não matar a limpeza ao sair da tela.
      * Só na thread principal.
      */
-    fun cleanCaches(done: (freedKb: Long) -> Unit): Boolean = runCleanup(
+    fun cleanCaches(done: (freedKb: Long) -> Unit): Boolean =
+        cleanCachesScript(CACHE_CLEAN_SCRIPT, done)
+
+    /** Limpeza reduzida, segura mesmo com chat ou terminal aberto (não mexe em caches de download). */
+    private fun cleanSafeCaches(done: (freedKb: Long) -> Unit): Boolean =
+        cleanCachesScript(SAFE_CACHE_CLEAN_SCRIPT, done)
+
+    private fun cleanCachesScript(script: String, done: (freedKb: Long) -> Unit): Boolean = runCleanup(
         work = { linux ->
             var freedKb = 0L
             // Refaz o PATH sem mexer no ~/.claude.json de um chat que pode estar aberto.
             linux.refreshIntegration(trustClaude = false)
-            linux.runBash(CACHE_CLEAN_SCRIPT) { line ->
+            linux.runBash(script) { line ->
                 if (line.startsWith(CACHE_FREED_PREFIX)) {
                     freedKb = line.removePrefix(CACHE_FREED_PREFIX).trim().toLongOrNull() ?: 0L
                 }
@@ -1164,26 +1173,30 @@ class TerminalService : Service() {
     }
 
     /**
-     * Limpeza automática: no máximo uma vez a cada [AUTO_CLEAN_INTERVAL_MS], com o Linux instalado, sem
-     * instalação do Linux, limpeza, nem tarefa de agente rodando ou na fila (as mesmas condições do botão
-     * Liberar espaço, ver [agentTaskBusy]), e também sem terminal aberto nem agente rodando. Sem aviso: cleanCaches só põe o serviço em primeiro plano
-     * enquanto limpa. Só na thread principal.
+     * Limpeza automática: no máximo uma vez a cada [AUTO_CLEAN_INTERVAL_MS] (ou [LOW_SPACE_CLEAN_INTERVAL_MS]
+     * com pouco espaço livre), com o Linux instalado e sem instalação/limpeza/tarefa de agente em curso.
+     * Sem terminal nem chat rodando, roda a limpeza completa ([cleanCaches]); com algo aberto, roda só
+     * o subconjunto seguro ([cleanSafeCaches]) para não atrapalhar downloads/builds em andamento.
+     * Só na thread principal.
      */
     private fun maybeAutoClean() {
         val settings = AppSettings(this)
         if (!settings.autoClean) return
-        if (!runCatching { LinuxEnv(this).isReady }.getOrDefault(false)) return
+        val linux = LinuxEnv(this)
+        if (!runCatching { linux.isReady }.getOrDefault(false)) return
         if (Setup.state is Setup.State.Running || cleaningCaches() || agentTaskBusy()) return
-        // Com terminal aberto ou agente rodando, algo pode estar usando os caches ou o /tmp agora
-        // (npm install, um navegador de teste): a automática espera; o botão Liberar espaço continua valendo.
-        if (liveSessions() > 0 || chats.values.any { it.chat.running } || foregroundHolds > 0) return
+        val lowSpace = runCatching {
+            HomeJobsState.isLowSpace(StatFs(linux.rootfs.path).availableBytes)
+        }.getOrDefault(false)
+        val interval = if (lowSpace) LOW_SPACE_CLEAN_INTERVAL_MS else AUTO_CLEAN_INTERVAL_MS
         val now = System.currentTimeMillis()
         val last = settings.lastAutoCleanAt
         // Relógio que voltou (last no futuro) também conta como vencido, em vez de travar a limpeza.
-        if (last in 1..now && now - last < AUTO_CLEAN_INTERVAL_MS) return
+        if (last in 1..now && now - last < interval) return
         // Grava antes de começar: se a limpeza falhar, não tenta de novo em loop.
         settings.lastAutoCleanAt = now
-        cleanCaches { }
+        val idle = liveSessions() == 0 && chats.values.none { it.chat.running } && foregroundHolds == 0
+        if (idle) cleanCaches { } else cleanSafeCaches { }
     }
 
     // A preferência pode mudar com o serviço já aberto. Tenta novamente quando um trabalho fecha.
@@ -2187,6 +2200,7 @@ class TerminalService : Service() {
         private const val DIRECT_LINK_WINDOW_MS = 30_000L
         /** Limpeza automática: no máximo uma por dia, checada 2 min depois de o serviço ser pedido. */
         private const val AUTO_CLEAN_INTERVAL_MS = 24L * 60 * 60 * 1000
+        private const val LOW_SPACE_CLEAN_INTERVAL_MS = 60L * 60 * 1000
         private const val AUTO_CLEAN_DELAY_MS = 2L * 60 * 1000
         /** Espera curta antes de regravar o DNS do Debian (agrupa rajadas de onLinkPropertiesChanged). */
         private const val DNS_DEBOUNCE_MS = 1_500L

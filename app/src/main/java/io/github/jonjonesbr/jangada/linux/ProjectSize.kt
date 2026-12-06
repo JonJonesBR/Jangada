@@ -99,7 +99,7 @@ object ProjectSize {
                     if (d == dir) return FileVisitResult.CONTINUE
                     val name = d.fileName.toString()
                     if (name == ".git" && d.parent == dir) return FileVisitResult.SKIP_SUBTREE
-                    if (name in DEP_DIRS) {
+                    if (name in DEP_DIRS || isBuildArtifactDir(d)) {
                         found.add(d)
                         return FileVisitResult.SKIP_SUBTREE
                     }
@@ -119,6 +119,68 @@ object ProjectSize {
         }
         if (stop || cancelled()) return emptyList()
         return found
+    }
+
+    /**
+     * Pastas `build/` (Gradle/CMake) e `target/` (Cargo/Maven) só contam como artefato de build
+     * quando há o arquivo de projeto correspondente na pasta mãe, evitando apagar `build/` de código.
+     */
+    internal fun isBuildArtifactDir(dir: Path): Boolean {
+        val name = dir.fileName?.toString() ?: return false
+        val parent = dir.parent ?: return false
+        val markers = when (name) {
+            "build" -> listOf("build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "CMakeLists.txt")
+            "target" -> listOf("Cargo.toml", "pom.xml")
+            else -> return false
+        }
+        return markers.any { Fs.exists(parent.resolve(it)) }
+    }
+
+    /** Resultado da busca de dependências e caches de build em todos os projetos de ~/projetos. */
+    class WorkspaceArtifacts(val dirs: List<Path>, val bytes: Long)
+
+    /**
+     * Encontra todas as pastas de dependências/build nos projetos dentro de [projectsRoot]
+     * (ignorando `anexos` e links simbólicos) e soma o espaço ocupado.
+     */
+    fun workspaceArtifacts(projectsRoot: Path, cancelled: () -> Boolean = { false }): WorkspaceArtifacts {
+        if (!Fs.isDir(projectsRoot) || cancelled()) return WorkspaceArtifacts(emptyList(), 0L)
+        val dirs = ArrayList<Path>()
+        var bytes = 0L
+        runCatching {
+            Files.newDirectoryStream(projectsRoot).use { stream ->
+                for (entry in stream) {
+                    if (cancelled()) return WorkspaceArtifacts(emptyList(), 0L)
+                    if (!Fs.isDir(entry) || entry.fileName.toString() == "anexos") continue
+                    val found = depDirs(entry, cancelled)
+                    for (d in found) {
+                        if (cancelled()) return WorkspaceArtifacts(emptyList(), 0L)
+                        dirs.add(d)
+                        bytes += dirBytes(d, cancelled)
+                    }
+                }
+            }
+        }
+        return if (cancelled()) WorkspaceArtifacts(emptyList(), 0L) else WorkspaceArtifacts(dirs, bytes)
+    }
+
+    private fun dirBytes(dir: Path, cancelled: () -> Boolean): Long {
+        var total = 0L
+        runCatching {
+            Files.walkFileTree(dir, object : SimpleFileVisitor<Path>() {
+                override fun preVisitDirectory(d: Path, attrs: BasicFileAttributes): FileVisitResult =
+                    if (cancelled()) FileVisitResult.TERMINATE else FileVisitResult.CONTINUE
+
+                override fun visitFile(f: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    if (cancelled()) return FileVisitResult.TERMINATE
+                    if (attrs.isRegularFile) total += attrs.size()
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFileFailed(f: Path, exc: java.io.IOException): FileVisitResult = FileVisitResult.CONTINUE
+            })
+        }
+        return total
     }
 
     /** Conversa do Claude: id (nome do .jsonl sem extensão) e data de modificação. */

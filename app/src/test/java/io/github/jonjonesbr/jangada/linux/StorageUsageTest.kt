@@ -155,13 +155,29 @@ class StorageUsageTest {
             "/root/.local/bin/claude",
             "/root/.codex/packages/standalone/releases",
             "/root/.codex/packages/standalone/current",
+            "/root/.gemini/antigravity-cli/cache",
+            "/root/.hermes/cache",
+            "/root/.codex/cache",
+            "/root/.gradle/daemon",
+            "/root/.gradle/caches/build-cache-*",
+            "/root/.gemini/antigravity-cli/log/*.log",
+            "/root/.codex/logs_2.sqlite",
             "poda_versoes",
-            "-mtime -7",
-            "claude-0|commandcode-0|opencode|.X11*|.ICE*|.*.so",
-            // .so oculto de /tmp: 60 min, sem processo mapeando (/proc/<pid>/maps).
+            "-mmin -1440",
+            "claude-0|commandcode-0|opencode|.X11*|.ICE*|.*.so|.*.node",
+            // .so/.node oculto de /tmp: 60 min, sem processo mapeando (/proc/<pid>/maps).
             "-mmin +60",
             "/proc/[0-9]*/maps",
         ).forEach { assertTrue("falta $it", script.contains(it)) }
+    }
+
+    @Test
+    fun limpezaSeguraNaoTocaCachesDeDownload() {
+        val script = SAFE_CACHE_CLEAN_SCRIPT
+        listOf("apt-get clean", "/root/.npm/_cacache", "/root/.cache/pip", "/root/.gradle/caches/build-cache-*")
+            .forEach { assertFalse("limpeza segura não pode conter $it", script.contains(it)) }
+        listOf("-mmin -1440", "poda_versoes", "/root/.codex/logs_2.sqlite")
+            .forEach { assertTrue("limpeza segura precisa conter $it", script.contains(it)) }
     }
 
     @Test
@@ -271,6 +287,7 @@ class StorageUsageTest {
         val agora = 1_000_000_000_000L
         val velha = agora - STALE_LIB_MILLIS - 1
         assertTrue(isStaleTmpLib(Paths.get("tmp/.1aef-00000000.so"), velha, agora))
+        assertTrue(isStaleTmpLib(Paths.get("tmp/.bun-0-1234.node"), velha, agora))
         assertFalse(isStaleTmpLib(Paths.get("tmp/.1aef-00000000.so"), agora - STALE_LIB_MILLIS + 1, agora))
         // Não oculta, em outra pasta ou dentro de pasta: fica na regra comum de /tmp (7 dias).
         assertFalse(isStaleTmpLib(Paths.get("tmp/naovisivel.so"), velha, agora))

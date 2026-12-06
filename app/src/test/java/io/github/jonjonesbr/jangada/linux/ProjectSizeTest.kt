@@ -130,6 +130,23 @@ class ProjectSizeTest {
         assertEquals(2, found.size)
     }
 
+    @Test
+    fun achaBuildsComMarcadorEIgnoraBuildDeCodigoEAnexos() {
+        val workspace = tmp.newFolder("projetos")
+        write(workspace, "app/build.gradle.kts", 1)
+        write(workspace, "app/build/outputs/app.apk", 100)
+        write(workspace, "rust/Cargo.toml", 1)
+        write(workspace, "rust/target/debug/bin", 50)
+        write(workspace, "site/build/script.sh", 30)
+        write(workspace, "anexos/node_modules/x.js", 200)
+
+        val result = ProjectSize.workspaceArtifacts(workspace.toPath())
+
+        val rel = result.dirs.map { workspace.toPath().relativize(it).toString() }.toSet()
+        assertEquals(setOf("app/build", "rust/target"), rel)
+        assertEquals(150L, result.bytes)
+    }
+
     private fun write(root: File, relative: String, size: Int) {
         File(root, relative).apply {
             parentFile.mkdirs()

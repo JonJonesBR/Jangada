@@ -141,6 +141,34 @@ class DataRetentionTest {
         assertTrue(transcript.exists())
     }
 
+    @Test
+    fun expiraConversasDeOutrosAgentesRespeitandoData() {
+        val agyOldConv = file("root/.gemini/antigravity-cli/conversations/old-id.pb", 40)
+        val agyOldBrain = file("root/.gemini/antigravity-cli/brain/old-id/note.md", 40)
+        assertTrue(agyOldBrain.parentFile!!.setLastModified(age(40)))
+        val agyRecentConv = file("root/.gemini/antigravity-cli/conversations/rec-id.pb", 40)
+        val agyRecentBrain = file("root/.gemini/antigravity-cli/brain/rec-id/note.md", 1)
+        val codexOld = file("root/.codex/sessions/2026/01/01/rollout.jsonl", 40)
+        val codexRecent = file("root/.codex/sessions/2026/12/05/rollout.jsonl", 1)
+        val codexArchOld = file("root/.codex/archived_sessions/old.jsonl", 40)
+        val hermesOld = file("root/.hermes/sessions/s1.json", 40)
+        val ompOld = file("root/.omp/agent/sessions/proj/s1.jsonl", 40)
+        val openCodeOld = file("root/.local/share/opencode/storage/part/x.json", 40)
+
+        clean(claudeDays = 30)
+
+        assertFalse(agyOldConv.exists())
+        assertFalse(agyOldBrain.parentFile!!.exists())
+        assertTrue(agyRecentConv.exists())
+        assertTrue(agyRecentBrain.exists())
+        assertFalse(codexOld.exists())
+        assertTrue(codexRecent.exists())
+        assertFalse(codexArchOld.exists())
+        assertFalse(hermesOld.exists())
+        assertFalse(ompOld.exists())
+        assertFalse(openCodeOld.exists())
+    }
+
     private fun clean(
         attachmentDays: Int = 0,
         claudeDays: Int = 0,

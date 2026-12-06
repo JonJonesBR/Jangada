@@ -440,7 +440,7 @@ class AppSettings(context: Context) {
         /** Escolhas de [chatStallSeconds], em segundos (1, 2, 5 e 10 minutos). */
         val CHAT_STALL_OPTIONS = listOf(60, 120, 300, 600)
         /** Prazos de validade em dias (0 = desligada). */
-        internal val RETENTION_DAYS = listOf(0, 30, 90, 180)
+        internal val RETENTION_DAYS = listOf(0, 7, 14, 30, 90, 180)
         /** Escolhas de [sleepAfterMinutes] (0 = nunca). */
         val SLEEP_AFTER_MINUTES = listOf(0, 15, 30, 60, 120)
         const val THEME_SYSTEM = "system"

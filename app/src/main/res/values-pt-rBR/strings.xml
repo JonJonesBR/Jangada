@@ -179,7 +179,7 @@
     <string name="storage_total">Total: %1$s</string>
     <string name="storage_measure_failed">Não deu para calcular o espaço agora.</string>
     <string name="storage_clean_caches">Liberar espaço</string>
-    <string name="storage_clean_caches_desc">Apaga só o que volta sozinho, sem prejuízo: caches de download, temporários de navegador, versões antigas do Claude Code e do Codex, arquivos de /tmp parados há mais de 7 dias e bibliotecas .so do Bun em /tmp paradas há mais de 1 hora. Não mexe em agentes, conversas, logins, configurações nem projetos.</string>
+    <string name="storage_clean_caches_desc">Apaga só o que volta sozinho, sem prejuízo: caches de download e de agentes, logs antigos, temporários de navegador, versões antigas do Claude Code e do Codex, arquivos de /tmp parados há mais de 24 horas e bibliotecas .so/.node do Bun em /tmp paradas há mais de 1 hora. Não mexe em agentes, conversas, logins, configurações nem projetos.</string>
     <string name="storage_cleaning">Limpando os caches…</string>
     <string name="storage_clean_busy">Indisponível agora: espere terminar a instalação, atualização ou limpeza em andamento.</string>
     <string name="storage_clean_service_off">Reabra o Jangada para limpar os caches.</string>
@@ -189,6 +189,12 @@
     <string name="storage_clean_cancel_desc">Cancela só as tarefas; nenhum arquivo é apagado.</string>
     <string name="storage_clean_nothing">Não há caches para limpar agora.</string>
     <string name="storage_cleaned">Caches limpos.</string>
+    <string name="storage_clean_artifacts">Limpar builds e dependências dos projetos</string>
+    <string name="storage_clean_artifacts_desc">%1$s em %2$d pastas (node_modules, .gradle, build, target, .venv…). Código-fonte e .git são preservados.</string>
+    <string name="storage_clean_artifacts_confirm">Apagar %2$d pastas de dependências/build (%1$s) em ~/projetos? Código-fonte e .git não serão tocados; dependências podem ser reinstaladas depois.</string>
+    <string name="storage_clean_artifacts_action">Apagar</string>
+    <string name="storage_cleaning_artifacts">Limpando builds dos projetos…</string>
+    <string name="storage_artifacts_cleaned">%1$s liberados em builds e dependências.</string>
 
     <string name="chat_title">Claude Code</string>
     <string name="chat_new">Nova conversa</string>
@@ -567,14 +573,14 @@
     <string name="settings_cleanup">Liberar espaço (caches e versões antigas)</string>
     <string name="settings_cleaning">Liberando espaço…</string>
     <string name="settings_auto_clean">Limpar sozinho uma vez por dia</string>
-    <string name="settings_auto_clean_hint">Apaga caches, versões antigas e arquivos temporários parados, no máximo uma vez por dia, sem agente, terminal ou instalação rodando.</string>
+    <string name="settings_auto_clean_hint">Apaga caches, versões antigas, logs e temporários parados uma vez por dia (ou antes se o espaço estiver baixo). A limpeza segura roda mesmo com chats abertos.</string>
     <string name="settings_attachment_retention">Validade dos anexos</string>
-    <string name="settings_claude_retention">Validade das conversas do Claude Code</string>
+    <string name="settings_claude_retention">Validade das conversas dos agentes</string>
     <string name="settings_retention_value">%1$s · %2$s</string>
     <string name="settings_retention_off">Desligada</string>
     <string name="settings_retention_days">%1$d dias</string>
     <string name="settings_attachment_retention_hint">Arquivos da pasta de anexos do Jangada que passarem do prazo são excluídos de forma permanente quando não há trabalhos abertos. Anexos em rascunhos são preservados.</string>
-    <string name="settings_claude_retention_hint">Conversas do Claude Code que passarem do prazo são excluídas de forma permanente quando não há trabalhos abertos.</string>
+    <string name="settings_claude_retention_hint">Conversas do Claude Code, Codex, Antigravity, Hermes, OpenCode e pi que passarem do prazo são excluídas de forma permanente quando não há trabalhos abertos.</string>
     <string name="settings_cleaned">Pronto: %1$s MB liberados. Agentes, logins, conversas e projetos não foram tocados.</string>
 
     <string name="settings_appearance">Aparência</string>

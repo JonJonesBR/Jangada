@@ -15,6 +15,9 @@ import android.widget.TextView
 import android.widget.Toast
 import io.github.jonjonesbr.jangada.TerminalService.AgentTask
 import io.github.jonjonesbr.jangada.linux.Breakdown
+import io.github.jonjonesbr.jangada.linux.Fs
+import io.github.jonjonesbr.jangada.linux.LinuxEnv
+import io.github.jonjonesbr.jangada.linux.ProjectSize
 import io.github.jonjonesbr.jangada.linux.measure
 import io.github.jonjonesbr.jangada.ui.Sheet
 import io.github.jonjonesbr.jangada.ui.SpaceBar
@@ -102,14 +105,23 @@ internal class HomeStorageFlow(private val activity: HomeActivity) {
             .onDismiss { cancelled.set(true) }
             .show() ?: return
         val rootfs = activity.linux.rootfs
+        val projectsRoot = rootfs.toPath().resolve("root/${LinuxEnv.WORKSPACE}")
         thread(name = "jangada-espaco") {
             val breakdown = runCatching { measure(rootfs) { cancelled.get() } }.getOrNull()
-            activity.mainHandler.post { showSpaceResult(breakdown, cancelled, waiting) }
+            val artifacts = if (breakdown != null && !cancelled.get()) {
+                runCatching { ProjectSize.workspaceArtifacts(projectsRoot) { cancelled.get() } }.getOrNull()
+            } else null
+            activity.mainHandler.post { showSpaceResult(breakdown, artifacts, cancelled, waiting) }
         }
     }
 
     /** Resultado do cálculo, na thread principal. Ignora se o painel foi fechado ou a tela saiu. */
-    private fun showSpaceResult(breakdown: Breakdown?, cancelled: AtomicBoolean, waiting: Dialog) {
+    private fun showSpaceResult(
+        breakdown: Breakdown?,
+        artifacts: ProjectSize.WorkspaceArtifacts?,
+        cancelled: AtomicBoolean,
+        waiting: Dialog,
+    ) {
         if (cancelled.get() || activity.isFinishing || activity.isDestroyed) return
         waiting.dismiss()
         val title = getString(R.string.storage_details_title)
@@ -163,6 +175,18 @@ internal class HomeStorageFlow(private val activity: HomeActivity) {
                 enabled = cleanable,
             ) { cleanCaches() },
         )
+        if (artifacts != null && artifacts.bytes > 0L && artifacts.dirs.isNotEmpty()) {
+            sheet.row(
+                Sheet.Row(
+                    title = getString(R.string.storage_clean_artifacts),
+                    description = getString(
+                        R.string.storage_clean_artifacts_desc,
+                        size(artifacts.bytes),
+                        artifacts.dirs.size,
+                    ),
+                ) { confirmCleanArtifacts(artifacts) },
+            )
+        }
         // Saída para o usuário: cancelar a tarefa que bloqueia (ou toda a fila), sem apagar arquivos.
         if (blocker != null) {
             val queued = svc?.hasQueue() == true
@@ -183,6 +207,34 @@ internal class HomeStorageFlow(private val activity: HomeActivity) {
             )
         }
         sheet.show()
+    }
+
+    /** Confirma e remove pastas de dependências/build dos projetos (sem seguir links nem tocar no código). */
+    private fun confirmCleanArtifacts(artifacts: ProjectSize.WorkspaceArtifacts) {
+        val formatted = Formatter.formatShortFileSize(activity, artifacts.bytes)
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.storage_clean_artifacts)
+            .setMessage(getString(R.string.storage_clean_artifacts_confirm, formatted, artifacts.dirs.size))
+            .setPositiveButton(R.string.storage_clean_artifacts_action) { _, _ ->
+                Toast.makeText(activity, R.string.storage_cleaning_artifacts, Toast.LENGTH_SHORT).show()
+                thread(name = "jangada-limpa-builds") {
+                    for (dir in artifacts.dirs) {
+                        runCatching { Fs.deleteTree(dir) }
+                    }
+                    activity.mainHandler.post {
+                        if (!activity.isFinishing && !activity.isDestroyed) {
+                            Toast.makeText(
+                                activity,
+                                getString(R.string.storage_artifacts_cleaned, formatted),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                            renderStorage()
+                        }
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     /** Apaga os caches dentro do Linux (nunca do lado Android, ver TerminalService.cleanCaches) e atualiza o cartão. */

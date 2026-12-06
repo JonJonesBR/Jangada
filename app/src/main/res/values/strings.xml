@@ -181,7 +181,7 @@
     <string name="storage_total">Total: %1$s</string>
     <string name="storage_measure_failed">Couldn\'t measure the space right now.</string>
     <string name="storage_clean_caches">Free up space</string>
-    <string name="storage_clean_caches_desc">Deletes only what comes back on its own without harm: download caches, browser temp files, old versions of Claude Code and Codex, /tmp files idle for over 7 days and Bun libraries (.so) in /tmp idle for over an hour. Doesn\'t touch agents, conversations, logins, settings or projects.</string>
+    <string name="storage_clean_caches_desc">Deletes only what comes back on its own without harm: download and agent caches, old logs, browser temp files, old versions of Claude Code and Codex, /tmp files idle for over 24 hours and Bun libraries (.so/.node) in /tmp idle for over an hour. Doesn\'t touch agents, conversations, logins, settings or projects.</string>
     <string name="storage_cleaning">Clearing caches…</string>
     <string name="storage_clean_busy">Not available now: wait for the running install, update or cleanup to finish.</string>
     <string name="storage_clean_service_off">Reopen Jangada to clear caches.</string>
@@ -191,6 +191,12 @@
     <string name="storage_clean_cancel_desc">Cancels tasks only; no files are deleted.</string>
     <string name="storage_clean_nothing">There are no caches to clear right now.</string>
     <string name="storage_cleaned">Caches cleared.</string>
+    <string name="storage_clean_artifacts">Clear project build caches</string>
+    <string name="storage_clean_artifacts_desc">%1$s in %2$d folders (node_modules, .gradle, build, target, .venv…). Source code and .git are kept.</string>
+    <string name="storage_clean_artifacts_confirm">Delete %2$d dependency/build folders (%1$s) across ~/projetos? Source code and .git will not be touched; dependencies can be reinstalled later.</string>
+    <string name="storage_clean_artifacts_action">Delete</string>
+    <string name="storage_cleaning_artifacts">Clearing build caches…</string>
+    <string name="storage_artifacts_cleaned">Cleared %1$s in project build caches.</string>
 
     <string name="chat_title">Claude Code</string>
     <string name="chat_new">New conversation</string>
@@ -569,14 +575,14 @@
     <string name="settings_cleanup">Free up space (caches and old versions)</string>
     <string name="settings_cleaning">Freeing up space…</string>
     <string name="settings_auto_clean">Clear automatically once a day</string>
-    <string name="settings_auto_clean_hint">Deletes caches, old versions and idle temporary files, at most once a day, when no agent, terminal or install is running.</string>
+    <string name="settings_auto_clean_hint">Deletes caches, old versions, logs and idle temporary files once a day (or faster when space is low). Safe cleanup also runs with chats open.</string>
     <string name="settings_attachment_retention">Attachment retention</string>
-    <string name="settings_claude_retention">Claude Code conversation retention</string>
+    <string name="settings_claude_retention">Agent conversation retention</string>
     <string name="settings_retention_value">%1$s · %2$s</string>
     <string name="settings_retention_off">Off</string>
     <string name="settings_retention_days">%1$d days</string>
     <string name="settings_attachment_retention_hint">Files older than the selected period in the Jangada attachments folder are permanently deleted when idle. Attachments saved in drafts are kept.</string>
-    <string name="settings_claude_retention_hint">Claude Code conversations older than the selected period are permanently deleted when no jobs are open.</string>
+    <string name="settings_claude_retention_hint">Conversations from Claude Code, Codex, Antigravity, Hermes, OpenCode and pi older than the selected period are permanently deleted when no jobs are open.</string>
     <string name="settings_cleaned">Done: %1$s MB freed. Agents, logins, conversations and projects were not touched.</string>
 
     <string name="settings_appearance">Appearance</string>
