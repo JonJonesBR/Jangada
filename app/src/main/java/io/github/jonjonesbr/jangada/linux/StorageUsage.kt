@@ -62,7 +62,33 @@ private val CACHE_DIRS = listOf(
     "root/.hermes/audio_cache",
     "root/.codex/cache",
     "root/.gradle/daemon",
+    "root/.gradle/caches",
+    "root/.gradle/wrapper/dists",
 )
+
+/** Pastas de runtime deixadas pelo Hermes quando o agente já foi desinstalado (mantém config/login/sessões). */
+private val ORPHANED_HERMES_DIRS: Set<Path> = setOf(
+    Paths.get("root/.hermes/tools"),
+    Paths.get("root/.hermes/installs"),
+)
+
+/** Binários que indicam que o Hermes ainda está instalado no rootfs (sem seguir links). */
+private val HERMES_BIN_MARKERS: List<Path> = listOf(
+    Paths.get("root/.hermes/hermes-agent/.hermes/bin/hermes"),
+    Paths.get("root/.local/bin/hermes"),
+    Paths.get("usr/local/bin/hermes"),
+)
+
+/**
+ * Pastas de runtime do Hermes que podem ser apagadas porque o binário do Hermes não está instalado.
+ * Nunca toca em configurações, credenciais nem conversas do Hermes.
+ */
+internal fun orphanedHermesDirs(root: Path): Set<Path> {
+    if (HERMES_BIN_MARKERS.any { Files.exists(root.resolve(it), LinkOption.NOFOLLOW_LINKS) }) return emptySet()
+    return ORPHANED_HERMES_DIRS.filterTo(LinkedHashSet()) {
+        Files.exists(root.resolve(it), LinkOption.NOFOLLOW_LINKS)
+    }
+}
 
 private const val APT_CACHE_DIR = "var/cache/apt/archives"
 
@@ -225,11 +251,12 @@ k=${'$'}(du -sk /var/cache/apt/archives 2>/dev/null | cut -f1)
 freed=${'$'}((freed + ${'$'}{k:-0}))
 apt-get clean >/dev/null 2>&1
 rmk ${CACHE_DIRS.joinToString(" ") { "/$it" }} 2>/dev/null
-for bc in /root/.gradle/caches/build-cache-*; do
-  [ -d "${'$'}bc" ] && [ ! -L "${'$'}bc" ] || continue
-  out=${'$'}(find "${'$'}bc" -mtime -3 -print -quit 2>/dev/null) || continue
-  [ -z "${'$'}out" ] && rmk "${'$'}bc"
-done
+if ! command -v hermes >/dev/null 2>&1 && [ ! -e /root/.hermes/hermes-agent/.hermes/bin/hermes ]; then
+  rmk /root/.hermes/tools /root/.hermes/installs 2>/dev/null
+  for hb in /root/.local/bin/hermes-agent /root/.local/bin/hermes-acp; do
+    [ -f "${'$'}hb" ] && [ ! -L "${'$'}hb" ] && grep -q '/root/.hermes/hermes-agent/.hermes/bin/hermes' "${'$'}hb" 2>/dev/null && rmk "${'$'}hb"
+  done
+fi
 echo "$CACHE_FREED_PREFIX${'$'}freed"
 true
 """
@@ -456,10 +483,10 @@ fun measure(rootfs: File, cancelled: () -> Boolean): Breakdown? {
 
 private fun measureTree(root: Path, cancelled: () -> Boolean): Breakdown? {
     if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) return null
-    // Antes do walk: as versões antigas que a limpeza apagaria (a conta é uma estimativa; ver a tela).
+    // Antes do walk: versões antigas e runtime órfão do Hermes que a limpeza apagaria (estimativa).
     val oldVersionDirs: Set<Path> = VERSIONED_TOOLS.flatMap { tool ->
         oldVersions(installedVersions(root, tool), currentVersion(root, tool)).map { tool.dir.resolve(it) }
-    }.toSet()
+    }.toSet() + orphanedHermesDirs(root)
     val now = System.currentTimeMillis()
     var linux = 0L
     var projects = 0L

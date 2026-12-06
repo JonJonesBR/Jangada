@@ -159,7 +159,10 @@ class StorageUsageTest {
             "/root/.hermes/cache",
             "/root/.codex/cache",
             "/root/.gradle/daemon",
-            "/root/.gradle/caches/build-cache-*",
+            "/root/.gradle/caches",
+            "/root/.gradle/wrapper/dists",
+            "/root/.hermes/tools",
+            "/root/.hermes/installs",
             "/root/.gemini/antigravity-cli/log/*.log",
             "/root/.codex/logs_2.sqlite",
             "poda_versoes",
@@ -174,7 +177,7 @@ class StorageUsageTest {
     @Test
     fun limpezaSeguraNaoTocaCachesDeDownload() {
         val script = SAFE_CACHE_CLEAN_SCRIPT
-        listOf("apt-get clean", "/root/.npm/_cacache", "/root/.cache/pip", "/root/.gradle/caches/build-cache-*")
+        listOf("apt-get clean", "/root/.npm/_cacache", "/root/.cache/pip", "/root/.gradle/caches", "/root/.hermes/tools")
             .forEach { assertFalse("limpeza segura não pode conter $it", script.contains(it)) }
         listOf("-mmin -1440", "poda_versoes", "/root/.codex/logs_2.sqlite")
             .forEach { assertTrue("limpeza segura precisa conter $it", script.contains(it)) }
@@ -372,6 +375,32 @@ class StorageUsageTest {
     fun fatiasSemBytesNaoDividemPorZero() {
         assertTrue(barShares(Breakdown(0, 0, 0, 0)).isEmpty())
         assertTrue(barShares(Breakdown(linuxBytes = -5, projectsBytes = 0, conversationsBytes = 0, cachesBytes = 0)).isEmpty())
+    }
+
+    @Test
+    fun gradleCachesEWrapperContamComoCaches() {
+        assertEquals(Category.CACHES, categoryOf("root/.gradle/caches/8.11.1/file.bin"))
+        assertEquals(Category.CACHES, categoryOf("root/.gradle/wrapper/dists/gradle-8.11.1/x.zip"))
+    }
+
+    @Test
+    fun runtimeOrfaoDoHermesContaSoSemBinario() {
+        val root = tmp.newFolder("rootfs")
+        write(root, "root/.hermes/tools/node/bin/node", 40)
+        write(root, "root/.hermes/installs/abc/pkg", 30)
+        write(root, "root/.hermes/config.yaml", 5)
+
+        val semBinario = measure(root) { false }
+        requireNotNull(semBinario)
+        assertEquals(70L, semBinario.cachesBytes)
+        assertEquals(5L, semBinario.systemBytes)
+
+        // Com o executável do Hermes presente, tools/ e installs/ ficam protegidos.
+        write(root, "root/.hermes/hermes-agent/.hermes/bin/hermes", 10)
+        val comBinario = measure(root) { false }
+        requireNotNull(comBinario)
+        assertEquals(0L, comBinario.cachesBytes)
+        assertEquals(85L, comBinario.systemBytes)
     }
 
     @Test

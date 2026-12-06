@@ -463,12 +463,28 @@ class SettingsActivity : JangadaActivity() {
                 .message(getString(hint))
                 .rows(AppSettings.RETENTION_DAYS.map { days ->
                     Sheet.Row(title = period(days), checked = days == read()) {
+                        val previous = read()
                         save(days)
                         render()
+                        if (days > 0 && days != previous) triggerRetention()
                     }
                 })
                 .show()
         }
+    }
+
+    /** Pede ao serviço para rodar a expiração logo que estiver ocioso, sem esperar o ciclo de 2 min. */
+    private fun triggerRetention() {
+        var link: ServiceBind? = null
+        link = ServiceBind(
+            applicationContext,
+            onConnected = { binder ->
+                (binder as? TerminalService.LocalBinder)?.service?.triggerDataExpiration()
+                link?.unbind()
+            },
+            onDisconnected = { link?.unbind() },
+        )
+        if (!link.bind(Intent(applicationContext, TerminalService::class.java))) link.unbind()
     }
 
     private fun bindSwitch(id: Int, value: Boolean, save: (Boolean) -> Unit) {

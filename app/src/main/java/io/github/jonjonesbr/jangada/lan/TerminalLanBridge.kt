@@ -969,10 +969,18 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         if (patch.has("hapticOnFinish")) settings.hapticOnFinish = patch.optBoolean("hapticOnFinish", settings.hapticOnFinish)
         if (patch.has("agentMemoryTips")) settings.agentMemoryTips = patch.optBoolean("agentMemoryTips", settings.agentMemoryTips)
         if (patch.has("autoClean")) settings.autoClean = patch.optBoolean("autoClean", settings.autoClean)
+        var retentionTightened = false
         val attachmentDays = patch.optInt("attachmentRetentionDays", -1)
-        if (attachmentDays in AppSettings.RETENTION_DAYS) settings.attachmentRetentionDays = attachmentDays
+        if (attachmentDays in AppSettings.RETENTION_DAYS) {
+            if (attachmentDays > 0 && attachmentDays != settings.attachmentRetentionDays) retentionTightened = true
+            settings.attachmentRetentionDays = attachmentDays
+        }
         val claudeDays = patch.optInt("claudeRetentionDays", -1)
-        if (claudeDays in AppSettings.RETENTION_DAYS) settings.claudeRetentionDays = claudeDays
+        if (claudeDays in AppSettings.RETENTION_DAYS) {
+            if (claudeDays > 0 && claudeDays != settings.claudeRetentionDays) retentionTightened = true
+            settings.claudeRetentionDays = claudeDays
+        }
+        if (retentionTightened) onMain { service.triggerDataExpiration() }
         if (patch.has("appTheme")) settings.appTheme = patch.optString("appTheme", AppSettings.THEME_SYSTEM)
         if (patch.has("terminalTheme")) {
             val theme = patch.optString("terminalTheme", TerminalThemes.DEFAULT)

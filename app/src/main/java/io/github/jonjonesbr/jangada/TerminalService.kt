@@ -1207,6 +1207,7 @@ class TerminalService : Service() {
         }
     }
     private var retentionCancellation: AtomicBoolean? = null
+    private var lastRetentionAttemptAt = 0L
     private var closingChatCount = 0
     private val finishingTerminals = mutableSetOf<String>()
 
@@ -1240,6 +1241,12 @@ class TerminalService : Service() {
         return started
     }
 
+    /** Pede para aplicar a validade agora (ex.: logo após o usuário encurtar o prazo nas configurações). */
+    fun triggerDataExpiration() {
+        lastRetentionAttemptAt = 0L
+        maybeExpireData()
+    }
+
     /** Validade de dados, independente da limpeza de caches. Nunca começa com um trabalho aberto. */
     private fun maybeExpireData() {
         val settings = AppSettings(this)
@@ -1249,9 +1256,11 @@ class TerminalService : Service() {
         val now = System.currentTimeMillis()
         val last = settings.lastAutoRetentionAt
         if (last in 1..now && now - last < AUTO_CLEAN_INTERVAL_MS) return
+        if (lastRetentionAttemptAt in 1..now && now - lastRetentionAttemptAt < RETENTION_RETRY_COOLDOWN_MS) return
         if (!canCleanStoredData()) return
         if (!runCatching { LinuxEnv(this).isReady }.getOrDefault(false)) return
 
+        lastRetentionAttemptAt = now
         val cancelled = AtomicBoolean(false)
         val canExpire = {
             !cancelled.get() && callServer?.hasActiveCall != true &&
@@ -1546,7 +1555,10 @@ class TerminalService : Service() {
     }
 
     private fun leaveForegroundIfIdle() {
-        if (!hasWork()) leaveForeground()
+        if (!hasWork()) {
+            maybeExpireData()
+            if (!hasWork()) leaveForeground()
+        }
     }
 
     /** Estado dos trabalhos mudou: atualiza o aviso e as telas. Também acorda o vigia de memória, se há chat rodando. */
@@ -2202,6 +2214,7 @@ class TerminalService : Service() {
         private const val AUTO_CLEAN_INTERVAL_MS = 24L * 60 * 60 * 1000
         private const val LOW_SPACE_CLEAN_INTERVAL_MS = 60L * 60 * 1000
         private const val AUTO_CLEAN_DELAY_MS = 2L * 60 * 1000
+        private const val RETENTION_RETRY_COOLDOWN_MS = 30L * 1000
         /** Espera curta antes de regravar o DNS do Debian (agrupa rajadas de onLinkPropertiesChanged). */
         private const val DNS_DEBOUNCE_MS = 1_500L
         const val DEFAULT_TITLE = "Terminal"
