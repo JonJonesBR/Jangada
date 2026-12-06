@@ -1094,9 +1094,10 @@ internal class AcpStateMachine(
     }
 
     private fun handleAgentMessageChunk(update: JSONObject, nowEpochMs: Long) {
+        val text = AcpParse.contentText(update.optJSONObject("content")) ?: return
+        if (isCommandCodeTasteNoise(text)) return
         userDraft = null
         thoughtDraft = null
-        val text = AcpParse.contentText(update.optJSONObject("content")) ?: return
         if (!busy && !loadingHistory && catchUp.watchUntilMs != 0L && text.isNotBlank()) catchUp.liveNews = true
         val messageId = update.optText("messageId").ifEmpty { null }
         val current = draft
@@ -1105,12 +1106,25 @@ internal class AcpStateMachine(
         if (current == null || (messageId != null && messageId != draftMessageId) || !continues) {
             finishAssistantDraft(nowEpochMs)
             val ts = if (loadingHistory) 0L else nowEpochMs
-            draft = ChatItem.Assistant(text, streaming = !loadingHistory, timestampMs = ts).also { items += it }
+            draft = ChatItem.Assistant(text, streaming = busy && !loadingHistory, timestampMs = ts).also { items += it }
             draftMessageId = messageId
         } else {
             current.text += text
         }
         emit(AcpEffect.NotifyChanged(throttle = true))
+    }
+
+    /**
+     * O `cmd acp` do Command Code traduz avisos internos (`notice` de nível `warning`) em
+     * `agent_message_chunk` com `\n<mensagem>\n`. O aprendizado de preferências em segundo plano
+     * (`taste learning`) costuma falhar com `Bad Request` em conversas longas e vaza esse aviso
+     * fora do turno como se fosse resposta do agente.
+     */
+    private fun isCommandCodeTasteNoise(text: String): Boolean {
+        if (agentId != COMMAND_CODE_ID) return false
+        val trimmed = text.trim()
+        if (!trimmed.startsWith(TASTE_LEARNING_FAILED_PREFIX)) return false
+        return (text.startsWith("\n") && text.endsWith("\n")) || !trimmed.contains('\n')
     }
 
     private fun handleAgentThoughtChunk(update: JSONObject) {
@@ -1404,6 +1418,7 @@ internal class AcpStateMachine(
         const val SESSION_TIMEOUT_MS = 300_000L
         const val STOPPED = "jangadaStopped"
 
+        private const val TASTE_LEARNING_FAILED_PREFIX = "taste learning failed:"
         private val AUTH_STDERR = Regex("auth|login|sign.?in|credential", RegexOption.IGNORE_CASE)
     }
 }

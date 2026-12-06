@@ -977,4 +977,39 @@ class AcpStateMachineTest {
         assertTrue(smExit.items.last() is ChatItem.Login)
         assertTrue(exitEffects.contains(AcpEffect.Attention(ChatAttention.LOGIN)))
     }
+
+    @Test
+    fun ignoraTasteLearningFailedDoCommandCodeENaoTravaStreamingForaDeTurno() {
+        val sm = AcpStateMachine(cwd = "/p", appVersion = "1.0", agentId = AcpStateMachine.COMMAND_CODE_ID)
+        handshakeReady(sm, loadSession = false)
+
+        // Turno normal encerra normalmente
+        val promptId = sentByMethod(sm.sendMessage("oi"), "session/prompt").single().getInt("id")
+        sm.handle(sessionUpdate(chunk("agent_message_chunk", "Resposta ok")))
+        assertTrue(sm.items.filterIsInstance<ChatItem.Assistant>().single().streaming)
+        // Aviso de taste learning no meio do turno não polui a resposta
+        sm.handle(sessionUpdate(chunk("agent_message_chunk", "\ntaste learning failed: Bad Request\n")))
+        sm.handle(rpcResult(promptId, JSONObject()))
+        assertEquals("Resposta ok", sm.items.filterIsInstance<ChatItem.Assistant>().single().text)
+        assertFalse(sm.items.filterIsInstance<ChatItem.Assistant>().single().streaming)
+
+        // Aviso assíncrono de taste learning fora do turno é descartado
+        sm.handle(sessionUpdate(chunk("agent_message_chunk", "\ntaste learning failed: Bad Request\n")))
+        assertEquals(1, sm.items.filterIsInstance<ChatItem.Assistant>().size)
+
+        // Outro chunk fora do turno (não taste) aparece, mas sem ficar travado em streaming = true
+        sm.handle(sessionUpdate(chunk("agent_message_chunk", "\nAviso qualquer\n")), nowEpochMs = 5_000L)
+        val extra = sm.items.filterIsInstance<ChatItem.Assistant>().last()
+        assertEquals("\nAviso qualquer\n", extra.text)
+        assertFalse(extra.streaming)
+        assertEquals(5_000L, extra.timestampMs)
+
+        // Em outro agente, o texto "taste learning failed:" não é filtrado
+        val other = AcpStateMachine(cwd = "/p", appVersion = "1.0", agentId = AcpStateMachine.AGY_ID)
+        handshakeReady(other, loadSession = false)
+        other.handle(sessionUpdate(chunk("agent_message_chunk", "taste learning failed: Bad Request")))
+        val otherReply = other.items.filterIsInstance<ChatItem.Assistant>().single()
+        assertEquals("taste learning failed: Bad Request", otherReply.text)
+        assertFalse(otherReply.streaming)
+    }
 }
