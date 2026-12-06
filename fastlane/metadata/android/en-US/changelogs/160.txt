@@ -1,0 +1,3 @@
+Includes terminal-only agents in the New conversation flow from Home and Projects.
+Adds project build cache cleanup (node_modules, .gradle, build, target, .venv) in Storage, along with Gradle caches, old logs, and orphaned Hermes runtime cleanup.
+Expands automatic conversation retention across multiple agents and runs data expiration when idle.

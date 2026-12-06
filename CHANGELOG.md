@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.44.0
+
+- Inclui agentes só-terminal no fluxo de Nova conversa na tela inicial e em Projetos.
+- Adiciona limpeza de caches de build de projetos (`node_modules`, `.gradle`, `build`, `target`, `.venv`) na tela de Armazenamento, além de caches do Gradle, logs antigos e runtime órfão do Hermes.
+- Amplia a retenção automática de conversas para múltiplos agentes e executa a expiração de dados ao ficar ocioso.
+
 ## 1.43.2
 
 - Permite excluir conversas antigas do Command Code e do Antigravity pelo histórico.
