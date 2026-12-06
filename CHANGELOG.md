@@ -1,5 +1,9 @@
 # Novidades
 
+## 1.44.1
+
+- Ignora o aviso assíncrono `taste learning failed:` vazado pelo Command Code no chat e evita que chunks recebidos fora de turno fiquem presos com o cursor de streaming.
+
 ## 1.44.0
 
 - Inclui agentes só-terminal no fluxo de Nova conversa na tela inicial e em Projetos.

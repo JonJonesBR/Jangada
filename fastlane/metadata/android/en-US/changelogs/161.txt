@@ -1,0 +1,1 @@
+Ignores asynchronous "taste learning failed" warnings leaked by Command Code into the chat and prevents out-of-turn chunks from staying stuck with the streaming cursor.

@@ -1,0 +1,1 @@
+Ignora o aviso assíncrono "taste learning failed" vazado pelo Command Code no chat e evita que mensagens recebidas fora de turno fiquem presas com o cursor de streaming.
