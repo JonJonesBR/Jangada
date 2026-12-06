@@ -1351,7 +1351,7 @@ class HomeActivity : JangadaActivity() {
         runningTitle.visibility = if (hasJobs || canStart) View.VISIBLE else View.GONE
         closeChatsButton.visibility = if (svc?.chats?.isNotEmpty() == true) View.VISIBLE else View.GONE
         newJobButton.visibility = if (canStart) View.VISIBLE else View.GONE
-        newConversationButton.visibility = if (ready && agents.any { it.hasChat }) View.VISIBLE else View.GONE
+        newConversationButton.visibility = if (canStart) View.VISIBLE else View.GONE
         // Sem o serviço ainda não se sabe se há trabalho: a frase só aparece depois da conexão.
         jobsEmpty.visibility = if (canStart && svc != null && !hasJobs) View.VISIBLE else View.GONE
     }
@@ -1599,14 +1599,14 @@ class HomeActivity : JangadaActivity() {
      * no terminal quando só funciona por lá (ex.: Freebuff).
      */
     internal fun openJob(recipe: AgentRecipe, folder: String, fresh: Boolean = false) {
-        if (recipe.hasChat) openChat(recipe.id, folder, fresh = fresh) else openTerminalJob(recipe, folder)
+        if (recipe.hasChat) openChat(recipe.id, folder, fresh = fresh) else openTerminalJob(recipe, folder, fresh = fresh)
     }
 
-    /** Abre o agente só-terminal na pasta [folder], voltando para a sessão aberta ali, se já houver. */
-    internal fun openTerminalJob(recipe: AgentRecipe, folder: String) {
+    /** Abre o agente só-terminal na pasta [folder], voltando para a sessão aberta ali, se já houver (exceto em nova conversa). */
+    internal fun openTerminalJob(recipe: AgentRecipe, folder: String, fresh: Boolean = false) {
         // A última pasta usada passa a ser esta, como no chat: o cartão do agente abre o mesmo trabalho.
         AppSettings(this).chatFolder = folder
-        val existing = activeTerminal(recipe.id, folder)
+        val existing = if (fresh) null else activeTerminal(recipe.id, folder)
         if (existing != null) showSession(existing.mHandle)
         else openTerminal(recipe.name, agentScript(recipe, folder), agent = recipe.id, folder = folder)
     }

@@ -32,10 +32,9 @@ internal class NewJobFlow(private val activity: HomeActivity) {
         return activity.recipes.filter { it.command in known }
     }
 
-    /** Começa o Novo trabalho. Com um agente só, pula a escolha dele. */
+    /** Começa o Novo trabalho ou Nova conversa. Com um agente só, pula a escolha dele. */
     fun startNewJob(fresh: Boolean = false) {
-        val agents = jobAgents().filter { !fresh || it.hasChat }
-        chooseAgent(agents) { chooseJobFolder(it, fresh) }
+        chooseAgent(jobAgents()) { chooseJobFolder(it, fresh) }
     }
 
     fun chooseAgent(agents: List<AgentRecipe>, onSelect: (AgentRecipe) -> Unit) {

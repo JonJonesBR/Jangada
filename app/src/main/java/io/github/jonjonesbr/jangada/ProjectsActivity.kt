@@ -406,7 +406,7 @@ class ProjectsActivity : JangadaActivity() {
             ) { askCopy(item) },
         )
         val installed = AgentPrefs.installedCommands(this).orEmpty()
-        val agents = AgentCatalog.load(this).filter { it.hasChat && it.command in installed }
+        val agents = AgentCatalog.load(this).filter { it.command in installed }
         rows.add(0, Sheet.Row(getString(R.string.projects_conversations), getString(R.string.project_history_description)) {
             projectHistory.show(name)
         })
@@ -439,11 +439,21 @@ class ProjectsActivity : JangadaActivity() {
                     reload()
                     return@Row
                 }
-                val intent = Intent(this, ChatActivity::class.java)
-                    .putExtra(ChatActivity.EXTRA_AGENT_ID, agent.id)
-                    .putExtra(ChatActivity.EXTRA_FOLDER, folder)
-                    .putExtra(ChatActivity.EXTRA_NEW, true)
-                startActivity(intent)
+                if (agent.hasChat) {
+                    val intent = Intent(this, ChatActivity::class.java)
+                        .putExtra(ChatActivity.EXTRA_AGENT_ID, agent.id)
+                        .putExtra(ChatActivity.EXTRA_FOLDER, folder)
+                        .putExtra(ChatActivity.EXTRA_NEW, true)
+                    startActivity(intent)
+                } else {
+                    AppSettings(this).chatFolder = folder
+                    val intent = Intent(this, MainActivity::class.java)
+                        .putExtra(MainActivity.EXTRA_TITLE, agent.name)
+                        .putExtra(MainActivity.EXTRA_SCRIPT, agent.launchScript(Workspace.path(folder)))
+                        .putExtra(MainActivity.EXTRA_FOLDER, folder)
+                        .putExtra(MainActivity.EXTRA_AGENT, agent.id)
+                    startActivity(intent)
+                }
             }
         }
         if (rows.size == 1) rows[0].action()
