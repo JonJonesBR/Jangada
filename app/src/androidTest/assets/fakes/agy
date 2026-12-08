@@ -27,7 +27,7 @@ while IFS= read -r line; do
   id=$(printf '%s' "$line" | sed -n 's/^{"jsonrpc":"2.0","id":\([0-9]*\),.*/\1/p')
   case "$line" in
     *'"method":"initialize"'*)
-      reply "$id" '{"protocolVersion":1,"agentCapabilities":{"loadSession":false,"sessionCapabilities":{"list":{}},"promptCapabilities":{"image":false}},"agentInfo":{"name":"agy","version":"0.0.0-fake"},"authMethods":[{"id":"terminal-login","name":"Entrar pelo terminal","description":"Cole o codigo da conta Google","type":"terminal","args":["acp","--login"]}]}' ;;
+      reply "$id" '{"protocolVersion":1,"agentCapabilities":{"loadSession":false,"sessionCapabilities":{"list":{}},"promptCapabilities":{"image":false}},"agentInfo":{"name":"agy","version":"0.0.0-fake"},"authMethods":[{"id":"terminal-login","name":"Entrar pelo terminal","description":"Cole o codigo da conta Google","type":"terminal","args":["--login"]}]}' ;;
     *'"method":"session/list"'*)
       if [ -f "$LOGDIR/agy-old" ]; then
         reply "$id" '{"sessions":[{"sessionId":"'"$OLD_ID"'","title":"Agy conversa antiga"}]}'

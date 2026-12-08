@@ -44,6 +44,7 @@ class AgentRecipeTest {
         assertTrue(agy.hasChat)
         // O servidor ACP vem embutido no CLI (agy acp, desde a 1.5.0): sem instalação extra.
         assertEquals("agy acp", agy.acp?.command)
+        assertNull(agy.acp?.loginCommand)
         assertNull(agy.acp?.install)
         assertTrue(agy.install.contains("antigravity-plugin-context-mode"))
         assertTrue(agy.install.contains("agy-context"))
@@ -319,6 +320,7 @@ class AgentRecipeTest {
         assertTrue("command-code: não confere a versão do Node", recipe.install.contains("node -v"))
         assertTrue("command-code: atualização não atualiza o Node", recipe.update.orEmpty().contains("setup_22.x"))
         assertTrue("command-code: nodejs do apt conflita com o NodeSource", "nodejs" !in recipe.requires)
+        assertEquals("cmd", recipe.acp?.loginCommand)
     }
 
     @Test

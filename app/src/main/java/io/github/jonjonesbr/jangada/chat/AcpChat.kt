@@ -26,9 +26,11 @@ class AcpChat(
     private val command: String,
     private val appVersion: String,
     /**
-     * Executável do agente para o login no terminal (ver `AcpSpec.bin` ou comando base da receita).
+     * Comando base para o login no terminal. Pelo protocolo ACP, é o próprio [command]
+     * (ex.: `agy acp` + `["--login"]` → `agy acp --login`); só muda quando o agente anuncia
+     * argumentos relativos a outro comando (ver `AcpSpec.loginCommand`, como no Command Code).
      */
-    private val loginCommand: String = command.substringBefore(' '),
+    private val loginCommand: String = command,
     /** Pasta de trabalho (caminho dentro do Debian). */
     override val cwd: String,
     /** Id do agente na receita (ex.: "codex"); só alguns mostram limites do plano. */
@@ -231,11 +233,8 @@ class AcpChat(
     fun cancelLogin(card: ChatItem.Login) = applyEffects(stateMachine.cancelLogin(card))
 
     /** Comando para entrar pela tela de terminal (método "terminal" do agente). */
-    fun terminalLoginScript(option: AuthOption): String {
-        val exports = option.env.entries.joinToString("") { (k, v) -> "export $k=${AgentRecipe.q(v)}; " }
-        val args = option.args.joinToString(" ") { AgentRecipe.q(it) }
-        return "${AgentRecipe.enterDir(cwd)} && $exports$loginCommand $args"
-    }
+    fun terminalLoginScript(option: AuthOption): String =
+        terminalLoginScript(cwd, loginCommand, option)
 
     // ---- Limites do plano (I/O fora da thread principal) ----
 
@@ -573,6 +572,28 @@ class AcpChat(
 
         fun launchCommand(command: String, agentId: String, autoApprove: Boolean): String =
             AcpStateMachine.launchCommand(command, agentId, autoApprove)
+
+        /**
+         * Monta o comando de login no terminal para um método `type: "terminal"`.
+         * Se [option.args] já começa repetindo os subcomandos de [loginCommand]
+         * (ex.: `loginCommand = "agy acp"` e `args = ["acp", "--login"]`), remove a repetição.
+         */
+        fun terminalLoginScript(cwd: String, loginCommand: String, option: AuthOption): String {
+            val exports = option.env.entries.joinToString("") { (k, v) -> "export $k=${AgentRecipe.q(v)}; " }
+            val subcommands = loginCommand.trim().split(Regex("\\s+")).drop(1)
+            val effectiveArgs = if (
+                subcommands.isNotEmpty() &&
+                option.args.size >= subcommands.size &&
+                option.args.subList(0, subcommands.size) == subcommands
+            ) {
+                option.args.drop(subcommands.size)
+            } else {
+                option.args
+            }
+            val args = effectiveArgs.joinToString(" ") { AgentRecipe.q(it) }
+            val cmd = if (args.isEmpty()) loginCommand else "$loginCommand $args"
+            return "${AgentRecipe.enterDir(cwd)} && $exports$cmd"
+        }
 
         const val TAG = "JangadaAcp"
         val REMEMBERED = AcpStateMachine.REMEMBERED

@@ -219,6 +219,7 @@ data class AgentRecipe(
                         bin = spec.optString("bin").ifEmpty { null },
                         install = spec.optString("install").ifEmpty { null },
                         requires = requires?.let { arr -> (0 until arr.length()).map { arr.getString(it) } } ?: emptyList(),
+                        loginCommand = spec.optString("loginCommand").ifEmpty { null },
                     )
                 },
             )
@@ -247,6 +248,12 @@ data class AcpSpec(
     val bin: String? = null,
     val install: String? = null,
     val requires: List<String> = emptyList(),
+    /**
+     * Comando base para o login no terminal, quando o agente anuncia `args` relativos
+     * ao binário e não ao comando ACP (ex.: Command Code manda `["login"]` para `cmd login`).
+     * Sem ele, o app usa [command], como determina o protocolo ACP.
+     */
+    val loginCommand: String? = null,
 ) {
     /** Script para instalar o adaptador (em segundo plano, sem terminal). */
     fun installScript(): String? {

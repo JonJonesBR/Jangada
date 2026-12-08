@@ -488,8 +488,9 @@ class TerminalService : Service() {
             AcpChat(
                 linux, acpCommand, appVersion,
                 cwd = Workspace.path(folder),
-                // O login roda no binário do agente (adaptador, quando houver), não no comando ACP.
-                loginCommand = recipe.acp?.bin ?: recipe.command,
+                // Pelo protocolo ACP, os args do login no terminal vão depois do comando ACP;
+                // só muda quando a receita define loginCommand (ex.: Command Code usa `cmd login`).
+                loginCommand = recipe.acp?.loginCommand ?: acpCommand,
                 agentId = recipe.id,
                 autoCompact = { settings.autoCompactFor(key) },
                 // Sem system prompt por sessão no ACP: a instrução é prefixada na primeira mensagem.

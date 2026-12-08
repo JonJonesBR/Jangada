@@ -22,7 +22,8 @@
     "en": "First time, sign in with: cmd login"
   },
   "acp": {
-    "command": "cmd acp"
+    "command": "cmd acp",
+    "loginCommand": "cmd"
   },
   "uninstall": "npm uninstall -g command-code"
 }
