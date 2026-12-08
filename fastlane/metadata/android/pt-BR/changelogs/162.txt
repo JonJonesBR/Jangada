@@ -1,0 +1,1 @@
+Corrige o login pelo terminal do Antigravity (agy) e do OpenCode, que agora executam o comando ACP (agy acp --login e opencode acp --login) mantendo cmd login no Command Code.

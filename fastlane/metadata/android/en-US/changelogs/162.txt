@@ -1,0 +1,1 @@
+Fixes terminal login for Antigravity (agy) and OpenCode by running the ACP command (agy acp --login and opencode acp --login) while keeping cmd login for Command Code.

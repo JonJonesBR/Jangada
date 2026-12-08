@@ -1,5 +1,9 @@
 # Novidades
 
+## 1.44.2
+
+- Corrige o login pelo terminal do Antigravity (`agy`) e do OpenCode, usando o comando ACP (`agy acp --login` e `opencode acp --login`) sem quebrar `cmd login` no Command Code.
+
 ## 1.44.1
 
 - Ignora o aviso assíncrono `taste learning failed:` vazado pelo Command Code no chat e evita que chunks recebidos fora de turno fiquem presos com o cursor de streaming.
