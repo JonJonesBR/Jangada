@@ -112,6 +112,8 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
         var closed = false
         /** Últimas linhas de erro desta execução, mostradas se o processo fechar sozinho. */
         val stderrTail = ArrayDeque<String>()
+        /** Mensagens recebidas e ainda não entregues na thread principal. */
+        val pending = BatchQueue<JSONObject>()
     }
 
     /** Execução atual do agente (só a thread principal mexe). */
@@ -151,6 +153,8 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
     }
 
     private var lastPost = 0L
+    /** Já há um aviso marcado para o fim da janela do throttle (não reagenda outro). */
+    private var trailingScheduled = false
     private val changeListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
 
     override fun addChangeListener(listener: () -> Unit) {
@@ -317,21 +321,8 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
                 for (line in lines) {
                     // Linha que não é JSON é ignorada (não vai para o logcat).
                     val json = runCatching { JSONObject(line) }.getOrNull() ?: continue
-                    main.post {
-                        if (connection !== c) return@post
-                        // O agente falou (até sem turno nosso, como o fim de um comando em segundo plano):
-                        // o tempo parado recomeça, para não dormir no meio do que ele faz.
-                        val now = SystemClock.elapsedRealtime()
-                        idleSinceMs = now
-                        // Base do "sem sinal há X": a tela distingue pensar de travar por este instante.
-                        lastEventAtMs = now
-                        // Mensagem fora do esperado (agente de terceiros) não derruba o app; no log só o tipo do erro.
-                        runCatching { handle(json) }.onFailure {
-                            Log.w("JangadaChat", "mensagem ignorada: ${it.javaClass.simpleName}")
-                            // O que a mensagem deveria fechar (fim do turno, resposta a um pedido) não fica pendurado.
-                            runCatching { onHandleFailure(json) }
-                        }
-                    }
+                    // Linhas seguidas viram um lote só: um post por lote, não um por linha.
+                    if (c.pending.add(json)) main.post { drain(c) }
                 }
             }
         } catch (e: java.io.IOException) {
@@ -361,6 +352,41 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
                 settleItems()
                 onStopped()
                 changed()
+            }
+        }
+    }
+
+    /**
+     * Entrega na thread principal as mensagens que chegaram do agente, em lotes: um streaming
+     * rápido não enfileira um runnable por linha. A ordem de chegada é mantida.
+     */
+    private fun drain(c: Connection) {
+        while (true) {
+            val batch = c.pending.drain(MAX_JSON_PER_POST)
+            if (batch.isEmpty()) return
+            for (json in batch) {
+                // Parar (ou uma execução nova) no meio do lote descarta o que sobrou.
+                if (connection !== c) {
+                    c.pending.clear()
+                    return
+                }
+                // O agente falou (até sem turno nosso, como o fim de um comando em segundo plano):
+                // o tempo parado recomeça, para não dormir no meio do que ele faz.
+                val now = SystemClock.elapsedRealtime()
+                idleSinceMs = now
+                // Base do "sem sinal há X": a tela distingue pensar de travar por este instante.
+                lastEventAtMs = now
+                // Mensagem fora do esperado (agente de terceiros) não derruba o app; no log só o tipo do erro.
+                runCatching { handle(json) }.onFailure {
+                    Log.w("JangadaChat", "mensagem ignorada: ${it.javaClass.simpleName}")
+                    // O que a mensagem deveria fechar (fim do turno, resposta a um pedido) não fica pendurado.
+                    runCatching { onHandleFailure(json) }
+                }
+            }
+            // Lote cheio: um post novo entrega o resto, sem segurar a thread principal por muito tempo.
+            if (batch.size == MAX_JSON_PER_POST) {
+                main.post { drain(c) }
+                return
             }
         }
     }
@@ -518,25 +544,46 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
     override fun addInfo(text: String, isError: Boolean) = add(ChatItem.Info(text, isError))
 
     protected fun changed(throttle: Boolean = false) {
-        val now = System.currentTimeMillis()
-        if (throttle && now - lastPost < THROTTLE_MS) {
+        if (!throttle) {
             main.removeCallbacks(notifyRunnable)
-            main.postDelayed(notifyRunnable, THROTTLE_MS)
+            trailingScheduled = false
+            lastPost = SystemClock.elapsedRealtime()
+            notifyChanged()
             return
         }
-        lastPost = now
+        val now = SystemClock.elapsedRealtime()
+        when (throttleAction(now, lastPost, trailingScheduled, THROTTLE_MS)) {
+            // Janela vencida: avisa já e descarta o aviso que estava marcado para o fim dela.
+            ThrottleAction.NOW -> {
+                main.removeCallbacks(notifyRunnable)
+                trailingScheduled = false
+                lastPost = now
+                notifyChanged()
+            }
+            // Dentro da janela: um único aviso no fim dela. Os pedidos seguintes não o reiniciam.
+            ThrottleAction.LATER -> {
+                trailingScheduled = true
+                main.postDelayed(notifyRunnable, THROTTLE_MS - (now - lastPost))
+            }
+            ThrottleAction.DROP -> Unit
+        }
+    }
+
+    private fun notifyChanged() {
         onChanged?.invoke()
         changeListeners.forEach { it() }
     }
 
     private val notifyRunnable = Runnable {
-        lastPost = System.currentTimeMillis()
-        onChanged?.invoke()
-        changeListeners.forEach { it() }
+        trailingScheduled = false
+        lastPost = SystemClock.elapsedRealtime()
+        notifyChanged()
     }
 
     private companion object {
         const val THROTTLE_MS = 150L
+        /** Teto de mensagens entregues por ida à thread principal; o resto sai no lote seguinte. */
+        const val MAX_JSON_PER_POST = 200
         const val STDERR_LINES = 12
         /** Espera do primeiro Parar antes de um segundo toque encerrar o agente. */
         const val FORCE_STOP_MS = 5_000L
