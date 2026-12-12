@@ -512,7 +512,7 @@
     <string name="settings_other_agents">For the other agents, tap the model name at the top of the chat to change model, effort and mode.</string>
 
     <string name="settings_advanced">Advanced (Pro)</string>
-    <string name="settings_cpu_awake">Keep the processor and Wi-Fi awake while sessions are open (agents keep working with the screen off; uses more battery)</string>
+    <string name="settings_cpu_awake">Keep the processor and Wi-Fi awake while agents and terminals are working (agents keep working with the screen off; uses more battery)</string>
     <string name="settings_battery_title">Battery optimization (Doze)</string>
     <string name="settings_battery_desc">Android’s battery saver can pause or stop long-running tasks while the screen is off or Jangada is in the background. Allowing unrestricted battery use for Jangada prevents interruptions.</string>
     <string name="settings_battery_open">Open battery settings</string>

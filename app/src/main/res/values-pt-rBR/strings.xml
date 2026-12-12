@@ -510,7 +510,7 @@
     <string name="settings_other_agents">Nos outros agentes, toque no nome do modelo no topo do chat para trocar modelo, esforço e modo.</string>
 
     <string name="settings_advanced">Avançado (Pro)</string>
-    <string name="settings_cpu_awake">Manter o processador e o Wi-Fi ativos enquanto há sessões abertas (os agentes seguem trabalhando com a tela apagada; gasta mais bateria)</string>
+    <string name="settings_cpu_awake">Manter o processador e o Wi-Fi ativos enquanto agentes e terminais estão trabalhando (os agentes seguem com a tela apagada; gasta mais bateria)</string>
     <string name="settings_battery_title">Economia de bateria (Doze)</string>
     <string name="settings_battery_desc">A economia de bateria do Android pode pausar ou encerrar trabalhos longos com a tela apagada ou quando o Jangada está em segundo plano. Permitir uso sem restrições para o Jangada evita interrupções.</string>
     <string name="settings_battery_open">Abrir ajustes de bateria</string>

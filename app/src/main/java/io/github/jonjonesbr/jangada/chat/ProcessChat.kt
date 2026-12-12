@@ -473,6 +473,16 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
      */
     override val canResume: Boolean get() = false
 
+    override val needsCpu: Boolean
+        get() = chatNeedsCpu(
+            running = running,
+            busy = busy,
+            backgroundCount = background.size,
+            runningChildren = childAgents?.running ?: 0,
+            watching = watching,
+            awakeScheduled = SystemClock.elapsedRealtime() < keepAwakeUntilMs,
+        )
+
     /**
      * Põe o agente para dormir (thread principal): fecha o processo como o Parar, sem erro, e deixa
      * uma linha na conversa. A próxima mensagem o acorda na mesma conversa ([sendMessage] reinicia).

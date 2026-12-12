@@ -349,6 +349,11 @@ interface AgentChat {
     val reloading: Boolean get() = false
     /** Dormindo: o agente foi fechado de propósito para liberar memória, e a próxima mensagem o acorda. */
     val asleep: Boolean get() = false
+    /**
+     * Precisa do processador acordado mesmo com a tela apagada (turno, subagente, tarefa em segundo
+     * plano ou vigia). Um chat só aberto, esperando o usuário, não conta (ver [chatNeedsCpu]).
+     */
+    val needsCpu: Boolean get() = false
     /** Enviar uma mensagem agora retoma a mesma conversa (e não abre outra). */
     val canResume: Boolean get() = false
     /** elapsedRealtime de quando o chat ficou parado (sem turno em andamento). */

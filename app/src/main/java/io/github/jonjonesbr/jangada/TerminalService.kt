@@ -511,6 +511,8 @@ class TerminalService : Service() {
         chats[key] = ChatSlot(agentId, folder, chat)
         // Só avisa enquanto for o chat deste par (um substituído ou fechado fica calado).
         chat.onAttention = { attention -> if (chats[key]?.chat === chat) onChatAttention(agentId, folder, attention) }
+        // O turno começa e termina sem passar por aqui: o WakeLock é reavaliado a cada mudança.
+        chat.addChangeListener { main.post { if (chats[key]?.chat === chat) applyCpuAwake() } }
         goForeground()
         when (chat) {
             // O Claude lê o histórico do chat anterior do mesmo par (se houver).
@@ -1528,6 +1530,16 @@ class TerminalService : Service() {
         liveSessions() > 0 || chats.isNotEmpty() || hasRunningTasks() || taskQueue.isNotEmpty() ||
             cleaningCaches() || Setup.state is Setup.State.Running || foregroundHolds > 0
 
+    /**
+     * Há trabalho de verdade para segurar o processador e o Wi-Fi: turno de agente, tarefa em
+     * segundo plano, sessão viva, limpeza ou LAN. Um chat só aberto (ou dormindo), esperando o
+     * usuário, não conta.
+     */
+    private fun hasAwakeWork() =
+        isLanRunning || liveSessions() > 0 || chats.values.any { it.chat.needsCpu } ||
+            hasRunningTasks() || taskQueue.isNotEmpty() || cleaningCaches() ||
+            Setup.state is Setup.State.Running || foregroundHolds > 0
+
     /** Tarefas das telas que pediram o primeiro plano (backup, restauração). Só a thread principal mexe. */
     private var foregroundHolds = 0
 
@@ -1566,6 +1578,8 @@ class TerminalService : Service() {
     internal fun sessionsChanged() {
         dropStalePermissionNotices()
         updateNotification()
+        // Sessão/tarefa começou ou terminou: o WakeLock acompanha o trabalho real.
+        applyCpuAwake()
         memoryWatch.ensureRunning()
         sessionListeners.forEach { it() }
     }
@@ -1731,11 +1745,12 @@ class TerminalService : Service() {
     }
 
     /**
-     * Segura o processador acordado só enquanto o serviço está em primeiro plano e o ajuste
-     * está ligado. Chamado ao entrar no primeiro plano e quando o ajuste muda. Thread principal.
+     * Segura o processador acordado só enquanto o ajuste está ligado e há trabalho de verdade
+     * (ver [hasAwakeWork]). Chamado ao mudar o estado dos trabalhos, ao entrar no primeiro plano
+     * e quando o ajuste muda. Thread principal.
      */
     private fun applyCpuAwake() {
-        val wanted = foreground && AppSettings(this).keepCpuAwake
+        val wanted = foreground && AppSettings(this).keepCpuAwake && hasAwakeWork()
         val held = wakeLock
         if (wanted && held == null) {
             val power = getSystemService(PowerManager::class.java)
