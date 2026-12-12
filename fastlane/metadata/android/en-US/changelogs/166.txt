@@ -1,0 +1,1 @@
+Memory: a long or sleeping conversation keeps only the latest items, preserving open requests and local edits. The LAN serves terminal text without blocking the UI, the memory watchdog scans /proc once per tick, and background jobs share a common log and process base.

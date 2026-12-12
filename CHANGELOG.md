@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.48.0
+
+- Memória: conversa longa ou dormindo guarda só os últimos itens, com um aviso; pedidos de permissão/login abertos e a âncora das edições locais ficam.
+- Terminal: o texto da LAN é montado fora da thread principal e o buffer ganhou bloqueio nas escritas, sem travar a tela.
+- Agentes: o vigia de memória lê o `/proc` uma vez por tique (10 s), resolve a árvore em memória e usa um arquivo temporário seguro.
+- Trabalhos: instalação, clone e cópia compartilham a base de log, processo e cancelamento.
+
 ## 1.47.0
 
 - Chat: só a linha que mudou é remontada no streaming; a fila de permissões atualiza os botões do próximo pedido.

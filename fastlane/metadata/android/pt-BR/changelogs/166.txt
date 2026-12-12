@@ -1,0 +1,1 @@
+Memória: conversa longa ou dormindo guarda só os últimos itens, preservando pedidos abertos e edições locais. O terminal entrega o texto da LAN sem travar a interface, o vigia de memória lê o /proc uma vez por tique e os trabalhos compartilham a base de log e processo.
