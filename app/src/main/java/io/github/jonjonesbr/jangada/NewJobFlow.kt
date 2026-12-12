@@ -59,7 +59,19 @@ internal class NewJobFlow(private val activity: HomeActivity) {
 
     /** Lê as pastas de trabalho numa thread e mostra o painel de escolha. */
     fun chooseJobFolder(recipe: AgentRecipe, fresh: Boolean) {
-        loadFolders { showJobFolders(recipe, it, fresh) }
+        // O toque responde já: o painel abre "lendo" e é trocado quando a leitura termina.
+        var ready = false
+        var cancelled = false
+        val loading = Sheet(activity)
+            .title(getString(R.string.home_job_pick_folder))
+            .rows(listOf(Sheet.Row(title = getString(R.string.projects_loading), enabled = false) {}))
+            .onDismiss { if (!ready) cancelled = true }
+            .show()
+        loadFolders { folders ->
+            ready = true
+            loading?.dismiss()
+            if (!cancelled) showJobFolders(recipe, folders, fresh)
+        }
     }
 
     fun loadFolders(onLoaded: (List<Workspace.Folder>) -> Unit) {
