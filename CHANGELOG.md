@@ -1,5 +1,14 @@
 # Novidades
 
+## 1.46.0
+
+- Projetos: busca no topo e navegador de arquivos com estado de pasta vazia e paginação no fim.
+- Arquivos: Salvar só liga com mudança e fechar o editor com texto alterado pede confirmação; o diff abre em tela cheia, com Copiar e Descartar as mudanças do arquivo.
+- Chat: Compartilhar resposta, aviso “N de M” da busca no TalkBack e botões Fechar/Mudanças identificando o trabalho.
+- Terminal: a segunda fileira de teclas some em paisagem ou com o teclado aberto.
+- LAN: WakeLock/Wi-Fi só com cliente conectado e uma falha de snapshot não derruba todos; notificações são pedidas uma vez em linha.
+- Segurança e CI: escrita atômica no rootfs, Android 13+ vai direto ao acesso a arquivos e a tag só publica com a suíte do emulador verde.
+
 ## 1.45.0
 
 - Chat: busca dentro da conversa aberta (contagem, marcação e salto até o trecho), streaming que atualiza durante a resposta e cartões de subagente sem reter views antigas.

@@ -1,0 +1,1 @@
+Busque em Projetos, compartilhe respostas, veja o diff em tela cheia e descarte as mudanças de um arquivo. O editor avisa antes de perder texto, o terminal ganha espaço em paisagem e a LAN não segura mais a bateria sem cliente. A tag só publica com o emulador verde.

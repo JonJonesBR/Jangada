@@ -1,0 +1,1 @@
+Search Projects, share answers, view the diff full screen and discard a file's changes. The editor warns before losing text, the terminal gains room in landscape, and LAN no longer holds the battery without a client. Tags only publish with the emulator green.
