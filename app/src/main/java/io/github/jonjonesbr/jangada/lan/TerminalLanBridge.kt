@@ -831,15 +831,13 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
                 s.emulator?.screen,
             )
         } ?: return null
-        val raw = screen?.transcriptTextWithoutJoinedLines.orEmpty()
-        val lines = raw.split('\n')
-        val clipped = if (lines.size > 300) lines.takeLast(300).joinToString("\n") else raw
+        val raw = screen?.transcriptTail(300).orEmpty()
         return JSONObject()
             .put("handle", handle)
             .put("title", title)
             .put("folder", folder)
             .put("running", running)
-            .put("text", clipped)
+            .put("text", raw)
     }
 
     private data class Quad(

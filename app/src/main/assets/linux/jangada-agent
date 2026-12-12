@@ -23,9 +23,11 @@ agent=$$
   # Processos que fazem parte do agente (ele e o que abriu logo no início) e quantas voltas já deu.
   core=" $agent "
   round=0
-  # Lista de pid/ppid/comm da volta; o trap apaga também se o vigia for encerrado no meio.
-  scan=/tmp/.jangada-proc-$$
-  trap 'rm -f "$scan"' EXIT
+  # Lista de pid/ppid/comm da volta. O nome é imprevisível (mktemp) e o trap apaga também se o
+  # vigia for encerrado no meio; sem mktemp, o PID do vigia ($self) evita dois vigias no mesmo arquivo.
+  scan=$(mktemp /tmp/.jangada-proc.XXXXXX 2>/dev/null)
+  [ -n "$scan" ] || scan=/tmp/.jangada-proc-$self
+  trap 'rm -f "$scan"' EXIT INT TERM HUP
   while :; do
     # O agente terminou: este processo passou a ser filho de outro.
     { read -r line < /proc/self/stat; } 2>/dev/null || break
@@ -52,10 +54,11 @@ agent=$$
       pid=${line%% *}
       [ "$pid" = "$self" ] && continue
       rest=${line##*") "}
-      set -- $rest
+      ppid=${rest#* }
+      ppid=${ppid%% *}
       comm=${line#*(}
       comm=${comm%") "*}
-      printf '%s %s %s\n' "$pid" "$2" "$comm" >> "$scan"
+      printf '%s %s %s\n' "$pid" "$ppid" "$comm" >> "$scan"
     done
     changed=1
     while [ "$changed" = 1 ]; do

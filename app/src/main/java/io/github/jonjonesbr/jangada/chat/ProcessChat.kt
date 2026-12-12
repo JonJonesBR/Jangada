@@ -547,6 +547,11 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
 
     protected fun add(item: ChatItem) {
         items += item
+        // Uma conversa ativa também não pode crescer sem limite; o teto é mais folgado que o do sono.
+        if (items.size > ChatMemory.TRIM_ABOVE_ACTIVE) {
+            val removed = ChatMemory.trim(items, ChatMemory.KEEP_ACTIVE)
+            if (removed > 0) items.add(0, ChatItem.Info(context.getString(R.string.chat_trimmed)))
+        }
         changed()
         // Pedido de permissão e cartão de login: o usuário precisa responder.
         when (item) {

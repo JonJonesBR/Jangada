@@ -32,7 +32,22 @@ class ChatMemoryTest {
 
         val removed = ChatMemory.trim(items, keep = 1)
 
-        assertEquals(3, removed)
-        assertEquals(listOf(pedido), items)
+        assertEquals(2, removed)
+        assertEquals(pedido, items.first())
+        assertEquals(2, items.size)
+    }
+
+    @Test
+    fun ancoraAMensagemAnteriorParaNaoPerderAChaveDaEdicao() {
+        val a = ChatItem.Assistant("a", streaming = false)
+        val b = ChatItem.Assistant("b", streaming = false)
+        val c = ChatItem.Assistant("c", streaming = false)
+        val items = mutableListOf<ChatItem>(a, ChatItem.Info("x"), b, c)
+
+        val removed = ChatMemory.trim(items, keep = 2)
+
+        // "a" é a mensagem anterior de "b": fica para a chave de edição de "b" não mudar.
+        assertEquals(1, removed)
+        assertEquals(listOf(a, b, c), items)
     }
 }

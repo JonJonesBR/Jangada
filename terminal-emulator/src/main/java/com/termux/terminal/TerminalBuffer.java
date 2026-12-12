@@ -110,6 +110,14 @@ public final class TerminalBuffer {
         return getSelectedText(0, -getActiveTranscriptRows(), mColumns, mScreenRows, false).trim();
     }
 
+    /** Só as últimas [maxLines] linhas (histórico + tela), montadas sob um único bloqueio. */
+    public synchronized String transcriptTail(int maxLines) {
+        if (maxLines <= 0) return "";
+        int active = getActiveTranscriptRows();
+        int first = Math.max(-active, mScreenRows - maxLines);
+        return getSelectedText(0, first, mColumns, mScreenRows - 1, false);
+    }
+
     public String getTranscriptTextWithFullLinesJoined() {
         return getSelectedText(0, -getActiveTranscriptRows(), mColumns, mScreenRows, true, true).trim();
     }
@@ -238,7 +246,7 @@ public final class TerminalBuffer {
      * @param externalRow a row in the external coordinate system.
      * @return The row corresponding to the input argument in the private coordinate system.
      */
-    public int externalToInternalRow(int externalRow) {
+    public synchronized int externalToInternalRow(int externalRow) {
         if (externalRow < -mActiveTranscriptRows || externalRow > mScreenRows)
             throw new IllegalArgumentException("extRow=" + externalRow + ", mScreenRows=" + mScreenRows + ", mActiveTranscriptRows=" + mActiveTranscriptRows);
         final int internalRow = mScreenFirstRow + externalRow;
@@ -249,7 +257,7 @@ public final class TerminalBuffer {
         mLines[externalToInternalRow(row)].mLineWrap = true;
     }
 
-    public boolean getLineWrap(int row) {
+    public synchronized boolean getLineWrap(int row) {
         return mLines[externalToInternalRow(row)].mLineWrap;
     }
 
@@ -517,7 +525,7 @@ public final class TerminalBuffer {
         }
     }
 
-    public TerminalRow allocateFullLineIfNecessary(int row) {
+    public synchronized TerminalRow allocateFullLineIfNecessary(int row) {
         return (mLines[row] == null) ? (mLines[row] = new TerminalRow(mColumns, 0)) : mLines[row];
     }
 
@@ -528,7 +536,7 @@ public final class TerminalBuffer {
         allocateFullLineIfNecessary(row).setChar(column, codePoint, style);
     }
 
-    public long getStyleAt(int externalRow, int column) {
+    public synchronized long getStyleAt(int externalRow, int column) {
         return allocateFullLineIfNecessary(externalToInternalRow(externalRow)).getStyle(column);
     }
 
