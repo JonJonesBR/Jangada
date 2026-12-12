@@ -89,6 +89,8 @@
     <string name="home_close_job_message">O agente está trabalhando e vai parar. A conversa fica no histórico.</string>
     <string name="home_close_job_confirm">Fechar</string>
     <string name="home_new_job">＋ Novo trabalho</string>
+    <string name="home_start_fresh">Começar uma conversa nova</string>
+    <string name="home_start_fresh_desc">Ignora o que já está aberto nesta pasta</string>
     <string name="home_chat_data">Conversas e anexos</string>
     <string name="home_chat_attachments">Anexos</string>
     <string name="home_attachments_empty">Nenhum anexo guardado no Jangada.</string>

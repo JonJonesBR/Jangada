@@ -76,20 +76,6 @@
         </LinearLayout>
 
         <Button
-            android:id="@+id/home_new_conversation"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:minHeight="52dp"
-            android:backgroundTint="@color/key_active"
-            android:text="@string/chat_new"
-            android:textAllCaps="false"
-            android:textColor="@color/setup_on_accent"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
-
-        <Button
             android:id="@+id/home_chat_data"
             style="@style/CardTextButton"
             android:layout_width="match_parent"

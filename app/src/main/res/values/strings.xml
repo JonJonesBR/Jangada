@@ -91,6 +91,8 @@
     <string name="home_close_job_message">The agent is working and will stop. The conversation stays in the history.</string>
     <string name="home_close_job_confirm">Close</string>
     <string name="home_new_job">＋ New job</string>
+    <string name="home_start_fresh">Start a new conversation</string>
+    <string name="home_start_fresh_desc">Ignore what is already open in this folder</string>
     <string name="home_chat_data">Conversations and attachments</string>
     <string name="home_chat_attachments">Attachments</string>
     <string name="home_attachments_empty">No attachments stored in Jangada.</string>

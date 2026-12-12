@@ -77,7 +77,6 @@ class HomeActivity : JangadaActivity() {
     private lateinit var filterChips: LinearLayout
     /** Botão "＋ Novo trabalho" e a frase de lista vazia, que fica acima dele. */
     private lateinit var newJobButton: Button
-    private lateinit var newConversationButton: Button
     private lateinit var jobsEmpty: TextView
     /** "Atualizar todos (N)", no título da seção de agentes. */
     private lateinit var updateAllButton: Button
@@ -224,7 +223,6 @@ class HomeActivity : JangadaActivity() {
         filterRow = findViewById(R.id.job_filter)
         filterChips = findViewById(R.id.job_filter_chips)
         newJobButton = findViewById(R.id.home_new_job)
-        newConversationButton = findViewById(R.id.home_new_conversation)
         jobsEmpty = findViewById(R.id.home_jobs_empty)
         updateAllButton = findViewById(R.id.update_all)
         memoryBlock = findViewById(R.id.home_memory)
@@ -244,7 +242,6 @@ class HomeActivity : JangadaActivity() {
         systemAlert.setOnClickListener { toggleSystem() }
         renderSystem()
         newJobButton.setOnClickListener { newJobFlow.startNewJob() }
-        newConversationButton.setOnClickListener { newJobFlow.startNewJob(fresh = true) }
         findViewById<Button>(R.id.home_chat_data).setOnClickListener { dataFlow.show() }
         recipes = AgentCatalog.load(this)
 
@@ -1351,7 +1348,6 @@ class HomeActivity : JangadaActivity() {
         runningTitle.visibility = if (hasJobs || canStart) View.VISIBLE else View.GONE
         closeChatsButton.visibility = if (svc?.chats?.isNotEmpty() == true) View.VISIBLE else View.GONE
         newJobButton.visibility = if (canStart) View.VISIBLE else View.GONE
-        newConversationButton.visibility = if (canStart) View.VISIBLE else View.GONE
         // Sem o serviço ainda não se sabe se há trabalho: a frase só aparece depois da conexão.
         jobsEmpty.visibility = if (canStart && svc != null && !hasJobs) View.VISIBLE else View.GONE
     }

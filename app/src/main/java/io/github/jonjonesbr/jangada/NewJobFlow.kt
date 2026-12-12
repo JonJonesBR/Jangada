@@ -75,6 +75,12 @@ internal class NewJobFlow(private val activity: HomeActivity) {
     private fun showJobFolders(recipe: AgentRecipe, folders: List<Workspace.Folder>, fresh: Boolean) {
         val last = AppSettings(activity).chatFolder
         val rows = mutableListOf<Sheet.Row>()
+        // Em vez de um segundo botão na Home, a escolha de começar do zero fica aqui, explícita.
+        rows += Sheet.Row(
+            title = getString(R.string.home_start_fresh),
+            description = getString(R.string.home_start_fresh_desc),
+            checked = fresh,
+        ) { showJobFolders(recipe, folders, !fresh) }
         rows += jobFolderRow(recipe, null, checked = last.isEmpty(), fresh = fresh)
         // Novo projeto: pasta nova em ~/projetos (com git, se marcado) e o trabalho abre nela.
         rows += Sheet.Row(
