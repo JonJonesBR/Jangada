@@ -108,6 +108,25 @@ jobs:
       - name: Preparar APK
         run: cp app/build/outputs/apk/release/app-release.apk Jangada.apk
 
+      # O publish confia em HAS_KEYSTORE; sem esta conferência, um secret que não chega ao
+      # Gradle cai calado na chave de debug e a versão não instala por cima da anterior.
+      - name: Conferir assinatura do APK
+        if: env.HAS_KEYSTORE == 'true'
+        run: |
+          set -euo pipefail
+          apksigner_bin=$(command -v apksigner || true)
+          if [ -z "$apksigner_bin" ]; then
+            sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+            apksigner_bin=$(ls -d "$sdk"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)
+          fi
+          [ -n "$apksigner_bin" ] || { echo "::error title=apksigner não encontrado::Nenhum apksigner no runner."; exit 1; }
+          "$apksigner_bin" verify --print-certs Jangada.apk > "$RUNNER_TEMP/apk-certs.txt"
+          cat "$RUNNER_TEMP/apk-certs.txt"
+          if grep -q "CN=Android Debug" "$RUNNER_TEMP/apk-certs.txt"; then
+            echo "::error title=APK assinado com debug::A release saiu com a chave de debug; confira os secrets de assinatura."
+            exit 1
+          fi
+
       # Confere se o proot foi para dentro do APK (assets/bootstrap/aarch64), mostra o
       # tamanho no resumo e gera o SHA-256 que vai junto com o APK na publicação.
       - name: Conferir APK e gerar SHA-256
