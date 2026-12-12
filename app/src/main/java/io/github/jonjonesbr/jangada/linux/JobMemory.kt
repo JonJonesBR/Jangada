@@ -8,7 +8,7 @@ object JobMemory {
     data class Usage(val rssKb: Long, val processes: Int)
 
     /** Relatório mais velho que isto (em ms) é ignorado: o vigia parou. */
-    const val MAX_AGE_MS = 20_000L
+    const val MAX_AGE_MS = 35_000L
 
     /** Relatório maior que isto não é o formato esperado ("kB processos" cabe em poucos bytes). */
     private const val MAX_BYTES = 64L

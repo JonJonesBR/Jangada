@@ -136,7 +136,7 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
                         configOptions = configOptionsFor(slot.chat),
                         nowElapsedMs = now,
                     ),
-                    slot.chat.items.toList(),
+                    slot.chat.items.toList().map { it.readOnlyCopy() },
                 )
             }
             val terms = JSONArray()
@@ -1164,13 +1164,33 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
             ExportJob(
                 "jangada-${slot.agentId}-$folderName.md",
                 "$name · $folderName",
-                slot.chat.items.toList(),
+                slot.chat.items.toList().map { it.readOnlyCopy() },
                 name,
                 service.getString(R.string.chat_export_you),
             )
         } ?: return null
         return fileName to ChatExport.markdown(title, items, you, agentName)
     }
+
+    /**
+     * Cópia que pode ser lida fora da main: o cartão de subagente tem listas mutáveis (ações) que
+     * estariam mudando enquanto o worker da LAN monta o JSON ou o Markdown.
+     */
+    private fun ChatItem.readOnlyCopy(): ChatItem = if (this !is ChatItem.Child) this else
+        ChatItem.Child(title, sessionId, parentSessionId, depth).also { copy ->
+            copy.agent = agent
+            copy.description = description
+            copy.state = state
+            copy.startedAtMs = startedAtMs
+            copy.endedAtMs = endedAtMs
+            copy.error = error
+            copy.actions.addAll(actions.map { ChildAction(it.id, it.name, it.summary, it.state) })
+            copy.result = result
+            copy.resultMessageId = resultMessageId
+            copy.resultTruncated = resultTruncated
+            copy.expanded = expanded
+            copy.parentTool = parentTool
+        }
 
     private data class ExportJob(
         val fileName: String,

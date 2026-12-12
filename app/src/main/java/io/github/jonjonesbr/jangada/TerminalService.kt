@@ -91,6 +91,10 @@ class TerminalService : Service() {
     /** Quanto da resposta de um agente chamado cabe no aviso do chat (o texto completo vai ao chamador). */
     private val cardText = 600
     private var wakeLock: PowerManager.WakeLock? = null
+    /** Reavaliação agendada do bloqueio: um terminal que para de escrever precisa soltá-lo sozinho. */
+    private var awakeRecheck: Runnable? = null
+    /** Última checagem disparada por saída de terminal (evita um post por trecho). */
+    @Volatile private var lastAwakeCheckAt = 0L
     /** Mantém o Wi-Fi ativo com a tela apagada: sem ele, o Android derruba conexões longas (agentes em streaming). */
     private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
     private var foreground = false
@@ -801,6 +805,8 @@ class TerminalService : Service() {
         linkWatcher?.stopWatching()
         cpuAwakeListener?.let { AppSettings(this).unwatchCpuAwake(it) }
         cpuAwakeListener = null
+        awakeRecheck?.let { main.removeCallbacks(it) }
+        awakeRecheck = null
         wakeLock?.let { if (it.isHeld) it.release() }
         wifiLock?.let { if (it.isHeld) it.release() }
         networkCallback?.let { callback ->
@@ -1772,32 +1778,48 @@ class TerminalService : Service() {
     private fun applyCpuAwake() {
         val wanted = foreground && AppSettings(this).keepCpuAwake && hasAwakeWork()
         val held = wakeLock
-        if (wanted && held == null) {
-            val power = getSystemService(PowerManager::class.java)
-            wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "jangada:sessions").apply {
-                setReferenceCounted(false)
-                acquire()
-            }
-            // Falha ao criar o bloqueio do Wi-Fi não pode derrubar o serviço.
-            runCatching {
-                val wifi = applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
-                @Suppress("DEPRECATION")
-                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-                } else {
-                    android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
-                }
-                wifiLock = wifi?.createWifiLock(mode, "jangada:wifi")?.apply {
+        if (wanted) {
+            if (held == null) {
+                val power = getSystemService(PowerManager::class.java)
+                wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "jangada:sessions").apply {
                     setReferenceCounted(false)
                     acquire()
                 }
+                // Falha ao criar o bloqueio do Wi-Fi não pode derrubar o serviço.
+                runCatching {
+                    val wifi = applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
+                    @Suppress("DEPRECATION")
+                    val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                    } else {
+                        android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                    }
+                    wifiLock = wifi?.createWifiLock(mode, "jangada:wifi")?.apply {
+                        setReferenceCounted(false)
+                        acquire()
+                    }
+                }
             }
-        } else if (!wanted && held != null) {
+            // Sem saída por um tempo, o bloqueio é solto mesmo sem outro evento do serviço.
+            scheduleAwakeRecheck()
+        } else if (held != null) {
             if (held.isHeld) held.release()
             wakeLock = null
             wifiLock?.let { if (it.isHeld) it.release() }
             wifiLock = null
+            awakeRecheck?.let { main.removeCallbacks(it) }
+            awakeRecheck = null
         }
+    }
+
+    private fun scheduleAwakeRecheck() {
+        awakeRecheck?.let { main.removeCallbacks(it) }
+        val check = Runnable {
+            awakeRecheck = null
+            applyCpuAwake()
+        }
+        awakeRecheck = check
+        main.postDelayed(check, TERMINAL_ACTIVE_MS + 1_000L)
     }
 
     private fun updateNotification() {
@@ -2163,8 +2185,12 @@ class TerminalService : Service() {
         override fun onTextChanged(changedSession: TerminalSession) {
             val now = android.os.SystemClock.elapsedRealtime()
             lastOutputAt[changedSession.mHandle] = now
-            // A saída pode chegar depois de o bloqueio ter sido solto por ociosidade: reavalia.
-            if (wakeLock == null) main.post { applyCpuAwake() }
+            // No máximo uma reavaliação por segundo: a saída pode chegar depois de o bloqueio ter
+            // sido solto por ociosidade, e um build cospe muitos trechos por segundo.
+            if (now - lastAwakeCheckAt >= 1_000L) {
+                lastAwakeCheckAt = now
+                main.post { applyCpuAwake() }
+            }
             screenClient?.onTextChanged(changedSession)
             terminalTextListeners.forEach { it(changedSession.mHandle) }
         }

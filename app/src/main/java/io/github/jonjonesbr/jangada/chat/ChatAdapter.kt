@@ -46,6 +46,13 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
     var snapshot: List<ChatItem> = emptyList()
         set(value) {
             field = value
+            // Cartões de permissão e de subagente mostram dados de outros itens (posição na fila,
+            // rótulo da filha): quando a sequência deles muda, todas as linhas são revalidadas.
+            val pending = value.filter { it is ChatItem.Permission && it.chosen == null }
+            val children = value.filterIsInstance<ChatItem.Child>()
+            if (!sameByRef(pending, pendingPermissions) || !sameByRef(children, childItems)) renderGeneration++
+            pendingPermissions = pending
+            childItems = children
             // Só os cartões de subagente ainda presentes continuam no mapa (os outros não podem ficar presos).
             if (stateViews.isNotEmpty()) {
                 val live = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<ChatItem, Boolean>())
@@ -80,6 +87,11 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
 
     /** Muda quando algo global (busca, modo, escala) exige reconstruir todas as linhas. */
     private var renderGeneration = 0
+    private var pendingPermissions: List<ChatItem> = emptyList()
+    private var childItems: List<ChatItem> = emptyList()
+
+    private fun sameByRef(a: List<ChatItem>, b: List<ChatItem>): Boolean =
+        a.size == b.size && a.indices.all { a[it] === b[it] }
 
     /** O que a linha montada mostra: se o item e a versão não mudaram, o ListView não remonta nada. */
     private class RowTag(val type: Int, val item: ChatItem, val version: Int, val generation: Int)
@@ -188,8 +200,8 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
             }
             is ChatItem.Permission -> {
                 add(System.identityHashCode(item.requestId)); add(text(item.title)); add(text(item.summary))
-                add(text(item.detail)); add(text(item.diff)); add(item.chosen?.id.hashCode())
-                add(item.answers?.hashCode()); add(item.requestedAtMs.hashCode())
+                add(text(item.detail)); add(text(item.diff)); add(item.chosen?.id?.hashCode() ?: 0)
+                add(item.answers?.hashCode() ?: 0); add(item.requestedAtMs.hashCode())
                 add(text(item.childSessionId)); add(text(item.childTitle)); add(item.expanded.hashCode())
                 add(item.confirmUntilMs.hashCode()); add(item.selected.hashCode()); add(item.otherText.hashCode())
             }
