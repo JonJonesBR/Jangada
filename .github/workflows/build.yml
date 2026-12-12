@@ -162,10 +162,22 @@ jobs:
           # O publish usa este artefato no mesmo run; não precisa guardar mais.
           retention-days: 7
 
+  # Na tag, a suíte do emulador roda antes de publicar: a release só sai com ela verde.
+  emulator:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/ui-tests.yml
+    with:
+      variante: ambos
+
   # Publica só o APK assinado: build da main (versão "nightly") ou tag v* (versão nova).
   publish:
-    needs: build
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && needs.build.outputs.signed == 'true'
+    needs: [ build, emulator ]
+    if: >-
+      always() &&
+      github.event_name == 'push' &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) &&
+      needs.build.outputs.signed == 'true' &&
+      (needs.emulator.result == 'success' || needs.emulator.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

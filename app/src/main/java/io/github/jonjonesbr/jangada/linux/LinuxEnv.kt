@@ -682,8 +682,9 @@ class LinuxEnv(context: Context) {
 
         /**
          * Grava [content] em [file]. Se ele já é um arquivo comum com exatamente
-         * esse conteúdo, não mexe. Senão, apaga (sem seguir links) e escreve de novo,
-         * para nunca escrever "através" de um link.
+         * esse conteúdo, não mexe. Senão, grava num temporário e troca por rename:
+         * o destino é substituído como entrada de diretório, sem escrever "através"
+         * de um link que o agente tenha criado no meio do caminho.
          */
         internal fun writeReplacing(file: File, content: String) {
             val path = file.toPath()
@@ -695,8 +696,31 @@ class LinuxEnv(context: Context) {
                         Files.readAllBytes(path).contentEquals(bytes)
                 }.getOrDefault(false)
             ) return
-            Fs.deleteTree(path)
-            file.writeText(content)
+            val dir = path.parent
+            if (dir == null) {
+                Fs.deleteTree(path)
+                file.writeText(content)
+                return
+            }
+            val tmp = Files.createTempFile(dir, ".jangada-", ".tmp")
+            try {
+                Files.write(tmp, bytes)
+                runCatching {
+                    Files.setPosixFilePermissions(
+                        tmp,
+                        java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"),
+                    )
+                }
+                if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) Fs.deleteTree(path)
+                Files.move(
+                    tmp,
+                    path,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                )
+            } finally {
+                Files.deleteIfExists(tmp)
+            }
         }
 
         /** Atualiza `[root]/etc/resolv.conf` só quando toda a cadeia até `etc` é real. */

@@ -1536,7 +1536,8 @@ class TerminalService : Service() {
      * usuário, não conta.
      */
     private fun hasAwakeWork() =
-        isLanRunning || liveSessions() > 0 || chats.values.any { it.chat.needsCpu } ||
+        (lanServer?.connectedClients ?: 0) > 0 || liveSessions() > 0 ||
+            chats.values.any { it.chat.needsCpu } ||
             hasRunningTasks() || taskQueue.isNotEmpty() || cleaningCaches() ||
             Setup.state is Setup.State.Running || foregroundHolds > 0
 

@@ -264,6 +264,11 @@ internal class HomeStorageFlow(private val activity: HomeActivity) {
         }
         askedStorage = true
         allFilesOpened = false
+        // No Android 13+ as permissões legadas não liberam nada: vai direto ao "Acesso a todos os arquivos".
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            afterStorageRequest()
+            return
+        }
         activity.requestPermissions(
             arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE),
             REQUEST_STORAGE,

@@ -134,10 +134,18 @@ class ProjectsFlowTest {
             ChatUi.tap(R.string.project_files_open_folder, FAKE)
             ChatUi.waitText("a.txt", FAKE).click()
             ChatUi.tap(R.string.project_files_edit, FAKE)
+            device.waitForIdle()
 
-            val campo = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 30_000)
+            // O texto "codigo" distingue o editor do campo de busca dos Projetos atrás dele.
+            val campo = device.wait(
+                Until.findObject(By.clazz("android.widget.EditText").text("codigo")),
+                30_000,
+            )
             if (campo == null) fail("o editor não abriu.\nNa tela: ${ChatUi.screenTexts()}")
-            assertEquals("codigo", campo!!.text)
+            assertTrue(
+                "o editor não mostrou o texto",
+                device.wait(Until.hasObject(By.text("codigo")), 10_000),
+            )
             val salvar = ChatUi.context.getString(R.string.project_files_save)
             assertFalse(
                 "Salvar estava ligado sem mudança",
@@ -160,7 +168,7 @@ class ProjectsFlowTest {
             device.wait(Until.findObject(By.res("android", "button2")), 10_000)!!.click()
             assertTrue(
                 "o editor fechou ao cancelar o descarte",
-                device.wait(Until.hasObject(By.clazz("android.widget.EditText")), 10_000),
+                device.wait(Until.hasObject(By.text("codigo alterado")), 10_000),
             )
 
             device.pressBack()

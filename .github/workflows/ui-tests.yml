@@ -1,8 +1,20 @@
 name: Testes no emulador
 
-# Roda só sob demanda (botão "Run workflow") e nas tags v*. Leva uns 15 minutos (a instalação do Debian no emulador é a maior parte) (o emulador
-# sobe do zero a cada vez), então não roda em cada push: o build.yml já cobre os testes de unidade.
+# Roda sob demanda (botão "Run workflow"), quando chamado pelo build.yml e nas tags v* (o build.yml
+# chama na tag para só publicar com a suíte verde). Leva uns 15 minutos (a instalação do Debian no
+# emulador é a maior parte) (o emulador sobe do zero a cada vez), então não roda em cada push.
 on:
+  workflow_call:
+    inputs:
+      variante:
+        type: string
+        default: ambos
+      classe:
+        type: string
+        default: ""
+      capturas:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       variante:
@@ -18,15 +30,14 @@ on:
         description: "Só tirar as capturas de tela do README"
         type: boolean
         default: false
-  push:
-    tags: [ 'v*' ]
 
 # Sem secrets: testa o APK de depuração num emulador limpo, sem nenhum dado do usuário.
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Grupo próprio: quando chamado pelo build.yml, não pode colidir com o do workflow que chamou.
+  group: ${{ github.workflow }}-emulador-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
