@@ -47,6 +47,8 @@ internal class BatchQueue<T> {
             }
             val out = ArrayList<T>(minOf(max, pending.size))
             while (out.size < max && pending.isNotEmpty()) out.add(pending.removeFirst())
+            // Esvaziou neste lote: o próximo add já pode agendar outro drain.
+            if (pending.isEmpty()) drainScheduled = false
             out
         }
     }
