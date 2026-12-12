@@ -1,5 +1,13 @@
 # Novidades
 
+## 1.47.0
+
+- Chat: só a linha que mudou é remontada no streaming; a fila de permissões atualiza os botões do próximo pedido.
+- Terminal: aba parada no prompt solta CPU e Wi-Fi após 60 s; teclas extras em três fileiras de seis (60 dp), e a terceira some no compacto; o relatório de memória dos agentes passa a cada 10 s.
+- LAN: o estado é montado fora da thread principal, uma falha de snapshot não derruba os clientes e exportar não trava a interface.
+- Home e chat: IP local e `git status` com cache curto.
+- Testes: paisagem e fonte 1.3 no chat, busca dos Ajustes e fumaça semanal em API 34.
+
 ## 1.46.0
 
 - Projetos: busca no topo e navegador de arquivos com estado de pasta vazia e paginação no fim.

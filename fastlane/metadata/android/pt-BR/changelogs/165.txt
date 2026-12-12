@@ -1,0 +1,1 @@
+O chat redesenha só a mensagem que mudou, o terminal parado não segura mais a bateria e a LAN monta o estado fora da interface. Teclas extras maiores, IP e git com cache, exportação sem travar, testes de paisagem e fonte grande, e uma fumaça semanal em API 34.

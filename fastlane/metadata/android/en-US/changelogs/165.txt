@@ -1,0 +1,1 @@
+Chat redraws only the message that changed, an idle terminal no longer holds the battery, and LAN builds state off the UI thread. Larger extra keys, cached IP and git, export without freezing, plus landscape and large-font tests and a weekly API 34 smoke run.
