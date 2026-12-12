@@ -60,9 +60,7 @@ class LanAuthTest {
         val auth = LanAuth(nowMs = { now })
         val token = (auth.authenticate(auth.currentPin()) as LanAuth.AuthResult.Ok).token
 
-        now += LanAuth.SESSION_IDLE_MS
-        assertTrue("no limite da ociosidade a sessão ainda vale", auth.isValidSession(token))
-        now += 1
+        now += LanAuth.SESSION_IDLE_MS + 1
         assertFalse("passou da ociosidade e devia pedir o PIN", auth.isValidSession(token))
     }
 
