@@ -5,7 +5,8 @@ import org.junit.Test
 
 class ChatMemoryTest {
 
-    private fun conversa(n: Int) = (1..n).map { ChatItem.Info("m$it") }.toMutableList()
+    private fun conversa(n: Int): MutableList<ChatItem> =
+        mutableListOf<ChatItem>().apply { for (i in 1..n) add(ChatItem.Info("m$i")) }
 
     @Test
     fun mantemAsUltimasEInformaQuantasSairam() {
