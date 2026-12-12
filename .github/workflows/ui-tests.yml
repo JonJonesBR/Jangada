@@ -59,6 +59,11 @@ jobs:
       # Testes de interface: só telas que não precisam do Linux (no x86_64 ele não instala).
       - name: Rodar os testes no emulador
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        # Os valores entram por env: interpolar no script deixaria aspas ou "$(...)" quebrarem o comando.
+        env:
+          VARIANTE: ${{ inputs.variante || 'ambos' }}
+          CAPTURAS: ${{ inputs.capturas }}
+          CLASSE: ${{ inputs.classe }}
         with:
           api-level: 30
           arch: x86_64
@@ -73,7 +78,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           # Se algum teste falhar, guarda o logcat do emulador (limpo, sem dado de ninguém) e as capturas
           # das telas das falhas (só dados dos agentes falsos) junto do relatório.
-          script: bash scripts/ui-tests-emulador.sh "${{ inputs.variante || 'ambos' }}" "${{ inputs.capturas }}" "${{ inputs.classe }}"
+          script: bash scripts/ui-tests-emulador.sh "$VARIANTE" "$CAPTURAS" "$CLASSE"
       - name: Guardar o relatório
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
