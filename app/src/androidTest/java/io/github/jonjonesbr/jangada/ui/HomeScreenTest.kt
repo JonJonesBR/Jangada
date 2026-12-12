@@ -67,9 +67,11 @@ class HomeScreenTest {
             File(historico, "conversa-anterior.jsonl").writeText(
                 """{"type":"user","message":{"role":"user","content":"Conversa anterior"}}""",
             )
-            ChatUi.tap(R.string.chat_new, FAKE, timeoutMs = 60_000)
+            // Um único botão na Home; "começar conversa nova" é uma linha do painel de pastas.
+            ChatUi.tap(R.string.home_new_job, FAKE, timeoutMs = 60_000)
             ChatUi.waitText(context.getString(R.string.home_job_pick_agent), FAKE)
             ChatUi.waitText(CLAUDE, FAKE).click()
+            ChatUi.waitText(context.getString(R.string.home_start_fresh), FAKE).click()
             ChatUi.waitText(context.getString(R.string.home_job_pick_folder), FAKE)
             ChatUi.waitText(nome, FAKE).click()
             ChatUi.openAnywayIfAsked()
