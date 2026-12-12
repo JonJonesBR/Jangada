@@ -1888,9 +1888,12 @@ class ChatActivity : JangadaActivity() {
                 runCatching { Attachments.restore(linux, name, path, mime) }.getOrNull()
             }
             runOnUiThread {
-                // Se o usuário já anexou algo (ou a tela fechou), não mexe.
-                if (!isDestroyed && pendingAttachments.isEmpty()) {
-                    pendingAttachments += restored
+                // Se o usuário já anexou algo (ou a tela fechou), não mexe; o que faltar é somado.
+                if (isDestroyed) return@runOnUiThread
+                val have = pendingAttachments.mapTo(HashSet()) { it.name }
+                val missing = restored.filter { it.name !in have }
+                if (missing.isNotEmpty()) {
+                    pendingAttachments += missing
                     renderAttachments()
                 }
             }

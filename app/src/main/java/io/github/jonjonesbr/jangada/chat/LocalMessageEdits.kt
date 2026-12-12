@@ -23,21 +23,7 @@ internal class LocalMessageEdits(context: Context) {
     ): List<ChatItem> {
         sources?.clear()
         val edited = read(session) ?: return items
-        val changes = IdentityHashMap<ChatItem, String?>()
-        for ((item, key) in keys.entries(items)) {
-            if (edited.has(key)) changes[item] = if (edited.isNull(key)) null else edited.getString(key)
-        }
-        return items.mapNotNull { item ->
-            if (!changes.containsKey(item)) return@mapNotNull item
-            val text = changes[item] ?: return@mapNotNull null
-            val updated = when (item) {
-                is ChatItem.User -> ChatItem.User(text, item.attachments, item.timestampMs)
-                is ChatItem.Assistant -> ChatItem.Assistant(text, streaming = false, timestampMs = item.timestampMs)
-                else -> item
-            }
-            sources?.put(updated, item)
-            updated
-        }
+        return applyEdits(items, edited, keys, sources)
     }
 
     data class VisibleMessage(val key: String, val text: String, val fromUser: Boolean)
@@ -80,6 +66,34 @@ internal class LocalMessageEdits(context: Context) {
         session?.let { prefs.getString(it, null) }?.let { runCatching { JSONObject(it) }.getOrNull() }
 
     companion object {
+        /**
+         * Aplica as edições (chave → texto ou nulo) sobre [items], preservando anexos e horário.
+         * Função pura: a tela e os testes usam a mesma regra de edição/exclusão.
+         */
+        fun applyEdits(
+            items: List<ChatItem>,
+            edited: JSONObject?,
+            keys: MessageKeys = MessageKeys(),
+            sources: MutableMap<ChatItem, ChatItem>? = null,
+        ): List<ChatItem> {
+            if (edited == null) return items
+            val changes = IdentityHashMap<ChatItem, String?>()
+            for ((item, key) in keys.entries(items)) {
+                if (edited.has(key)) changes[item] = if (edited.isNull(key)) null else edited.getString(key)
+            }
+            return items.mapNotNull { item ->
+                if (!changes.containsKey(item)) return@mapNotNull item
+                val text = changes[item] ?: return@mapNotNull null
+                val updated = when (item) {
+                    is ChatItem.User -> ChatItem.User(text, item.attachments, item.timestampMs)
+                    is ChatItem.Assistant -> ChatItem.Assistant(text, streaming = false, timestampMs = item.timestampMs)
+                    else -> item
+                }
+                sources?.put(updated, item)
+                updated
+            }
+        }
+
         fun sessionKey(agentId: String, sessionId: String): String = "$agentId:$sessionId"
 
         fun textOf(item: ChatItem): String? = when (item) {

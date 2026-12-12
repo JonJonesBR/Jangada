@@ -304,6 +304,22 @@ class HomeActivity : JangadaActivity() {
     private fun renderNotifications() {
         val enabled = (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).areNotificationsEnabled()
         notificationsCard.visibility = if (enabled) View.GONE else View.VISIBLE
+        if (!enabled) askNotificationsOnce()
+    }
+
+    /**
+     * Quem instalou o Linux antes do Android 13, ou tocou em "Agora não", nunca recebeu o pedido.
+     * Pede uma única vez, em linha; depois disso o cartão continua levando aos ajustes.
+     */
+    private fun askNotificationsOnce() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
+        val prefs = getSharedPreferences("notifications", android.content.Context.MODE_PRIVATE)
+        if (prefs.getBoolean("asked", false)) return
+        prefs.edit().putBoolean("asked", true).apply()
+        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
     }
 
     /** Abre os ajustes de notificação do app no Android (com fallback para os detalhes do app). */
@@ -1713,6 +1729,7 @@ class HomeActivity : JangadaActivity() {
         /** Extra do aviso: a tela inicial abre com o pedido de fechar tudo (ver showPendingCloseAll). */
         const val EXTRA_CLOSE_ALL = "close_all"
         private const val TAG = "Jangada"
+        private const val REQUEST_NOTIFICATIONS = 3
         /** Tempo em que versões e tamanhos guardados valem, sem consultar o Debian de novo. */
         private const val PROBE_TTL_MS = 60L * 60 * 1000
         private const val RENDER_GAP_MS = 300L
