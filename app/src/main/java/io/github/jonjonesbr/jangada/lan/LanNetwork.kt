@@ -11,7 +11,23 @@ import java.net.NetworkInterface
  */
 object LanNetwork {
 
+    /** O IP muda pouco; varrer as interfaces a cada redesenho da Home custa caro na thread principal. */
+    @Volatile private var cached: Pair<Long, String?>? = null
+
+    private const val CACHE_MS = 5_000L
+
+    /** A rede mudou (link properties): a próxima leitura descobre o IP de novo. */
+    fun invalidate() {
+        cached = null
+    }
+
     fun findLocalIpv4(context: Context): String? {
+        val now = android.os.SystemClock.elapsedRealtime()
+        cached?.let { (at, ip) -> if (now - at <= CACHE_MS) return ip }
+        return findUncached(context).also { cached = now to it }
+    }
+
+    private fun findUncached(context: Context): String? {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         if (cm != null) {
             val active = cm.activeNetwork

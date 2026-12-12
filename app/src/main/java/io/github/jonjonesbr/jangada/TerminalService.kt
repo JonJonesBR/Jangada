@@ -829,6 +829,8 @@ class TerminalService : Service() {
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
                 val servers = linkProperties.dnsServers.toList()
+                // O IP da LAN pode ter mudado junto com a rede; a Home não pode mostrar o antigo por 5 s.
+                io.github.jonjonesbr.jangada.lan.LanNetwork.invalidate()
                 main.post {
                     pendingDns = servers
                     main.removeCallbacks(applyDns)
@@ -856,7 +858,11 @@ class TerminalService : Service() {
                 File(linux.rootfs, "tmp/.jangada-integration-${System.nanoTime()}").takeIf { it.createNewFile() }
             }.getOrNull()
             if (integration == null) {
-                runCatching { linux.refreshIntegration(trustClaude = false) }.onFailure { Log.w(TAG, "integração", it) }
+                // Sem o arquivo-sinal (pasta /tmp indisponível) a sessão não tem como esperar: refaz a
+                // integração fora da main, em vez de travar a interface no caminho de reserva.
+                thread(name = "jangada-integration") {
+                    runCatching { linux.refreshIntegration(trustClaude = false) }.onFailure { Log.w(TAG, "integração", it) }
+                }
             } else {
                 thread(name = "jangada-integration") {
                     try {

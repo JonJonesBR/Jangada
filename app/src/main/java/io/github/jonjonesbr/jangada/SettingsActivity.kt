@@ -104,20 +104,13 @@ class SettingsActivity : JangadaActivity() {
         )
         val needle = query.trim()
         var shown = 0
-        var group = mutableListOf<View>()
-        fun applyGroup() {
-            if (group.isEmpty()) return
-            val matches = needle.isEmpty() || group.any { viewText(it).contains(needle, ignoreCase = true) }
+        val children = (0 until content.childCount).map { content.getChildAt(it) }
+        val sections = SettingsSearch.sections(children, titles) { (it as? TextView)?.text?.toString() }
+        for (group in sections) {
+            val matches = SettingsSearch.matches(group.map { viewText(it) }, needle)
             for (view in group) view.visibility = if (matches) View.VISIBLE else View.GONE
             if (matches) shown++
-            group = mutableListOf()
         }
-        for (index in 0 until content.childCount) {
-            val child = content.getChildAt(index)
-            if (child is TextView && child.text.toString() in titles) applyGroup()
-            group += child
-        }
-        applyGroup()
         empty.visibility = if (needle.isNotEmpty() && shown == 0) View.VISIBLE else View.GONE
     }
 

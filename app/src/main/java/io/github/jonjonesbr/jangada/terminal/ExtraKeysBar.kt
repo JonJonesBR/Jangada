@@ -15,7 +15,7 @@ import com.termux.view.TerminalView
 import io.github.jonjonesbr.jangada.R
 
 /**
- * Duas fileiras de teclas que faltam no teclado do celular.
+ * Três fileiras de teclas que faltam no teclado do celular (a terceira sai no compacto).
  * Pensadas para os agentes: ESC interrompe, ⇧⇥ troca o modo do Claude Code,
  * "/" abre comandos, "@" cita arquivos, "!" roda comandos do shell,
  * ✎ abre a caixa de texto (com corretor e voz) e ⌨ o teclado do terminal.
@@ -53,28 +53,32 @@ class ExtraKeysBar @JvmOverloads constructor(
         terminalView = view
         removeAllViews()
 
-        val top = newRow()
-        key(top, "ESC", R.string.key_desc_esc) { sendKey(KeyEvent.KEYCODE_ESCAPE) }
-        key(top, "⇧⇥", R.string.key_desc_shift_tab) { sendKey(KeyEvent.KEYCODE_TAB, shift = true) }
-        key(top, "/", R.string.key_desc_slash) { sendText("/") }
-        key(top, "-", R.string.key_desc_hyphen) { sendText("-") }
-        key(top, "↑", R.string.key_desc_up) { sendKey(KeyEvent.KEYCODE_DPAD_UP) }
-        key(top, "@", R.string.key_desc_at) { sendText("@") }
-        key(top, "|", R.string.key_desc_pipe) { sendText("|") }
-        key(top, "✎", R.string.key_desc_compose) { onCompose() }
-        key(top, "⌨", R.string.key_desc_keyboard) { onKeyboard() }
+        // Seis teclas por fileira: em 360 dp cada alvo fica com 60 dp (o mínimo confortável é 48 dp).
+        val first = newRow()
+        key(first, "ESC", R.string.key_desc_esc) { sendKey(KeyEvent.KEYCODE_ESCAPE) }
+        key(first, "⇧⇥", R.string.key_desc_shift_tab) { sendKey(KeyEvent.KEYCODE_TAB, shift = true) }
+        key(first, "/", R.string.key_desc_slash) { sendText("/") }
+        key(first, "@", R.string.key_desc_at) { sendText("@") }
+        key(first, "|", R.string.key_desc_pipe) { sendText("|") }
+        key(first, "✎", R.string.key_desc_compose) { onCompose() }
 
-        val bottom = newRow()
-        bottomRow = bottom
-        ctrlKey = key(bottom, "CTRL", R.string.key_desc_ctrl) { ctrlOn = !ctrlOn; refresh() }
-        altKey = key(bottom, "ALT", R.string.key_desc_alt) { altOn = !altOn; refresh() }
-        key(bottom, "⇥", R.string.key_desc_tab) { sendKey(KeyEvent.KEYCODE_TAB) }
-        key(bottom, "←", R.string.key_desc_left) { sendKey(KeyEvent.KEYCODE_DPAD_LEFT) }
-        key(bottom, "↓", R.string.key_desc_down) { sendKey(KeyEvent.KEYCODE_DPAD_DOWN) }
-        key(bottom, "→", R.string.key_desc_right) { sendKey(KeyEvent.KEYCODE_DPAD_RIGHT) }
-        key(bottom, "!", R.string.key_desc_bang) { sendText("!") }
-        key(bottom, context.getString(R.string.key_paste), R.string.key_paste) { onPaste() }
-        key(bottom, context.getString(R.string.key_link), R.string.key_desc_link) { onOpenLink() }
+        val second = newRow()
+        ctrlKey = key(second, "CTRL", R.string.key_desc_ctrl) { ctrlOn = !ctrlOn; refresh() }
+        altKey = key(second, "ALT", R.string.key_desc_alt) { altOn = !altOn; refresh() }
+        key(second, "⇥", R.string.key_desc_tab) { sendKey(KeyEvent.KEYCODE_TAB) }
+        key(second, "←", R.string.key_desc_left) { sendKey(KeyEvent.KEYCODE_DPAD_LEFT) }
+        key(second, "↓", R.string.key_desc_down) { sendKey(KeyEvent.KEYCODE_DPAD_DOWN) }
+        key(second, "→", R.string.key_desc_right) { sendKey(KeyEvent.KEYCODE_DPAD_RIGHT) }
+
+        // No compacto esta fileira some: ficam os símbolos e as ações menos usadas com o teclado aberto.
+        val third = newRow()
+        bottomRow = third
+        key(third, "↑", R.string.key_desc_up) { sendKey(KeyEvent.KEYCODE_DPAD_UP) }
+        key(third, "-", R.string.key_desc_hyphen) { sendText("-") }
+        key(third, "!", R.string.key_desc_bang) { sendText("!") }
+        key(third, context.getString(R.string.key_paste), R.string.key_paste) { onPaste() }
+        key(third, context.getString(R.string.key_link), R.string.key_desc_link) { onOpenLink() }
+        key(third, "⌨", R.string.key_desc_keyboard) { onKeyboard() }
 
         refresh()
     }

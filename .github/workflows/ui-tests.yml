@@ -1,8 +1,9 @@
 name: Testes no emulador
 
 # Roda sob demanda (botão "Run workflow"), quando chamado pelo build.yml e nas tags v* (o build.yml
-# chama na tag para só publicar com a suíte verde). Leva uns 15 minutos (a instalação do Debian no
-# emulador é a maior parte) (o emulador sobe do zero a cada vez), então não roda em cada push.
+# chama na tag para só publicar com a suíte verde). Uma vez por semana roda uma fumaça em API 34.
+# Leva uns 15 minutos (a instalação do Debian no emulador é a maior parte) (o emulador sobe do zero
+# a cada vez), então não roda em cada push.
 on:
   workflow_call:
     inputs:
@@ -15,6 +16,12 @@ on:
       capturas:
         type: boolean
         default: false
+      api:
+        type: string
+        default: "30"
+  schedule:
+    # Segunda de manhã: piso (API 30, nas tags) e topo (API 34) sem dobrar o tempo de toda release.
+    - cron: '0 6 * * 1'
   workflow_dispatch:
     inputs:
       variante:
@@ -30,6 +37,10 @@ on:
         description: "Só tirar as capturas de tela do README"
         type: boolean
         default: false
+      api:
+        description: "Nível da API do emulador (30 ou 34)"
+        type: string
+        default: "30"
 
 # Sem secrets: testa o APK de depuração num emulador limpo, sem nenhum dado do usuário.
 permissions:
@@ -44,6 +55,9 @@ jobs:
   ui:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env:
+      # No nível do job: o `with` do passo do emulador enxerga este valor.
+      API: ${{ github.event_name == 'schedule' && '34' || inputs.api || '30' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,11 +86,11 @@ jobs:
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         # Os valores entram por env: interpolar no script deixaria aspas ou "$(...)" quebrarem o comando.
         env:
-          VARIANTE: ${{ inputs.variante || 'ambos' }}
+          VARIANTE: ${{ github.event_name == 'schedule' && 'debug' || inputs.variante || 'ambos' }}
           CAPTURAS: ${{ inputs.capturas }}
-          CLASSE: ${{ inputs.classe }}
+          CLASSE: ${{ github.event_name == 'schedule' && 'io.github.jonjonesbr.jangada.ui.HomeScreenTest,io.github.jonjonesbr.jangada.chat.ClaudeChatTest' || inputs.classe }}
         with:
-          api-level: 30
+          api-level: ${{ env.API }}
           arch: x86_64
           target: default
           disable-animations: true

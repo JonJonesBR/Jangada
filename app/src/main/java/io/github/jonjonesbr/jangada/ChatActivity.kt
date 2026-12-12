@@ -99,6 +99,7 @@ import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.ui.ServiceBind
 import io.github.jonjonesbr.jangada.ui.EnterSends
 import io.github.jonjonesbr.jangada.ui.Sheet
+import java.io.File
 import io.github.jonjonesbr.jangada.ui.showBatchSelection
 import java.text.SimpleDateFormat
 import java.util.Collections
@@ -230,6 +231,9 @@ class ChatActivity : JangadaActivity() {
     private var changedFiles: Int? = null
     /** Número da leitura de mudanças mais nova: resultado de uma leitura anterior é descartado. */
     private var changesGeneration = 0
+    /** Última contagem e a "impressão" do índice do git: voltar ao chat não sobe o proot sem mudança. */
+    private data class ChangesCache(val folder: String, val stamp: String, val count: Int?)
+    @Volatile private var changesCache: ChangesCache? = null
     /** O branch e o repositório de origem da pasta já foram lidos (o menu espera por isso). */
     internal var folderInfoRead = false
         private set
@@ -1020,7 +1024,7 @@ class ChatActivity : JangadaActivity() {
         adapter.notifyDataSetChanged()
         announceChanges(chat, items)
         // O turno que acabou pode ter editado arquivos: a contagem do atalho de mudanças é lida de novo.
-        if (changesBusy && !chat.busy) readChanges()
+        if (changesBusy && !chat.busy) readChanges(force = true)
         changesBusy = chat.busy
         // Vazia é o que a tela mostra (só raciocínio, no Normal, não deve deixar a lista em branco).
         val isEmpty = adapter.snapshot.isEmpty()
@@ -1433,17 +1437,29 @@ class ChatActivity : JangadaActivity() {
      * Conta os arquivos alterados da pasta (git status) fora da thread principal. Só a leitura mais
      * nova vale: uma anterior que termina depois é descartada pelo contador de geração.
      */
-    private fun readChanges() {
+    private fun readChanges(force: Boolean = false) {
         val generation = ++changesGeneration
         // Sem branch conhecido a pasta não é repositório git: não há o que contar (e o git nem roda).
         if (folderBranch == null) {
+            changesCache = null
             if (changedFiles != null) {
                 changedFiles = null
                 updateQuickbar()
             }
             return
         }
+        val folder = folder
         thread(name = "chat-changes") {
+            val stamp = changesStamp(folder)
+            val cached = changesCache
+            if (!force && cached != null && cached.folder == folder && cached.stamp == stamp) {
+                runOnUiThread {
+                    if (isDestroyed || isFinishing || generation != changesGeneration) return@runOnUiThread
+                    changedFiles = cached.count
+                    updateQuickbar()
+                }
+                return@thread
+            }
             val result = Git.status(linux, Workspace.path(folder))
             val count = if (result.code != 0) {
                 null
@@ -1454,10 +1470,18 @@ class ChatActivity : JangadaActivity() {
             }
             runOnUiThread {
                 if (isDestroyed || isFinishing || generation != changesGeneration) return@runOnUiThread
+                changesCache = ChangesCache(folder, stamp, count)
                 changedFiles = count
                 updateQuickbar()
             }
         }
+    }
+
+    /** Índice, HEAD e a ponta do branch: se nada disso mudou, o `git status` seria o mesmo. */
+    private fun changesStamp(folder: String): String {
+        val git = File(Workspace.path(folder), ".git")
+        return listOf("index", "HEAD", "packed-refs", "refs/heads/${folderBranch.orEmpty()}")
+            .joinToString("/") { File(git, it).lastModified().toString() }
     }
 
     /** Toque no chip de modelo: no Claude, as linhas Modelo e Esforço; no ACP, as opções que o agente oferece. */
