@@ -570,6 +570,11 @@ class AcpChat(
     internal companion object {
         const val AGY_SKIP_PERMISSIONS = AcpStateMachine.AGY_SKIP_PERMISSIONS
 
+        /** Nome de variável aceito pelo bash; o resto é descartado antes de montar o `export`. */
+        fun validEnvName(name: String): Boolean = ENV_NAME.matches(name)
+
+        private val ENV_NAME = Regex("[A-Za-z_][A-Za-z0-9_]*")
+
         fun launchCommand(command: String, agentId: String, autoApprove: Boolean): String =
             AcpStateMachine.launchCommand(command, agentId, autoApprove)
 
@@ -579,7 +584,10 @@ class AcpChat(
          * (ex.: `loginCommand = "agy acp"` e `args = ["acp", "--login"]`), remove a repetição.
          */
         fun terminalLoginScript(cwd: String, loginCommand: String, option: AuthOption): String {
-            val exports = option.env.entries.joinToString("") { (k, v) -> "export $k=${AgentRecipe.q(v)}; " }
+            // Nome de variável vindo do agente não pode sair da atribuição e virar comando.
+            val exports = option.env.entries
+                .filter { validEnvName(it.key) }
+                .joinToString("") { (k, v) -> "export $k=${AgentRecipe.q(v)}; " }
             val subcommands = loginCommand.trim().split(Regex("\\s+")).drop(1)
             val effectiveArgs = if (
                 subcommands.isNotEmpty() &&

@@ -57,6 +57,19 @@ class AcpLaunchCommandTest {
     }
 
     @Test
+    fun variavelHostilNoLoginNaoViraComando() {
+        val option = AuthOption(
+            "terminal-login", "Terminal", "", AuthOption.Kind.TERMINAL,
+            args = listOf("login"),
+            env = mapOf("A=1; rm -rf /" to "x", "OK_NAME" to "v"),
+        )
+        assertEquals(
+            "cd '/root/projetos/app' && export OK_NAME='v'; cmd 'login'",
+            AcpChat.terminalLoginScript("/root/projetos/app", "cmd", option),
+        )
+    }
+
+    @Test
     fun loginNoTerminalSemArgsNaoDeixaEspacoNoFim() {
         val option = AuthOption("terminal-login", "Terminal", "", AuthOption.Kind.TERMINAL)
         assertEquals(
