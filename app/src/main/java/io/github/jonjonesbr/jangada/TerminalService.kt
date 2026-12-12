@@ -248,25 +248,29 @@ class TerminalService : Service() {
     fun addTerminalTextListener(listener: (String) -> Unit) { terminalTextListeners += listener }
     fun removeTerminalTextListener(listener: (String) -> Unit) { terminalTextListeners -= listener }
 
-    /** Instalação ou atualização de um agente rodando em segundo plano. */
-    class AgentTask(val recipe: AgentRecipe, val updating: Boolean, val uninstalling: Boolean = false) {
-        enum class State { RUNNING, OK, FAILED }
-
-        @Volatile var state = State.RUNNING
+    /** Estado comum de um trabalho em segundo plano (instalação, clone ou cópia): processo, log e cancelamento. */
+    open class BackgroundJob {
         @Volatile var lastLine = ""
-        /** A tela inicial já registrou o resultado desta tarefa. */
-        @Volatile var acknowledged = false
-        /** Processo do instalador em andamento (para cancelar). */
+        /** Processo em andamento (para cancelar). */
         @Volatile var process: Process? = null
-        /** true quando o usuário cancelou; o estado final fica FAILED. */
+        /** true quando o usuário cancelou. */
         @Volatile var cancelled = false
-        /** Thread que roda o instalador (o fechamento espera por ela). */
+        /** Thread que roda o trabalho (o fechamento espera por ela). */
         @Volatile var worker: Thread? = null
         private val log = BackgroundLog()
 
         fun append(line: String) = log.append(line)
 
         fun logText(): String = log.text()
+    }
+
+    /** Instalação ou atualização de um agente rodando em segundo plano. */
+    class AgentTask(val recipe: AgentRecipe, val updating: Boolean, val uninstalling: Boolean = false) : BackgroundJob() {
+        enum class State { RUNNING, OK, FAILED }
+
+        @Volatile var state = State.RUNNING
+        /** A tela inicial já registrou o resultado desta tarefa. */
+        @Volatile var acknowledged = false
     }
 
     /** Log de uma tarefa em segundo plano: guarda as últimas [MAX_LOG] letras, sem crescer sem limite. */
@@ -292,28 +296,16 @@ class TerminalService : Service() {
      * Clone de um repositório para uma pasta nova de ~/projetos, em segundo plano. Com [source], é
      * a cópia de um projeto (Duplicar, ver [runCopy]): mesmo andamento, cancelar e aviso.
      */
-    class CloneTask(val agentId: String, val url: String, val folder: String, val source: String? = null) {
+    class CloneTask(val agentId: String, val url: String, val folder: String, val source: String? = null) : BackgroundJob() {
         enum class State { RUNNING, OK, EXISTS, FAILED }
 
         @Volatile var state = State.RUNNING
-        @Volatile var lastLine = ""
-        /** Processo do git em andamento (para cancelar). */
-        @Volatile var process: Process? = null
-        /** true quando o usuário cancelou; o estado final fica FAILED (OK se o clone já tinha terminado). */
-        @Volatile var cancelled = false
-        /** Thread que roda o clone (o fechamento espera por ela). */
-        @Volatile var worker: Thread? = null
         /** Uma tela mostra o progresso: ao terminar, ela abre o chat (sem aviso). */
         @Volatile var watched = true
         /** O usuário mandou o clone para segundo plano (botão): a tela não volta a mostrar o progresso. */
         @Volatile var sentToBackground = false
         /** O aviso de fim já saiu ou a tela já tratou o resultado. */
         @Volatile var reported = false
-        private val log = BackgroundLog()
-
-        fun append(line: String) = log.append(line)
-
-        fun logText(): String = log.text()
     }
 
     /** Tarefas por id do agente (a mais recente de cada um). */

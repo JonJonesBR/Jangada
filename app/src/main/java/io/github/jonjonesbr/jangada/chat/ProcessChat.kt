@@ -507,6 +507,12 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
     /** Fecha o processo como em [sleep], sem as recusas dele (thread principal). A próxima mensagem o acorda. */
     protected fun putToSleep() {
         asleep = true
+        // Com a conversa enorme, dormir é a hora de soltar as mensagens antigas: o agente mantém o
+        // contexto no arquivo de sessão e a próxima mensagem retoma a mesma conversa.
+        if (items.size > ChatMemory.TRIM_ABOVE) {
+            val removed = ChatMemory.trim(items)
+            if (removed > 0) items.add(0, ChatItem.Info(context.getString(R.string.chat_trimmed)))
+        }
         // Info normal (não é erro): stop() não acrescenta mensagem de saída, pois connection já não é a execução.
         add(ChatItem.Info(context.getString(R.string.chat_asleep)))
         stop()

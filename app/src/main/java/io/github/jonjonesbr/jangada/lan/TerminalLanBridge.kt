@@ -817,19 +817,21 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
     }
 
     override fun terminalScreen(handle: String): JSONObject? {
-        val (title, folder, running, raw) = onMain {
+        // A tela é capturada na main (inclusive criá-la, se preciso); o texto é montado fora dela.
+        // O TerminalBuffer é sincronizado nas escritas do emulador e nesta leitura.
+        val (title, folder, running, screen) = onMain {
             val s = service.session(handle) ?: return@onMain null
             if (s.emulator == null) {
                 s.initializeEmulator(100, 32, 0, 0)
             }
-            val text = s.emulator?.screen?.transcriptTextWithoutJoinedLines.orEmpty()
             Quad(
                 s.title ?: TerminalService.DEFAULT_TITLE,
                 service.sessionFolder[handle].orEmpty(),
                 s.isRunning,
-                text,
+                s.emulator?.screen,
             )
         } ?: return null
+        val raw = screen?.transcriptTextWithoutJoinedLines.orEmpty()
         val lines = raw.split('\n')
         val clipped = if (lines.size > 300) lines.takeLast(300).joinToString("\n") else raw
         return JSONObject()
@@ -840,7 +842,12 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
             .put("text", clipped)
     }
 
-    private data class Quad(val title: String, val folder: String, val running: Boolean, val raw: String)
+    private data class Quad(
+        val title: String,
+        val folder: String,
+        val running: Boolean,
+        val screen: com.termux.terminal.TerminalBuffer?,
+    )
 
     override fun terminalInput(handle: String, data: String): Boolean = onMain {
         val s = service.session(handle) ?: return@onMain false

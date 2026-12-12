@@ -471,6 +471,7 @@
     <string name="memory_low_open">Abrir mesmo assim</string>
     <string name="memory_low_open_desc">Abre sem liberar nada: o Android pode encerrar outro app ou um comando.</string>
     <string name="chat_asleep">💤 O agente foi posto para dormir para liberar memória. Envie uma mensagem para continuar de onde parou.</string>
+    <string name="chat_trimmed">🧹 As mensagens mais antigas saíram da memória para economizar espaço. O agente continua lembrando da conversa.</string>
     <string name="chat_view_detailed">Detalhado</string>
     <string name="chat_view_normal">Normal</string>
     <string name="chat_view_summary">Resumo</string>
