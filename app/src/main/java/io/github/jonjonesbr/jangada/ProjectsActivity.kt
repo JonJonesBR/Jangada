@@ -60,6 +60,7 @@ class ProjectsActivity : JangadaActivity() {
     private lateinit var list: LinearLayout
     private lateinit var empty: TextView
     private lateinit var retry: Button
+    private lateinit var search: EditText
 
     /** Última leitura de ~/projetos. */
     private var listing: List<Workspace.Folder> = emptyList()
@@ -118,6 +119,13 @@ class ProjectsActivity : JangadaActivity() {
             addView(clone, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        search = EditText(this).apply {
+            hint = getString(R.string.projects_search_hint)
+            setSingleLine()
+            setPadding(dp(20), dp(6), dp(20), dp(6))
+            visibility = View.GONE
+            doAfterTextChanged { if (loaded) render() }
+        }
         // Com os botões acima, o texto ganha folga em cima. Mostra o aviso de carregando antes da
         // primeira leitura e, depois dela, a explicação quando não há projeto (render cuida disso).
         empty = label(getString(R.string.projects_empty), 15f, R.color.setup_muted_text, top = 16)
@@ -141,6 +149,7 @@ class ProjectsActivity : JangadaActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(24))
             addView(header)
+            addView(search)
             addView(list)
             addView(empty)
             addView(retry)
@@ -344,6 +353,9 @@ class ProjectsActivity : JangadaActivity() {
     /** Desenha uma linha por projeto (a lista já lida) e a explicação quando não há nenhum. */
     private fun render() {
         list.removeAllViews()
+        val query = search.text?.toString()?.trim().orEmpty()
+        val visible = if (query.isEmpty()) listing else listing.filter { it.name.contains(query, ignoreCase = true) }
+        search.visibility = if (loaded && !loadFailed && listing.isNotEmpty()) View.VISIBLE else View.GONE
         // Antes da primeira leitura, a tela mostra que está lendo; depois, o erro ou a explicação do vazio.
         if (!loaded) {
             empty.setText(R.string.projects_loading)
@@ -354,12 +366,12 @@ class ProjectsActivity : JangadaActivity() {
             empty.visibility = View.VISIBLE
             retry.visibility = View.VISIBLE
         } else {
-            empty.setText(R.string.projects_empty)
-            empty.visibility = if (listing.isEmpty()) View.VISIBLE else View.GONE
+            empty.setText(if (visible.isEmpty() && listing.isNotEmpty()) R.string.projects_search_none else R.string.projects_empty)
+            empty.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
             retry.visibility = View.GONE
         }
         val open = openFolders()
-        listing.forEach { list.addView(row(it, it.name in open)) }
+        visible.forEach { list.addView(row(it, it.name in open)) }
     }
 
     /** Pastas com chat ou terminal aberto (quem sabe é o serviço). */

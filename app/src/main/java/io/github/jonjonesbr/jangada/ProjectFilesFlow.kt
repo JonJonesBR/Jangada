@@ -35,15 +35,21 @@ internal class ProjectFilesFlow(
             askName(R.string.project_files_new_folder, folder) { files.create(folder, it, isDirectory = true) }
         })
         val start = page * PAGE_SIZE
+        sheet.rows(entries.drop(start).take(PAGE_SIZE).map { entry ->
+            Sheet.Row(entry.name, icon = if (entry.directory) "📁" else null) { showEntry(folder, entry) }
+        })
+        // A pasta vazia se explica; antes, só aparecia "Criar arquivo/pasta".
+        if (entries.isEmpty()) {
+            sheet.row(Sheet.Row(activity.getString(R.string.project_files_empty), enabled = false) {})
+        }
+        // Paginação no fim: quem acabou de rolar a página chega ao "Próxima" sem voltar ao topo.
         if (page > 0) {
             sheet.row(Sheet.Row(activity.getString(R.string.project_files_previous_page)) { browse(folder, page - 1) })
         }
         if (start + PAGE_SIZE < entries.size) {
             sheet.row(Sheet.Row(activity.getString(R.string.project_files_next_page)) { browse(folder, page + 1) })
         }
-        sheet.rows(entries.drop(start).take(PAGE_SIZE).map { entry ->
-            Sheet.Row(entry.name, icon = if (entry.directory) "📁" else null) { showEntry(folder, entry) }
-        }).show()
+        sheet.show()
     }
 
     private fun showEntry(folder: List<String>, entry: ProjectFiles.Entry) {

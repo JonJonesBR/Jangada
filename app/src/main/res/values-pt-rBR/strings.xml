@@ -62,7 +62,7 @@
     <string name="home_system_alert_memory">Pouca memória: o Android pode fechar agentes.</string>
     <string name="home_system_alert_storage">Pouco espaço no celular ou sem acesso aos arquivos.</string>
     <string name="home_welcome_title">Bem-vindo ao Jangada</string>
-    <string name="home_welcome_body">Instale um agente abaixo. Cada um usa a sua própria conta ou chave de API. No modo Simples o agente abre no chat; no Pro, no terminal (troque em Configurações).</string>
+    <string name="home_welcome_body">Instale um agente abaixo. Cada um usa a sua própria conta ou chave de API. No modo Simples o agente abre no chat; no Pro, no terminal (troque em Ajustes).</string>
     <string name="home_welcome_title_2">Projetos e cópias isoladas</string>
     <string name="home_welcome_body_2">Seus projetos ficam em ~/projetos. Você pode criar uma pasta nova, clonar do GitHub ou abrir uma cópia isolada (worktree) para dois agentes trabalharem no mesmo repositório sem conflito.</string>
     <string name="home_welcome_title_3">Permissões e acesso pelo PC</string>
@@ -162,13 +162,13 @@
     <string name="storage_ask">Deixe os agentes lerem e salvarem arquivos no celular (Downloads, Documentos…).</string>
     <string name="storage_allow">Permitir acesso</string>
     <string name="storage_ready">Projetos: ~/projetos · Arquivos do celular: ~/celular (Downloads em ~/celular/Download)</string>
-    <string name="storage_denied">Acesso não liberado. Você pode permitir nas configurações do Android, no app Jangada.</string>
+    <string name="storage_denied">Acesso não liberado. Você pode permitir nas Configurações do Android, no app Jangada.</string>
     <string name="storage_open_settings">Abrir ajustes</string>
     <string name="notifications_off_title">Notificações desligadas</string>
     <string name="notifications_off_body">Sem notificações, o app não avisa quando um agente pede permissão, precisa de login ou termina uma resposta.</string>
-    <string name="notifications_off_open">Abrir ajustes de notificação</string>
+    <string name="notifications_off_open">Abrir configurações de notificação</string>
     <string name="notifications_ask_title">Permitir notificações?</string>
-    <string name="notifications_ask_body">Elas mostram o progresso da instalação e avisam quando um agente termina, erra ou precisa de você. Você pode mudar isso depois nos Ajustes do Android.</string>
+    <string name="notifications_ask_body">Elas mostram o progresso da instalação e avisam quando um agente termina, erra ou precisa de você. Você pode mudar isso depois nas Configurações do Android.</string>
     <string name="notifications_ask_allow">Permitir</string>
     <string name="storage_new_sessions">Sessões já abertas só enxergam os arquivos do celular depois de reabertas.</string>
     <string name="storage_space">Celular: %1$s livres de %2$s.</string>
@@ -248,7 +248,7 @@
     <string name="agent_chat">Chat</string>
     <string name="agent_terminal">Terminal</string>
     <string name="agent_talk">Conversar</string>
-    <string name="settings_title">Configurações</string>
+    <string name="settings_title">Ajustes</string>
     <string name="settings_mode">Modo</string>
     <string name="settings_search_hint">Achar um ajuste</string>
     <string name="settings_search_none">Nada encontrado</string>
@@ -261,7 +261,7 @@
     <string name="settings_permissions_ask">Perguntar antes de cada ação (recomendado)</string>
     <string name="settings_permissions_auto">Automático: o agente decide o que é seguro</string>
     <string name="settings_permissions_note">Vale para as próximas conversas. O modo também se troca no chat, pelo chip 🛡.</string>
-    <string name="home_settings">Configurações</string>
+    <string name="home_settings">Ajustes</string>
 
     <string name="chat_model_default">Padrão da conta</string>
     <string name="settings_model">Modelo do Claude no chat</string>
@@ -522,7 +522,7 @@
     <string name="settings_cpu_awake">Manter o processador e o Wi-Fi ativos enquanto agentes e terminais estão trabalhando (os agentes seguem com a tela apagada; gasta mais bateria)</string>
     <string name="settings_battery_title">Economia de bateria (Doze)</string>
     <string name="settings_battery_desc">A economia de bateria do Android pode pausar ou encerrar trabalhos longos com a tela apagada ou quando o Jangada está em segundo plano. Permitir uso sem restrições para o Jangada evita interrupções.</string>
-    <string name="settings_battery_open">Abrir ajustes de bateria</string>
+    <string name="settings_battery_open">Abrir configurações de bateria</string>
     <string name="settings_screen_on">Manter a tela ligada no terminal</string>
     <string name="settings_extra_keys">Mostrar a barra de teclas extras no terminal</string>
     <string name="settings_linux">Linux</string>
@@ -714,7 +714,7 @@
     <string name="theme_dracula">Dracula</string>
     <string name="theme_solarized_dark">Solarized escuro</string>
     <string name="theme_solarized_light">Solarized claro</string>
-    <string name="about_back">‹  Configurações</string>
+    <string name="about_back">‹  Ajustes</string>
     <string name="tab_close">Fechar %1$s</string>
     <string name="login_banner">Já entrou? Toque em Chat no topo para voltar.</string>
     <string name="login_banner_close">Fechar</string>
@@ -1102,6 +1102,7 @@
     <string name="project_files_parent">Pasta acima</string>
     <string name="project_files_previous_page">Página anterior</string>
     <string name="project_files_next_page">Próxima página</string>
+    <string name="project_files_empty">Esta pasta está vazia</string>
     <string name="project_files_new_file">Criar arquivo</string>
     <string name="project_files_new_folder">Criar pasta</string>
     <string name="project_files_open_folder">Abrir pasta</string>
@@ -1121,6 +1122,8 @@
     <string name="projects_open_work">Chat ou terminal aberto</string>
     <string name="projects_loading">Lendo os projetos…</string>
     <string name="projects_empty">Nenhum projeto ainda. Crie um com Novo projeto… acima.</string>
+    <string name="projects_search_hint">Encontrar um projeto</string>
+    <string name="projects_search_none">Nenhum projeto encontrado</string>
     <string name="projects_load_failed">Não consegui ler os projetos.</string>
     <string name="projects_retry">Tentar de novo</string>
     <string name="projects_rename">Renomear…</string>

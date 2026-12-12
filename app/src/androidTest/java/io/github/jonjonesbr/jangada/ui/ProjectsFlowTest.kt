@@ -124,6 +124,51 @@ class ProjectsFlowTest {
         }
     }
 
+    /** Editor: Salvar só liga com mudança e fechar com texto alterado pede confirmação. */
+    @Test
+    fun editorSoSalvaComMudancaEConfirmaODescarte() {
+        ActivityScenario.launch(ProjectsActivity::class.java).use { scenario ->
+            ChatUi.waitText(PROJETO, FAKE).click()
+            ChatUi.tap(R.string.project_files, FAKE)
+            ChatUi.waitText("src", FAKE).click()
+            ChatUi.tap(R.string.project_files_open_folder, FAKE)
+            ChatUi.waitText("a.txt", FAKE).click()
+            ChatUi.tap(R.string.project_files_edit, FAKE)
+
+            val campo = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 30_000)
+            if (campo == null) fail("o editor não abriu.\nNa tela: ${ChatUi.screenTexts()}")
+            assertEquals("codigo", campo!!.text)
+            val salvar = ChatUi.context.getString(R.string.project_files_save)
+            assertFalse(
+                "Salvar estava ligado sem mudança",
+                device.wait(Until.findObject(By.text(salvar)), 10_000)!!.isEnabled,
+            )
+            campo!!.text = "codigo alterado"
+            assertTrue(
+                "Salvar não ligou com a mudança",
+                device.wait(Until.findObject(By.text(salvar).enabled(true)), 10_000) != null,
+            )
+
+            // O teclado pode consumir o primeiro Voltar: fecha o IME antes.
+            scenario.onActivity { activity ->
+                activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                    ?.hideSoftInputFromWindow(activity.window.decorView.windowToken, 0)
+            }
+            device.pressBack()
+            ChatUi.waitText(ChatUi.context.getString(R.string.project_files_discard_title), FAKE)
+            // "Cancelar" do diálogo (button2), não o Cancelar do editor atrás dele.
+            device.wait(Until.findObject(By.res("android", "button2")), 10_000)!!.click()
+            assertTrue(
+                "o editor fechou ao cancelar o descarte",
+                device.wait(Until.hasObject(By.clazz("android.widget.EditText")), 10_000),
+            )
+
+            device.pressBack()
+            ChatUi.tap(R.string.project_files_discard, FAKE)
+            assertEquals("codigo", File(pasta(PROJETO), "src/a.txt").readText())
+        }
+    }
+
     /** Pasta de ~/projetos ilegível: a tela diz que não conseguiu ler, em vez de parecer vazia. */
     @Test
     fun falhaAoLerAProjetosMostraErroEPermiteTentarDeNovo() {

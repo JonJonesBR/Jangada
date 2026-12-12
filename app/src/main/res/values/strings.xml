@@ -1106,6 +1106,7 @@
     <string name="project_files_parent">Parent folder</string>
     <string name="project_files_previous_page">Previous page</string>
     <string name="project_files_next_page">Next page</string>
+    <string name="project_files_empty">This folder is empty</string>
     <string name="project_files_new_file">Create file</string>
     <string name="project_files_new_folder">Create folder</string>
     <string name="project_files_open_folder">Open folder</string>
@@ -1125,6 +1126,8 @@
     <string name="projects_open_work">Chat or terminal open</string>
     <string name="projects_loading">Reading projects…</string>
     <string name="projects_empty">No projects yet. Create one with New project… above.</string>
+    <string name="projects_search_hint">Find a project</string>
+    <string name="projects_search_none">No project found</string>
     <string name="projects_load_failed">Could not read the projects folder.</string>
     <string name="projects_retry">Try again</string>
     <string name="projects_rename">Rename…</string>
