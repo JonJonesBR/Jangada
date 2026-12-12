@@ -81,7 +81,13 @@ class ProjectsFlowTest {
     }
 
     private fun digitar(texto: String) {
-        val campo = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 30_000)
+        // A tela de Projetos tem um campo de busca atrás do diálogo: prefira o campo com foco e,
+        // sem foco, o último da hierarquia (o do diálogo é criado depois).
+        if (!device.wait(Until.hasObject(By.clazz("android.widget.EditText")), 30_000)) {
+            fail("o campo de texto não apareceu.\nNa tela: ${ChatUi.screenTexts()}")
+        }
+        val campos = device.findObjects(By.clazz("android.widget.EditText"))
+        val campo = campos.lastOrNull { runCatching { it.isFocused }.getOrDefault(false) } ?: campos.lastOrNull()
         if (campo == null) fail("o campo de texto não apareceu.\nNa tela: ${ChatUi.screenTexts()}")
         campo!!.text = texto
     }

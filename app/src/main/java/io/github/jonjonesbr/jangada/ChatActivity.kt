@@ -239,6 +239,8 @@ class ChatActivity : JangadaActivity() {
     private var compactLayout = false
     /** Pedido de permissão que a faixa fixa mostra agora (o primeiro pendente); null = faixa escondida. */
     private var barPermission: ChatItem.Permission? = null
+    /** Posição do cartão do [barPermission] na última montagem do snapshot (-1 se não está na tela). */
+    private var permissionCardIndex = -1
     internal var engine: AgentChat? = null
         private set
     private val enterSends = EnterSends(enabled = { settings.enterSends }, onSend = { send() })
@@ -373,7 +375,7 @@ class ChatActivity : JangadaActivity() {
             override fun onScrollStateChanged(view: AbsListView, scrollState: Int) = Unit
             override fun onScroll(view: AbsListView, firstVisibleItem: Int, visibleItemCount: Int, totalItemCount: Int) {
                 updateJumpButton()
-                barPermission?.let { permissionBar.visibility = if (permissionCardVisible(it)) View.GONE else View.VISIBLE }
+                barPermission?.let { permissionBar.visibility = if (permissionCardVisible(permissionCardIndex)) View.GONE else View.VISIBLE }
             }
         })
         // Tocar na faixa com tarefas em segundo plano abre o painel para pará-las (isClickable em updateStatus).
@@ -950,14 +952,14 @@ class ChatActivity : JangadaActivity() {
      * chegou em segundo plano ou já estava na conversa ao ligar a tela conta como visto, sem anúncio.
      * Parar, erro e login não contam como resposta pronta. Vários pedidos de uma vez: só o primeiro.
      */
-    private fun announceChanges(chat: AgentChat) {
+    private fun announceChanges(chat: AgentChat, items: List<ChatItem> = chat.items.toList()) {
         val plan = planAnnouncements(
             lastBusy = lastBusy,
             busy = chat.busy,
             primed = primed,
             resumed = resumed,
             turnSilenced = chat.turnSilenced,
-            items = chat.items.toList(),
+            items = items,
             seenPermissions = seenPermissions,
             seenErrors = seenErrors,
         )
@@ -1011,10 +1013,12 @@ class ChatActivity : JangadaActivity() {
         adapter.chatScale = settings.chatTextScale
         // A lista mostra uma cópia; assim ela nunca vê a conversa mudar
         // "por baixo" entre um redesenho e outro (o que derrubava o app).
-        val visible = messageEdits.apply(messageSession(), chat.items.toList(), messageSources)
+        // A mesma cópia alimenta os avisos e as faixas, em vez de copiar a lista quatro vezes por atualização.
+        val items = chat.items.toList()
+        val visible = messageEdits.apply(messageSession(), items, messageSources)
         adapter.snapshot = ArrayList(ChatView.arrange(visible, mode))
         adapter.notifyDataSetChanged()
-        announceChanges(chat)
+        announceChanges(chat, items)
         // O turno que acabou pode ter editado arquivos: a contagem do atalho de mudanças é lida de novo.
         if (changesBusy && !chat.busy) readChanges()
         changesBusy = chat.busy
@@ -1023,10 +1027,10 @@ class ChatActivity : JangadaActivity() {
         empty.visibility = if (isEmpty) View.VISIBLE else View.GONE
         listFrame.visibility = if (isEmpty) View.GONE else View.VISIBLE
         list.post { updateJumpButton() }
-        updateStatus(chat)
+        updateStatus(chat, items)
         continueChip.visibility = if (chat.interrupted && !chat.busy) View.VISIBLE else View.GONE
-        updatePermissionBar(chat)
-        updateQuickbar()
+        updatePermissionBar(chat, items)
+        updateQuickbar(chat, items)
         // Comandos que o agente acabou de anunciar também podem entrar na sugestão.
         updateCommandSuggestions()
         showRequestedHistory()
@@ -1141,13 +1145,13 @@ class ChatActivity : JangadaActivity() {
      * O relógio gira só quando o agente trabalha de fato, e Parar some quando ele sumiu.
      * No modo compacto (ver [applyCompact]) a faixa tem uma linha só: as partes vão separadas por " · ".
      */
-    private fun updateStatus(chat: AgentChat) {
+    private fun updateStatus(chat: AgentChat, items: List<ChatItem> = chat.items.toList()) {
         val background = chat.background
         val children = chat.childAgents
         val runningChildren = children?.running ?: 0
         val watching = chat.watching && chat.running
         val state = AgentStatus.of(
-            items = chat.items.toList(),
+            items = items,
             busy = chat.busy,
             reloading = chat.reloading,
             running = chat.running,
@@ -1259,12 +1263,13 @@ class ChatActivity : JangadaActivity() {
      * Faixa fixa com o primeiro pedido de permissão pendente (o cartão completo continua na conversa
      * e é o único lugar com Permitir/Recusar). Some quando não há pedido.
      */
-    private fun updatePermissionBar(chat: AgentChat) {
-        // Cópia da lista: ela muda na thread principal enquanto se percorre.
-        val pending = chat.items.toList().filterIsInstance<ChatItem.Permission>().filter { it.chosen == null }
+    private fun updatePermissionBar(chat: AgentChat, items: List<ChatItem> = chat.items.toList()) {
+        // A lista de itens já veio copiada: percorrer não depende da conversa mudar.
+        val pending = items.filterIsInstance<ChatItem.Permission>().filter { it.chosen == null }
         val first = pending.firstOrNull()
         barPermission = first
-        permissionBar.visibility = if (first == null || permissionCardVisible(first)) View.GONE else View.VISIBLE
+        permissionCardIndex = first?.let { item -> adapter.snapshot.indexOfFirst { it === item } } ?: -1
+        permissionBar.visibility = if (first == null || permissionCardVisible(permissionCardIndex)) View.GONE else View.VISIBLE
         if (first == null) return
         permissionTitle.text = getString(R.string.chat_permission_bar_count, 1, pending.size)
         // Tela baixa: sem a linha do título, e o comando em até duas linhas (a faixa não empurra a conversa para fora).
@@ -1275,8 +1280,7 @@ class ChatActivity : JangadaActivity() {
     }
 
     /** O cartão do pedido está inteiro na tela: a faixa seria só repetição. */
-    private fun permissionCardVisible(item: ChatItem.Permission): Boolean {
-        val index = adapter.snapshot.indexOfFirst { it === item }
+    private fun permissionCardVisible(index: Int): Boolean {
         if (index < 0) return false
         val child = list.getChildAt(index - list.firstVisiblePosition) ?: return false
         return child.top >= 0 && child.bottom <= list.height
@@ -1306,8 +1310,9 @@ class ChatActivity : JangadaActivity() {
      * views são criadas no layout; aqui só mudam texto, descrição e visibilidade (sem recriar nada
      * a cada redesenho). No compacto (teclado aberto) só o modo de permissão e os limites ficam na barra.
      */
-    private fun updateQuickbar() {
-        val chat = engine ?: return
+    private fun updateQuickbar(chat: AgentChat? = null, items: List<ChatItem>? = null) {
+        val chat = chat ?: engine ?: return
+        val items = items ?: chat.items.toList()
         val branch = folderBranch
 
         // Pasta (e branch): a raiz mostra ~/projetos.
@@ -1349,7 +1354,7 @@ class ChatActivity : JangadaActivity() {
         val modeId = chat.currentMode
         val modeName = modeId?.let { id -> ModeText.label(this, id, chat.modeChoices.firstOrNull { it.first == id }?.second.orEmpty()) }
         val approveAll = chat.autoApprove
-        val askedPermission = chat.items.any { it is ChatItem.Permission }
+        val askedPermission = items.any { it is ChatItem.Permission }
         val showMode = modeName != null || approveAll || askedPermission
         chipMode.visibility = if (showMode) View.VISIBLE else View.GONE
         if (showMode) {

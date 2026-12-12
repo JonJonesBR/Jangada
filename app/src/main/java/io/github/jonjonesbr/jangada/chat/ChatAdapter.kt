@@ -607,6 +607,7 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
      * uma vez por segundo): nada de redesenhar a lista por causa do tempo.
      */
     fun refreshChildTimes() {
+        if (stateViews.isEmpty()) return
         val items = activity.engine?.items?.toList().orEmpty()
         for ((card, view) in stateViews) {
             // A view pode ter sido reaproveitada para outro cartão (o tag diz de quem ela é).

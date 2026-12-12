@@ -66,6 +66,8 @@ class MainActivity : ComponentActivity() {
     private var typingRunnable: Runnable? = null
     private var enterSends = EnterSends(enabled = { appSettings.enterSends }, onSend = { sendCompose() })
     private val appSettings by lazy { AppSettings(this) }
+    /** Último tema aplicado: voltar à tela não repinta tudo se nada mudou. */
+    private var appliedTerminalTheme: String? = null
     private val agents by lazy { io.github.jonjonesbr.jangada.agents.AgentCatalog.load(this) }
 
     private var service: TerminalService? = null
@@ -266,7 +268,11 @@ class MainActivity : ComponentActivity() {
     /** Cores do terminal escolhidas nas configurações (vale para todas as abas). */
     private fun applyTerminalTheme() {
         if (!::terminalView.isInitialized) return
-        TerminalThemes.apply(appSettings.terminalTheme)
+        val theme = appSettings.terminalTheme
+        // Voltar à tela com o mesmo tema não pode repintar todas as abas nem descartar a paleta.
+        if (appliedTerminalTheme == theme) return
+        appliedTerminalTheme = theme
+        TerminalThemes.apply(theme)
         service?.sessions?.forEach { it.emulator?.mColors?.reset() }
         session?.emulator?.mColors?.reset()
         terminalView.invalidate()

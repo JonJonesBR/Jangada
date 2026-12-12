@@ -152,9 +152,12 @@ class MemoryWatch(private val service: TerminalService) {
 
     /** Agenda uma conferência, se há agente rodando e nenhuma está agendada ou em andamento. */
     fun ensureRunning() {
-        // Sem agente rodando, o aviso de pouca memória não aponta mais nada: some.
+        // Sem agente rodando, o aviso de pouca memória não aponta mais nada: some, e o último
+        // relatório não pode continuar segurando na memória um chat que já foi fechado.
         if (!anyRunning()) {
             clearNotice()
+            lastUsage = emptyMap()
+            lastUsageAt = null
             return
         }
         if (scheduled || reading) return
@@ -271,6 +274,8 @@ class MemoryWatch(private val service: TerminalService) {
         scheduled = false
         if (!anyRunning()) {
             clearNotice()
+            lastUsage = emptyMap()
+            lastUsageAt = null
             return
         }
         val info = memoryInfo()
