@@ -43,6 +43,11 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
     private fun dp(value: Int) = activity.dp(value)
 
     var snapshot: List<ChatItem> = emptyList()
+        set(value) {
+            field = value
+            // Linhas de estado de uma leitura antiga não servem mais (e o mapa prenderia os cartões).
+            stateViews.clear()
+        }
     /** Modo de visualização da tela (AppSettings.chatView), lido uma vez por redesenho. */
     var viewMode = AppSettings.VIEW_NORMAL
     /** Escala do texto da conversa (AppSettings.chatTextScale), lida uma vez por redesenho. */
@@ -56,8 +61,12 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
     /** Respostas já separadas em partes e formatadas, por item (cache do adaptador). */
     private val answers = WeakHashMap<ChatItem.Assistant, ChatRender.Rendered>()
 
-    /** Linha de estado de cada cartão de subagente montado (para o tempo andar sem redesenhar). */
-    private val stateViews = WeakHashMap<ChatItem.Child, TextView>()
+    /**
+     * Linha de estado de cada cartão de subagente montado (para o tempo andar sem redesenhar).
+     * Vale só para a leitura atual: o [snapshot] limpa o mapa, então cartões antigos não ficam presos
+     * (o valor guarda o próprio item em `tag`, e um WeakHashMap não coletaria a entrada).
+     */
+    private val stateViews = HashMap<ChatItem.Child, TextView>()
 
     /** Um tipo de linha para cada tipo de item (o Android reaproveita só dentro do mesmo tipo). */
     override fun getViewTypeCount() = 11
