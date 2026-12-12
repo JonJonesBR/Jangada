@@ -247,6 +247,8 @@
     <string name="agent_talk">Talk</string>
     <string name="settings_title">Settings</string>
     <string name="settings_mode">Mode</string>
+    <string name="settings_search_hint">Find a setting</string>
+    <string name="settings_search_none">Nothing found</string>
     <string name="settings_mode_simple">Simple — agents open as a chat when possible, with the text box on</string>
     <string name="settings_mode_pro">Pro — agents open in the terminal first</string>
     <string name="settings_remember_approve_all">Remember \"Approve all\" between chats</string>

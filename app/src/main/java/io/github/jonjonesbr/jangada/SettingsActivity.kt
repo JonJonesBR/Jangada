@@ -4,8 +4,12 @@ import android.app.ActivityManager
 import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.RadioGroup
 import android.widget.Switch
 import android.widget.TextView
@@ -38,11 +42,98 @@ import kotlin.concurrent.thread
 /** Configurações: modo Simples/Pro, Enter envia e permissões do chat. */
 class SettingsActivity : JangadaActivity() {
 
+    /**
+     * Busca nos ajustes: um campo fixo no topo esconde as seções que não contêm o texto (o título,
+     * as opções e os botões contam). Cada seção vai de um título HomeSection até o próximo.
+     */
+    private fun setupSearch() {
+        val root = findViewById<LinearLayout>(R.id.settings_root)
+        val content = findViewById<LinearLayout>(R.id.settings_content)
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        val search = EditText(this).apply {
+            hint = getString(R.string.settings_search_hint)
+            setSingleLine()
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        val empty = TextView(this).apply {
+            setText(R.string.settings_search_none)
+            setTextColor(getColor(R.color.setup_muted_text))
+            textSize = 14f
+            setPadding(dp(20), 0, dp(20), dp(8))
+            visibility = View.GONE
+        }
+        root.addView(
+            search,
+            1,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { setMargins(dp(20), dp(8), dp(20), 0) },
+        )
+        root.addView(
+            empty,
+            2,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT),
+        )
+        search.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) = filterSections(content, s?.toString().orEmpty(), empty)
+        })
+    }
+
+    private fun filterSections(content: LinearLayout, query: String, empty: TextView) {
+        val titles = setOf(
+            getString(R.string.settings_mode),
+            getString(R.string.settings_appearance),
+            getString(R.string.settings_chat),
+            getString(R.string.settings_model),
+            getString(R.string.settings_effort),
+            getString(R.string.settings_agent_defaults),
+            getString(R.string.settings_memory),
+            getString(R.string.settings_sleep_after),
+            getString(R.string.auto_compact_title),
+            getString(R.string.code_mode_title),
+            getString(R.string.conciseness_title),
+            getString(R.string.settings_opencode_economy),
+            getString(R.string.settings_agy_economy),
+            getString(R.string.settings_advanced),
+            getString(R.string.settings_linux),
+            getString(R.string.settings_backup),
+        )
+        val needle = query.trim()
+        var shown = 0
+        var group = mutableListOf<View>()
+        fun applyGroup() {
+            if (group.isEmpty()) return
+            val matches = needle.isEmpty() || group.any { viewText(it).contains(needle, ignoreCase = true) }
+            for (view in group) view.visibility = if (matches) View.VISIBLE else View.GONE
+            if (matches) shown++
+            group = mutableListOf()
+        }
+        for (index in 0 until content.childCount) {
+            val child = content.getChildAt(index)
+            if (child is TextView && child.text.toString() in titles) applyGroup()
+            group += child
+        }
+        applyGroup()
+        empty.visibility = if (needle.isNotEmpty() && shown == 0) View.VISIBLE else View.GONE
+    }
+
+    /** Todo texto visível de um controle (inclusive as opções de um RadioGroup). */
+    private fun viewText(view: View): String = when (view) {
+        is TextView -> view.text?.toString().orEmpty()
+        is android.view.ViewGroup -> (0 until view.childCount).joinToString(" ") { viewText(view.getChildAt(it)) }
+        else -> ""
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // A escolha do backup sobrevive se o Android recriar a tela enquanto o seletor de arquivos está aberto.
         backupEverything = savedInstanceState?.getBoolean(STATE_BACKUP_EVERYTHING) ?: false
         setContentView(R.layout.activity_settings)
+        setupSearch()
         val settings = AppSettings(this)
 
         findViewById<View>(R.id.settings_back).setOnClickListener { finish() }

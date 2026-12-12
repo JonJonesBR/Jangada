@@ -245,6 +245,8 @@
     <string name="agent_talk">Conversar</string>
     <string name="settings_title">Configurações</string>
     <string name="settings_mode">Modo</string>
+    <string name="settings_search_hint">Achar um ajuste</string>
+    <string name="settings_search_none">Nada encontrado</string>
     <string name="settings_mode_simple">Simples — os agentes abrem como chat quando possível, com a caixa de texto ligada</string>
     <string name="settings_mode_pro">Pro — os agentes abrem primeiro no terminal</string>
     <string name="settings_remember_approve_all">Lembrar o \"Aprovar tudo\" entre chats</string>
