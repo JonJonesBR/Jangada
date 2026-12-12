@@ -103,9 +103,13 @@ class LinuxEnv(context: Context) {
      * desde a última cópia. Abrir o terminal não copia tudo de novo.
      */
     fun installBootstrapIfChanged() {
-        val installed = appInstalledAt()
-        if (installed.isNotEmpty() && proot.exists() && runCatching { bootstrapStamp.readText() }.getOrNull() == installed) return
-        installBootstrap()
+        // Duas telas podem pedir a cópia ao mesmo tempo (ex.: reabrir o terminal durante a cópia):
+        // uma espera a outra e, ao entrar, já encontra a marca desta versão.
+        synchronized(bootstrapLock) {
+            val installed = appInstalledAt()
+            if (installed.isNotEmpty() && proot.exists() && runCatching { bootstrapStamp.readText() }.getOrNull() == installed) return
+            installBootstrap()
+        }
     }
 
     /** Quando esta versão do app foi instalada (muda a cada atualização, até nos builds de teste). */
@@ -614,6 +618,9 @@ class LinuxEnv(context: Context) {
 
     companion object {
         private const val TAG = "LinuxEnv"
+
+        /** Garante uma cópia do bootstrap por vez no processo (ver [installBootstrapIfChanged]). */
+        private val bootstrapLock = Any()
 
         /** Chaves de `projects[pasta]` que um trabalho novo herda da pasta de origem (ver [inheritProject]). */
         private val INHERITED_PROJECT_KEYS = listOf(

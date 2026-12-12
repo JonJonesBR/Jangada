@@ -37,6 +37,7 @@ import io.github.jonjonesbr.jangada.terminal.Links
 import io.github.jonjonesbr.jangada.terminal.TerminalFonts
 import io.github.jonjonesbr.jangada.terminal.TerminalThemes
 import io.github.jonjonesbr.jangada.ui.ServiceBind
+import kotlin.concurrent.thread
 
 /**
  * A tela do terminal. As sessões moram no [TerminalService], então
@@ -67,6 +68,10 @@ class MainActivity : ComponentActivity() {
     private val agents by lazy { io.github.jonjonesbr.jangada.agents.AgentCatalog.load(this) }
 
     private var service: TerminalService? = null
+    /** A cópia do proot e das libs desta versão já terminou (roda fora da thread principal). */
+    @Volatile private var bootstrapDone = false
+    /** Serviço que esperava a cópia do bootstrap para abrir a sessão (só a thread principal mexe). */
+    private var bootstrapService: TerminalService? = null
     /** Há uma busca de conversa em andamento para trocar a sessão pelo chat (ver switchToChat). */
     private var switchingToChat = false
     private var terminalTypeface: Typeface = Typeface.MONOSPACE
@@ -86,7 +91,21 @@ class MainActivity : ComponentActivity() {
             return
         }
         // Atualiza o proot que veio com esta versão do app (só depois de instalar ou atualizar).
-        if (linux.isReady) runCatching { linux.installBootstrapIfChanged() }
+        // A cópia fica fora da thread principal; a sessão abre quando ela termina (ver handleIntent).
+        if (linux.isReady) {
+            thread(name = "jangada-bootstrap") {
+                runCatching { linux.installBootstrapIfChanged() }
+                runOnUiThread {
+                    bootstrapDone = true
+                    val pending = bootstrapService
+                    bootstrapService = null
+                    // A tela pode ter saído enquanto a cópia rodava: a próxima ligação abre a sessão.
+                    if (pending != null && service === pending && !isDestroyed && !isFinishing) handleIntent(pending)
+                }
+            }
+        } else {
+            bootstrapDone = true
+        }
 
         setContentView(R.layout.activity_main)
         terminalView = findViewById(R.id.terminal_view)
@@ -301,6 +320,11 @@ class MainActivity : ComponentActivity() {
 
     /** Decide qual sessão mostrar a partir do pedido que abriu a tela. */
     private fun handleIntent(svc: TerminalService) {
+        // A cópia do proot ainda não terminou: a sessão espera (a thread do bootstrap chama de novo).
+        if (!bootstrapDone) {
+            bootstrapService = svc
+            return
+        }
         val intent = intent
         val script = intent.getStringExtra(EXTRA_SCRIPT)
         val handle = intent.getStringExtra(EXTRA_SESSION)
