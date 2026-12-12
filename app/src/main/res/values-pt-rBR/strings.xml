@@ -819,6 +819,14 @@
     <string name="changes_ask_agent">Pedir ao agente para fazer o commit</string>
     <string name="changes_ask_agent_prompt">Revise as mudanças com git status e git diff, escreva uma mensagem de commit clara e faça o commit.</string>
     <string name="changes_diff_empty">Sem diferenças de texto</string>
+    <string name="changes_diff_copy">Copiar diff</string>
+    <string name="changes_discard">Descartar</string>
+    <string name="changes_discard_title">Descartar as mudanças de %1$s?</string>
+    <string name="changes_discard_message">O arquivo volta ao último commit. Não dá para desfazer.</string>
+    <string name="changes_discarded">Mudanças descartadas</string>
+    <string name="changes_discard_failed">Não consegui descartar as mudanças.</string>
+    <string name="changes_discard_no_head">Ainda não há commit para voltar.</string>
+    <string name="changes_discard_rename">Renomeações são desfeitas pelo terminal.</string>
     <string name="changes_diff_cut">… o resto não aparece aqui</string>
     <string name="changes_list_cut">lista cortada</string>
     <!-- Repositório remoto (origin) na tela de Mudanças -->

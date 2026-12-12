@@ -821,6 +821,14 @@
     <string name="changes_ask_agent">Ask the agent to commit</string>
     <string name="changes_ask_agent_prompt">Review the changes with git status and git diff, write a clear commit message and commit them.</string>
     <string name="changes_diff_empty">No text differences</string>
+    <string name="changes_diff_copy">Copy diff</string>
+    <string name="changes_discard">Discard</string>
+    <string name="changes_discard_title">Discard changes in %1$s?</string>
+    <string name="changes_discard_message">The file goes back to the last commit. This cannot be undone.</string>
+    <string name="changes_discarded">Changes discarded</string>
+    <string name="changes_discard_failed">Could not discard the changes.</string>
+    <string name="changes_discard_no_head">There is no commit yet to go back to.</string>
+    <string name="changes_discard_rename">Renames are undone in the terminal.</string>
     <string name="changes_diff_cut">… the rest is not shown here</string>
     <string name="changes_list_cut">list cut short</string>
     <!-- Repositório remoto (origin) na tela de Mudanças -->

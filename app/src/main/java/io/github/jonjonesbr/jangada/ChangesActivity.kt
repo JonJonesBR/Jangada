@@ -817,7 +817,7 @@ class ChangesActivity : JangadaActivity() {
             if (isDestroyed || isFinishing) return@runOnUiThread
             if (Git.diffFailed(result.code, noIndex, result.output)) {
                 showText(R.string.git_failed_title, result.shown.ifBlank { getString(R.string.git_failed_title) })
-            } else showDiffDialog(change.path, result.output, result.cut)
+            } else showDiffDialog(change, result.output, result.cut)
         }
     }
 
@@ -849,8 +849,9 @@ class ChangesActivity : JangadaActivity() {
         }
     }
 
-    /** O diff numa caixa selecionável e rolável, com cor por tipo de linha; corta em [MAX_DIFF_LINES]. */
-    private fun showDiffDialog(path: String, output: String, cut: Boolean) {
+    /** O diff num painel de tela cheia, com copiar e descartar as mudanças do arquivo. */
+    private fun showDiffDialog(change: Git.Change, output: String, cut: Boolean) {
+        val path = change.path
         val lines = output.lines().dropLastWhile { it.isEmpty() }
         val spanned = SpannableStringBuilder()
         for (line in lines.take(MAX_DIFF_LINES)) {
@@ -870,13 +871,98 @@ class ChangesActivity : JangadaActivity() {
             // Linhas longas rolam para o lado, sem quebrar o código.
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        AlertDialog.Builder(this)
-            .setTitle(path)
-            .setView(ScrollView(this).apply {
+        val density = resources.displayMetrics.density
+        fun button(text: Int, color: Int) = Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+            setText(text)
+            isAllCaps = false
+            textSize = 14f
+            minHeight = (48 * density).toInt()
+            setTextColor(getColor(color))
+        }
+        val copy = button(R.string.changes_diff_copy, R.color.accent_text)
+        val discard = button(R.string.changes_discard, R.color.setup_error_text)
+        val close = button(android.R.string.ok, R.color.setup_muted_text)
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding((16 * density).toInt(), (8 * density).toInt(), (16 * density).toInt(), (8 * density).toInt())
+            addView(copy, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(discard, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(close, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        val sheet = Sheet(this)
+            .title(path)
+            .scrollingContent(ScrollView(this).apply {
                 addView(HorizontalScrollView(this@ChangesActivity).apply { addView(view) })
             })
-            .setPositiveButton(android.R.string.ok, null)
+            .footer(footer)
+            .fillScreen()
             .show()
+        copy.setOnClickListener { copyDiff(spanned.toString()) }
+        close.setOnClickListener { sheet?.dismiss() }
+        discard.setOnClickListener { confirmDiscard(change) { sheet?.dismiss() } }
+    }
+
+    private fun copyDiff(text: String) {
+        val copied = runCatching {
+            getSystemService(android.content.ClipboardManager::class.java)
+                ?.setPrimaryClip(android.content.ClipData.newPlainText(getString(R.string.changes_diff_copy), text))
+        }.isSuccess
+        Toast.makeText(this, if (copied) R.string.chat_copied else R.string.chat_copy_failed, Toast.LENGTH_SHORT).show()
+    }
+
+    /** Descartar é destrutivo: confirma antes e só então roda o git fora da thread principal. */
+    private fun confirmDiscard(change: Git.Change, close: () -> Unit) {
+        if (change.from != null || 'R' in change.code || 'C' in change.code) {
+            Toast.makeText(this, R.string.changes_discard_rename, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (change.code != "??" && !change.code.startsWith("A") && !hasHead) {
+            Toast.makeText(this, R.string.changes_discard_no_head, Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.changes_discard_title, change.path))
+            .setMessage(R.string.changes_discard_message)
+            .setPositiveButton(R.string.changes_discard) { _, _ -> discard(change, close) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun discard(change: Git.Change, close: () -> Unit) {
+        val path = change.path
+        thread(name = "changes-discard") {
+            val result = if (change.code == "??") {
+                deleteWorktreeFile(path)
+            } else if (change.code.startsWith("A")) {
+                val removed = Git.run(linux, cwd, "--literal-pathspecs", "rm", "-f", "--cached", "--", path)
+                if (removed.code == 0) deleteWorktreeFile(path) else removed
+            } else {
+                Git.run(linux, cwd, "--literal-pathspecs", "restore", "--source=HEAD", "--staged", "--worktree", "--", path)
+            }
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                if (result.code == 0) {
+                    close()
+                    Toast.makeText(this, R.string.changes_discarded, Toast.LENGTH_SHORT).show()
+                    load()
+                } else {
+                    showText(R.string.git_failed_title, result.shown.ifBlank { getString(R.string.changes_discard_failed) })
+                }
+            }
+        }
+    }
+
+    /** Apaga um arquivo (ou link) sem sair da pasta do projeto, sem seguir links. */
+    private fun deleteWorktreeFile(path: String): Git.Result {
+        val root = File(cwd).canonicalFile
+        val file = File(root, path)
+        val parent = file.parentFile?.canonicalFile
+        if (parent == null || (parent.path != root.path && !parent.path.startsWith(root.path + File.separator))) {
+            return Git.Result(1, getString(R.string.changes_discard_failed))
+        }
+        val ok = runCatching { Fs.deleteTree(file.toPath()) }.isSuccess
+        return Git.Result(if (ok) 0 else 1, if (ok) "" else getString(R.string.changes_discard_failed))
     }
 
     /** Cor de uma linha do diff. Os cabeçalhos "+++" e "---" ficam cinza, como o resto. */
