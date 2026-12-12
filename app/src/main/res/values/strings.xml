@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name" translatable="false">Jangada</string>
     <string name="key_paste">Paste</string>
+    <string name="terminal_nothing_to_paste">Nothing to paste</string>
     <string name="key_link" translatable="false">🔗</string>
     <string name="no_link_found">No link on screen</string>
     <string name="cannot_open_link">No app can open this link</string>

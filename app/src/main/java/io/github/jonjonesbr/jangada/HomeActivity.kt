@@ -1535,15 +1535,19 @@ class HomeActivity : JangadaActivity() {
 
     /** Um chip do filtro: o escolhido fica em negrito; toque troca o filtro e redesenha. */
     private fun addFilterChip(label: String, value: JobFilter) {
+        val active = jobFilter == value
         val chip = TextView(this).apply {
             text = label
             textSize = 14f
             setTextColor(getColor(R.color.accent_text))
-            typeface = if (jobFilter == value) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            typeface = if (active) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             gravity = Gravity.CENTER
             minHeight = dp(48)
             setPadding(dp(16), 0, dp(16), 0)
             setBackgroundResource(R.drawable.card_bg)
+            // O leitor de tela precisa saber qual filtro está escolhido (o negrito não conta).
+            isSelected = active
+            contentDescription = if (active) "$label, ${getString(R.string.sheet_selected)}" else label
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { marginEnd = dp(8) }
             setOnClickListener {

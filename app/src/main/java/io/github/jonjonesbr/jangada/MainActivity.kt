@@ -373,7 +373,7 @@ class MainActivity : ComponentActivity() {
             val tab = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(44f)
+                minimumHeight = dp(48f)
                 setBackgroundResource(if (selected) R.drawable.tab_bg_selected else R.drawable.tab_bg)
                 isClickable = true
                 setOnClickListener { show(item) }
@@ -392,8 +392,8 @@ class MainActivity : ComponentActivity() {
                 contentDescription = getString(R.string.tab_close, name)
                 textSize = 13f
                 gravity = Gravity.CENTER
-                minWidth = dp(44f)
-                minHeight = dp(44f)
+                minWidth = dp(48f)
+                minHeight = dp(48f)
                 setTextColor(color)
                 setOnClickListener { confirmClose(item) }
             })
@@ -406,8 +406,8 @@ class MainActivity : ComponentActivity() {
             contentDescription = getString(R.string.tab_new)
             textSize = 16f
             gravity = Gravity.CENTER
-            minWidth = dp(44f)
-            minHeight = dp(44f)
+            minWidth = dp(48f)
+            minHeight = dp(48f)
             setTextColor(getColor(R.color.key_active))
             setPadding(sp(12f), sp(2f), sp(12f), sp(2f))
             setOnClickListener { show(svc.createSession()) }
@@ -580,16 +580,20 @@ class MainActivity : ComponentActivity() {
     }
 
     fun pasteFromClipboard() {
-        val clip = getSystemService(ClipboardManager::class.java)?.primaryClip ?: return
-        if (clip.itemCount == 0) return
-        val text = clip.getItemAt(0).coerceToText(this)?.toString()
-        if (!text.isNullOrEmpty()) session?.emulator?.paste(text)
+        val clip = getSystemService(ClipboardManager::class.java)?.primaryClip
+        val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+        if (text.isNullOrEmpty()) {
+            toast(R.string.terminal_nothing_to_paste)
+            return
+        }
+        session?.emulator?.paste(text)
     }
 
     private fun copyToClipboard(text: String?) {
         if (text.isNullOrEmpty()) return
         getSystemService(ClipboardManager::class.java)
             ?.setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), text))
+        toast(R.string.chat_copied)
     }
 
     private fun toast(resId: Int) = Toast.makeText(this, resId, Toast.LENGTH_SHORT).show()

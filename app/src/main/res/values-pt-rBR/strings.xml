@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_paste">Colar</string>
+    <string name="terminal_nothing_to_paste">Nada para colar</string>
     <string name="no_link_found">Nenhum link na tela</string>
     <string name="cannot_open_link">Nenhum app consegue abrir este link</string>
 
