@@ -18,13 +18,13 @@ trap 'rm -rf "$WORK"' EXIT
 # app sem ninguém ver. Para atualizar: rode "scripts/fetch-proot.sh --latest",
 # troque as linhas abaixo e faça um commit só disso.
 PINS_aarch64=(
-  "proot pool/main/p/proot/proot_5.1.107.104_aarch64.deb deecd14c8f2e05f2235d9edddc211ba288033091e10dbc06c0619a5af6f064db"
+  "proot pool/main/p/proot/proot_5.1.107.105_aarch64.deb da329490a50b9708d3be17357013cb3cd1c20b84c1849b51d437cb19ea2b1439"
   "libtalloc pool/main/libt/libtalloc/libtalloc_2.5.0_aarch64.deb 556591f43bb773ad8777e1a29522640866a55f95dab71914418b94a8c58ad5a7"
   "libandroid-shmem pool/main/liba/libandroid-shmem/libandroid-shmem_0.7_aarch64.deb 0da3a24d558b93c92bcf8d611e0826a99ff96e396b148e6cdf33b47c47c57ff6"
 )
 # Aparelhos x86_64 (Chromebooks, emuladores; os testes no emulador do CI usam este).
 PINS_x86_64=(
-  "proot pool/main/p/proot/proot_5.1.107.104_x86_64.deb 4d921259207f8eb12e454771de21591427233a8a06cdd1352a33673d658d0eef"
+  "proot pool/main/p/proot/proot_5.1.107.105_x86_64.deb 34ffe5451db21351365202c4932b0713d668628c34aad4a04046fe2dacc9e388"
   "libtalloc pool/main/libt/libtalloc/libtalloc_2.5.0_x86_64.deb b8c6d95f20075dc1f9ec6573575b2444e8d526e48e0d8d6d5cf4e071e6e06530"
   "libandroid-shmem pool/main/liba/libandroid-shmem/libandroid-shmem_0.7_x86_64.deb ffa9e4c87467b158b148d0ff92dda796aa038276c2075af3269cdcdb06f25797"
 )
