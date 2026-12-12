@@ -57,6 +57,7 @@ class Sheet(private val activity: Activity) {
     private var contentView: View? = null
     private var scrollingView: View? = null
     private var footerView: View? = null
+    private var fillScreen = false
     private val items = mutableListOf<Row>()
     private var onDismissAction: (() -> Unit)? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -73,6 +74,9 @@ class Sheet(private val activity: Activity) {
 
     /** Ações fixas abaixo da área rolável. */
     fun footer(view: View): Sheet = apply { footerView = view }
+
+    /** Painel de tela cheia: a área rolável fica com todo o espaço entre o título e o rodapé. */
+    fun fillScreen(): Sheet = apply { fillScreen = true }
 
     fun row(row: Row): Sheet = apply { items += row }
 
@@ -254,13 +258,24 @@ class Sheet(private val activity: Activity) {
             true
         }
 
-        dialog.setContentView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        dialog.setContentView(
+            root,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                if (fillScreen) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
         // Depois do conteúdo: o tema de diálogo não pode impor moldura, fundo nem largura menor.
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             setGravity(Gravity.BOTTOM)
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            setLayout(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                if (fillScreen) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
             setWindowAnimations(android.R.style.Animation_InputMethod)
+            // Tela cheia com campo de texto: o teclado encolhe o painel em vez de cobrir o rodapé.
+            if (fillScreen) setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
         dialog.show()
         if (Build.VERSION.SDK_INT < 28) titleText?.let { root.announceForAccessibility(it) }

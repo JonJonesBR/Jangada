@@ -1,9 +1,13 @@
 package io.github.jonjonesbr.jangada
 
 import android.app.AlertDialog
+import android.content.res.ColorStateList
 import android.text.InputType
 import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.Toast
 import io.github.jonjonesbr.jangada.linux.ProjectFiles
 import io.github.jonjonesbr.jangada.ui.Sheet
@@ -87,25 +91,56 @@ internal class ProjectFilesFlow(
             toast(R.string.project_files_text_only)
             browse(folder)
         } else {
+            val density = activity.resources.displayMetrics.density
+            fun dp(value: Int) = (value * density).toInt()
             val input = EditText(activity).apply {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 gravity = Gravity.TOP or Gravity.START
                 setHorizontallyScrolling(false)
-                minLines = 8
-                maxLines = 16
                 setText(original)
                 typeface = android.graphics.Typeface.MONOSPACE
+                setPadding(dp(16), dp(8), dp(16), dp(8))
             }
-            val dialog = AlertDialog.Builder(activity)
-                .setTitle(name)
-                .setView(input)
-                .setNegativeButton(android.R.string.cancel) { _, _ -> browse(folder) }
-                .setPositiveButton(R.string.project_files_save, null)
+            val cancel = Button(activity, null, android.R.attr.borderlessButtonStyle).apply {
+                setText(android.R.string.cancel)
+                isAllCaps = false
+                textSize = 14f
+                minHeight = dp(48)
+                setTextColor(activity.getColor(R.color.setup_muted_text))
+            }
+            val save = Button(activity).apply {
+                setText(R.string.project_files_save)
+                isAllCaps = false
+                textSize = 14f
+                minHeight = dp(48)
+                backgroundTintList = ColorStateList.valueOf(activity.getColor(R.color.key_active))
+                setTextColor(activity.getColor(R.color.setup_on_accent))
+            }
+            val footer = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+                addView(cancel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(
+                    save,
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(8) },
+                )
+            }
+            // Tela cheia: o teclado aberto não esconde o Salvar, que fica no rodapé.
+            val dialog = Sheet(activity)
+                .title(name)
+                .scrollingContent(input)
+                .footer(footer)
+                .fillScreen()
                 .show()
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val edited = input.text.toString()
-                mutate(folder, { files.save(folder, name, original, edited) }) { dialog.dismiss() }
+            cancel.setOnClickListener {
+                dialog?.dismiss()
+                browse(folder)
             }
+            save.setOnClickListener {
+                val edited = input.text.toString()
+                mutate(folder, { files.save(folder, name, original, edited) }) { dialog?.dismiss() }
+            }
+            input.requestFocus()
         }
     }
 
