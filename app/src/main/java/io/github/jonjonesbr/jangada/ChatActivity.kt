@@ -97,6 +97,7 @@ import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.OpenCodeAuth
 import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.ui.ServiceBind
+import io.github.jonjonesbr.jangada.ui.EnterSends
 import io.github.jonjonesbr.jangada.ui.Sheet
 import io.github.jonjonesbr.jangada.ui.showBatchSelection
 import java.text.SimpleDateFormat
@@ -240,7 +241,7 @@ class ChatActivity : JangadaActivity() {
     private var barPermission: ChatItem.Permission? = null
     internal var engine: AgentChat? = null
         private set
-    private var enterAt = -1
+    private val enterSends = EnterSends(enabled = { settings.enterSends }, onSend = { send() })
     private val pendingAttachments = mutableListOf<Attachment>()
     /** Texto pedido por [EXTRA_SEND] (ex.: pedir o commit), enviado quando o chat deste trabalho estiver ligado. */
     private var pendingSend: String? = null
@@ -418,15 +419,10 @@ class ChatActivity : JangadaActivity() {
         input.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                enterAt = if (count == 1 && before == 0 && s?.getOrNull(start) == '\n') start else -1
+                enterSends.onTextChanged(s, start, before, count)
             }
             override fun afterTextChanged(s: Editable?) {
-                val at = enterAt
-                enterAt = -1
-                if (at >= 0 && settings.enterSends && s != null && at < s.length) {
-                    s.delete(at, at + 1)
-                    send()
-                }
+                enterSends.afterTextChanged(s)
                 updateCommandSuggestions()
             }
         })

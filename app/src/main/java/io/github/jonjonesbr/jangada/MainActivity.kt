@@ -36,6 +36,7 @@ import io.github.jonjonesbr.jangada.terminal.JangadaViewClient
 import io.github.jonjonesbr.jangada.terminal.Links
 import io.github.jonjonesbr.jangada.terminal.TerminalFonts
 import io.github.jonjonesbr.jangada.terminal.TerminalThemes
+import io.github.jonjonesbr.jangada.ui.EnterSends
 import io.github.jonjonesbr.jangada.ui.ServiceBind
 import kotlin.concurrent.thread
 
@@ -63,7 +64,7 @@ class MainActivity : ComponentActivity() {
     private var typing = false
     /** Passo pendente de [typeSlowly] (ou Enter final), para cancelar ao trocar de sessão ou sair. */
     private var typingRunnable: Runnable? = null
-    private var enterAt = -1
+    private var enterSends = EnterSends(enabled = { appSettings.enterSends }, onSend = { sendCompose() })
     private val appSettings by lazy { AppSettings(this) }
     private val agents by lazy { io.github.jonjonesbr.jangada.agents.AgentCatalog.load(this) }
 
@@ -138,17 +139,11 @@ class MainActivity : ComponentActivity() {
         composeText.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                enterAt = if (count == 1 && before == 0 && s?.getOrNull(start) == '\n') start else -1
+                enterSends.onTextChanged(s, start, before, count)
             }
             override fun afterTextChanged(s: Editable?) {
-                val at = enterAt
-                enterAt = -1
-                // Opção "Enter envia": o Enter do teclado manda o texto em vez de pular linha.
-                if (at >= 0 && s != null && s.length > 1 && appSettings.enterSends && at < s.length) {
-                    s.delete(at, at + 1)
-                    sendCompose()
-                    return
-                }
+                // "Enter envia": o Enter do teclado manda o texto em vez de pular linha.
+                if (enterSends.afterTextChanged(s)) return
                 val text = s?.toString().orEmpty()
                 // Enter do teclado com a caixa vazia vai para o terminal (confirma
                 // menus e listas dos agentes), em vez de pular linha na caixa.

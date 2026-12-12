@@ -1,6 +1,6 @@
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
 }
 
 // A chave de assinatura vem dos "secrets" do GitHub (nunca do repositório).
@@ -87,20 +87,21 @@ android {
 
 dependencies {
     implementation(project(":terminal-view"))
-    implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.activity:activity-ktx:1.9.3")
+    implementation(project(":terminal-emulator"))
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.ktx)
 
-    testImplementation("junit:junit:4.13.2")
+    testImplementation(libs.junit)
     // O org.json do Android não funciona fora do celular; nos testes, usa a biblioteca original.
-    testImplementation("org.json:json:20260814")
+    testImplementation(libs.json)
 
     // Testes de interface (app/src/androidTest), rodados no emulador do CI (ver .github/workflows/ui-tests.yml).
-    androidTestImplementation("androidx.test:runner:1.6.2")
-    androidTestImplementation("androidx.test:rules:1.6.1")
-    androidTestImplementation("androidx.test:core-ktx:1.6.1")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
-    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
-    androidTestImplementation("androidx.test.espresso:espresso-intents:3.6.1")
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.rules)
+    androidTestImplementation(libs.androidx.test.core.ktx)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.uiautomator)
+    androidTestImplementation(libs.androidx.test.espresso.intents)
 }
 
 // Mostra no log do CI o motivo de cada teste que falhar.
