@@ -55,6 +55,63 @@ class LanAuthTest {
     }
 
     @Test
+    fun sessaoExpiraPorOciosidade() {
+        var now = 1_000L
+        val auth = LanAuth(nowMs = { now })
+        val token = (auth.authenticate(auth.currentPin()) as LanAuth.AuthResult.Ok).token
+
+        now += LanAuth.SESSION_IDLE_MS
+        assertTrue("no limite da ociosidade a sessão ainda vale", auth.isValidSession(token))
+        now += 1
+        assertFalse("passou da ociosidade e devia pedir o PIN", auth.isValidSession(token))
+    }
+
+    @Test
+    fun usoRenovaAOciosidadeMasNaoPassaDoTetoAbsoluto() {
+        var now = 1_000L
+        val auth = LanAuth(nowMs = { now })
+        val token = (auth.authenticate(auth.currentPin()) as LanAuth.AuthResult.Ok).token
+        val criadaEm = now
+
+        // Em uso contínuo, cada leitura renova a ociosidade.
+        while (now - criadaEm + LanAuth.SESSION_IDLE_MS <= LanAuth.SESSION_TTL_MS) {
+            now += LanAuth.SESSION_IDLE_MS
+            assertTrue("a sessão em uso não devia cair", auth.isValidSession(token))
+        }
+        // Ainda dentro da ociosidade, mas além do teto absoluto.
+        now = criadaEm + LanAuth.SESSION_TTL_MS + 1
+        assertFalse("a sessão devia cair no teto absoluto", auth.isValidSession(token))
+    }
+
+    @Test
+    fun tetoDeSessoesDerrubaAMenosUsada() {
+        var now = 1_000L
+        val auth = LanAuth(nowMs = { now })
+        val tokens = (1..LanAuth.MAX_SESSIONS).map {
+            now += 1
+            (auth.authenticate(auth.currentPin()) as LanAuth.AuthResult.Ok).token
+        }
+
+        // A mais antiga volta a ser usada: quem sai é a menos usada, não a mais velha.
+        now += 1
+        assertTrue(auth.isValidSession(tokens.first()))
+        now += 1
+        val nova = (auth.authenticate(auth.currentPin()) as LanAuth.AuthResult.Ok).token
+        assertTrue("a sessão usada agora não devia sair", auth.isValidSession(tokens.first()))
+        assertFalse("a sessão menos usada devia sair", auth.isValidSession(tokens[1]))
+        assertTrue(auth.isValidSession(tokens.last()))
+        assertTrue(auth.isValidSession(nova))
+    }
+
+    @Test
+    fun removerSessaoInvalidaOToken() {
+        val auth = LanAuth()
+        val token = (auth.authenticate(auth.currentPin()) as LanAuth.AuthResult.Ok).token
+        auth.removeSession(token)
+        assertFalse(auth.isValidSession(token))
+    }
+
+    @Test
     fun extraiCookieEValidaOrigin() {
         val auth = LanAuth()
         assertEquals("abc123", auth.extractSessionCookie("foo=bar; jangada_sid=abc123; x=1"))

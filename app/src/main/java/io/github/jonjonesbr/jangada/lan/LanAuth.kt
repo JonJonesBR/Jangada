@@ -3,7 +3,6 @@ package io.github.jonjonesbr.jangada.lan
 import java.net.URI
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Autenticação por PIN de 6 dígitos e tokens de sessão em memória para o servidor LAN.
@@ -21,9 +20,12 @@ class LanAuth(
     private val random = SecureRandom()
     private val lock = Any()
 
+    /** Sessão do painel: quando entrou e quando foi usada pela última vez (as duas em [nowMs]). */
+    private class Session(val createdMs: Long, var lastUsedMs: Long)
+
     @Volatile
     private var pin: String = generatePin()
-    private val sessions = ConcurrentHashMap.newKeySet<String>()
+    private val sessions = HashMap<String, Session>()
     private var failedAttempts = 0
     private var lockedUntilMs = 0L
 
@@ -54,7 +56,13 @@ class LanAuth(
             failedAttempts = 0
             lockedUntilMs = 0L
             val token = generateToken()
-            sessions.add(token)
+            forgetExpired(now)
+            // Teto de sessões: a usada há mais tempo sai para a nova entrar.
+            while (sessions.size >= MAX_SESSIONS) {
+                val oldest = sessions.entries.minByOrNull { it.value.lastUsedMs }?.key ?: break
+                sessions.remove(oldest)
+            }
+            sessions[token] = Session(now, now)
             return AuthResult.Ok(token)
         }
         failedAttempts++
@@ -66,18 +74,36 @@ class LanAuth(
         return AuthResult.Invalid
     }
 
-    fun isValidSession(token: String?): Boolean {
+    fun isValidSession(token: String?): Boolean = synchronized(lock) {
         if (token.isNullOrBlank()) return false
-        for (active in sessions) {
-            if (constantTimeEquals(token, active)) return true
+        val now = nowMs()
+        // Comparação em tempo constante, como no PIN (o mapa é pequeno).
+        val found = sessions.keys.firstOrNull { constantTimeEquals(token, it) } ?: return false
+        val session = sessions[found] ?: return false
+        if (expired(session, now)) {
+            sessions.remove(found)
+            return false
         }
-        return false
+        // Cada uso renova a ociosidade, até o teto absoluto.
+        session.lastUsedMs = now
+        true
     }
 
     fun removeSession(token: String?) {
         if (token.isNullOrBlank()) return
-        sessions.remove(token)
+        synchronized(lock) { sessions.remove(token) }
     }
+
+    /** Esquece as sessões vencidas por ociosidade ou pelo teto absoluto. */
+    private fun forgetExpired(now: Long) {
+        val iterator = sessions.entries.iterator()
+        while (iterator.hasNext()) {
+            if (expired(iterator.next().value, now)) iterator.remove()
+        }
+    }
+
+    private fun expired(session: Session, now: Long): Boolean =
+        now - session.lastUsedMs > SESSION_IDLE_MS || now - session.createdMs > SESSION_TTL_MS
 
     fun extractSessionCookie(cookieHeader: String?): String? {
         if (cookieHeader.isNullOrBlank()) return null
@@ -127,5 +153,14 @@ class LanAuth(
         const val COOKIE_NAME = "jangada_sid"
         const val MAX_FAILURES = 5
         const val LOCKOUT_MS = 30_000L
+
+        /** Sessão sem uso por este tempo pede o PIN de novo. */
+        const val SESSION_IDLE_MS = 12 * 60 * 60 * 1000L
+
+        /** Teto absoluto da sessão, mesmo em uso contínuo (7 dias). */
+        const val SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000L
+
+        /** Quantos aparelhos podem ficar autenticados ao mesmo tempo. */
+        const val MAX_SESSIONS = 8
     }
 }
