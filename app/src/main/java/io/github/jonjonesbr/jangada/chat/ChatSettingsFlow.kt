@@ -78,6 +78,12 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
         if (recipe?.id == AcpChat.AGY_ID) rows += agyEconomyRow()
         if (isClaude) rows += codeModeRow()
         rows += Sheet.Row(
+            title = getString(R.string.chat_search),
+            description = getString(R.string.chat_search_desc),
+            icon = "🔎",
+            enabled = engine?.items?.isNotEmpty() == true,
+        ) { activity.searchConversation() }
+        rows += Sheet.Row(
             title = getString(R.string.chat_export),
             description = getString(R.string.chat_export_desc),
             icon = "⇩",

@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
@@ -19,6 +20,7 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.AbsListView
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -76,6 +78,7 @@ import io.github.jonjonesbr.jangada.chat.ChatExport
 import io.github.jonjonesbr.jangada.chat.ChatHandoff
 import io.github.jonjonesbr.jangada.chat.ChatEngine
 import io.github.jonjonesbr.jangada.chat.ChatItem
+import io.github.jonjonesbr.jangada.chat.ChatSearch
 import io.github.jonjonesbr.jangada.chat.LocalMessageEdits
 import io.github.jonjonesbr.jangada.chat.ChildSummary
 import io.github.jonjonesbr.jangada.chat.HandoffFlow
@@ -1891,6 +1894,146 @@ class ChatActivity : JangadaActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * Busca dentro da conversa mostrada (menu ⋮): conta os acertos, marca o trecho e salta entre eles.
+     * A busca usa a mesma leitura do adaptador, então a posição do item é a da lista na tela.
+     */
+    internal fun searchConversation() {
+        val field = EditText(this).apply {
+            hint = getString(R.string.chat_search_hint)
+            setSingleLine()
+        }
+        val count = TextView(this).apply {
+            setTextColor(getColor(R.color.setup_muted_text))
+            textSize = 13f
+            setPadding(0, dp(6), 0, 0)
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(4), dp(20), 0)
+            addView(field)
+            addView(count)
+        }
+        var hits = emptyList<ChatSearch.Hit>()
+        var stableCount = -1
+        var stableFirst: ChatItem? = null
+        var stableLast: ChatItem? = null
+        var at = -1
+        fun clearMark() {
+            if (adapter.highlight == null) return
+            adapter.highlight = null
+            adapter.notifyDataSetChanged()
+        }
+        // O snapshot ganha uma lista nova a cada redesenho; comparar tamanho e pontas evita refazer a
+        // busca a cada token do streaming (o que voltaria sempre para o primeiro acerto).
+        fun snapshotChanged(): Boolean =
+            adapter.snapshot.size != stableCount ||
+                adapter.snapshot.firstOrNull() !== stableFirst ||
+                adapter.snapshot.lastOrNull() !== stableLast
+        fun remember() {
+            stableCount = adapter.snapshot.size
+            stableFirst = adapter.snapshot.firstOrNull()
+            stableLast = adapter.snapshot.lastOrNull()
+            hits = ChatSearch.find(adapter.snapshot, field.text.toString())
+            at = -1
+        }
+        fun jump(step: Int) {
+            // Mensagem nova (ou item removido): a posição antiga não vale mais.
+            if (snapshotChanged()) remember()
+            if (hits.isEmpty()) return
+            at = (at + step + hits.size) % hits.size
+            val hit = hits[at]
+            val needle = field.text.toString().trim()
+            adapter.highlight = needle.ifEmpty { null }
+            adapter.notifyDataSetChanged()
+            val ordinal = hits.subList(0, at).count { it.position == hit.position }
+            revealSearchHit(hit.position, needle, ordinal)
+            count.text = getString(R.string.chat_search_count, at + 1, hits.size) + "\n" + hit.snippet
+        }
+        fun update() {
+            remember()
+            if (hits.isEmpty()) {
+                clearMark()
+                if (field.text.isNullOrBlank()) count.text = "" else count.setText(R.string.chat_search_none)
+            } else {
+                jump(1)
+            }
+        }
+        field.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) = update()
+        })
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.chat_search_title)
+            .setView(box)
+            .setPositiveButton(R.string.chat_search_next, null)
+            .setNegativeButton(R.string.chat_search_previous, null)
+            .setNeutralButton(android.R.string.cancel, null)
+            .create()
+        // Os botões não fecham o diálogo: dá para pular entre os acertos com ele aberto.
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { jump(1) }
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener { jump(-1) }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { dialog.dismiss() }
+        }
+        dialog.setOnDismissListener { clearMark() }
+        dialog.show()
+        field.requestFocus()
+        // O teclado abre junto: o campo é o motivo do diálogo.
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        update()
+    }
+
+    /**
+     * Mostra a mensagem do acerto e, depois do redesenho, rola até a linha do trecho dentro dela:
+     * uma resposta longa é uma linha só da lista, então selecionar a mensagem não basta.
+     * [ordinal] escolhe qual ocorrência da mensagem deve aparecer.
+     */
+    private fun revealSearchHit(position: Int, needle: String, ordinal: Int) {
+        list.setSelection(position)
+        if (needle.isEmpty()) return
+        list.post {
+            val child = list.getChildAt(position - list.firstVisiblePosition) ?: return@post
+            val (view, offset) = findOccurrence(child, needle, ordinal) ?: return@post
+            val layout = view.layout ?: return@post
+            if (offset >= layout.text.length) return@post
+            val line = layout.getLineForOffset(offset)
+            // getLocationInWindow compara posições de fato: view.top é relativo ao pai, não à linha.
+            val childAt = IntArray(2).also { child.getLocationInWindow(it) }
+            val viewAt = IntArray(2).also { view.getLocationInWindow(it) }
+            val top = viewAt[1] - childAt[1] + layout.getLineTop(line)
+            val bottom = viewAt[1] - childAt[1] + layout.getLineBottom(line)
+            child.requestRectangleOnScreen(Rect(0, top, child.width, bottom), true)
+        }
+    }
+
+    /** Ocorrência [ordinal] do trecho na linha, na ordem de leitura das views de texto. */
+    private fun findOccurrence(root: View, needle: String, ordinal: Int): Pair<TextView, Int>? {
+        var remaining = ordinal
+        fun walk(view: View): Pair<TextView, Int>? {
+            if (view is TextView) {
+                val text = view.text ?: return null
+                var from = 0
+                var found = 0
+                while (from <= text.length - needle.length) {
+                    val at = text.indexOf(needle, from, ignoreCase = true)
+                    if (at < 0) break
+                    if (found == remaining) return view to at
+                    found++
+                    from = at + needle.length
+                }
+                remaining -= found
+                return null
+            }
+            if (view is ViewGroup) {
+                for (index in 0 until view.childCount) walk(view.getChildAt(index))?.let { return it }
+            }
+            return null
+        }
+        return walk(root)
     }
 
     /**

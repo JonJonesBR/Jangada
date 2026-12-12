@@ -12,6 +12,7 @@ import android.text.format.DateFormat
 import android.text.method.LinkMovementMethod
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.text.style.URLSpan
 import android.text.util.Linkify
 import android.view.Gravity
@@ -48,6 +49,8 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
             // Linhas de estado de uma leitura antiga não servem mais (e o mapa prenderia os cartões).
             stateViews.clear()
         }
+    /** Trecho buscado na conversa (ver ChatSearch): marca as ocorrências nas mensagens; null = sem busca. */
+    var highlight: String? = null
     /** Modo de visualização da tela (AppSettings.chatView), lido uma vez por redesenho. */
     var viewMode = AppSettings.VIEW_NORMAL
     /** Escala do texto da conversa (AppSettings.chatTextScale), lida uma vez por redesenho. */
@@ -156,18 +159,20 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
             item.dropped -> getString(R.string.chat_dropped)
             else -> null
         }
-        val shown: CharSequence = if (note == null) body else SpannableStringBuilder(body).apply {
-            append("\n")
-            val start = length
-            append(note)
-            setSpan(RelativeSizeSpan(0.8f), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val shown = SpannableStringBuilder(body).apply {
+            if (note != null) {
+                append("\n")
+                val start = length
+                append(note)
+                setSpan(RelativeSizeSpan(0.8f), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }
         val maxTextWidth = ((activity.contentWidthPx() * 0.82).toInt() - dp(28)).coerceAtLeast(dp(120))
         // WRAP_CONTENT explícito: o padrão de LinearLayout vertical é MATCH_PARENT, o que faz o
         // LinearLayout medir a bolha só pela largura do horário (WRAP_CONTENT) e espremer o texto.
         box.addView(
             TextView(activity).apply {
-                text = shown
+                text = marked(shown)
                 setTextColor(getColor(R.color.key_text))
                 textSize = 16f * chatScale
                 maxWidth = maxTextWidth
@@ -326,7 +331,8 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
     }
 
     private fun prose(body: CharSequence, item: ChatItem.Assistant, last: Boolean) = TextView(activity).apply {
-        text = if (item.streaming && last) SpannableStringBuilder(body).append(" ▍") else body
+        val visible = if (highlight.isNullOrBlank()) body else marked(SpannableStringBuilder(body))
+        text = if (item.streaming && last) SpannableStringBuilder(visible).append(" ▍") else visible
         setTextColor(getColor(R.color.setup_text))
         textSize = 16f * chatScale
         setLineSpacing(0f, 1.2f)
@@ -373,7 +379,7 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
         block.addView(header)
         block.addView(HorizontalScrollView(activity).apply {
             addView(TextView(activity).apply {
-                text = part.text.trimEnd('\n')
+                text = marked(SpannableStringBuilder(part.text.trimEnd('\n')))
                 typeface = Typeface.MONOSPACE
                 textSize = 13f * chatScale
                 setTextColor(getColor(R.color.setup_text))
@@ -550,6 +556,25 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
             }
         }
         return card
+    }
+
+    /**
+     * Marca as ocorrências da busca (cor de destaque e negrito). Recebe uma cópia quando o texto
+     * vem do cache, para a marcação não ficar guardada nele.
+     */
+    private fun marked(text: SpannableStringBuilder): SpannableStringBuilder {
+        val needle = highlight?.trim().orEmpty()
+        if (needle.isEmpty()) return text
+        var from = 0
+        while (from <= text.length - needle.length) {
+            val at = text.indexOf(needle, from, ignoreCase = true)
+            if (at < 0) break
+            val end = at + needle.length
+            text.setSpan(ForegroundColorSpan(getColor(R.color.accent_text)), at, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text.setSpan(StyleSpan(Typeface.BOLD), at, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            from = end
+        }
+        return text
     }
 
     /** Linha de texto do cartão de subagente. */
