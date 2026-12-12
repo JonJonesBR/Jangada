@@ -20,6 +20,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.Window
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -190,9 +191,9 @@ class Sheet(private val activity: Activity) {
                                 // Não pode fechar agora (ex.: texto sem salvar): volta ao lugar.
                                 root.animate().translationY(0f).setDuration(150)
                             } else {
-                                closing = true
-                                root.animate().translationY(root.height.toFloat()).setDuration(150)
-                                    .withEndAction { dialog.cancel() } // roda o onDismiss (não é uma linha escolhida)
+                                // Sem animação: a trava de fechamento não pode ficar presa se o
+                                // animador for cancelado por outro toque.
+                                requestClose()
                             }
                         } else {
                             root.animate().translationY(0f).setDuration(150)
@@ -310,6 +311,18 @@ class Sheet(private val activity: Activity) {
             if (fillScreen) setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
         dialog.show()
+        // Toque fora também passa pela confirmação, em vez de fechar em silêncio.
+        if (beforeDismissAction != null) {
+            dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
+            dialog.window?.decorView?.setOnTouchListener { _, ev ->
+                if (ev.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+                    requestClose()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
         if (Build.VERSION.SDK_INT < 28) titleText?.let { root.announceForAccessibility(it) }
         return dialog
     }

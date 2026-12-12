@@ -200,7 +200,7 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
             })
         }
         footer.addView(copyButton(item.text.ifBlank { body.trimStart() }, R.string.chat_copy_user_desc, R.color.key_text))
-        if (activity.canManageMessage(item)) footer.addView(messageActionsButton(item, R.color.key_text))
+        if (activity.canShowMessageActions(item)) footer.addView(messageActionsButton(item, R.color.key_text))
         box.addView(footer)
         return box
     }
@@ -218,8 +218,8 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
             val last = index == answer.parts.size - 1
             if (body == null) box.addView(codeBlock(part)) else box.addView(prose(body, item, last))
         }
-        val canManage = activity.canManageMessage(item)
-        if (!item.streaming && (item.timestampMs > 0L || canManage)) {
+        val canActions = activity.canShowMessageActions(item)
+        if (!item.streaming && (item.timestampMs > 0L || canActions)) {
             val footer = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -233,7 +233,7 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
                 })
             }
             footer.addView(copyButton(item.text, R.string.chat_copy_answer_desc, R.color.accent_text))
-            if (canManage) footer.addView(messageActionsButton(item, R.color.accent_text))
+            if (canActions) footer.addView(messageActionsButton(item, R.color.accent_text))
             box.addView(footer)
         }
         return box

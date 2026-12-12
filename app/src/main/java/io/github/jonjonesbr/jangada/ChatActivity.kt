@@ -1908,11 +1908,17 @@ class ChatActivity : JangadaActivity() {
             // "N de M" e "nada encontrado" são a única resposta da busca para quem usa leitor de tela.
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
+        val snippet = TextView(this).apply {
+            setTextColor(getColor(R.color.setup_muted_text))
+            textSize = 13f
+            setPadding(0, dp(2), 0, 0)
+        }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(4), dp(20), 0)
             addView(field)
             addView(count)
+            addView(snippet)
         }
         var hits = emptyList<ChatSearch.Hit>()
         var stableCount = -1
@@ -1948,12 +1954,14 @@ class ChatActivity : JangadaActivity() {
             adapter.notifyDataSetChanged()
             val ordinal = hits.subList(0, at).count { it.position == hit.position }
             revealSearchHit(hit.position, needle, ordinal)
-            count.text = getString(R.string.chat_search_count, at + 1, hits.size) + "\n" + hit.snippet
+            count.text = getString(R.string.chat_search_count, at + 1, hits.size)
+            snippet.text = hit.snippet
         }
         fun update() {
             remember()
             if (hits.isEmpty()) {
                 clearMark()
+                snippet.text = ""
                 if (field.text.isNullOrBlank()) count.text = "" else count.setText(R.string.chat_search_none)
             } else {
                 jump(1)
@@ -2196,10 +2204,28 @@ class ChatActivity : JangadaActivity() {
     internal fun canManageMessage(item: ChatItem): Boolean =
         messageSession() != null && engine?.reloading != true && LocalMessageEdits.textOf(item) != null
 
+    internal fun canShowMessageActions(item: ChatItem): Boolean =
+        LocalMessageEdits.textOf(item) != null
+
+    private fun shareText(text: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        val shared = runCatching {
+            startActivity(Intent.createChooser(send, getString(R.string.chat_share_answer)))
+        }.isSuccess
+        if (!shared) Toast.makeText(this, R.string.chat_share_failed, Toast.LENGTH_SHORT).show()
+    }
+
     internal fun showMessageActions(item: ChatItem) {
-        if (!canManageMessage(item)) return
-        val session = messageSession() ?: return
         val text = LocalMessageEdits.textOf(item) ?: return
+        // Compartilhar e copiar não dependem de edição: a mensagem pode estar em recarga ou sem sessão local.
+        if (!canManageMessage(item)) {
+            Sheet(this).title(getString(R.string.chat_message_actions)).rows(listOf(
+                Sheet.Row(getString(R.string.chat_copy_answer)) { copy(text) },
+                Sheet.Row(getString(R.string.chat_share_answer)) { shareText(text) },
+            )).show()
+            return
+        }
+        val session = messageSession() ?: return
         val source = messageSources[item] ?: item
         val key = messageEdits.keyOf(engine?.items?.toList().orEmpty(), source) ?: return
         val save = { replacement: String? ->
@@ -2210,13 +2236,7 @@ class ChatActivity : JangadaActivity() {
         }
         Sheet(this).title(getString(R.string.chat_message_actions)).rows(listOf(
             Sheet.Row(getString(R.string.chat_copy_answer)) { copy(text) },
-            Sheet.Row(getString(R.string.chat_share_answer)) {
-                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-                val shared = runCatching {
-                    startActivity(Intent.createChooser(send, getString(R.string.chat_share_answer)))
-                }.isSuccess
-                if (!shared) Toast.makeText(this, R.string.chat_share_failed, Toast.LENGTH_SHORT).show()
-            },
+            Sheet.Row(getString(R.string.chat_share_answer)) { shareText(text) },
             Sheet.Row(getString(R.string.chat_message_edit)) {
                 val input = android.widget.EditText(this).apply {
                     inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
