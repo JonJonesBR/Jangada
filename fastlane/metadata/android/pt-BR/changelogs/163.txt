@@ -1,0 +1,1 @@
+Busque dentro da conversa aberta e nos Ajustes, edite arquivos em tela cheia e veja a Home com um único botão de novo trabalho. O terminal abre sem travar após atualizar, o streaming do chat acompanha a resposta e o chat parado não segura mais CPU nem Wi-Fi. Ajustes de acessibilidade no terminal e no painel LAN com sessões que expiram.

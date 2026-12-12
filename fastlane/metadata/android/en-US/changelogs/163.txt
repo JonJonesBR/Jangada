@@ -1,0 +1,1 @@
+Search inside the open conversation and Settings, edit files full screen, and see a single New job button on Home. The terminal opens without freezing after an update, chat streaming keeps up, and an idle chat no longer holds CPU or Wi-Fi. Accessibility fixes plus LAN sessions that expire.

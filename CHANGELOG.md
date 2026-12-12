@@ -1,5 +1,15 @@
 # Novidades
 
+## 1.45.0
+
+- Chat: busca dentro da conversa aberta (contagem, marcação e salto até o trecho), streaming que atualiza durante a resposta e cartões de subagente sem reter views antigas.
+- Ajustes: campo de busca que filtra as seções. Projetos: falha de leitura distinta de pasta vazia e editor de arquivos em painel de tela cheia.
+- Tela inicial: um único botão de novo trabalho, com “começar uma conversa nova” no painel de pastas, que abre na hora e preenche ao ler.
+- Terminal: bootstrap do proot fora da thread principal (não trava ao atualizar), proot 5.1.107.105, alvos de 48 dp, aviso ao colar vazio e confirmação ao copiar; filtros anunciam a seleção.
+- LAN: sessões expiram por ociosidade (12 h) e por teto de 7 dias, com limite de 8.
+- Bateria: WakeLock e Wi-Fi só com turno, tarefa ou sessão viva; chat aberto e ocioso não segura mais.
+- Segurança e CI: nome de variável do login ACP validado, IDs hostis testados, assinatura do APK conferida (falha com chave de debug) e `lintRelease` no CI.
+
 ## 1.44.2
 
 - Corrige o login pelo terminal do Antigravity (`agy`) e do OpenCode, usando o comando ACP (`agy acp --login` e `opencode acp --login`) sem quebrar `cmd login` no Command Code.
