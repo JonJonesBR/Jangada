@@ -181,6 +181,8 @@ class LanServer(
     private val terminalSseClients = CopyOnWriteArrayList<Pair<String, SseClient>>()
     private val broadcastLock = Any()
     private var pendingBroadcast: ScheduledFuture<*>? = null
+    /** Falhas seguidas do snapshot: uma renderização lenta não pode derrubar todos os clientes de uma vez. */
+    private var snapshotFailures = 0
     private val pendingTermBroadcasts = java.util.concurrent.ConcurrentHashMap<String, ScheduledFuture<*>>()
     private var pingTask: ScheduledFuture<*>? = null
 
@@ -344,6 +346,13 @@ class LanServer(
         val targets = sseClients.toList()
         if (targets.isEmpty()) return
         val data = runCatching { bridge.snapshot().toString() }.getOrNull()
+        if (data == null) {
+            // O ping segue detectando socket morto; o snapshot pode falhar por alguns ciclos sob carga.
+            snapshotFailures++
+            if (snapshotFailures < SNAPSHOT_FAILURES) return
+        } else {
+            snapshotFailures = 0
+        }
         var removed = false
         for (client in targets) {
             if (data == null || !client.send("snapshot", data)) {
@@ -1090,6 +1099,7 @@ class LanServer(
         const val MAX_SSE_CLIENTS = 8
         const val MAX_TERMINAL_SSE_CLIENTS = 8
         private const val BROADCAST_DEBOUNCE_MS = 100L
+        private const val SNAPSHOT_FAILURES = 3
         private const val PING_SEC = 15L
         private const val RESTORE_PATH = "/api/backup/restore"
         private const val ATTACHMENTS_PATH = "/api/attachments"

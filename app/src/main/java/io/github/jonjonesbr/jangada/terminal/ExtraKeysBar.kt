@@ -8,6 +8,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.termux.view.TerminalView
@@ -29,6 +30,7 @@ class ExtraKeysBar @JvmOverloads constructor(
     private var altOn = false
     private var ctrlKey: TextView? = null
     private var altKey: TextView? = null
+    private var bottomRow: LinearLayout? = null
 
     private val textColor = context.getColor(R.color.key_text)
     private val activeColor = context.getColor(R.color.key_active)
@@ -63,6 +65,7 @@ class ExtraKeysBar @JvmOverloads constructor(
         key(top, "⌨", R.string.key_desc_keyboard) { onKeyboard() }
 
         val bottom = newRow()
+        bottomRow = bottom
         ctrlKey = key(bottom, "CTRL", R.string.key_desc_ctrl) { ctrlOn = !ctrlOn; refresh() }
         altKey = key(bottom, "ALT", R.string.key_desc_alt) { altOn = !altOn; refresh() }
         key(bottom, "⇥", R.string.key_desc_tab) { sendKey(KeyEvent.KEYCODE_TAB) }
@@ -74,6 +77,11 @@ class ExtraKeysBar @JvmOverloads constructor(
         key(bottom, context.getString(R.string.key_link), R.string.key_desc_link) { onOpenLink() }
 
         refresh()
+    }
+
+    /** Tela baixa (paisagem ou teclado aberto): a segunda fileira sai e o terminal fica com a altura. */
+    fun setCompact(compact: Boolean) {
+        bottomRow?.visibility = if (compact) View.GONE else View.VISIBLE
     }
 
     /** Lido pela tela do terminal a cada tecla: CTRL vale para uma tecla só. */

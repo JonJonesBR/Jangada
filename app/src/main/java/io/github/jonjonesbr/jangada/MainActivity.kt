@@ -68,6 +68,8 @@ class MainActivity : ComponentActivity() {
     private val appSettings by lazy { AppSettings(this) }
     /** Último tema aplicado: voltar à tela não repinta tudo se nada mudou. */
     private var appliedTerminalTheme: String? = null
+    /** Tela baixa (paisagem ou teclado aberto): a segunda fileira de teclas sai. */
+    private var compactLayout = false
     private val agents by lazy { io.github.jonjonesbr.jangada.agents.AgentCatalog.load(this) }
 
     private var service: TerminalService? = null
@@ -133,6 +135,16 @@ class MainActivity : ComponentActivity() {
             onKeyboard = ::showKeyboard,
             onCompose = { setComposeVisible(composeBar.visibility != View.VISIBLE, focus = true) },
         )
+        // Teclado aberto ou janela baixa (paisagem): uma fileira de teclas a menos para o terminal.
+        findViewById<View>(android.R.id.content).addOnLayoutChangeListener { v, _, top, _, bottom, _, _, _, _ ->
+            val ime = androidx.core.view.ViewCompat.getRootWindowInsets(v)
+                ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+            val compact = ime || (bottom - top) < dp(420f)
+            if (compact != compactLayout) {
+                compactLayout = compact
+                v.post { extraKeys.setCompact(compact) }
+            }
+        }
 
         // Caixa de texto: digita com corretor, voz e sem atraso; ➤ manda tudo de uma vez.
         composeBar = findViewById(R.id.compose_bar)
