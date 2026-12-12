@@ -1111,10 +1111,11 @@ class HomeActivity : JangadaActivity() {
             val row = inflater.inflate(R.layout.item_session, sessionsList, false)
             val name = recipes.firstOrNull { it.id == slot.agentId }?.name ?: getString(R.string.chat_title)
             row.findViewById<TextView>(R.id.session_title).text = jobLabel(name, slot.folder, state)
+            val folderLabel = Workspace.label(slot.folder, getString(R.string.home_filter_root))
             val baseDescription = getString(
                 R.string.home_job_description,
                 name,
-                Workspace.label(slot.folder, getString(R.string.home_filter_root)),
+                folderLabel,
                 stateText(this, state),
             )
             row.contentDescription = baseDescription
@@ -1127,10 +1128,13 @@ class HomeActivity : JangadaActivity() {
             row.setOnClickListener { openChat(slot.agentId, slot.folder) }
             val reviewKey = TerminalService.chatKey(slot.agentId, slot.folder)
             val changesButton = row.findViewById<Button>(R.id.session_changes)
+            changesButton.contentDescription = getString(R.string.home_job_changes_desc, name, folderLabel)
             reviewRows[reviewKey] = ReviewRow(row.findViewById(R.id.session_review), changesButton, slot.folder, state)
             changesButton.setOnClickListener { openChanges(slot.agentId, slot.folder) }
             applyReview(reviewKey)
-            row.findViewById<Button>(R.id.session_close).setOnClickListener {
+            val closeButton = row.findViewById<Button>(R.id.session_close)
+            closeButton.contentDescription = getString(R.string.home_job_close_desc, name, folderLabel)
+            closeButton.setOnClickListener {
                 // Trabalho rodando ou esperando você para na hora: pergunta antes. Parado ou pronto fecha direto.
                 val now = chatState(slot.chat)
                 if (now == ChatState.WORKING || now == ChatState.WAITING) confirmCloseJob(slot.agentId, slot.folder)
@@ -1142,11 +1146,17 @@ class HomeActivity : JangadaActivity() {
             // Terminal nunca entra em "Esperando você".
             if (!HomeJobsState.inFilter(filter, isTerminal = true, waitingPermission = false, folder = folderOf(session.mHandle))) continue
             val row = inflater.inflate(R.layout.item_session, sessionsList, false)
+            val sessionName = session.mSessionName ?: TerminalService.DEFAULT_TITLE
             row.findViewById<TextView>(R.id.session_title).text =
-                (session.mSessionName ?: TerminalService.DEFAULT_TITLE) + chatFolderSuffix(folderOf(session.mHandle))
+                sessionName + chatFolderSuffix(folderOf(session.mHandle))
             row.setOnClickListener { showSession(session.mHandle) }
-            row.findViewById<Button>(R.id.session_close).setOnClickListener {
-                service?.closeSession(session.mHandle)
+            row.findViewById<Button>(R.id.session_close).apply {
+                contentDescription = getString(
+                    R.string.home_job_close_desc,
+                    sessionName,
+                    Workspace.label(folderOf(session.mHandle), getString(R.string.home_filter_root)),
+                )
+                setOnClickListener { service?.closeSession(session.mHandle) }
             }
             sessionsList.addView(row)
         }

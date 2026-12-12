@@ -101,6 +101,8 @@ internal class ProjectFilesFlow(
                 typeface = android.graphics.Typeface.MONOSPACE
                 setPadding(dp(16), dp(8), dp(16), dp(8))
             }
+            var dirty = false
+            var sheet: android.app.Dialog? = null
             val cancel = Button(activity, null, android.R.attr.borderlessButtonStyle).apply {
                 setText(android.R.string.cancel)
                 isAllCaps = false
@@ -116,6 +118,15 @@ internal class ProjectFilesFlow(
                 backgroundTintList = ColorStateList.valueOf(activity.getColor(R.color.key_active))
                 setTextColor(activity.getColor(R.color.setup_on_accent))
             }
+            save.isEnabled = false
+            input.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    dirty = s?.toString() != original
+                    save.isEnabled = dirty
+                }
+            })
             val footer = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(dp(16), dp(8), dp(16), dp(8))
@@ -126,19 +137,51 @@ internal class ProjectFilesFlow(
                 )
             }
             // Tela cheia: o teclado aberto não esconde o Salvar, que fica no rodapé.
-            val dialog = Sheet(activity)
+            val confirmDiscard: (() -> Unit) -> Unit = { after ->
+                AlertDialog.Builder(activity)
+                    .setTitle(R.string.project_files_discard_title)
+                    .setMessage(R.string.project_files_discard_message)
+                    .setPositiveButton(R.string.project_files_discard) { _, _ ->
+                        dirty = false
+                        after()
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+            sheet = Sheet(activity)
                 .title(name)
                 .scrollingContent(input)
                 .footer(footer)
                 .fillScreen()
+                .beforeDismiss {
+                    if (!dirty) {
+                        true
+                    } else {
+                        confirmDiscard {
+                            sheet?.dismiss()
+                            browse(folder)
+                        }
+                        false
+                    }
+                }
                 .show()
             cancel.setOnClickListener {
-                dialog?.dismiss()
-                browse(folder)
+                if (!dirty) {
+                    sheet?.dismiss()
+                    browse(folder)
+                } else {
+                    confirmDiscard {
+                        sheet?.dismiss()
+                        browse(folder)
+                    }
+                }
             }
             save.setOnClickListener {
                 val edited = input.text.toString()
-                mutate(folder, { files.save(folder, name, original, edited) }) { dialog?.dismiss() }
+                mutate(folder, { files.save(folder, name, original, edited) }) {
+                    dirty = false
+                    sheet?.dismiss()
+                }
             }
             input.requestFocus()
         }

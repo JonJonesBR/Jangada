@@ -1905,6 +1905,8 @@ class ChatActivity : JangadaActivity() {
             setTextColor(getColor(R.color.setup_muted_text))
             textSize = 13f
             setPadding(0, dp(6), 0, 0)
+            // "N de M" e "nada encontrado" são a única resposta da busca para quem usa leitor de tela.
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -2208,6 +2210,13 @@ class ChatActivity : JangadaActivity() {
         }
         Sheet(this).title(getString(R.string.chat_message_actions)).rows(listOf(
             Sheet.Row(getString(R.string.chat_copy_answer)) { copy(text) },
+            Sheet.Row(getString(R.string.chat_share_answer)) {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                val shared = runCatching {
+                    startActivity(Intent.createChooser(send, getString(R.string.chat_share_answer)))
+                }.isSuccess
+                if (!shared) Toast.makeText(this, R.string.chat_share_failed, Toast.LENGTH_SHORT).show()
+            },
             Sheet.Row(getString(R.string.chat_message_edit)) {
                 val input = android.widget.EditText(this).apply {
                     inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE

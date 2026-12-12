@@ -121,6 +121,8 @@
     <string name="home_job_always_direct_desc">Stops asking; the isolated copy is still in the chat’s ⋮</string>
     <string name="home_job_creating">Creating the isolated copy…</string>
     <string name="home_job_description">%1$s, folder %2$s, %3$s. Tap to open.</string>
+    <string name="home_job_close_desc">Close %1$s in %2$s</string>
+    <string name="home_job_changes_desc">Changes in %1$s in %2$s</string>
     <string name="home_memory_usable">About %1$s can be used before Android starts closing apps.</string>
     <string name="home_memory_legend_agents">Agents</string>
     <string name="home_memory_legend_other">Other</string>
@@ -304,6 +306,8 @@
     <string name="chat_terminal_note">In the terminal, %s opens its own screen in a new conversation</string>
     <string name="chat_copy_code">Copy</string>
     <string name="chat_copy_answer">Copy</string>
+    <string name="chat_share_answer">Share</string>
+    <string name="chat_share_failed">Could not share.</string>
     <string name="chat_message_actions">Message options</string>
     <string name="chat_message_edit">Edit in Jangada</string>
     <string name="chat_message_delete">Remove from view</string>
@@ -1114,6 +1118,9 @@
     <string name="project_files_text_only">The editor supports UTF-8 text files up to 256 KiB.</string>
     <string name="project_files_exists">An item with that name already exists</string>
     <string name="project_files_changed">The file changed since you opened it. Reopen it to edit the current version.</string>
+    <string name="project_files_discard_title">Discard changes?</string>
+    <string name="project_files_discard_message">The text you typed will be lost.</string>
+    <string name="project_files_discard">Discard</string>
     <string name="project_files_failed">The project operation failed</string>
     <string name="projects_open_work">Chat or terminal open</string>
     <string name="projects_loading">Reading projects…</string>

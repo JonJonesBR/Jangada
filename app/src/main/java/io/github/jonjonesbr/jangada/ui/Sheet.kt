@@ -13,6 +13,7 @@ import android.os.Looper
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
@@ -60,6 +61,7 @@ class Sheet(private val activity: Activity) {
     private var fillScreen = false
     private val items = mutableListOf<Row>()
     private var onDismissAction: (() -> Unit)? = null
+    private var beforeDismissAction: (() -> Boolean)? = null
     private val handler = Handler(Looper.getMainLooper())
 
     fun title(text: CharSequence): Sheet = apply { titleText = text }
@@ -85,15 +87,30 @@ class Sheet(private val activity: Activity) {
     /** Roda quando o painel some sem uma linha escolhida (cancelar, voltar, toque fora). */
     fun onDismiss(action: () -> Unit): Sheet = apply { onDismissAction = action }
 
+    /**
+     * Consulta antes de fechar (voltar, arrastar, "Fechar" do leitor de tela). Devolver false
+     * mantém o painel aberto; serve para confirmar o descarte de um texto em edição.
+     */
+    fun beforeDismiss(action: () -> Boolean): Sheet = apply { beforeDismissAction = action }
+
     /** Mostra o painel. Devolve null (e não mostra) se a tela está fechando. */
     fun show(): Dialog? {
         if (activity.isFinishing || activity.isDestroyed) return null
         var picked = false
         // A tela foi destruída com o painel aberto: fecha sem rodar nada (evita janela vazada).
         var gone = false
+        var closing = false
         val dialog = Dialog(activity)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dialog.setCanceledOnTouchOutside(true)
+        // Com confirmação de fechamento, o toque fora não pode descartar o que está sendo editado.
+        dialog.setCanceledOnTouchOutside(beforeDismissAction == null)
+        // Fecha de fato, depois de perguntar (quando há beforeDismiss).
+        fun requestClose() {
+            if (closing) return
+            if (beforeDismissAction?.invoke() == false) return
+            closing = true
+            dialog.cancel()
+        }
         val owner = activity as? LifecycleOwner
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_DESTROY) {
@@ -169,8 +186,14 @@ class Sheet(private val activity: Activity) {
                         val velocityY = tracker?.yVelocity ?: 0f
                         // Fecha se passou de 1/3 da altura ou se foi um arrasto rápido para baixo.
                         if (offset > root.height / 3f || velocityY > minFling * 4) {
-                            root.animate().translationY(root.height.toFloat()).setDuration(150)
-                                .withEndAction { dialog.cancel() } // roda o onDismiss (não é uma linha escolhida)
+                            if (beforeDismissAction?.invoke() == false) {
+                                // Não pode fechar agora (ex.: texto sem salvar): volta ao lugar.
+                                root.animate().translationY(0f).setDuration(150)
+                            } else {
+                                closing = true
+                                root.animate().translationY(root.height.toFloat()).setDuration(150)
+                                    .withEndAction { dialog.cancel() } // roda o onDismiss (não é uma linha escolhida)
+                            }
                         } else {
                             root.animate().translationY(0f).setDuration(150)
                         }
@@ -254,8 +277,17 @@ class Sheet(private val activity: Activity) {
         if (Build.VERSION.SDK_INT >= 28) titleText?.let { root.accessibilityPaneTitle = it }
         // Ação "Fechar" no menu de ações do leitor de tela: sem o arrasto, que não existe para quem não toca na tela.
         ViewCompat.addAccessibilityAction(root, activity.getString(R.string.session_close)) { _, _ ->
-            dialog.cancel() // roda o onDismiss (não é uma linha escolhida)
+            requestClose() // roda o onDismiss (não é uma linha escolhida)
             true
+        }
+        // Voltar também passa pela confirmação, em vez de fechar direto.
+        dialog.setOnKeyListener { _, keyCode, event ->
+            if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+                requestClose()
+                true
+            } else {
+                false
+            }
         }
 
         dialog.setContentView(
