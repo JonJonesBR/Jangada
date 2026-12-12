@@ -59,9 +59,13 @@ class ProjectsActivity : JangadaActivity() {
 
     private lateinit var list: LinearLayout
     private lateinit var empty: TextView
+    private lateinit var retry: Button
 
     /** Última leitura de ~/projetos. */
     private var listing: List<Workspace.Folder> = emptyList()
+
+    /** A última leitura de ~/projetos falhou (pasta ilegível): a tela mostra erro, não "nenhum projeto". */
+    private var loadFailed = false
 
     /** Conta as leituras: só a mais nova atualiza a tela. */
     private var loadSeq = 0
@@ -118,12 +122,28 @@ class ProjectsActivity : JangadaActivity() {
         // primeira leitura e, depois dela, a explicação quando não há projeto (render cuida disso).
         empty = label(getString(R.string.projects_empty), 15f, R.color.setup_muted_text, top = 16)
             .apply { visibility = View.GONE }
+        // Só aparece quando a leitura falha; fica logo abaixo do aviso de erro.
+        retry = Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+            setText(R.string.projects_retry)
+            isAllCaps = false
+            textSize = 14f
+            minHeight = dp(48)
+            setTextColor(getColor(R.color.accent_text))
+            setOnClickListener {
+                // A releitura pode demorar: o aviso troca na hora, em vez de parecer botão morto.
+                retry.visibility = View.GONE
+                empty.setText(R.string.projects_loading)
+                reload()
+            }
+            visibility = View.GONE
+        }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(24))
             addView(header)
             addView(list)
             addView(empty)
+            addView(retry)
         }
         val back = TextView(this).apply {
             setText(R.string.projects_back)
@@ -272,14 +292,15 @@ class ProjectsActivity : JangadaActivity() {
     private fun reload() {
         val seq = ++loadSeq
         thread(name = "jangada-projects-list") {
-            // Nenhuma exceção de leitura pode derrubar o app: vira lista vazia.
-            val items = runCatching { Workspace.list(linux) }.getOrElse { emptyList() }
+            // Nenhuma exceção de leitura pode derrubar o app: falha vira aviso com "Tentar de novo".
+            val items = runCatching { Workspace.listOrNull(linux) }.getOrNull()
             runOnUiThread {
                 if (isDestroyed || seq != loadSeq) return@runOnUiThread
-                listing = items
+                listing = items.orEmpty()
+                loadFailed = items == null
                 loaded = true
                 render()
-                measureAll(items)
+                if (items != null) measureAll(items)
             }
         }
     }
@@ -323,13 +344,19 @@ class ProjectsActivity : JangadaActivity() {
     /** Desenha uma linha por projeto (a lista já lida) e a explicação quando não há nenhum. */
     private fun render() {
         list.removeAllViews()
-        // Antes da primeira leitura, a tela mostra que está lendo; depois, a explicação do vazio.
+        // Antes da primeira leitura, a tela mostra que está lendo; depois, o erro ou a explicação do vazio.
         if (!loaded) {
             empty.setText(R.string.projects_loading)
             empty.visibility = View.VISIBLE
+            retry.visibility = View.GONE
+        } else if (loadFailed) {
+            empty.setText(R.string.projects_load_failed)
+            empty.visibility = View.VISIBLE
+            retry.visibility = View.VISIBLE
         } else {
             empty.setText(R.string.projects_empty)
             empty.visibility = if (listing.isEmpty()) View.VISIBLE else View.GONE
+            retry.visibility = View.GONE
         }
         val open = openFolders()
         listing.forEach { list.addView(row(it, it.name in open)) }

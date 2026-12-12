@@ -46,6 +46,10 @@ class ProjectsFlowTest {
 
     @Before
     fun comecarDoZero() {
+        // Resgate: se uma execução anterior morreu entre mover ~/projetos e devolvê-la, devolve agora.
+        val raiz = File(LinuxFixture.rootfs, "root/projetos")
+        val guardada = File(LinuxFixture.rootfs, "root/projetos-guardado")
+        if (guardada.exists() && !raiz.exists()) guardada.renameTo(raiz)
         ChatUi.closeAllChats()
         LinuxFixture.clearFakeLogs()
         limpar()
@@ -117,6 +121,27 @@ class ProjectsFlowTest {
             device.wait(Until.findObject(By.res("android", "button1").enabled(true)), 10_000)!!.click()
             assertTrue("a pasta não foi apagada", esperar { !pasta(PROJETO).exists() })
             assertTrue("as conversas sumiram sem o usuário marcar", File(conversas(PROJETO), "c1.jsonl").exists())
+        }
+    }
+
+    /** Pasta de ~/projetos ilegível: a tela diz que não conseguiu ler, em vez de parecer vazia. */
+    @Test
+    fun falhaAoLerAProjetosMostraErroEPermiteTentarDeNovo() {
+        val raiz = File(LinuxFixture.rootfs, "root/projetos")
+        val guardada = File(LinuxFixture.rootfs, "root/projetos-guardado")
+        if (guardada.exists()) Fs.deleteTree(guardada.toPath())
+        assertTrue("não consegui mover a pasta de projetos", raiz.renameTo(guardada))
+        try {
+            ActivityScenario.launch(ProjectsActivity::class.java).use {
+                val erro = ChatUi.context.getString(R.string.projects_load_failed)
+                ChatUi.waitText(erro, FAKE)
+                // A pasta volta e o "Tentar de novo" precisa reler de verdade (o projeto aparece).
+                assertTrue("não consegui devolver a pasta de projetos", guardada.renameTo(raiz))
+                ChatUi.tap(R.string.projects_retry, FAKE)
+                ChatUi.waitText(PROJETO, FAKE)
+            }
+        } finally {
+            if (guardada.exists()) guardada.renameTo(raiz)
         }
     }
 }

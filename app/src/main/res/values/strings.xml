@@ -1105,6 +1105,8 @@
     <string name="projects_open_work">Chat or terminal open</string>
     <string name="projects_loading">Reading projects…</string>
     <string name="projects_empty">No projects yet. Create one with New project… above.</string>
+    <string name="projects_load_failed">Could not read the projects folder.</string>
+    <string name="projects_retry">Try again</string>
     <string name="projects_rename">Rename…</string>
     <string name="projects_delete">Delete…</string>
     <string name="projects_rename_worktree">An isolated copy can’t be renamed: its name and branch follow the app’s convention.</string>

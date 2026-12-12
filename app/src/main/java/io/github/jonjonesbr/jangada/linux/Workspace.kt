@@ -97,18 +97,26 @@ object Workspace {
     fun label(folder: String, rootLabel: String) = if (folder.isEmpty()) rootLabel else folder
 
     /** Subpastas diretas da raiz (sem ocultas nem anexos), por nome. Lê as pastas: fora da thread principal. */
-    fun list(linux: LinuxEnv): List<Folder> = listIn(linux.rootfs)
+    fun list(linux: LinuxEnv): List<Folder> = listInOrNull(linux.rootfs).orEmpty()
 
-    internal fun listIn(rootfs: File): List<Folder> {
+    /**
+     * Como [list], mas devolve null quando ~/projetos não pode ser lido (não existe ou não é pasta):
+     * a tela distingue falha de leitura de pasta vazia.
+     */
+    fun listOrNull(linux: LinuxEnv): List<Folder>? = listInOrNull(linux.rootfs)
+
+    internal fun listInOrNull(rootfs: File): List<Folder>? {
         val root = hostPath(rootfs, ROOT)
         // A própria raiz não pode ser link: nunca listamos através dele.
-        if (!Fs.isDir(root.toPath())) return emptyList()
-        val children = root.listFiles() ?: return emptyList()
+        if (!Fs.isDir(root.toPath())) return null
+        val children = root.listFiles() ?: return null
         return children
             .filter { isListable(it.name) && Fs.isDir(it.toPath()) }
             .sortedBy { it.name.lowercase() }
             .map { Folder(it.name, gitBranch(rootfs, it), worktreeOf(it)) }
     }
+
+    internal fun listIn(rootfs: File): List<Folder> = listInOrNull(rootfs).orEmpty()
 
     /**
      * Branch do git de [dir] (pasta dentro de [rootfs]), lido dos arquivos sem rodar o git.

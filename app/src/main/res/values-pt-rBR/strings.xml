@@ -1101,6 +1101,8 @@
     <string name="projects_open_work">Chat ou terminal aberto</string>
     <string name="projects_loading">Lendo os projetos…</string>
     <string name="projects_empty">Nenhum projeto ainda. Crie um com Novo projeto… acima.</string>
+    <string name="projects_load_failed">Não consegui ler os projetos.</string>
+    <string name="projects_retry">Tentar de novo</string>
     <string name="projects_rename">Renomear…</string>
     <string name="projects_delete">Excluir…</string>
     <string name="projects_rename_worktree">Cópia isolada não se renomeia: o nome e a branch seguem a convenção do app.</string>

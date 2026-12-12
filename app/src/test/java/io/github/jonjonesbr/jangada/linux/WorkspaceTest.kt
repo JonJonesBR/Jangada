@@ -187,6 +187,14 @@ class WorkspaceTest {
     }
 
     @Test
+    fun leituraSemPastaDeProjetosDevolveNull() {
+        val rootfs = tmp.newFolder("rootfs")
+        assertNull(Workspace.listInOrNull(rootfs))
+        File(rootfs, "root/projetos").mkdirs()
+        assertEquals(emptyList<Workspace.Folder>(), Workspace.listInOrNull(rootfs))
+    }
+
+    @Test
     fun repositorioDoWorktreeSaiDaLinhaGitdir() {
         assertEquals("jangada", Workspace.worktreeRepo("gitdir: /root/projetos/jangada/.git/worktrees/jangada--x"))
         assertEquals("jangada", Workspace.worktreeRepo("gitdir: /root/projetos/jangada/.git/worktrees/x\n"))
