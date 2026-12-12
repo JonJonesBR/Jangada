@@ -133,8 +133,8 @@ object LanJson {
         }
         obj.put("background", bg)
 
-        val itemsList = chat.items.toList()
-        val pendingPerms = itemsList.count { it is ChatItem.Permission && it.chosen == null }
+        val itemsList = if (includeItems) chat.items.toList() else emptyList()
+        val pendingPerms = if (includeItems) itemsList.count { it is ChatItem.Permission && it.chosen == null } else 0
         obj.put("pendingPermissions", pendingPerms)
 
         if (includeItems) {

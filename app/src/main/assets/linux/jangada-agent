@@ -3,7 +3,7 @@
 # Roda um agente de IA cuidando da memória do celular: os comandos que o agente roda
 # (navegadores, testes, builds) ficam com prioridade máxima para o Linux encerrar se faltar
 # memória, e o agente fica por último. Com --job, informa ao app quanta memória o trabalho
-# usa, em /var/lib/jangada/jobs/ID ("kB_total processos", atualizado a cada 5 s).
+# usa, em /var/lib/jangada/jobs/ID ("kB_total processos", atualizado a cada 10 s).
 # O que o agente inicia nos primeiros ~10 s conta como parte dele, não como comando: há agentes
 # cujo programa só abre o de verdade como filho (como o codex do npm) e servidores MCP.
 job=
@@ -53,7 +53,7 @@ agent=$$
         case "$tree" in *" $2 "*) ;; *)
           # Órfão (nohup/setsid cuja shell terminou, reparentado para o init): continua do agente
           # se herdou JANGADA_AGENT_PID=$agent. Só quem tem ppid 1 é conferido, para não abrir o
-          # environ de todo processo do celular a cada 5 s; os filhos dele entram pela árvore.
+          # environ de todo processo do celular a cada 10 s; os filhos dele entram pela árvore.
           [ "$2" = 1 ] || continue
           case "$other" in *" $pid "*) continue ;; esac
           if ! grep -aqzx "JANGADA_AGENT_PID=$agent" "/proc/$pid/environ" 2>/dev/null; then
@@ -62,12 +62,12 @@ agent=$$
           fi ;;
         esac
         tree="$tree$pid "
-        # Nas 3 primeiras voltas (~10 s), filho de quem é parte do agente também é parte dele,
+        # Nas 2 primeiras voltas (~10 s), filho de quem é parte do agente também é parte dele,
         # menos um comando que o agente rodou logo na largada: um shell (bash, sh) ou quem já
         # se deu 1000 pelo BASH_ENV (o "bash -c cmd" vira o próprio cmd, mas fica com o 1000).
         part=0
         case "$core" in *" $pid "*) part=1 ;; esac
-        if [ "$part" = 0 ] && [ "$round" -le 3 ]; then
+        if [ "$part" = 0 ] && [ "$round" -le 2 ]; then
           case "$newcore" in *" $2 "*)
             comm=${line#*(}
             comm=${comm%") "*}
@@ -93,11 +93,11 @@ agent=$$
     # Quem saiu deixa de ser parte do agente (o número pode voltar como outro processo).
     core=$newcore
     [ -n "$job" ] && { printf '%s %s\n' "$rss" "$procs" > "$dir/.$job.tmp" && mv -f "$dir/.$job.tmp" "$dir/$job"; } 2>/dev/null
-    # Espera 5 s, mas acorda logo (≈1 s) se o agente terminar: o proot só termina quando
+    # Espera 10 s, mas acorda logo (≈1 s) se o agente terminar: o proot só termina quando
     # este processo sai, e o app espera o proot para dar o chat por encerrado.
     # Se o tail não puder ser usado (saiu antes sem o agente ter terminado), espera com sleep.
-    timeout 5 tail --pid="$agent" -f /dev/null
-    [ $? = 124 ] || ! kill -0 "$agent" 2>/dev/null || sleep 5
+    timeout 10 tail --pid="$agent" -f /dev/null
+    [ $? = 124 ] || ! kill -0 "$agent" 2>/dev/null || sleep 10
   done
   [ -n "$job" ] && rm -f "$dir/$job"
 ) </dev/null >/dev/null 2>&1 &

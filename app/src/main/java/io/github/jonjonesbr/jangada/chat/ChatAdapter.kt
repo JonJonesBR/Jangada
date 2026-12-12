@@ -46,15 +46,43 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
     var snapshot: List<ChatItem> = emptyList()
         set(value) {
             field = value
-            // Linhas de estado de uma leitura antiga não servem mais (e o mapa prenderia os cartões).
-            stateViews.clear()
+            // Só os cartões de subagente ainda presentes continuam no mapa (os outros não podem ficar presos).
+            if (stateViews.isNotEmpty()) {
+                val live = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<ChatItem, Boolean>())
+                value.forEach { if (it is ChatItem.Child) live.add(it) }
+                stateViews.keys.retainAll(live)
+            }
         }
     /** Trecho buscado na conversa (ver ChatSearch): marca as ocorrências nas mensagens; null = sem busca. */
     var highlight: String? = null
+        set(value) {
+            if (field != value) {
+                field = value
+                renderGeneration++
+            }
+        }
     /** Modo de visualização da tela (AppSettings.chatView), lido uma vez por redesenho. */
     var viewMode = AppSettings.VIEW_NORMAL
+        set(value) {
+            if (field != value) {
+                field = value
+                renderGeneration++
+            }
+        }
     /** Escala do texto da conversa (AppSettings.chatTextScale), lida uma vez por redesenho. */
     var chatScale = 1f
+        set(value) {
+            if (field != value) {
+                field = value
+                renderGeneration++
+            }
+        }
+
+    /** Muda quando algo global (busca, modo, escala) exige reconstruir todas as linhas. */
+    private var renderGeneration = 0
+
+    /** O que a linha montada mostra: se o item e a versão não mudaram, o ListView não remonta nada. */
+    private class RowTag(val type: Int, val item: ChatItem, val version: Int, val generation: Int)
 
     override fun getCount() = snapshot.size
     override fun getItem(position: Int): Any = snapshot[position]
@@ -96,9 +124,18 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
     override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
         val item = snapshot[position]
         val type = getItemViewType(position)
-        val row = (convertView as? LinearLayout)?.takeIf { it.tag == type } ?: LinearLayout(activity).apply {
+        val version = versionOf(item)
+        val convert = convertView as? LinearLayout
+        val tag = convert?.tag as? RowTag
+        // Mesma linha, mesmo conteúdo: o ListView reusa a view sem refazer os filhos (o streaming
+        // só remonta a resposta que mudou).
+        if (tag != null && tag.type == type && tag.item === item && tag.version == version &&
+            tag.generation == renderGeneration
+        ) {
+            return convert
+        }
+        val row = convert?.takeIf { tag?.type == type } ?: LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            tag = type
         }
         row.setPadding(0, dp(4), 0, dp(4))
         // A view antiga é do mesmo tipo, e o construtor de cada tipo redefine todos os campos e listeners
@@ -120,7 +157,66 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
                 is ChatItem.DateHeader -> dateHeaderView(item, old as? TextView)
             },
         )
+        row.tag = RowTag(type, item, version, renderGeneration)
         return row
+    }
+
+    /**
+     * Versão barata do item: muda quando qualquer campo mostrado muda. Textos são comparados por
+     * identidade (o agente os substitui ao atualizar), então não há hash de respostas grandes.
+     */
+    private fun versionOf(item: ChatItem): Int {
+        var h = item.javaClass.name.hashCode()
+        fun add(v: Int) {
+            h = h * 31 + v
+        }
+        fun text(s: String?) = System.identityHashCode(s)
+        when (item) {
+            is ChatItem.User -> {
+                add(text(item.text)); add(item.attachments.hashCode()); add(item.timestampMs.hashCode())
+                add(item.queued.hashCode()); add(item.dropped.hashCode()); add(item.auto.hashCode())
+            }
+            is ChatItem.Assistant -> {
+                add(text(item.text)); add(item.streaming.hashCode()); add(item.timestampMs.hashCode())
+            }
+            is ChatItem.Tool -> {
+                add(text(item.id)); add(text(item.name)); add(text(item.summary)); add(text(item.output))
+                add(item.state.ordinal); add(item.done.hashCode()); add(item.failed.hashCode())
+                add(item.startedAtMs.hashCode()); add(item.endedAtMs.hashCode())
+                add(text(item.toolName)); add(text(item.kind)); add(text(item.subagent))
+                add(text(item.childSessionId)); add(item.hiddenByChild.hashCode())
+            }
+            is ChatItem.Permission -> {
+                add(System.identityHashCode(item.requestId)); add(text(item.title)); add(text(item.summary))
+                add(text(item.detail)); add(text(item.diff)); add(item.chosen?.id.hashCode())
+                add(item.answers?.hashCode()); add(item.requestedAtMs.hashCode())
+                add(text(item.childSessionId)); add(text(item.childTitle)); add(item.expanded.hashCode())
+                add(item.confirmUntilMs.hashCode()); add(item.selected.hashCode()); add(item.otherText.hashCode())
+            }
+            is ChatItem.Login -> {
+                add(item.state.ordinal); add(text(item.message))
+            }
+            is ChatItem.Plan -> {
+                add(System.identityHashCode(item.entries)); add(item.entries.size)
+                item.entries.forEach { add(text(it.text)); add(text(it.status)) }
+            }
+            is ChatItem.Info -> Unit
+            is ChatItem.Thinking -> add(text(item.text))
+            is ChatItem.ToolGroup -> item.tools.forEach { add(versionOf(it)) }
+            is ChatItem.DateHeader -> add(item.day.hashCode())
+            is ChatItem.Child -> {
+                add(text(item.title)); add(text(item.agent)); add(text(item.description))
+                add(item.state.ordinal); add(item.startedAtMs.hashCode()); add(item.endedAtMs.hashCode())
+                add(text(item.error)); add(item.actions.size)
+                item.actions.forEach {
+                    add(text(it.id)); add(text(it.name)); add(text(it.summary)); add(it.state.ordinal)
+                }
+                add(text(item.result)); add(text(item.resultMessageId))
+                add(item.resultTruncated.hashCode()); add(item.expanded.hashCode())
+                add(System.identityHashCode(item.parentTool))
+            }
+        }
+        return h
     }
 
     /** Mensagem do usuário; na fila ou descartada, uma linha pequena embaixo diz o que houve; com hora, ela vai discreta no canto. */

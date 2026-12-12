@@ -39,6 +39,11 @@ class ChatLayoutTest {
     @Test
     fun paisagemCompactaSemPerderACaixaEoEnviar() {
         ChatUi.open(TerminalService.CLAUDE).use { scenario ->
+            // A caixa pede foco e o teclado abre: em retrato ele também deixa a tela compacta.
+            scenario.onActivity { activity ->
+                activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                    ?.hideSoftInputFromWindow(activity.window.decorView.windowToken, 0)
+            }
             assertNotNull(
                 "o atalho da pasta não apareceu em retrato",
                 device.wait(Until.findObject(By.res(PKG, "chat_chip_folder")), 30_000),

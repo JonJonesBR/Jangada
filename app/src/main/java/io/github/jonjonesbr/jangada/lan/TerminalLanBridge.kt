@@ -115,20 +115,28 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         else -> emptyList()
     }
 
+    /** Um chat já com o estado leve pronto; os itens são serializados fora da main (ver [snapshot]). */
+    private class ChatEntry(val agentId: String, val json: JSONObject, val items: List<ChatItem>)
+
     override fun snapshot(): JSONObject {
         val (chatEntries, termsArr) = onMain {
             val now = SystemClock.elapsedRealtime()
             val entries = service.chats.map { (key, slot) ->
-                // O estado e os itens mutáveis do chat pertencem à thread principal.
-                slot.agentId to LanJson.chatToJson(
-                    key = key,
-                    agentId = slot.agentId,
-                    agentName = agentNames[slot.agentId] ?: slot.agentId,
-                    folder = slot.folder,
-                    chat = slot.chat,
-                    includeItems = true,
-                    configOptions = configOptionsFor(slot.chat),
-                    nowElapsedMs = now,
+                // O estado e os itens mutáveis do chat pertencem à thread principal: só a cópia da
+                // lista (referências) fica aqui; o JSON de todos os itens é montado no worker da LAN.
+                ChatEntry(
+                    slot.agentId,
+                    LanJson.chatToJson(
+                        key = key,
+                        agentId = slot.agentId,
+                        agentName = agentNames[slot.agentId] ?: slot.agentId,
+                        folder = slot.folder,
+                        chat = slot.chat,
+                        includeItems = false,
+                        configOptions = configOptionsFor(slot.chat),
+                        nowElapsedMs = now,
+                    ),
+                    slot.chat.items.toList(),
                 )
             }
             val terms = JSONArray()
@@ -145,9 +153,13 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
             entries to terms
         }
         val chatsArr = JSONArray()
-        for ((agentId, chat) in chatEntries) {
-            val limits = limitsStore.load(agentId)
-            chatsArr.put(chat.put("limits", limits?.let { LanJson.limitsToJson(it) } ?: JSONObject.NULL))
+        for (entry in chatEntries) {
+            val arr = JSONArray()
+            entry.items.forEachIndexed { index, item -> arr.put(LanJson.itemToJson(index, item)) }
+            entry.json.put("pendingPermissions", entry.items.count { it is ChatItem.Permission && it.chosen == null })
+            entry.json.put("items", arr)
+            val limits = limitsStore.load(entry.agentId)
+            chatsArr.put(entry.json.put("limits", limits?.let { LanJson.limitsToJson(it) } ?: JSONObject.NULL))
         }
         return JSONObject()
             .put("chats", chatsArr)
@@ -1143,14 +1155,30 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         }
     }
 
-    override fun exportChat(key: String): Pair<String, String>? = onMain {
-        val slot = service.chats[key] ?: return@onMain null
-        val agentName = agentNames[slot.agentId] ?: slot.agentId
-        val folderName = slot.folder.ifEmpty { service.getString(R.string.lan_root_slug) }
-        val title = "$agentName · $folderName"
-        val md = ChatExport.markdown(title, slot.chat.items.toList(), service.getString(R.string.chat_export_you), agentName)
-        "jangada-${slot.agentId}-$folderName.md" to md
+    override fun exportChat(key: String): Pair<String, String>? {
+        // A cópia dos itens sai da main; montar o Markdown de uma conversa longa não trava a interface.
+        val (fileName, title, items, agentName, you) = onMain {
+            val slot = service.chats[key] ?: return@onMain null
+            val name = agentNames[slot.agentId] ?: slot.agentId
+            val folderName = slot.folder.ifEmpty { service.getString(R.string.lan_root_slug) }
+            ExportJob(
+                "jangada-${slot.agentId}-$folderName.md",
+                "$name · $folderName",
+                slot.chat.items.toList(),
+                name,
+                service.getString(R.string.chat_export_you),
+            )
+        } ?: return null
+        return fileName to ChatExport.markdown(title, items, you, agentName)
     }
+
+    private data class ExportJob(
+        val fileName: String,
+        val title: String,
+        val items: List<ChatItem>,
+        val agentName: String,
+        val you: String,
+    )
 
     override fun deleteHistory(agentId: String, folder: String, conversationId: String): Boolean {
         if (backupRunning.get() || conversationId.isBlank()) return false

@@ -258,14 +258,23 @@ class TerminalService : Service() {
         @Volatile var cancelled = false
         /** Thread que roda o instalador (o fechamento espera por ela). */
         @Volatile var worker: Thread? = null
-        private val log = StringBuilder()
+        private val log = BackgroundLog()
 
-        fun append(line: String) = synchronized(log) {
-            log.append(line).append('\n')
-            if (log.length > MAX_LOG) log.delete(0, log.length - MAX_LOG)
+        fun append(line: String) = log.append(line)
+
+        fun logText(): String = log.text()
+    }
+
+    /** Log de uma tarefa em segundo plano: guarda as últimas [MAX_LOG] letras, sem crescer sem limite. */
+    private class BackgroundLog {
+        private val text = StringBuilder()
+
+        fun append(line: String) = synchronized(text) {
+            text.append(line).append('\n')
+            if (text.length > MAX_LOG) text.delete(0, text.length - MAX_LOG)
         }
 
-        fun logText(): String = synchronized(log) { log.toString() }
+        fun text(): String = synchronized(text) { text.toString() }
 
         private companion object {
             const val MAX_LOG = 200_000
@@ -296,18 +305,11 @@ class TerminalService : Service() {
         @Volatile var sentToBackground = false
         /** O aviso de fim já saiu ou a tela já tratou o resultado. */
         @Volatile var reported = false
-        private val log = StringBuilder()
+        private val log = BackgroundLog()
 
-        fun append(line: String) = synchronized(log) {
-            log.append(line).append('\n')
-            if (log.length > MAX_LOG) log.delete(0, log.length - MAX_LOG)
-        }
+        fun append(line: String) = log.append(line)
 
-        fun logText(): String = synchronized(log) { log.toString() }
-
-        private companion object {
-            const val MAX_LOG = 200_000
-        }
+        fun logText(): String = log.text()
     }
 
     /** Tarefas por id do agente (a mais recente de cada um). */
@@ -902,6 +904,7 @@ class TerminalService : Service() {
         }
         session.mSessionName = title
         sessionStartedAt[session.mHandle] = System.currentTimeMillis()
+        lastOutputAt[session.mHandle] = android.os.SystemClock.elapsedRealtime()
         sessionFolder[session.mHandle] = folder
         sessions += session
         goForeground()
@@ -1523,12 +1526,20 @@ class TerminalService : Service() {
     private fun hasRunningTasks() =
         tasks.values.any { it.state == AgentTask.State.RUNNING } || clones.values.any { it.state == CloneTask.State.RUNNING }
 
-    /** Há algo que mantenha o serviço em primeiro plano (sessão, chat, instalação ou Linux)? */
+    /** Última saída de cada terminal: um prompt parado não segura CPU/rádio para sempre. */
+    private val lastOutputAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     /**
      * Abas de terminal com o processo vivo. Uma aba encerrada (exit) continua na tela até ser fechada,
      * mas não segura o primeiro plano, o WakeLock nem a limpeza automática.
      */
     private fun liveSessions() = sessions.count { it.isRunning }
+
+    /** Sessão que ainda pode estar trabalhando: viva e com saída recente (agente entre saídas não congela). */
+    private fun activeSessions(): Int {
+        val now = android.os.SystemClock.elapsedRealtime()
+        return sessions.count { it.isRunning && now - (lastOutputAt[it.mHandle] ?: 0L) < TERMINAL_ACTIVE_MS }
+    }
 
     private fun hasWork() = isLanRunning || hasLocalWork()
 
@@ -1542,7 +1553,7 @@ class TerminalService : Service() {
      * usuário, não conta.
      */
     private fun hasAwakeWork() =
-        (lanServer?.connectedClients ?: 0) > 0 || liveSessions() > 0 ||
+        (lanServer?.connectedClients ?: 0) > 0 || activeSessions() > 0 ||
             chats.values.any { it.chat.needsCpu } ||
             hasRunningTasks() || taskQueue.isNotEmpty() || cleaningCaches() ||
             Setup.state is Setup.State.Running || foregroundHolds > 0
@@ -1651,6 +1662,7 @@ class TerminalService : Service() {
     private fun forgetSession(handle: String) {
         sessionAgent.remove(handle)
         sessionStartedAt.remove(handle)
+        lastOutputAt.remove(handle)
         sessionConversation.remove(handle)
         sessionFolder.remove(handle)
     }
@@ -1671,6 +1683,7 @@ class TerminalService : Service() {
         sessions.clear()
         sessionAgent.clear()
         sessionStartedAt.clear()
+        lastOutputAt.clear()
         sessionConversation.clear()
         sessionFolder.clear()
         val gone = chats.values.map { it.chat }
@@ -2148,6 +2161,10 @@ class TerminalService : Service() {
      */
     private val proxyClient = object : TerminalSessionClient {
         override fun onTextChanged(changedSession: TerminalSession) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            lastOutputAt[changedSession.mHandle] = now
+            // A saída pode chegar depois de o bloqueio ter sido solto por ociosidade: reavalia.
+            if (wakeLock == null) main.post { applyCpuAwake() }
             screenClient?.onTextChanged(changedSession)
             terminalTextListeners.forEach { it(changedSession.mHandle) }
         }
@@ -2193,6 +2210,8 @@ class TerminalService : Service() {
 
     companion object {
         private const val TAG = "Jangada"
+        /** Sem saída por este tempo, o terminal parado não segura mais CPU/rádio (agente entre saídas tem folga). */
+        private const val TERMINAL_ACTIVE_MS = 60_000L
         /** Intervalo mínimo entre as leituras baratas dos limites ao abrir a Home. */
         private const val CHEAP_LIMITS_EVERY_MS = 2 * 60_000L
         const val ACTION_EXIT = "io.github.jonjonesbr.jangada.EXIT"
