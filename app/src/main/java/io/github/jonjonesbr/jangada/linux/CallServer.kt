@@ -9,7 +9,11 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.nio.file.Path
 import java.security.SecureRandom
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.Semaphore
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * Ponte local para um agente chamar outro: escuta só no loopback (IPv4; `::1` só se o IPv4 não
@@ -17,6 +21,7 @@ import java.util.concurrent.Semaphore
  * lê de dentro do Debian.
  *
  * Um pedido de cada vez: o segundo recebe 429 (cada agente chamado é um processo pesado).
+ * As conexões passam por um pool com teto; com fila e threads ocupadas, a resposta é 503.
  */
 class CallServer(private val handle: (Call) -> Reply) {
 
@@ -40,6 +45,8 @@ class CallServer(private val handle: (Call) -> Reply) {
 
     private var socket: ServerSocket? = null
     private var thread: Thread? = null
+    /** Conexões HTTP atendidas pelas poucas threads do teto (substitui uma thread por conexão). */
+    @Volatile private var pool: ThreadPoolExecutor? = null
     /** Arquivo de acesso do `jangada-call` (apagado no [stop]). */
     private var conf: File? = null
     @Volatile private var token = ""
@@ -114,6 +121,12 @@ class CallServer(private val handle: (Call) -> Reply) {
             activeProcess = null
             activeWorker = null
         }
+        // Teto de threads para as conexões: uma rajada não esgota a memória do aparelho.
+        pool = ThreadPoolExecutor(
+            2, MAX_WORKERS, 30L, TimeUnit.SECONDS, ArrayBlockingQueue(MAX_PENDING),
+            { runnable -> Thread(runnable, "jangada-call").apply { isDaemon = true } },
+            ThreadPoolExecutor.AbortPolicy(),
+        )
         thread = Thread({ acceptLoop(server) }, "jangada-calls").apply {
             isDaemon = true
             start()
@@ -135,6 +148,8 @@ class CallServer(private val handle: (Call) -> Reply) {
         socket = null
         thread?.interrupt()
         thread = null
+        pool?.shutdownNow()
+        pool = null
         // Sem o arquivo, um `jangada-call` antigo não alcança mais a ponte.
         synchronized(confLock) {
             conf?.let { file ->
@@ -186,7 +201,18 @@ class CallServer(private val handle: (Call) -> Reply) {
     private fun acceptLoop(server: ServerSocket) {
         while (!server.isClosed) {
             val client = runCatching { server.accept() }.getOrNull() ?: break
-            Thread({ serve(client) }, "jangada-call").apply { isDaemon = true }.start()
+            val workers = pool ?: run {
+                runCatching { client.close() }
+                break
+            }
+            try {
+                workers.execute { serve(client) }
+            } catch (_: RejectedExecutionException) {
+                // Sem vaga: responde e solta, em vez de criar mais uma thread para a rajada.
+                runCatching {
+                    client.use { write(it.getOutputStream(), Reply(503, "servidor ocupado; tente de novo")) }
+                }
+            }
         }
     }
 
@@ -261,6 +287,10 @@ class CallServer(private val handle: (Call) -> Reply) {
 
     companion object {
         private const val TAG = "JangadaCalls"
+        /** Conexões atendidas ao mesmo tempo (a chamada em si já é uma por vez, ver [busy]). */
+        private const val MAX_WORKERS = 4
+        /** Conexões esperando vaga; acima disso a resposta é 503. */
+        private const val MAX_PENDING = 4
         /** Protects shared call.conf across overlapping TerminalService instances. */
         private val confLock = Any()
 
