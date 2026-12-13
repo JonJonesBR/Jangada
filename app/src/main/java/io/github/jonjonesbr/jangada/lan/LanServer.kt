@@ -1156,9 +1156,11 @@ class LanServer(
     private fun serveAsset(out: OutputStream, path: String, contentType: String): Boolean {
         val bytes = bridge.readAsset(path)
         if (bytes == null) {
-            LanHttp.writeResponse(out, 404, "Not Found", "text/plain; charset=utf-8", "Not Found".toByteArray())
+            LanHttp.writeResponse(
+                out, 404, "Not Found", "text/plain; charset=utf-8", "Not Found".toByteArray(), ASSET_HEADERS,
+            )
         } else {
-            LanHttp.writeResponse(out, 200, "OK", contentType, bytes)
+            LanHttp.writeResponse(out, 200, "OK", contentType, bytes, ASSET_HEADERS)
         }
         return false
     }
@@ -1221,6 +1223,21 @@ class LanServer(
         private val DEFERRED_BODY_PATHS = setOf(RESTORE_PATH, ATTACHMENTS_PATH, LanHttp.PROJECT_FILES_PATH)
         private const val BACKUP_STALL_NS = 120_000L * 1_000_000
         private const val BACKUP_WATCH_TICK_MS = 5_000L
+
+        /**
+         * Cabeçalhos do painel: não deixa a página ser enquadrada, o navegador adivinhar o tipo nem
+         * o referenciador vazar para fora. O painel só carrega o próprio JS/CSS e fala com a própria API.
+         */
+        private val ASSET_HEADERS = mapOf(
+            "X-Content-Type-Options" to "nosniff",
+            "X-Frame-Options" to "DENY",
+            "Referrer-Policy" to "no-referrer",
+            "Cross-Origin-Resource-Policy" to "same-origin",
+            "Content-Security-Policy" to
+                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+                "img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; " +
+                "frame-ancestors 'none'; form-action 'self'",
+        )
 
         /** Whitelist estrita de assets estáticos servidos sem autenticação pela Web UI. */
         internal val STATIC_ASSETS: Map<String, Pair<String, String>> = mapOf(
