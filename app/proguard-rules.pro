@@ -6,9 +6,9 @@
 # Mantém número de linha e nome do arquivo nas pilhas de erro (last_crash.txt).
 -keepattributes SourceFile,LineNumberTable
 
-# Os testes de emulador constroem o servidor da LAN e chamam start/port/auth/isRunning/stop
-# direto (ServiceForegroundTest); o R8 do APK de teste não enxerga este encolhimento.
--keep class io.github.jonjonesbr.jangada.lan.LanServer {
+# Os testes de emulador usam o servidor, o PIN e a ponte da LAN direto (ServiceForegroundTest);
+# o R8 do APK de teste não enxerga este encolhimento, então a API pública do pacote fica.
+-keep class io.github.jonjonesbr.jangada.lan.** {
     public *;
 }
 
