@@ -25,6 +25,7 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
 
 /**
@@ -131,15 +132,105 @@ class LanServer(
     private val maxSseClients: Int = MAX_SSE_CLIENTS,
     private val maxTerminalSseClients: Int = MAX_TERMINAL_SSE_CLIENTS,
 ) {
-    private class SseClient(val socket: Socket, val out: OutputStream) {
-        val lock = Any()
-        fun send(event: String, data: String): Boolean = synchronized(lock) {
-            runCatching {
-                LanHttp.writeSseEvent(out, event, data)
-                true
-            }.getOrDefault(false)
+    /**
+     * Cliente de eventos (SSE) com escritor próprio: enviar não bloqueia quem avisa, então um cliente
+     * que parou de ler (celular dormindo, Wi-Fi caído) não segura os demais. Snapshot e tela são
+     * estados inteiros: só o mais novo espera, sem acumular memória. Erro de escrita derruba só este.
+     */
+    private class SseClient(
+        private val socket: Socket,
+        private val out: OutputStream,
+        /** Chamado na thread do escritor quando a escrita falha (o cliente saiu). */
+        private val onGone: (SseClient) -> Unit,
+    ) {
+        private val lock = ReentrantLock()
+        private val signal = lock.newCondition()
+        private var snapshot: String? = null
+        private var screen: String? = null
+        private var ping = false
+        private var closed = false
+        private val writer = thread(name = "jangada-lan-sse", isDaemon = true) { writeLoop() }
+
+        /** Guarda o evento para o escritor enviar. O SSE só usa `snapshot`, `screen` e `ping`. */
+        fun send(event: String, data: String): Boolean {
+            lock.lock()
+            try {
+                if (closed) return false
+                when (event) {
+                    "snapshot" -> snapshot = data
+                    "screen" -> screen = data
+                    "ping" -> ping = true
+                    else -> return false
+                }
+                signal.signalAll()
+                return true
+            } finally {
+                lock.unlock()
+            }
         }
+
+        private fun writeLoop() {
+            while (true) {
+                val event: String
+                val data: String
+                lock.lock()
+                try {
+                    while (!closed && snapshot == null && screen == null && !ping) {
+                        try {
+                            signal.await()
+                        } catch (_: InterruptedException) {
+                            return
+                        }
+                    }
+                    if (closed) return
+                    val snap = snapshot
+                    val scr = screen
+                    // Snapshot e tela valem pelo estado mais novo; o ping só sai sem nada na frente.
+                    when {
+                        snap != null -> {
+                            event = "snapshot"
+                            data = snap
+                            snapshot = null
+                        }
+                        scr != null -> {
+                            event = "screen"
+                            data = scr
+                            screen = null
+                        }
+                        else -> {
+                            event = "ping"
+                            data = "{}"
+                            ping = false
+                        }
+                    }
+                } finally {
+                    lock.unlock()
+                }
+                val ok = runCatching {
+                    LanHttp.writeSseEvent(out, event, data)
+                    true
+                }.getOrDefault(false)
+                if (!ok) {
+                    close()
+                    onGone(this)
+                    return
+                }
+            }
+        }
+
         fun close() {
+            lock.lock()
+            try {
+                if (closed) return
+                closed = true
+                snapshot = null
+                screen = null
+                ping = false
+                signal.signalAll()
+            } finally {
+                lock.unlock()
+            }
+            // Fecha o socket para soltar uma escrita travada num cliente que não lê.
             runCatching { socket.close() }
         }
     }
@@ -528,15 +619,19 @@ class LanServer(
                 return false
             }
             var added = false
+            var client: SseClient? = null
             try {
                 socket.soTimeout = 0
                 LanHttp.writeSseHeaders(out)
-                val client = SseClient(socket, out)
+                val sse = SseClient(socket, out) { gone ->
+                    if (sseClients.remove(gone)) onClientsChanged?.invoke()
+                }
+                client = sse
                 val active = synchronized(sseLock) {
                     if (!running.get()) {
                         false
                     } else {
-                        sseClients.add(client)
+                        sseClients.add(sse)
                         pendingSse--
                         added = true
                         true
@@ -550,6 +645,8 @@ class LanServer(
             } finally {
                 if (!added) {
                     synchronized(sseLock) { pendingSse-- }
+                    // Não entrou na lista: o escritor não pode ficar parado esperando evento.
+                    client?.close()
                 }
             }
         }
@@ -574,18 +671,20 @@ class LanServer(
                 return false
             }
             var added = false
+            var client: SseClient? = null
             try {
                 socket.soTimeout = 0
                 LanHttp.writeSseHeaders(out)
-                val client = SseClient(socket, out)
-                if (!client.send("screen", screen.toString())) {
+                val sse = SseClient(socket, out) { gone -> terminalSseClients.removeIf { it.second === gone } }
+                client = sse
+                if (!sse.send("screen", screen.toString())) {
                     return false
                 }
                 val active = synchronized(sseLock) {
                     if (!running.get()) {
                         false
                     } else {
-                        terminalSseClients.add(handle to client)
+                        terminalSseClients.add(handle to sse)
                         pendingTermSse--
                         added = true
                         true
@@ -595,6 +694,8 @@ class LanServer(
             } finally {
                 if (!added) {
                     synchronized(sseLock) { pendingTermSse-- }
+                    // Não entrou na lista: o escritor não pode ficar parado esperando evento.
+                    client?.close()
                 }
             }
         }
