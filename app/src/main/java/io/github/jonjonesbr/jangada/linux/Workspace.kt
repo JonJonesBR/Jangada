@@ -90,6 +90,21 @@ object Workspace {
         return if (Fs.isDir(root) && Fs.isDir(dir)) folder else ""
     }
 
+    /**
+     * [folder] (caminho de convidado, como "/root/projetos/x") é uma pasta de verdade no rootfs, com
+     * nenhum trecho apontando para link. É a checagem do `--cwd` das chamadas entre agentes.
+     */
+    internal fun hostDirNoLinks(rootfs: File, folder: String): Boolean = runCatching {
+        var dir = rootfs.toPath()
+        for (part in folder.trim('/').split('/')) {
+            // Nome inválido (NUL, por exemplo) lança em resolve: cai fora como pasta inválida.
+            if (part.isEmpty() || part == "." || part == "..") return@runCatching false
+            dir = dir.resolve(part)
+            if (!Fs.isDir(dir)) return@runCatching false
+        }
+        true
+    }.getOrDefault(false)
+
     /** Nome da pasta de conversas do Claude Code para [path] (ex.: "/root/projetos" vira "-root-projetos"). */
     fun claudeProjectKey(path: String) = path.replace(NOT_ALNUM, "-")
 

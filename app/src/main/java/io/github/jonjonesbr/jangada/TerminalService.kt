@@ -68,8 +68,6 @@ import io.github.jonjonesbr.jangada.linux.Workspace
 import java.io.File
 import java.io.IOException
 import java.net.InetAddress
-import java.nio.file.Files
-import java.nio.file.LinkOption
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -640,10 +638,10 @@ class TerminalService : Service() {
         if (!linux.isReady) return CallServer.Reply(503, "o Linux ainda não está pronto")
         val cwd = call.cwd.ifBlank { Workspace.ROOT }
         val inside = cwd == Workspace.ROOT || cwd.startsWith(Workspace.ROOT + "/")
-        val real = runCatching {
-            Files.isDirectory(linux.rootfs.toPath().resolve(cwd.removePrefix("/")), LinkOption.NOFOLLOW_LINKS)
-        }.getOrDefault(false)
-        if (!inside || cwd.contains("..") || !real) return CallServer.Reply(400, "pasta inválida: $cwd")
+        // Por componente e sem link em nenhum trecho: um link no meio escaparia de ~/projetos.
+        if (!inside || !Workspace.hostDirNoLinks(linux.rootfs, cwd)) {
+            return CallServer.Reply(400, "pasta inválida: $cwd")
+        }
         // A lista de chats é da thread principal: lê o chamador lá e espera a resposta.
         var found: AgentChat? = null
         val ready = CountDownLatch(1)

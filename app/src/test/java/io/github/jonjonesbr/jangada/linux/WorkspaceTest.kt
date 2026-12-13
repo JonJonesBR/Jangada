@@ -111,6 +111,20 @@ class WorkspaceTest {
     }
 
     @Test
+    fun pastaDeConvidadoSemLinkEmNenhumTrecho() {
+        val rootfs = tmp.newFolder("rootfs")
+        File(rootfs, "root/projetos/jangada").mkdirs()
+        assertTrue(Workspace.hostDirNoLinks(rootfs, "/root/projetos/jangada"))
+        assertFalse(Workspace.hostDirNoLinks(rootfs, "/root/projetos/outra"))
+        assertFalse(Workspace.hostDirNoLinks(rootfs, "/root/projetos/../projetos"))
+        // Link no meio do caminho: a pasta final existe lá fora, mas não pode ser alcançada.
+        val outside = tmp.newFolder("fora")
+        File(outside, "sub").mkdirs()
+        Files.createSymbolicLink(File(rootfs, "root/projetos/atalho").toPath(), outside.toPath())
+        assertFalse(Workspace.hostDirNoLinks(rootfs, "/root/projetos/atalho/sub"))
+    }
+
+    @Test
     fun pastaDoGitDeWorktreeEhADoRepositorioDeOrigem() {
         val rootfs = tmp.newFolder("rootfs")
         val gitDir = File(rootfs, "root/projetos/principal/.git/worktrees/tarefa").apply { mkdirs() }
