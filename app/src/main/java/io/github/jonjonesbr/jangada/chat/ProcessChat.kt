@@ -591,9 +591,16 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
     }
 
     private fun notifyChanged() {
+        flushPendingText()
         onChanged?.invoke()
         changeListeners.forEach { it() }
     }
+
+    /**
+     * Chamado antes de avisar a tela: quem acumula texto (streaming) materializa aqui, uma vez por
+     * aviso, em vez de refazer a string a cada pedaço recebido.
+     */
+    protected open fun flushPendingText() {}
 
     private val notifyRunnable = Runnable {
         trailingScheduled = false

@@ -85,6 +85,8 @@ class ChatEngine(
     /** Já houve mensagem enviada nesta execução do Claude (o histórico que chega depois não é interrupção). */
     private var sentThisRun = false
     private var draft: ChatItem.Assistant? = null
+    /** Texto do rascunho que ainda não foi para [draft]: acumula os pedaços e vira string só no aviso. */
+    private val draftText = StringBuilder()
     private val tools = HashMap<String, ChatItem.Tool>()
     /** Lista de tarefas (TodoWrite) da conversa: um único plano, atualizado a cada chamada. */
     private var plan: ChatItem.Plan? = null
@@ -521,7 +523,10 @@ class ChatEngine(
 
     /** Nenhuma resposta fica com o cursor piscando depois que o Claude parou de escrever. */
     private fun endStreaming() {
+        // O último pedaço pode não ter sido avisado ainda: entra na resposta antes de fechá-la.
+        flushPendingText()
         draft = null
+        draftText.setLength(0)
         val now = System.currentTimeMillis()
         for (item in items) {
             if (item is ChatItem.Assistant && item.streaming) {
@@ -539,11 +544,13 @@ class ChatEngine(
                 val delta = event.optJSONObject("delta") ?: return
                 if (delta.optString("type") != "text_delta") return
                 val piece = delta.optString("text")
-                val current = draft ?: ChatItem.Assistant("", streaming = true, timestampMs = System.currentTimeMillis()).also {
-                    draft = it
-                    items += it
+                if (draft == null) {
+                    draft = ChatItem.Assistant("", streaming = true, timestampMs = System.currentTimeMillis()).also {
+                        draftText.setLength(0)
+                        items += it
+                    }
                 }
-                current.text += piece
+                draftText.append(piece)
                 changed(throttle = true)
             }
         }
@@ -591,9 +598,20 @@ class ChatEngine(
             } else {
                 items += ChatItem.Assistant(text.toString(), streaming = false, timestampMs = now)
             }
+        } else {
+            // Sem texto novo na mensagem, o que já chegou em pedaços continua valendo.
+            flushPendingText()
         }
         draft = null
+        draftText.setLength(0)
         changed()
+    }
+
+    /** O texto acumulado dos pedaços vira a string do rascunho uma vez por aviso à tela. */
+    override fun flushPendingText() {
+        val current = draft ?: return
+        if (draftText.isEmpty()) return
+        current.text = draftText.toString()
     }
 
     /** Põe o plano na conversa ou, se já existe, troca só as tarefas dele. */
