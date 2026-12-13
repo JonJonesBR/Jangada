@@ -423,6 +423,8 @@ class HomeActivity : JangadaActivity() {
         // Relê os limites baratos (Codex/OpenCode) para os cartões não abrirem com valor velho.
         service?.refreshCheapLimits()
         if (!::agentsList.isInitialized) return
+        // O Android pode matar o processo sem aviso: conta o que estava aberto (só uma vez).
+        showKillNotice()
         renderNotifications()
         if (storageFlow.askedStorage) storageFlow.afterStorageRequest() else storageFlow.renderStorage()
         // Sem serviço, não há o que mudar nos cartões: onServiceConnected desenha quando ligar.
@@ -432,6 +434,16 @@ class HomeActivity : JangadaActivity() {
             requestReviews(allJobFolders())
             showPendingCloseAll()
         }
+    }
+
+    /** Aviso de uma execução interrompida pelo sistema: o marcador diz o que estava aberto. */
+    private fun showKillNotice() {
+        val summary = WorkMarker.takeNotice(this) ?: return
+        AlertDialog.Builder(this)
+            .setTitle(R.string.home_kill_title)
+            .setMessage(getString(R.string.home_kill_message, summary))
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
     }
 
     override fun onPause() {

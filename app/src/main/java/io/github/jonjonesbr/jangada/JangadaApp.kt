@@ -14,6 +14,8 @@ class JangadaApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Processo novo: se o anterior morreu com trabalho aberto, o aviso fica para a Home.
+        WorkMarker.capturePrevious(this)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching {

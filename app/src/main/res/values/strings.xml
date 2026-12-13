@@ -47,6 +47,16 @@
 
     <string name="home_subtitle">Your AI agents, running on your phone</string>
     <string name="home_open_terminal">Open terminal</string>
+    <string name="home_kill_title">Jangada was closed by Android</string>
+    <string name="home_kill_message">The system stopped the app. Open at the time: %1$s. To continue, open the terminal or the conversation again.</string>
+    <plurals name="work_marker_terminals">
+        <item quantity="one">%1$d terminal</item>
+        <item quantity="other">%1$d terminals</item>
+    </plurals>
+    <plurals name="work_marker_chats">
+        <item quantity="one">%1$d conversation</item>
+        <item quantity="other">%1$d conversations</item>
+    </plurals>
     <string name="home_running">Open jobs</string>
     <string name="home_filter_all">All</string>
     <string name="home_filter_waiting">Needs you</string>

@@ -830,6 +830,8 @@ class TerminalService : Service() {
         lanServer = null
         lanIp = null
         lanWanted = false
+        savedWorkMarker = null
+        WorkMarker.clear(this)
         memoryWatch.stop()
         retentionCancellation?.set(true)
         main.removeCallbacks(autoCleanCheck)
@@ -1648,13 +1650,37 @@ class TerminalService : Service() {
         // Sessão/tarefa começou ou terminou: o WakeLock acompanha o trabalho real.
         applyCpuAwake()
         memoryWatch.ensureRunning()
+        updateWorkMarker()
         sessionListeners.forEach { it() }
+    }
+
+    /** Último resumo gravado no marcador de trabalho (evita regravar o mesmo a cada mudança). */
+    private var savedWorkMarker: String? = null
+
+    /**
+     * Grava o que está aberto para a próxima abertura avisar, caso o Android mate o processo sem
+     * `onDestroy`. Quando não sobra trabalho (a LAN pode seguir), apaga: o fim foi limpo.
+     */
+    private fun updateWorkMarker() {
+        val terminals = liveSessions()
+        val conversations = chats.size
+        val summary = if (terminals == 0 && conversations == 0) null else listOfNotNull(
+            if (terminals > 0) resources.getQuantityString(R.plurals.work_marker_terminals, terminals, terminals) else null,
+            if (conversations > 0) resources.getQuantityString(R.plurals.work_marker_chats, conversations, conversations) else null,
+        ).joinToString(" · ")
+        if (summary == savedWorkMarker) return
+        savedWorkMarker = summary
+        // Sem terminais nem conversas o trabalho acabou do jeito certo (a LAN pode continuar): apaga.
+        if (summary == null) WorkMarker.clear(this) else WorkMarker.save(this, summary)
     }
 
     private fun leaveForeground() {
         foreground = false
         started = false
         stopForeground(true)
+        // Trabalho terminou do jeito certo: não há o que avisar na próxima abertura.
+        savedWorkMarker = null
+        WorkMarker.clear(this)
         wakeLock?.let { if (it.isHeld) it.release() }
         wifiLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
@@ -1778,6 +1804,8 @@ class TerminalService : Service() {
             lanWanted = false
         }
         val gone = tearDownSessions()
+        // Sem terminais nem conversas o marcador não pode ficar apontando trabalho que já acabou.
+        updateWorkMarker()
         // O vigia de links fica numa pasta do Linux que vai sumir: para e solta. startLinkWatcher o
         // recria na próxima sessão ou chat, que só existem depois que o Linux volta.
         linkWatcher?.stopWatching()

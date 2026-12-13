@@ -45,6 +45,16 @@
 
     <string name="home_subtitle">Seus agentes de IA, rodando no celular</string>
     <string name="home_open_terminal">Abrir terminal</string>
+    <string name="home_kill_title">O Android fechou o Jangada</string>
+    <string name="home_kill_message">O sistema encerrou o app. Aberto no momento: %1$s. Para continuar, abra o terminal ou a conversa de novo.</string>
+    <plurals name="work_marker_terminals">
+        <item quantity="one">%1$d terminal</item>
+        <item quantity="other">%1$d terminais</item>
+    </plurals>
+    <plurals name="work_marker_chats">
+        <item quantity="one">%1$d conversa</item>
+        <item quantity="other">%1$d conversas</item>
+    </plurals>
     <string name="home_running">Trabalhos abertos</string>
     <string name="home_filter_all">Todos</string>
     <string name="home_filter_waiting">Esperando você</string>
