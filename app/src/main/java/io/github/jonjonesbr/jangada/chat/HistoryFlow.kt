@@ -75,7 +75,7 @@ internal class HistoryFlow(private val activity: ChatActivity) {
 
     private fun showHistoryDialog(found: List<ChatHistory.Conversation>, acp: AcpChat? = null) {
         val svc = service ?: return
-        if (found.isEmpty() && !isClaude) {
+        if (found.isEmpty()) {
             Toast.makeText(activity, R.string.chat_history_empty, Toast.LENGTH_SHORT).show()
             return
         }

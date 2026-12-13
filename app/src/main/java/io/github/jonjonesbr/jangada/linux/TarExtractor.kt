@@ -96,7 +96,8 @@ class TarExtractor(root: File, private val log: (String) -> Unit = {}) {
                 }
                 '2' -> {
                     replaceWithFile(target)
-                    Files.createSymbolicLink(target, Paths.get(link))
+                    runCatching { Files.createSymbolicLink(target, Paths.get(link)) }
+                        .onFailure { log("ignorado (link inválido): $name -> $link") }
                     skip(input, size)
                 }
                 '1' -> {
@@ -160,7 +161,7 @@ class TarExtractor(root: File, private val log: (String) -> Unit = {}) {
     private fun resolve(name: String): Path? {
         val parts = name.split('/').filter { it.isNotEmpty() && it != "." }
         if (parts.isEmpty() || parts.any { it == ".." }) return null
-        return parts.fold(rootPath) { acc, part -> acc.resolve(part) }
+        return runCatching { parts.fold(rootPath) { acc, part -> acc.resolve(part) } }.getOrNull()
     }
 
     private fun isInsideRoot(dir: Path?): Boolean {

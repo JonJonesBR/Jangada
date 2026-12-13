@@ -263,27 +263,12 @@ class CallServer(private val handle: (Call) -> Reply) {
     }
 
     private fun write(out: OutputStream, reply: Reply) {
-        val body = reply.text.toByteArray(Charsets.UTF_8)
-        val head = "HTTP/1.1 ${reply.code} ${reason(reply.code)}\r\n" +
-            "Content-Type: text/plain; charset=utf-8\r\n" +
-            "Content-Length: ${body.size}\r\n" +
-            "Connection: close\r\n\r\n"
         runCatching {
-            out.write(head.toByteArray(Charsets.US_ASCII))
-            out.write(body)
-            out.flush()
+            LanHttp.writeResponse(
+                out, reply.code, LanHttp.reason(reply.code), "text/plain; charset=utf-8",
+                reply.text.toByteArray(Charsets.UTF_8),
+            )
         }
-    }
-
-    private fun reason(code: Int): String = when (code) {
-        200 -> "OK"
-        400 -> "Bad Request"
-        403 -> "Forbidden"
-        404 -> "Not Found"
-        405 -> "Method Not Allowed"
-        429 -> "Too Many Requests"
-        503 -> "Service Unavailable"
-        else -> "Internal Server Error"
     }
 
     companion object {

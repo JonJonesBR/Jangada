@@ -109,6 +109,7 @@ object LanAccessSheet {
         val link = directLink(status, chatKey)
 
         sheet.content(buildStatusCard(activity, status, url, pin))
+        if (url == null) sheet.message(activity.getString(R.string.lan_no_network_actions))
 
         if (link != null && url != null) {
             sheet.row(
@@ -212,7 +213,7 @@ object LanAccessSheet {
 
         card.addView(
             TextView(context).apply {
-                text = url ?: context.getString(R.string.lan_status_no_ip, status.port, pin)
+                text = url ?: context.getString(R.string.lan_status_no_network)
                 setTextColor(textColor)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                 typeface = Typeface.MONOSPACE

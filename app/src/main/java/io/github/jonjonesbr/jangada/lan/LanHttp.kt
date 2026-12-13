@@ -128,6 +128,20 @@ object LanHttp {
         out.flush()
     }
 
+    /** Frase padrão do status HTTP para quem só tem o código (ver [writeResponse]). */
+    fun reason(code: Int): String = when (code) {
+        200 -> "OK"
+        400 -> "Bad Request"
+        403 -> "Forbidden"
+        404 -> "Not Found"
+        405 -> "Method Not Allowed"
+        413 -> "Payload Too Large"
+        429 -> "Too Many Requests"
+        500 -> "Internal Server Error"
+        503 -> "Service Unavailable"
+        else -> "Unknown"
+    }
+
     internal fun writeStream(
         out: OutputStream,
         contentType: String,

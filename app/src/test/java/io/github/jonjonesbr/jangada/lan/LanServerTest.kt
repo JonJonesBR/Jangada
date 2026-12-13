@@ -1342,4 +1342,93 @@ class LanServerTest {
             assertEquals("esperava 404 com cookie para $blocked", 404, rawGetStatus(blocked, cookie))
         }
     }
+
+    @Test
+    fun rotasApiExigemLoginSemSessao() {
+        val srv = LanServer(FakeBridge(), preferredPort = 0, bindAddress = InetAddress.getByName("127.0.0.1"))
+        server = srv
+        val port = srv.start()
+
+        fun status(method: String, path: String): Int =
+            Socket("127.0.0.1", port).use { s ->
+                s.soTimeout = 5_000
+                s.getOutputStream().write(
+                    (
+                        "$method $path HTTP/1.1\r\n" +
+                            "Host: 127.0.0.1:$port\r\n" +
+                            "Content-Length: 0\r\n" +
+                            "Connection: close\r\n" +
+                            "\r\n"
+                        ).toByteArray(Charsets.ISO_8859_1),
+                )
+                s.getOutputStream().flush()
+                val statusLine = BufferedReader(InputStreamReader(s.getInputStream())).readLine().orEmpty()
+                statusLine.substringAfter("HTTP/1.1 ").take(3).toIntOrNull() ?: -1
+            }
+
+        // Toda rota /api exige sessão, menos /api/auth e /api/logout; rota nova cai no 401 por padrão.
+        val routes = listOf(
+            "GET" to "/api/events",
+            "GET" to "/api/terminals/stream?handle=1",
+            "GET" to "/api/state",
+            "GET" to "/api/projects",
+            "GET" to "/api/attachments",
+            "GET" to "/api/attachments/file?name=a.png",
+            "GET" to "/api/agents",
+            "GET" to "/api/history",
+            "GET" to "/api/chats/export",
+            "GET" to "/api/chats/handoff",
+            "GET" to "/api/agents/catalog",
+            "GET" to "/api/git/status",
+            "GET" to "/api/git/diff",
+            "GET" to "/api/terminals/screen",
+            "GET" to "/api/settings",
+            "GET" to "/api/system/info",
+            "GET" to "/api/system/storage",
+            "GET" to "/api/backup/export",
+            "POST" to "/api/projects/files",
+            "POST" to "/api/history/export",
+            "POST" to "/api/history/delete",
+            "POST" to "/api/chats/close",
+            "POST" to "/api/chats/sleep",
+            "POST" to "/api/chats/open",
+            "POST" to "/api/chats/send",
+            "POST" to "/api/chats/stop",
+            "POST" to "/api/chats/permission",
+            "POST" to "/api/chats/mode",
+            "POST" to "/api/chats/auto-approve",
+            "POST" to "/api/chats/option",
+            "POST" to "/api/chats/stop-bg",
+            "POST" to "/api/chats/continue",
+            "POST" to "/api/agents/task",
+            "POST" to "/api/git/commit",
+            "POST" to "/api/git/sync",
+            "POST" to "/api/terminals/create",
+            "POST" to "/api/terminals/close",
+            "POST" to "/api/terminals/input",
+            "POST" to "/api/terminals/resize",
+            "POST" to "/api/settings",
+            "POST" to "/api/settings/clear-acp-defaults",
+            "POST" to "/api/secrets",
+            "POST" to "/api/secrets/delete",
+            "POST" to "/api/system/clean-caches",
+            "POST" to "/api/backup/restore",
+            "POST" to "/api/linux/repair",
+            "POST" to "/api/linux/reinstall",
+            "POST" to "/api/projects/create",
+            "POST" to "/api/projects/clone",
+            "POST" to "/api/projects/rename",
+            "POST" to "/api/projects/delete",
+            "POST" to "/api/projects/worktree",
+            "POST" to "/api/projects/copy",
+            "POST" to "/api/attachments",
+            "POST" to "/api/attachments/delete",
+            "GET" to "/api/rota-inexistente",
+            "POST" to "/api/rota-inexistente",
+        )
+
+        for ((method, path) in routes) {
+            assertEquals("$method $path sem sessão deve responder 401", 401, status(method, path))
+        }
+    }
 }

@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
+import android.os.PowerManager
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
@@ -577,8 +578,33 @@ class SettingsActivity : JangadaActivity() {
         switch.setOnCheckedChangeListener { _, checked -> save(checked) }
     }
 
-    /** Abre a tela de otimização de bateria do Android (com fallback para os detalhes do app). */
+    /** A isenção do Doze pode mudar fora do app: relê ao voltar para a tela. */
+    override fun onResume() {
+        super.onResume()
+        showBatteryState()
+    }
+
+    /** Diz no cartão se o Jangada já está isento da economia de bateria. */
+    private fun showBatteryState() {
+        val exempt = runCatching {
+            getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+        }.getOrDefault(false)
+        findViewById<TextView>(R.id.settings_battery_state)
+            .setText(if (exempt) R.string.settings_battery_state_exempt else R.string.settings_battery_state_restricted)
+    }
+
+    /** Pede a isenção do próprio app; só cai na lista geral (ou nos detalhes) se o Android recusar. */
     private fun openBatterySettings() {
+        val exempt = runCatching {
+            getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+        }.getOrDefault(false)
+        if (!exempt) {
+            val request = Intent(
+                android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                android.net.Uri.parse("package:$packageName"),
+            )
+            if (runCatching { startActivity(request) }.isSuccess) return
+        }
         val listIntent = Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
         if (runCatching { startActivity(listIntent) }.isSuccess) return
         val appIntent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))

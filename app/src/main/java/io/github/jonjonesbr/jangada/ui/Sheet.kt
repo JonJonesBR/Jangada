@@ -339,6 +339,8 @@ class Sheet(private val activity: Activity) {
             isFocusable = true
             isEnabled = row.enabled
             isClickable = row.enabled
+            isSelected = row.checked
+            if (row.checked && Build.VERSION.SDK_INT >= 30) stateDescription = activity.getString(R.string.sheet_selected)
             alpha = if (row.enabled) 1f else 0.4f
             contentDescription = describe(row)
             if (row.enabled) setOnClickListener { choose(row) }
@@ -416,11 +418,9 @@ class Sheet(private val activity: Activity) {
         }
     }
 
-    /** Texto que o leitor de tela lê para a linha inteira: título, valor, descrição e, se marcada, "selecionado". */
-    private fun describe(row: Row): String {
-        val text = listOfNotNull(row.title, row.value, row.description).joinToString(", ")
-        return if (row.checked) text + ", " + activity.getString(R.string.sheet_selected) else text
-    }
+    /** Texto que o leitor de tela lê para a linha inteira: título, valor e descrição (o estado vem de isSelected). */
+    private fun describe(row: Row): String =
+        listOfNotNull(row.title, row.value, row.description).joinToString(", ")
 
     private fun dp(value: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), activity.resources.displayMetrics).toInt()

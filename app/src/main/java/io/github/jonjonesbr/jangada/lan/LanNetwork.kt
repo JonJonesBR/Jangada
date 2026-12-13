@@ -36,11 +36,11 @@ object LanNetwork {
         if (cm != null) {
             val active = cm.activeNetwork
             val caps = active?.let { cm.getNetworkCapabilities(it) }
-            val link = caps != null &&
-                !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && (
-                    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-                    )
+            val link = caps != null && isLinkTransport(
+                wifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
+                ethernet = caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),
+                vpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN),
+            )
             if (link && active != null) {
                 val ip = cm.getLinkProperties(active)?.linkAddresses
                     ?.mapNotNull { it.address as? Inet4Address }
@@ -69,11 +69,11 @@ object LanNetwork {
         if (cm != null) {
             val active = cm.activeNetwork
             val caps = active?.let { cm.getNetworkCapabilities(it) }
-            val preferLink = caps != null &&
-                !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && (
-                    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-                    )
+            val preferLink = caps != null && isLinkTransport(
+                wifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
+                ethernet = caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),
+                vpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN),
+            )
             if (preferLink && active != null) {
                 val props = cm.getLinkProperties(active)
                 val ip = props?.linkAddresses
@@ -106,7 +106,11 @@ object LanNetwork {
         return candidates.minByOrNull { it.first }?.second
     }
 
-    private fun isUsableLocalIpv4(addr: Inet4Address): Boolean {
+    /** Rede de link de verdade: Wi‑Fi ou Ethernet, e nunca por cima de uma VPN. */
+    internal fun isLinkTransport(wifi: Boolean, ethernet: Boolean, vpn: Boolean): Boolean =
+        !vpn && (wifi || ethernet)
+
+    internal fun isUsableLocalIpv4(addr: Inet4Address): Boolean {
         if (addr.isLoopbackAddress || addr.isLinkLocalAddress) return false
         return addr.isSiteLocalAddress
     }

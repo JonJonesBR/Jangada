@@ -32,6 +32,7 @@ object Fs {
             Files.delete(path)
             return
         }
+        var failed = false
         Files.walkFileTree(path, object : SimpleFileVisitor<Path>() {
             override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
                 if (!canDelete()) return FileVisitResult.TERMINATE
@@ -42,22 +43,27 @@ object Fs {
 
             override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
                 if (!canDelete()) return FileVisitResult.TERMINATE
-                Files.delete(file)
+                if (!runCatching { Files.delete(file) }.isSuccess) failed = true
                 return FileVisitResult.CONTINUE
             }
 
             override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
                 if (!canDelete()) return FileVisitResult.TERMINATE
-                Files.deleteIfExists(file)
+                // Numa pasta, postVisitDirectory não vem: só apaga se estiver vazia.
+                val removed = runCatching {
+                    if (isDir(file)) Files.deleteIfExists(file) else Files.delete(file)
+                }.isSuccess
+                if (!removed) failed = true
                 return FileVisitResult.CONTINUE
             }
 
             override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
                 if (!canDelete()) return FileVisitResult.TERMINATE
-                Files.delete(dir)
+                if (exc != null || !runCatching { Files.deleteIfExists(dir) }.isSuccess) failed = true
                 return FileVisitResult.CONTINUE
             }
         })
+        if (failed && canDelete() && exists(path)) throw IOException("não consegui apagar $path")
     }
 
     /** Aplica permissões no estilo Unix (ex.: 0755). Bits especiais são ignorados. */

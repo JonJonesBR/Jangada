@@ -63,16 +63,15 @@
                 android:src="@drawable/ic_lan_computer"
                 android:tint="@color/setup_muted_text" />
 
-            <TextView
+            <ImageView
                 android:id="@+id/open_settings"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:background="?android:attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/home_settings"
-                android:gravity="center"
-                android:text="⚙"
-                android:textColor="@color/setup_muted_text"
-                android:textSize="24sp" />
+                android:padding="12dp"
+                android:src="@drawable/ic_settings"
+                android:tint="@color/setup_muted_text" />
         </LinearLayout>
 
         <Button

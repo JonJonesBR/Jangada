@@ -290,7 +290,6 @@
     <string name="chat_history_empty">Ainda não há conversas anteriores</string>
     <string name="chat_history_list_failed">Não consegui carregar as conversas. Mande uma mensagem para o agente e tente de novo.</string>
     <string name="chat_history_loading">Carregando conversas…</string>
-    <string name="chat_history_delete_failed">Não consegui apagar a conversa: %1$s</string>
     <string name="crash_title">O Jangada fechou sozinho</string>
     <string name="crash_message">Copie os detalhes e mande para quem desenvolve o app, ou abra uma issue no GitHub.</string>
     <string name="crash_copy">Copiar detalhes</string>
@@ -302,7 +301,6 @@
     <string name="chat_date_today">Hoje</string>
     <string name="chat_date_yesterday">Ontem</string>
     <string name="chat_delete">Apagar</string>
-    <string name="chat_delete_title">Apagar esta conversa?</string>
     <string name="chat_hint_agent">Mensagem para o %s</string>
     <string name="chat_preparing">Preparando o chat do %s (só na primeira vez)…</string>
     <string name="chat_prepare_failed">Não consegui preparar o chat do %s. Confira a conexão e abra de novo.</string>
@@ -534,6 +532,8 @@
     <string name="settings_battery_title">Economia de bateria (Doze)</string>
     <string name="settings_battery_desc">A economia de bateria do Android pode pausar ou encerrar trabalhos longos com a tela apagada ou quando o Jangada está em segundo plano. Permitir uso sem restrições para o Jangada evita interrupções.</string>
     <string name="settings_battery_open">Abrir configurações de bateria</string>
+    <string name="settings_battery_state_exempt">O uso de bateria está sem restrições para o Jangada.</string>
+    <string name="settings_battery_state_restricted">O Jangada ainda está sujeito à economia de bateria.</string>
     <string name="settings_screen_on">Manter a tela ligada no terminal</string>
     <string name="settings_extra_keys">Mostrar a barra de teclas extras no terminal</string>
     <string name="settings_linux">Linux</string>
@@ -753,8 +753,8 @@
     <!-- Tarefas, chat e erros (1.0.3) -->
     <string name="task_cancelled">Cancelado.</string>
     <string name="chat_terminal_busy_new">O Claude Code está aberto numa aba do terminal, então esta é uma conversa nova. Feche essa aba para continuar a conversa aqui.</string>
-    <string name="chat_error_hint">Toque em ＋ para uma conversa nova, ou em &gt;_ para ver no terminal.</string>
-    <string name="chat_exit_resume_hint">A conversa não se perdeu: envie uma mensagem para continuar de onde parou, ou toque em ＋ para uma conversa nova.</string>
+    <string name="chat_error_hint">Toque em ⋮ › Nova conversa para uma conversa nova, ou em &gt;_ para ver no terminal.</string>
+    <string name="chat_exit_resume_hint">A conversa não se perdeu: envie uma mensagem para continuar de onde parou, ou toque em ⋮ › Nova conversa.</string>
     <string name="chat_error_details">Detalhes</string>
     <string name="task_cancel">Cancelar</string>
     <string name="task_cancel_title">Cancelar %1$s?</string>
@@ -1191,10 +1191,6 @@
     </plurals>
     <string name="projects_size_detail">Total %1$s · git %2$s · dependências %3$s</string>
     <string name="projects_conversations">Conversas</string>
-    <plurals name="projects_conversations_desc">
-        <item quantity="one">%1$d conversa · %2$s</item>
-        <item quantity="other">%1$d conversas · %2$s</item>
-    </plurals>
     <string name="project_history_by_project">Conversas por projeto</string>
     <string name="project_history_description">Baixe, apague ou retome conversas</string>
     <string name="project_history_loading_agent">Carregando conversas de %1$s…</string>
@@ -1209,8 +1205,8 @@
     <string name="project_history_preparing">Preparando download…</string>
     <string name="projects_conversations_title">Conversas em %1$s</string>
     <plurals name="projects_conversations_clean">
-        <item quantity="one">Apagar %1$d parada há mais de 30 dias</item>
-        <item quantity="other">Apagar %1$d paradas há mais de 30 dias</item>
+        <item quantity="one">Apagar %1$d conversa parada há mais de 30 dias</item>
+        <item quantity="other">Apagar %1$d conversas paradas há mais de 30 dias</item>
     </plurals>
     <string name="projects_conversations_clean_open">Feche antes os trabalhos deste projeto</string>
     <plurals name="projects_conversations_clean_confirm">
@@ -1218,7 +1214,6 @@
         <item quantity="other">%1$d conversas sem uso há mais de 30 dias serão apagadas. Não dá para desfazer.</item>
     </plurals>
     <string name="projects_conversations_clean_ok">Apagar</string>
-    <string name="projects_conversations_clean_failed">Algumas conversas não puderam ser apagadas</string>
     <string name="projects_deps_clean">Apagar dependências</string>
     <string name="projects_deps_clean_desc">%1$s em node_modules, .venv e parecidos; reinstale depois (npm install, pip…)</string>
     <string name="projects_deps_none">Nenhuma pasta de dependências</string>
@@ -1229,14 +1224,6 @@
     <string name="chat_history_delete_all_confirm">Todas as conversas deste projeto serão apagadas, inclusive a aberta. Não dá para desfazer.</string>
     <string name="chat_history_deleted_all">Conversas apagadas</string>
     <string name="chat_history_delete_all_failed">Algumas conversas não puderam ser apagadas</string>
-    <plurals name="projects_conversations_all">
-        <item quantity="one">Apagar %1$d conversa</item>
-        <item quantity="other">Apagar todas as %1$d conversas</item>
-    </plurals>
-    <plurals name="projects_conversations_all_confirm">
-        <item quantity="one">%1$d conversa será apagada. Não dá para desfazer.</item>
-        <item quantity="other">%1$d conversas serão apagadas. Não dá para desfazer.</item>
-    </plurals>
 
     <string name="mode_default">Perguntar antes</string>
     <string name="mode_default_desc">Pergunta antes de editar arquivos ou rodar comandos.</string>
@@ -1266,6 +1253,8 @@
     <string name="home_lan_access">Acesso pelo computador (LAN)</string>
     <string name="lan_status_title">Acesso pelo computador ativo</string>
     <string name="lan_status_no_ip">Porta %1$d (conecte ao Wi-Fi) · PIN %2$s</string>
+    <string name="lan_status_no_network">Conecte-se a uma rede Wi-Fi</string>
+    <string name="lan_no_network_actions">Compartilhar e Copiar precisam de uma rede Wi-Fi. O endereço aparece quando você conectar.</string>
     <string name="lan_copy_link">Copiar link</string>
     <string name="lan_copied">Link copiado</string>
     <string name="lan_turn_off">Desligar</string>
