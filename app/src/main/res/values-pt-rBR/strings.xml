@@ -637,7 +637,7 @@
     <string name="about_updates_note">Instalar um APK novo reinicia o app e fecha as conversas e terminais abertos.</string>
     <string name="about_repo">Código-fonte no GitHub</string>
     <string name="about_licenses">Licenças e créditos</string>
-    <string name="about_privacy">Sem anúncios e sem rastreamento. O Jangada só acessa a internet para instalar o Linux e os agentes e para ver se há versões novas; suas conversas vão só para os serviços de IA que você escolher usar.</string>
+    <string name="about_privacy">Sem anúncios e sem rastreamento. O Jangada acessa a internet para instalar o Linux e os agentes, para ver se há versões novas e, nos agentes que mostram o uso do plano, para ler esse uso no provedor com a sua chave. Suas conversas vão só para os serviços de IA que você escolher usar.</string>
 
     <!-- Chat: agente fechou ou não abriu -->
     <string name="chat_error_start">Não consegui abrir o agente: %1$s</string>

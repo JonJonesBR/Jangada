@@ -639,7 +639,7 @@
     <string name="about_updates_note">Installing a new APK restarts the app and closes open conversations and terminals.</string>
     <string name="about_repo">Source code on GitHub</string>
     <string name="about_licenses">Licenses and credits</string>
-    <string name="about_privacy">No ads, no tracking. Jangada only goes online to install the Linux and the agents and to check for new versions; your conversations go only to the AI services you choose to use.</string>
+    <string name="about_privacy">No ads, no tracking. Jangada goes online to install the Linux and the agents, to check for new versions and, for agents that show plan usage, to read that usage from the provider with your key. Your conversations go only to the AI services you choose to use.</string>
 
     <!-- Chat: agente fechou ou não abriu -->
     <string name="chat_error_start">Couldn’t start the agent: %1$s</string>
