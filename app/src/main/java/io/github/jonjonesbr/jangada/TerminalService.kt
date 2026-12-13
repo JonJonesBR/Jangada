@@ -49,6 +49,7 @@ import io.github.jonjonesbr.jangada.chat.PermissionRisk
 import io.github.jonjonesbr.jangada.chat.PlanLimits
 import io.github.jonjonesbr.jangada.chat.PlanLimitsParser
 import io.github.jonjonesbr.jangada.chat.PlanLimitsStore
+import io.github.jonjonesbr.jangada.lan.LanAuth
 import io.github.jonjonesbr.jangada.lan.LanNetwork
 import io.github.jonjonesbr.jangada.lan.LanServer
 import io.github.jonjonesbr.jangada.lan.TerminalLanBridge
@@ -66,6 +67,7 @@ import io.github.jonjonesbr.jangada.linux.Setup
 import io.github.jonjonesbr.jangada.linux.Workspace
 import java.io.File
 import java.io.IOException
+import java.net.InetAddress
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.util.concurrent.ConcurrentHashMap
@@ -116,6 +118,12 @@ class TerminalService : Service() {
     /** Memória total do aparelho em bytes; -1 = ainda não lida (ver totalMem). */
     private var totalMemBytes = -1L
     private var lanServer: LanServer? = null
+    /** Endereço em que o painel escuta (o IPv4 local); null quando o servidor está parado. */
+    private var lanIp: String? = null
+    /** O painel estava no ar: se a rede local mudar, ele volta sozinho (ver rebindLanIfAddressChanged). */
+    private var lanWanted = false
+    /** O PIN sobrevive a um rebind (o servidor novo não sorteia outro; as sessões caem com o servidor). */
+    private val lanAuth = LanAuth()
 
     data class LanStatus(
         val running: Boolean,
@@ -132,7 +140,8 @@ class TerminalService : Service() {
         if (srv == null || !srv.isRunning) {
             return LanStatus(running = false, url = null, pin = null, port = 0, connectedClients = 0)
         }
-        val ip = LanNetwork.findLocalIpv4(this)
+        // O painel escuta num endereço só: o link mostra esse, não o que a varredura achar agora.
+        val ip = lanIp ?: LanNetwork.findLocalIpv4(this)
         val url = ip?.let { "http://$it:${srv.port}" }
         return LanStatus(
             running = true,
@@ -146,9 +155,14 @@ class TerminalService : Service() {
     fun startLanServer(): LanStatus {
         val current = lanServer
         if (current != null && current.isRunning) return lanStatus()
+        // Escutar no endereço curinga aceitaria dados móveis e túneis VPN; o painel é da rede local.
+        val ip = LanNetwork.findLinkIpv4(this) ?: return lanStatus()
         retentionCancellation?.set(true)
+        val address = runCatching { InetAddress.getByName(ip) }.getOrNull() ?: return lanStatus()
         val srv = LanServer(
             bridge = TerminalLanBridge(this),
+            auth = lanAuth,
+            bindAddress = address,
             onClientsChanged = { main.post { sessionsChanged() } },
         )
         try {
@@ -158,17 +172,46 @@ class TerminalService : Service() {
             return lanStatus()
         }
         lanServer = srv
+        lanIp = ip
+        // Só um painel que subiu de verdade volta sozinho quando a rede muda.
+        lanWanted = true
         goForeground()
         sessionsChanged()
         return lanStatus()
     }
 
     fun stopLanServer() {
+        lanWanted = false
+        val had = lanServer != null
+        stopLanServerInternal()
+        if (had) leaveForegroundIfIdle()
+    }
+
+    /** Para o servidor sem mexer no pedido do usuário (o rebind sobe outro em seguida). */
+    private fun stopLanServerInternal() {
         val srv = lanServer ?: return
         lanServer = null
+        lanIp = null
         srv.stop()
         sessionsChanged()
-        leaveForegroundIfIdle()
+    }
+
+    /** A rede mudou: o servidor escutava no IP antigo e sobe de novo no novo (ou para sem rede local). */
+    private fun rebindLanIfAddressChanged() {
+        if (!lanWanted) return
+        val srv = lanServer
+        if (srv == null || !srv.isRunning) {
+            // A rede caiu antes: com endereço local de novo, o painel volta.
+            startLanServer()
+            return
+        }
+        val ip = LanNetwork.findLinkIpv4(this)
+        if (ip == lanIp) return
+        // Troca de endereço: para e sobe no novo, sem sair do primeiro plano no meio.
+        stopLanServerInternal()
+        if (ip != null) startLanServer()
+        // Sem IP novo (ou bind recusado), não há por que segurar o serviço em primeiro plano.
+        if (!isLanRunning) leaveForegroundIfIdle()
     }
 
     fun regenerateLanPin(): LanStatus {
@@ -787,6 +830,8 @@ class TerminalService : Service() {
         HeadlessAgent.stopAll()
         lanServer?.stop()
         lanServer = null
+        lanIp = null
+        lanWanted = false
         memoryWatch.stop()
         retentionCancellation?.set(true)
         main.removeCallbacks(autoCleanCheck)
@@ -830,12 +875,20 @@ class TerminalService : Service() {
             override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
                 val servers = linkProperties.dnsServers.toList()
                 // O IP da LAN pode ter mudado junto com a rede; a Home não pode mostrar o antigo por 5 s.
-                io.github.jonjonesbr.jangada.lan.LanNetwork.invalidate()
+                LanNetwork.invalidate()
                 main.post {
                     pendingDns = servers
                     main.removeCallbacks(applyDns)
                     main.postDelayed(applyDns, DNS_DEBOUNCE_MS)
+                    // O IPv4 local pode ter mudado: o painel precisa escutar no endereço novo.
+                    rebindLanIfAddressChanged()
                 }
+            }
+
+            override fun onLost(network: Network) {
+                // Sem rede padrão, o endereço do painel deixa de existir: para (e volta se o serviço seguir de pé).
+                LanNetwork.invalidate()
+                main.post { rebindLanIfAddressChanged() }
             }
         }
         runCatching { manager.registerDefaultNetworkCallback(callback) }
@@ -1698,6 +1751,8 @@ class TerminalService : Service() {
         HeadlessAgent.stopAll()
         lanServer?.stop()
         lanServer = null
+        lanIp = null
+        lanWanted = false
         tearDownSessions().forEach { it.stop() }
         cancelRunningTasks()
         sessionListeners.forEach { it() }
@@ -1721,6 +1776,8 @@ class TerminalService : Service() {
         if (!keepLanServer) {
             lanServer?.stop()
             lanServer = null
+            lanIp = null
+            lanWanted = false
         }
         val gone = tearDownSessions()
         // O vigia de links fica numa pasta do Linux que vai sumir: para e solta. startLinkWatcher o

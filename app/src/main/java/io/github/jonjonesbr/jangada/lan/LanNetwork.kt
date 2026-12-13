@@ -27,6 +27,43 @@ object LanNetwork {
         return findUncached(context).also { cached = now to it }
     }
 
+    /**
+     * IPv4 da rede local de verdade (Wi-Fi, Ethernet ou ponto de acesso): dados móveis e VPN ficam
+     * de fora. É o endereço em que o painel da LAN escuta (ver TerminalService.startLanServer).
+     */
+    fun findLinkIpv4(context: Context): String? {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        if (cm != null) {
+            val active = cm.activeNetwork
+            val caps = active?.let { cm.getNetworkCapabilities(it) }
+            val link = caps != null &&
+                !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && (
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                    )
+            if (link && active != null) {
+                val ip = cm.getLinkProperties(active)?.linkAddresses
+                    ?.mapNotNull { it.address as? Inet4Address }
+                    ?.firstOrNull { isUsableLocalIpv4(it) }
+                if (ip != null) return ip.hostAddress
+            }
+        }
+        // Sem rede padrão de link (ex.: ponto de acesso sem internet): só as interfaces de LAN valem.
+        val interfaces = runCatching { NetworkInterface.getNetworkInterfaces()?.toList() }.getOrNull() ?: return null
+        for (iface in interfaces) {
+            val up = runCatching { iface.isUp && !iface.isLoopback }.getOrDefault(false)
+            if (!up) continue
+            val name = iface.name.lowercase()
+            if (!(name.startsWith("wlan") || name.startsWith("eth") || name.startsWith("ap") ||
+                    name.startsWith("swlan") || name.startsWith("softap"))
+            ) continue
+            for (addr in iface.inetAddresses) {
+                if (addr is Inet4Address && isUsableLocalIpv4(addr)) return addr.hostAddress
+            }
+        }
+        return null
+    }
+
     private fun findUncached(context: Context): String? {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         if (cm != null) {

@@ -13,6 +13,7 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.TerminalService
+import io.github.jonjonesbr.jangada.lan.LanNetwork
 import java.net.URLEncoder
 
 /**
@@ -85,7 +86,16 @@ object LanAccessSheet {
                         title = activity.getString(R.string.lan_turn_on),
                         description = activity.getString(R.string.lan_turn_on_desc),
                     ) {
-                        service.startLanServer()
+                        val started = service.startLanServer()
+                        if (!started.running) {
+                            // Sem rede local não há onde escutar; com rede, a falha é do bind.
+                            val message = if (LanNetwork.findLinkIpv4(activity) == null) {
+                                R.string.lan_need_wifi
+                            } else {
+                                R.string.lan_start_failed
+                            }
+                            Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
+                        }
                         onChanged()
                         show(activity, service, chatKey, onChanged)
                     },

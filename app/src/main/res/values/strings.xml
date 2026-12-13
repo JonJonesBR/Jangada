@@ -1267,6 +1267,8 @@
     <string name="lan_new_pin">New PIN</string>
     <string name="lan_dialog_title">Computer access (LAN)</string>
     <string name="lan_dialog_off">Turn on to use Jangada from a browser on the same Wi-Fi network, synced in real time with your phone.</string>
+    <string name="lan_need_wifi">Connect to the local Wi-Fi to open the panel.</string>
+    <string name="lan_start_failed">Couldn’t start the local server.</string>
     <string name="service_lan_active">Computer access active on local network</string>
     <string name="service_sessions_with_lan">%1$s · Computer access active</string>
     <string name="lan_share_link">Share access</string>

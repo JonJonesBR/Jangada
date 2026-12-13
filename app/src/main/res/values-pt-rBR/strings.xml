@@ -1263,6 +1263,8 @@
     <string name="lan_new_pin">Novo PIN</string>
     <string name="lan_dialog_title">Acesso pelo computador (LAN)</string>
     <string name="lan_dialog_off">Ligue para usar o Jangada no navegador do computador na mesma rede Wi-Fi, sincronizado em tempo real com o celular.</string>
+    <string name="lan_need_wifi">Conecte-se ao Wi‑Fi da rede local para abrir o painel.</string>
+    <string name="lan_start_failed">Não consegui iniciar o servidor local.</string>
     <string name="service_lan_active">Acesso pelo computador ativo na rede local</string>
     <string name="service_sessions_with_lan">%1$s · Acesso pelo computador ativo</string>
     <string name="lan_share_link">Compartilhar acesso</string>

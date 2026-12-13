@@ -14,6 +14,8 @@ import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.TerminalService
 import io.github.jonjonesbr.jangada.chat.ChatDrafts
 import io.github.jonjonesbr.jangada.chat.ChatUi
+import io.github.jonjonesbr.jangada.lan.LanServer
+import io.github.jonjonesbr.jangada.lan.TerminalLanBridge
 import io.github.jonjonesbr.jangada.linux.LinuxFixture
 import org.json.JSONArray
 import org.json.JSONObject
@@ -26,6 +28,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.net.InetAddress
 import java.net.Socket
 
 /** Serviço em primeiro plano: a aba encerrada solta o aviso; o backup o segura até o fim. */
@@ -92,14 +95,18 @@ class ServiceForegroundTest {
         val draft = files.last()
         val draftKey = "claude-code|${draft.name}"
         val drafts = ChatDrafts(context)
+        // O emulador não tem Wi-Fi: o painel do teste escuta no loopback (o app só escuta na LAN).
+        // IPv4 explícito: getLoopbackAddress() devolve ::1 no Android, e o teste conecta em 127.0.0.1.
+        val server = LanServer(TerminalLanBridge(svc), bindAddress = InetAddress.getByName("127.0.0.1"))
         try {
             files.forEach { it.writeText("anexo") }
             drafts.putAttachments(draftKey, listOf(Triple(draft.name, "/root/projetos/anexos/${draft.name}", "text/plain")))
-            instrumentation.runOnMainSync { assertTrue(svc.startLanServer().running) }
-            val status = svc.lanStatus()
-            val host = "127.0.0.1:${status.port}"
+            instrumentation.runOnMainSync { assertTrue(server.start() > 0) }
+            val port = server.port
+            val pin = server.auth.currentPin()
+            val host = "127.0.0.1:$port"
             fun request(path: String, json: JSONObject? = null, cookie: String? = null): Pair<List<String>, JSONObject> =
-                Socket("127.0.0.1", status.port).use { socket ->
+                Socket("127.0.0.1", port).use { socket ->
                     socket.soTimeout = 20_000
                     val body = json?.toString()?.toByteArray() ?: byteArrayOf()
                     val method = if (json == null) "GET" else "POST"
@@ -120,7 +127,7 @@ class ServiceForegroundTest {
                     responseHeaders to JSONObject(input.readText())
                 }
 
-            val (authHeaders) = request("/api/auth", JSONObject().put("pin", status.pin))
+            val (authHeaders) = request("/api/auth", JSONObject().put("pin", pin))
             val cookie = authHeaders.first { it.startsWith("Set-Cookie:", ignoreCase = true) }
                 .substringAfter(':').substringBefore(';').trim()
             val (_, listing) = request("/api/attachments", cookie = cookie)
@@ -143,9 +150,9 @@ class ServiceForegroundTest {
             assertEquals(2, deletion.getInt("deleted"))
             assertFalse(files.dropLast(1).any(File::exists))
             assertTrue(draft.exists())
-            assertTrue(svc.isLanRunning)
+            assertTrue(server.isRunning)
         } finally {
-            instrumentation.runOnMainSync { svc.stopLanServer() }
+            server.stop()
             drafts.putAttachments(draftKey, emptyList())
             files.forEach { it.delete() }
         }
