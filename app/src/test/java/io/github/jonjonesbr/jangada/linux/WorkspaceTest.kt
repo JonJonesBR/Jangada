@@ -111,6 +111,18 @@ class WorkspaceTest {
     }
 
     @Test
+    fun pastaDoGitDeWorktreeEhADoRepositorioDeOrigem() {
+        val rootfs = tmp.newFolder("rootfs")
+        val gitDir = File(rootfs, "root/projetos/principal/.git/worktrees/tarefa").apply { mkdirs() }
+        val worktree = File(rootfs, "root/projetos/tarefa").apply { mkdirs() }
+        File(worktree, ".git").writeText("gitdir: /root/projetos/principal/.git/worktrees/tarefa\n")
+        assertEquals(gitDir, Workspace.gitDirOf(rootfs, worktree))
+        val repo = File(rootfs, "root/projetos/principal")
+        assertEquals(File(repo, ".git"), Workspace.gitDirOf(rootfs, repo))
+        assertNull(Workspace.gitDirOf(rootfs, File(rootfs, "root/projetos/notas")))
+    }
+
+    @Test
     fun worktreeComGitdirQueSobeDePastaOuRelativoNaoELido() {
         val rootfs = tmp.newFolder("rootfs")
         File(rootfs, "root/projetos/principal/.git/worktrees/tarefa").apply { mkdirs() }

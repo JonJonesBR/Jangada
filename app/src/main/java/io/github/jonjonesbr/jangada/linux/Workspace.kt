@@ -155,7 +155,7 @@ object Workspace {
     }
 
     /** Pasta do git de [dir]: a .git (pasta) ou, em worktree, a que o .git (arquivo) aponta. */
-    private fun gitDirOf(rootfs: File, dir: File): File? {
+    internal fun gitDirOf(rootfs: File, dir: File): File? {
         val dotGit = File(dir, ".git").toPath()
         if (Fs.isDir(dotGit)) return dotGit.toFile()
         val line = readSmall(dotGit)?.lineSequence()?.firstOrNull()?.trim().orEmpty()

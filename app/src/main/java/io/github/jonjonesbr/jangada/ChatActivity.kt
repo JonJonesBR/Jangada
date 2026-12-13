@@ -944,7 +944,9 @@ class ChatActivity : JangadaActivity() {
                 // O vazio segue o texto informativo; "preparando" e falha de instalação não são sobrescritos.
                 if (!preparing) empty.text = emptyText()
                 updateQuickbar()
-                readChanges()
+                // Edição de conteúdo não mexe no índice nem no HEAD: a "impressão" não a pega,
+                // então voltar para a tela conta os arquivos de novo, sem esperar o fim do turno.
+                readChanges(force = true)
                 then?.invoke()
             }
         }
@@ -1479,9 +1481,16 @@ class ChatActivity : JangadaActivity() {
 
     /** Índice, HEAD e a ponta do branch: se nada disso mudou, o `git status` seria o mesmo. */
     private fun changesStamp(folder: String): String {
-        val git = File(Workspace.path(folder), ".git")
-        return listOf("index", "HEAD", "packed-refs", "refs/heads/${folderBranch.orEmpty()}")
-            .joinToString("/") { File(git, it).lastModified().toString() }
+        // Leitura na thread `chat-changes`: falha de I/O não pode derrubar o app.
+        val stamp = runCatching {
+            val dir = Workspace.hostPath(linux.rootfs, Workspace.path(folder))
+            // Worktree tem o .git em arquivo: a pasta de verdade é a que ele aponta (ver Workspace).
+            val git = Workspace.gitDirOf(linux.rootfs, dir) ?: return@runCatching null
+            listOf("index", "HEAD", "packed-refs", "refs/heads/${folderBranch.orEmpty()}")
+                .joinToString("/") { File(git, it).lastModified().toString() }
+        }.getOrNull()
+        // Sem saber onde está o git, nenhuma "impressão" vale: o `git status` roda em toda leitura.
+        return stamp ?: System.nanoTime().toString()
     }
 
     /** Toque no chip de modelo: no Claude, as linhas Modelo e Esforço; no ACP, as opções que o agente oferece. */
