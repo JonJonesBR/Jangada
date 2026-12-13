@@ -65,11 +65,11 @@ jobs:
     name: Testes (${{ matrix.variante }})
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    if: ${{ !inputs.capturas || matrix.variante == 'debug' }}
+    # O `matrix` não existe no `if` do job: as capturas e a fumaça semanal já entram só com "debug".
     strategy:
       fail-fast: false
       matrix:
-        variante: ${{ github.event_name == 'schedule' && fromJSON('["debug"]') || (inputs.variante == 'ambos' && fromJSON('["debug","minificado"]')) || fromJSON(format('["{0}"]', inputs.variante)) }}
+        variante: ${{ (inputs.capturas || github.event_name == 'schedule') && fromJSON('["debug"]') || (inputs.variante == 'ambos' && fromJSON('["debug","minificado"]')) || fromJSON(format('["{0}"]', inputs.variante)) }}
     env:
       # No nível do job: o `with` do passo do emulador enxerga este valor.
       API: ${{ github.event_name == 'schedule' && '34' || inputs.api || '30' }}
