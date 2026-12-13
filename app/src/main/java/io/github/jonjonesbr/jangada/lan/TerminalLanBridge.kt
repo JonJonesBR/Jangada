@@ -155,10 +155,13 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         }
         val chatsArr = JSONArray()
         for (entry in chatEntries) {
+            // Visão ao vivo: cada mudança leva só o trecho que cabe no orçamento (ver LanSnapshot).
+            val start = LanSnapshot.itemsStart(entry.items)
             val arr = JSONArray()
-            entry.items.forEachIndexed { index, item -> arr.put(LanJson.itemToJson(index, item)) }
+            for (index in start until entry.items.size) arr.put(LanJson.itemToJson(index, entry.items[index]))
             entry.json.put("pendingPermissions", entry.items.count { it is ChatItem.Permission && it.chosen == null })
             entry.json.put("items", arr)
+            if (start > 0) entry.json.put("itemsFrom", start)
             val limits = limitsStore.load(entry.agentId)
             chatsArr.put(entry.json.put("limits", limits?.let { LanJson.limitsToJson(it) } ?: JSONObject.NULL))
         }
