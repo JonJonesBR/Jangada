@@ -11,7 +11,11 @@ ARCH="${1:-aarch64}"
 REPO="https://packages-cf.termux.dev/apt/termux-main"
 DEST="app/src/main/assets/bootstrap/$ARCH"
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+# Os .deb ficam num cache (o CI usa actions/cache): espelho fora do ar não para o build.
+CACHE="${PROOT_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/jangada-proot}"
+STAGE=""
+trap 'rm -rf "$WORK" ${STAGE:+"$STAGE"}' EXIT
+mkdir -p "$CACHE"
 
 # Versões fixas (arquivo e SHA-256 do repositório do Termux). Assim o mesmo
 # commit sempre gera o mesmo proot, e uma atualização do Termux não muda o
@@ -44,15 +48,21 @@ latest() {
 
 fetch() {
   local pkg="$1" file="$2" sha="$3"
+  local deb="$CACHE/$pkg-$sha.deb"
   echo "-> $pkg (${file##*/})"
-  if ! curl -fsSL --retry 3 --connect-timeout 20 --max-time 300 "$REPO/$file" -o "$WORK/$pkg.deb"; then
-    echo "ERRO: $file não está mais no repositório do Termux." >&2
-    echo "Versões atuais (troque os PINS deste script):" >&2
-    latest >&2
-    exit 1
+  # O cache só vale com o SHA-256 certo: arquivo corrompido é baixado de novo.
+  if [ ! -f "$deb" ] || ! echo "$sha  $deb" | sha256sum -c --quiet - 2>/dev/null; then
+    rm -f "$deb"
+    if ! curl -fsSL --retry 3 --connect-timeout 20 --max-time 300 "$REPO/$file" -o "$WORK/$pkg.deb"; then
+      echo "ERRO: $file não está mais no repositório do Termux." >&2
+      echo "Versões atuais (troque os PINS deste script):" >&2
+      latest >&2
+      exit 1
+    fi
+    echo "$sha  $WORK/$pkg.deb" | sha256sum -c --quiet -
+    mv "$WORK/$pkg.deb" "$deb"
   fi
-  echo "$sha  $WORK/$pkg.deb" | sha256sum -c --quiet -
-  dpkg-deb -x "$WORK/$pkg.deb" "$WORK/root"
+  dpkg-deb -x "$deb" "$WORK/root"
 }
 
 if [ "$ARCH" = "--latest" ]; then
@@ -75,36 +85,43 @@ for pin in "${!pins}"; do
 done
 
 PREFIX="$WORK/root/data/data/com.termux/files/usr"
-rm -rf "$DEST"
-mkdir -p "$DEST"
-cp -L "$PREFIX/bin/proot" "$DEST/proot"
-cp -L "$PREFIX/libexec/proot/loader" "$DEST/loader"
+# Monta ao lado e troca só no fim: uma falha no meio não deixa a pasta de assets pela metade.
+STAGE="$(dirname "$DEST")/.stage-$$"
+rm -rf "$STAGE"
+mkdir -p "$STAGE"
+cp -L "$PREFIX/bin/proot" "$STAGE/proot"
+cp -L "$PREFIX/libexec/proot/loader" "$STAGE/loader"
 if [ -f "$PREFIX/libexec/proot/loader32" ]; then
-  cp -L "$PREFIX/libexec/proot/loader32" "$DEST/loader32"
+  cp -L "$PREFIX/libexec/proot/loader32" "$STAGE/loader32"
 fi
 
 # Copia cada biblioteca que o proot (e as bibliotecas dele) pedem e que não
 # fazem parte do próprio Android.
 needed() { readelf -d "$1" | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p'; }
-queue=("$DEST/proot")
+queue=("$STAGE/proot")
 while [ "${#queue[@]}" -gt 0 ]; do
   current="${queue[0]}"
   queue=("${queue[@]:1}")
   for lib in $(needed "$current"); do
-    [ -e "$DEST/$lib" ] && continue
+    [ -e "$STAGE/$lib" ] && continue
     if [ -e "$PREFIX/lib/$lib" ]; then
-      cp -L "$PREFIX/lib/$lib" "$DEST/$lib"
-      queue+=("$DEST/$lib")
+      cp -L "$PREFIX/lib/$lib" "$STAGE/$lib"
+      queue+=("$STAGE/$lib")
     fi
   done
 done
 
-for lib in $(needed "$DEST/proot"); do
+for lib in $(needed "$STAGE/proot"); do
   case "$lib" in
     libc.so|libdl.so|libm.so|liblog.so) ;;
-    *) [ -e "$DEST/$lib" ] || { echo "ERRO: biblioteca $lib não encontrada" >&2; exit 1; } ;;
+    *) [ -e "$STAGE/$lib" ] || { echo "ERRO: biblioteca $lib não encontrada" >&2; exit 1; } ;;
   esac
 done
+
+# Troca atômica: a pasta antiga só sai depois que a nova está completa.
+rm -rf "$DEST"
+mv "$STAGE" "$DEST"
+STAGE=""
 
 echo "Pronto:"
 ls -la "$DEST"

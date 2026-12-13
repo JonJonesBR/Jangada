@@ -88,6 +88,13 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      # Os .deb conferidos por SHA-256 ficam no cache: espelho fora do ar não para o job.
+      - name: Cache dos pacotes do proot
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/jangada-proot
+          key: proot-debs-${{ runner.os }}-${{ hashFiles('scripts/fetch-proot.sh') }}
+
       # O emulador é x86_64: o app precisa do proot dessa arquitetura (o build.yml baixa as duas).
       - name: Baixar proot do Termux
         run: bash scripts/fetch-proot.sh x86_64
