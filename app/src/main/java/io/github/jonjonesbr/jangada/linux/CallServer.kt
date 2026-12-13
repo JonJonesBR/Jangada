@@ -201,7 +201,8 @@ class CallServer(private val handle: (Call) -> Reply) {
     private fun acceptLoop(server: ServerSocket) {
         while (!server.isClosed) {
             val client = runCatching { server.accept() }.getOrNull() ?: break
-            val workers = pool ?: run {
+            val workers = pool
+            if (workers == null) {
                 runCatching { client.close() }
                 break
             }
