@@ -78,6 +78,7 @@ import io.github.jonjonesbr.jangada.chat.ChatExport
 import io.github.jonjonesbr.jangada.chat.ChatHandoff
 import io.github.jonjonesbr.jangada.chat.ChatEngine
 import io.github.jonjonesbr.jangada.chat.ChatItem
+import io.github.jonjonesbr.jangada.chat.readOnlyCopy
 import io.github.jonjonesbr.jangada.chat.ChatSearch
 import io.github.jonjonesbr.jangada.chat.LocalMessageEdits
 import io.github.jonjonesbr.jangada.chat.ChildSummary
@@ -2084,22 +2085,33 @@ class ChatActivity : JangadaActivity() {
     }
 
     /**
-     * Salva a conversa deste trabalho como Markdown, no arquivo que o usuário escolher. O texto vai
-     * para [pendingExport] antes de abrir o seletor de arquivos (ver [exportPicker]).
+     * Salva a conversa deste trabalho como Markdown, no arquivo que o usuário escolher. O texto é
+     * montado fora da thread principal e vai para [pendingExport] antes de abrir o seletor (ver [exportPicker]).
      */
     internal fun exportConversation() {
-        val items = messageEdits.apply(messageSession(), engine?.items?.toList().orEmpty())
-        if (items.isEmpty()) {
-            Toast.makeText(this, R.string.chat_export_empty, Toast.LENGTH_SHORT).show()
-            return
-        }
+        val items = engine?.items?.toList().orEmpty().map { it.readOnlyCopy() }
+        val session = messageSession()
         val place = if (folder.isEmpty()) displayPath(Workspace.ROOT) else folder
-        pendingExport = ChatExport.markdown("$agentName · $place", items, getString(R.string.chat_export_you), agentName)
+        val title = "$agentName · $place"
+        val you = getString(R.string.chat_export_you)
+        val agent = agentName
         val stamp = SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date())
-        runCatching { exportPicker.launch("conversa-$stamp.md") }.onFailure {
-            // Sem app de arquivos para escolher o destino: nada foi salvo.
-            pendingExport = null
-            Toast.makeText(this, R.string.chat_export_failed, Toast.LENGTH_SHORT).show()
+        thread(name = "chat-export-text") {
+            val edited = messageEdits.apply(session, items)
+            val text = if (edited.isEmpty()) null else ChatExport.markdown(title, edited, you, agent)
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                if (text == null) {
+                    Toast.makeText(this, R.string.chat_export_empty, Toast.LENGTH_SHORT).show()
+                    return@runOnUiThread
+                }
+                pendingExport = text
+                runCatching { exportPicker.launch("conversa-$stamp.md") }.onFailure {
+                    // Sem app de arquivos para escolher o destino: nada foi salvo.
+                    pendingExport = null
+                    Toast.makeText(this, R.string.chat_export_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
         }
     }
 

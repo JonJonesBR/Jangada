@@ -413,3 +413,23 @@ interface AgentChat {
      */
     fun refreshLimitsNow(): Boolean = false
 }
+
+/**
+ * Cópia que pode ser lida fora da thread principal: só o cartão de subagente tem listas mutáveis
+ * (ações) que estariam mudando enquanto o JSON ou o Markdown é montado.
+ */
+internal fun ChatItem.readOnlyCopy(): ChatItem = if (this !is ChatItem.Child) this else
+    ChatItem.Child(title, sessionId, parentSessionId, depth).also { copy ->
+        copy.agent = agent
+        copy.description = description
+        copy.state = state
+        copy.startedAtMs = startedAtMs
+        copy.endedAtMs = endedAtMs
+        copy.error = error
+        copy.actions.addAll(actions.map { ChildAction(it.id, it.name, it.summary, it.state) })
+        copy.result = result
+        copy.resultMessageId = resultMessageId
+        copy.resultTruncated = resultTruncated
+        copy.expanded = expanded
+        copy.parentTool = parentTool
+    }

@@ -29,8 +29,8 @@ import io.github.jonjonesbr.jangada.chat.ChatEngine
 import io.github.jonjonesbr.jangada.chat.ChatExport
 import io.github.jonjonesbr.jangada.chat.ChatHandoff
 import io.github.jonjonesbr.jangada.chat.ChatHistory
-import io.github.jonjonesbr.jangada.chat.ChildAction
 import io.github.jonjonesbr.jangada.chat.ChatItem
+import io.github.jonjonesbr.jangada.chat.readOnlyCopy
 import io.github.jonjonesbr.jangada.chat.CodeMode
 import io.github.jonjonesbr.jangada.chat.Conciseness
 import io.github.jonjonesbr.jangada.chat.OpenCodeEconomy
@@ -1177,26 +1177,6 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         } ?: return null
         return fileName to ChatExport.markdown(title, items, you, agentName)
     }
-
-    /**
-     * Cópia que pode ser lida fora da main: o cartão de subagente tem listas mutáveis (ações) que
-     * estariam mudando enquanto o worker da LAN monta o JSON ou o Markdown.
-     */
-    private fun ChatItem.readOnlyCopy(): ChatItem = if (this !is ChatItem.Child) this else
-        ChatItem.Child(title, sessionId, parentSessionId, depth).also { copy ->
-            copy.agent = agent
-            copy.description = description
-            copy.state = state
-            copy.startedAtMs = startedAtMs
-            copy.endedAtMs = endedAtMs
-            copy.error = error
-            copy.actions.addAll(actions.map { ChildAction(it.id, it.name, it.summary, it.state) })
-            copy.result = result
-            copy.resultMessageId = resultMessageId
-            copy.resultTruncated = resultTruncated
-            copy.expanded = expanded
-            copy.parentTool = parentTool
-        }
 
     private data class ExportJob(
         val fileName: String,

@@ -107,6 +107,8 @@ internal class LocalMessageEdits(context: Context) {
 /** Usa o conteúdo original e a mensagem anterior para distinguir mensagens repetidas no replay. */
 internal class MessageKeys {
     private val cache = WeakHashMap<ChatItem, Pair<String, String>>()
+    /** O cache também é lido fora da main (exportação da conversa): toda visita passa por aqui. */
+    private val cacheLock = Any()
     private val promptPrefixes = Conciseness.GENERAL.map { Conciseness.instruction(it) + "\n\n" }
 
     fun entries(items: List<ChatItem>): Sequence<Pair<ChatItem, String>> = sequence {
@@ -114,8 +116,9 @@ internal class MessageKeys {
         var previous = ""
         for (item in items) {
             val text = LocalMessageEdits.textOf(item) ?: continue
-            val hash = cache[item]?.takeIf { it.first == text }?.second ?: hash(item, text).also {
-                cache[item] = text to it
+            val cached = synchronized(cacheLock) { cache[item]?.takeIf { it.first == text }?.second }
+            val hash = cached ?: hash(item, text).also { computed ->
+                synchronized(cacheLock) { cache[item] = text to computed }
             }
             val pair = "$previous/$hash"
             val count = (counts[pair] ?: 0) + 1
