@@ -6,10 +6,10 @@
 # Mantém número de linha e nome do arquivo nas pilhas de erro (last_crash.txt).
 -keepattributes SourceFile,LineNumberTable
 
-# Os testes de emulador constroem o servidor da LAN direto (ServiceForegroundTest); o R8 do
-# APK de teste não enxerga este encolhimento, então os construtores precisam ficar no app.
+# Os testes de emulador constroem o servidor da LAN e chamam start/port/auth/isRunning/stop
+# direto (ServiceForegroundTest); o R8 do APK de teste não enxerga este encolhimento.
 -keep class io.github.jonjonesbr.jangada.lan.LanServer {
-    <init>(...);
+    public *;
 }
 
 # Métodos nativos do libtermux (terminal-emulator). O C localiza a classe JNI e
