@@ -50,11 +50,26 @@ object AgentStatus {
         lastExitCode: Int?,
         now: Long,
         stallMs: Long,
+    ): State = of(
+        ChatSummary.of(items), busy, reloading, running, lastEventAtMs, turnStartedAtMs, lastExitCode, now, stallMs,
+    )
+
+    /** Mesmo estado, com o resumo já calculado pelo redesenho da tela (ver [ChatSummary]). */
+    internal fun of(
+        summary: ChatSummary,
+        busy: Boolean,
+        reloading: Boolean,
+        running: Boolean,
+        lastEventAtMs: Long,
+        turnStartedAtMs: Long,
+        lastExitCode: Int?,
+        now: Long,
+        stallMs: Long,
     ): State {
         // Saída inesperada (não foi o usuário que parou): vale mais que qualquer outra coisa.
         if (!running && lastExitCode != null) return State.Lost(lastExitCode)
         // Pedido de permissão sem resposta: o agente está parado esperando você, mesmo com busy.
-        val waiting = items.filterIsInstance<ChatItem.Permission>().filter { it.chosen == null }
+        val waiting = summary.pendingPermissions
         if (waiting.isNotEmpty()) {
             val first = waiting.map { it.requestedAtMs }.filter { it > 0 }.minOrNull() ?: turnStartedAtMs
             return State.Waiting(waiting.size, since(now, first))
@@ -63,7 +78,7 @@ object AgentStatus {
         if (!busy) return State.Idle
 
         val silentMs = (now - lastEventAtMs).coerceAtLeast(0)
-        val active = items.filterIsInstance<ChatItem.Tool>().filter { it.state == ToolState.RUNNING }
+        val active = summary.runningTools
         val tool = active.lastOrNull()
         // Esperar os membros do /swarm do agy é ficar sem eventos de propósito: não é travamento.
         val stalled = silentMs >= stallMs && active.none { AcpCatchUp.isSwarm(it) }

@@ -76,16 +76,23 @@ fun planAnnouncements(
     items: List<ChatItem>,
     seenPermissions: MutableSet<ChatItem>,
     seenErrors: MutableSet<ChatItem>,
+): AnnouncementPlan = planAnnouncements(
+    lastBusy, busy, primed, resumed, turnSilenced, ChatSummary.of(items), seenPermissions, seenErrors,
+)
+
+internal fun planAnnouncements(
+    lastBusy: Boolean,
+    busy: Boolean,
+    primed: Boolean,
+    resumed: Boolean,
+    turnSilenced: Boolean,
+    summary: ChatSummary,
+    seenPermissions: MutableSet<ChatItem>,
+    seenErrors: MutableSet<ChatItem>,
 ): AnnouncementPlan {
     val finished = lastBusy && !busy
-    val freshPermission = items.filterIsInstance<ChatItem.Permission>()
-        .filter { it.chosen == null }
-        .filter { seenPermissions.add(it) }
-        .firstOrNull()
-    val freshError = items.filterIsInstance<ChatItem.Info>()
-        .filter { it.isError }
-        .filter { seenErrors.add(it) }
-        .firstOrNull()
+    val freshPermission = firstFresh(summary.pendingPermissions, seenPermissions)
+    val freshError = firstFresh(summary.errors, seenErrors)
     if (!primed || !resumed) {
         return AnnouncementPlan(
             nextBusy = busy,
@@ -95,7 +102,7 @@ fun planAnnouncements(
             permission = null,
         )
     }
-    val last = items.lastOrNull()
+    val last = summary.last
     val suppressed = (last is ChatItem.Info && last.isError) || last is ChatItem.Login || turnSilenced
     return AnnouncementPlan(
         nextBusy = busy,
@@ -104,6 +111,49 @@ fun planAnnouncements(
         error = freshError,
         permission = freshPermission,
     )
+}
+
+/** Marca todos como vistos e devolve o primeiro que era novo (os demais não geram anúncio extra). */
+private fun <T : ChatItem> firstFresh(all: List<T>, seen: MutableSet<ChatItem>): T? {
+    var fresh: T? = null
+    for (item in all) if (seen.add(item) && fresh == null) fresh = item
+    return fresh
+}
+
+/**
+ * O que o redesenho do chat precisa da conversa, calculado numa passada só: pedidos de permissão
+ * (todos e os sem resposta), ações rodando, erros e o último item. Ver [planAnnouncements] e
+ * [AgentStatus.of].
+ */
+internal class ChatSummary private constructor(
+    val last: ChatItem?,
+    val permissions: List<ChatItem.Permission>,
+    val pendingPermissions: List<ChatItem.Permission>,
+    val runningTools: List<ChatItem.Tool>,
+    val errors: List<ChatItem.Info>,
+) {
+    val hasPermission: Boolean get() = permissions.isNotEmpty()
+
+    companion object {
+        fun of(items: List<ChatItem>): ChatSummary {
+            val permissions = ArrayList<ChatItem.Permission>()
+            val pending = ArrayList<ChatItem.Permission>()
+            val running = ArrayList<ChatItem.Tool>()
+            val errors = ArrayList<ChatItem.Info>()
+            for (item in items) {
+                when (item) {
+                    is ChatItem.Permission -> {
+                        permissions += item
+                        if (item.chosen == null) pending += item
+                    }
+                    is ChatItem.Tool -> if (item.state == ToolState.RUNNING) running += item
+                    is ChatItem.Info -> if (item.isError) errors += item
+                    else -> Unit
+                }
+            }
+            return ChatSummary(items.lastOrNull(), permissions, pending, running, errors)
+        }
+    }
 }
 
 /** Estado de exibição do chip de modelo/esforço na barra rápida. */
