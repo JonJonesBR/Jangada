@@ -1,5 +1,15 @@
 # Novidades
 
+## 1.49.0
+
+- Ajustes: o cartão de economia de bateria (Doze) mostra se o Jangada já está isento e pede a isenção do próprio app.
+- LAN: sem Wi‑Fi, o painel mostra “conecte-se a uma rede Wi‑Fi” no lugar do endereço (sem repetir o PIN) e explica por que Compartilhar e Copiar estão indisponíveis.
+- Chat: histórico vazio do Claude mostra o estado vazio, e os avisos apontam para ⋮ › Nova conversa.
+- Tela: mudar o tamanho da tela recalcula as medidas na hora; a engrenagem da Home virou vetor (estável com fonte grande) e a barra de navegação fica escura no tema claro.
+- Acessibilidade: a linha marcada nos painéis anuncia a seleção pelo estado, sem texto extra.
+- Correções: entrada ruim num tar não derruba a instalação, apagar uma pasta não promete o que não apagou e a ponte de chamadas usa o mesmo escritor HTTP do painel.
+- Testes: rotas `/api` cobradas por 401 sem sessão e leitura e preferência de IP da LAN.
+
 ## 1.48.0
 
 - Memória: conversa longa ou dormindo guarda só os últimos itens, com um aviso; pedidos de permissão/login abertos e a âncora das edições locais ficam.
