@@ -1,7 +1,9 @@
 package io.github.jonjonesbr.jangada.lan
 
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetAddress
@@ -221,7 +223,16 @@ class LanServer(
 
         acceptThread = thread(name = "jangada-lan-accept") {
             while (running.get()) {
-                val client = runCatching { socket.accept() }.getOrNull() ?: break
+                val client = try {
+                    socket.accept()
+                } catch (e: IOException) {
+                    // Fechar o socket é o stop(): sai. Outra falha (sockets esgotados, por exemplo)
+                    // é passageira e não pode derrubar o painel com isRunning ainda dizendo que está no ar.
+                    if (!running.get() || socket.isClosed) break
+                    Log.w(TAG, "falha ao aceitar conexão", e)
+                    runCatching { Thread.sleep(ACCEPT_RETRY_MS) }
+                    continue
+                }
                 try {
                     pool.execute { handleClient(client) }
                 } catch (_: RejectedExecutionException) {
@@ -1098,6 +1109,9 @@ class LanServer(
         const val MAX_PENDING = 32
         const val MAX_SSE_CLIENTS = 8
         const val MAX_TERMINAL_SSE_CLIENTS = 8
+        private const val TAG = "LanServer"
+        /** Espera antes de tentar aceitar de novo depois de uma falha passageira (não girar em vazio). */
+        private const val ACCEPT_RETRY_MS = 100L
         private const val BROADCAST_DEBOUNCE_MS = 100L
         private const val SNAPSHOT_FAILURES = 3
         private const val PING_SEC = 15L
