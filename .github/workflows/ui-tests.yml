@@ -19,6 +19,10 @@ on:
       api:
         type: string
         default: "30"
+      # Nome do artefato com o APK assinado (ex.: "Jangada-apk"): instala e abre ao fim da suíte.
+      apk:
+        type: string
+        default: ""
   schedule:
     # Segunda de manhã: piso (API 30, nas tags) e topo (API 34) sem dobrar o tempo de toda release.
     - cron: '0 6 * * 1'
@@ -41,6 +45,10 @@ on:
         description: "Nível da API do emulador (30 ou 34)"
         type: string
         default: "30"
+      apk:
+        description: "Artefato do APK assinado para instalar ao fim (vazio = não)"
+        type: string
+        default: ""
 
 # Sem secrets: testa o APK de depuração num emulador limpo, sem nenhum dado do usuário.
 permissions:
@@ -53,8 +61,15 @@ concurrency:
 
 jobs:
   ui:
+    # Uma variante por job: "ambos" em sequência passava do timeout e cortava a segunda sem logcat.
+    name: Testes (${{ matrix.variante }})
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    if: ${{ !inputs.capturas || matrix.variante == 'debug' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        variante: ${{ github.event_name == 'schedule' && fromJSON('["debug"]') || (inputs.variante == 'ambos' && fromJSON('["debug","minificado"]')) || fromJSON(format('["{0}"]', inputs.variante)) }}
     env:
       # No nível do job: o `with` do passo do emulador enxerga este valor.
       API: ${{ github.event_name == 'schedule' && '34' || inputs.api || '30' }}
@@ -81,12 +96,20 @@ jobs:
         run: for f in app/src/androidTest/assets/fakes/*; do bash -n "$f"; done
       - name: Compilar o app e os testes
         run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      # Na tag, o APK publicado (R8 + chave de release) é instalado e aberto ao fim da suíte.
+      - name: Baixar o APK assinado
+        if: inputs.apk != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.apk }}
       # Testes de interface: só telas que não precisam do Linux (no x86_64 ele não instala).
       - name: Rodar os testes no emulador
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         # Os valores entram por env: interpolar no script deixaria aspas ou "$(...)" quebrarem o comando.
         env:
-          VARIANTE: ${{ github.event_name == 'schedule' && 'debug' || inputs.variante || 'ambos' }}
+          VARIANTE: ${{ matrix.variante }}
+          # Só um job instala o APK assinado: o mesmo aparelho, depois da suíte.
+          APK_ASSINADO: ${{ (inputs.apk != '' && matrix.variante == 'debug') && 'Jangada.apk' || '' }}
           CAPTURAS: ${{ inputs.capturas }}
           CLASSE: ${{ github.event_name == 'schedule' && 'io.github.jonjonesbr.jangada.ui.HomeScreenTest,io.github.jonjonesbr.jangada.chat.ClaudeChatTest' || inputs.classe }}
         with:
@@ -108,6 +131,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Relatorio-emulador
+          name: Relatorio-emulador-${{ matrix.variante }}
           path: app/build/reports/androidTests/
           retention-days: 14

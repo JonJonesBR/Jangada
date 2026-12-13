@@ -41,4 +41,32 @@ esac
 case "$VARIANTE" in
   minificado|ambos) rodar minificado -PtestarMinificado :app:connectedMinifiedAndroidTest || falhou=1 ;;
 esac
+
+# Na tag, o APK publicado (R8 + chave de release) tem de instalar e abrir: a suíte roda no build
+# minificado com a chave de debug, então só este passo vê a assinatura e o R8 da release.
+if [ -n "${APK_ASSINADO:-}" ] && [ -f "$APK_ASSINADO" ]; then
+  echo "=== APK assinado: instala e abre ==="
+  adb uninstall io.github.jonjonesbr.jangada >/dev/null 2>&1
+  adb uninstall io.github.jonjonesbr.jangada.test >/dev/null 2>&1
+  if ! adb install -r "$APK_ASSINADO"; then
+    echo "o APK assinado não instalou"
+    falhou=1
+  else
+    adb logcat -c
+    if ! adb shell am start -W -n io.github.jonjonesbr.jangada/.HomeActivity 2>&1 | tee "$OUT/assinado-start.txt" | grep -q "Status: ok"; then
+      adb logcat -d > "$OUT/assinado-logcat.txt"
+      echo "o APK assinado não abriu"
+      falhou=1
+    else
+      sleep 8
+      if ! adb shell pidof io.github.jonjonesbr.jangada >/dev/null || adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
+        adb logcat -d > "$OUT/assinado-logcat.txt"
+        echo "o APK assinado abriu e caiu"
+        falhou=1
+      else
+        echo "APK assinado abriu."
+      fi
+    fi
+  fi
+fi
 exit $falhou
