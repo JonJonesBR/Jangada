@@ -39,11 +39,6 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
      * só aparece numa pasta git; encerrar, só num trabalho isolado (worktree).
      */
     fun showMenu() {
-        // O branch e o trabalho isolado decidem o que cabe no menu: se ainda não foram lidos, lê antes.
-        if (!activity.folderInfoRead) {
-            activity.readFolderInfo { showMenu() }
-            return
-        }
         val rows = mutableListOf<Sheet.Row>()
         rows += Sheet.Row(title = getString(R.string.chat_new), description = getString(R.string.chat_menu_new_desc), icon = "＋") {
             if (!activity.busyBlocks(R.string.chat_new_wait)) activity.newConversation()

@@ -242,9 +242,9 @@ class ChatActivity : JangadaActivity() {
     /** Última contagem e a "impressão" do índice do git: voltar ao chat não sobe o proot sem mudança. */
     private data class ChangesCache(val folder: String, val stamp: String, val count: Int?)
     @Volatile private var changesCache: ChangesCache? = null
-    /** O branch e o repositório de origem da pasta já foram lidos (o menu espera por isso). */
-    internal var folderInfoRead = false
-        private set
+    private var folderInfoGeneration = 0
+    private var readingFolderInfo = false
+    private var menuPending = false
     /** busy do último redesenho (a contagem de mudanças é relida quando o turno acaba). */
     private var changesBusy = false
     /** Tela baixa (teclado aberto ou paisagem): os atalhos saem e a faixa de permissão encolhe. */
@@ -399,7 +399,10 @@ class ChatActivity : JangadaActivity() {
             io.github.jonjonesbr.jangada.ui.LanAccessSheet.show(this, svc, chatKey = chatKey) { updateLanButton() }
         }
         findViewById<View>(R.id.chat_terminal).setOnClickListener { switchToTerminal() }
-        findViewById<View>(R.id.chat_menu).setOnClickListener { chatSettings.showMenu() }
+        findViewById<View>(R.id.chat_menu).setOnClickListener {
+            // Toques durante a leitura de onResume abrem um único menu quando a pasta estiver pronta.
+            if (readingFolderInfo) menuPending = true else chatSettings.showMenu()
+        }
         continueChip.setOnClickListener { sendAwake(getString(R.string.chat_continue_prompt)) }
         // Agente e pasta formam um só alvo de toque: tocar abre os trabalhos (trocar de pasta ou de agente).
         titleBlock.setOnClickListener { jobSwitcher.showJobs() }
@@ -500,6 +503,7 @@ class ChatActivity : JangadaActivity() {
 
     override fun onPause() {
         resumed = false
+        menuPending = false
         stopStatusClock()
         // Só larga o aviso se ele ainda for o deste trabalho.
         if (service?.visibleChat == chatKey) service?.visibleChat = null
@@ -969,16 +973,18 @@ class ChatActivity : JangadaActivity() {
      * Lê o branch e o repositório de origem da pasta (só arquivos do git, sem o programa) fora da
      * thread principal, e atualiza o título. Chamado ao voltar para a tela.
      */
-    internal fun readFolderInfo(then: (() -> Unit)? = null) {
+    private fun readFolderInfo() {
+        readingFolderInfo = true
+        val generation = ++folderInfoGeneration
         val dir = Workspace.hostPath(linux.rootfs, Workspace.path(folder))
         thread(name = "chat-folder-info") {
             val branch = Workspace.gitBranch(linux.rootfs, dir)
             val worktreeOf = Workspace.worktreeOf(dir)
             runOnUiThread {
-                if (isDestroyed || isFinishing) return@runOnUiThread
+                if (isDestroyed || isFinishing || generation != folderInfoGeneration) return@runOnUiThread
                 folderBranch = branch
                 folderWorktreeOf = worktreeOf
-                folderInfoRead = true
+                readingFolderInfo = false
                 updateTitle()
                 // O vazio segue o texto informativo; "preparando" e falha de instalação não são sobrescritos.
                 if (!preparing) empty.text = emptyText()
@@ -986,7 +992,10 @@ class ChatActivity : JangadaActivity() {
                 // Edição de conteúdo não mexe no índice nem no HEAD: a "impressão" não a pega,
                 // então voltar para a tela conta os arquivos de novo, sem esperar o fim do turno.
                 readChanges(force = true)
-                then?.invoke()
+                if (menuPending) {
+                    menuPending = false
+                    chatSettings.showMenu()
+                }
             }
         }
     }

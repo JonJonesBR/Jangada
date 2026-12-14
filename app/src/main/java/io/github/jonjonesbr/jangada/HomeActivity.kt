@@ -1148,7 +1148,7 @@ class HomeActivity : JangadaActivity() {
         val text = TextView(this).apply {
             this.text = task.logText().ifEmpty { "—" }
             typeface = Typeface.MONOSPACE
-            textSize = 11f
+            textSize = 14f
             setTextIsSelectable(true)
             val pad = (16 * resources.displayMetrics.density).toInt()
             setPadding(pad, pad, pad, pad)
