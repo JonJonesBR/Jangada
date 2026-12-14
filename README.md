@@ -46,12 +46,12 @@ O Jangada coloca um Linux Debian completo dentro do app e transforma o celular n
 - Histórico de conversas por pasta, com busca, retomada, exportação e exclusão; compactação automática do contexto.
 - **Limites do plano à vista** no Claude Code, Codex, OpenCode e Antigravity, com aviso ao chegar perto do limite.
 - Presets de economia de contexto e cota para OpenCode e Antigravity. O do Antigravity vem ligado por padrão.
-- Prazo opcional para excluir anexos antigos e conversas do Claude Code, disponível na nightly.
+- Prazo opcional para excluir anexos antigos e conversas do Claude Code, disponível na versão estável.
 
 ### 📁 Trabalhar em projetos de verdade
 - **Novo projeto:** cria a pasta com git e, se você quiser, o repositório no GitHub ou no GitLab (com o login do `gh` ou do `glab`).
 - **Clonar** um repositório pelo endereço (https ou ssh), do GitHub, do GitLab ou de outro site. Repositórios privados pedem login.
-- **Mudanças:** revise o diff colorido, faça commits e envie a branch ao remoto. Na nightly, também dá para abrir pull requests no GitHub e merge requests no GitLab pelo app.
+- **Mudanças:** revise o diff colorido, faça commits e envie a branch ao remoto. Também dá para abrir pull requests no GitHub e merge requests no GitLab pelo app.
 - **Trabalho isolado:** use uma branch própria em outra pasta (git worktree). Quando o trabalho estiver pronto para revisão, confira as mudanças pela tela inicial e decida se quer integrar, manter ou descartar a cópia.
 - **Projetos:** renomeie, duplique ou exclua pastas, veja o espaço de cada uma (git e dependências) e quantos arquivos estão sem commit.
 - Se você permitir, os agentes também leem e salvam nos arquivos do celular (`~/celular`: Downloads, Documentos…).
@@ -157,11 +157,11 @@ Jangada puts a full Debian Linux inside the app and turns your phone into a plac
   - per-folder conversation history with search, resume, export and delete; automatic context compaction;
   - plan limits at a glance for Claude Code, Codex, OpenCode and Antigravity, with a warning when you get close;
   - presets to reduce context and quota usage for OpenCode and Antigravity, with the Antigravity preset on by default;
-  - optional retention limits for old attachments and Claude Code conversations, available in the nightly build.
+  - optional retention limits for old attachments and Claude Code conversations, available in the stable release.
 - **📁 Work on real projects:**
   - New project with git and, optionally, a GitHub or GitLab repository (using your `gh` or `glab` login);
   - clone a repository by its address (private ones need a login);
-  - color-coded diffs, commits and push from the Changes screen. The nightly build also lets you open GitHub pull requests and GitLab merge requests in the app;
+  - color-coded diffs, commits and push from the Changes screen. You can also open GitHub pull requests and GitLab merge requests in the app;
   - isolated jobs on their own branches (git worktree). Review completed work from the home screen and merge, keep or discard the copy;
   - Projects screen to rename, duplicate or delete folders, with the space each one uses (git and dependencies) and how many files are uncommitted;
   - access to your phone files (`~/celular`), if you allow it.

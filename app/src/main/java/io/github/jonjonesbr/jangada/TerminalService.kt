@@ -384,7 +384,7 @@ class TerminalService : Service() {
     /** Avisa a tela inicial quando alguma tarefa muda. */
     var onTasksChanged: (() -> Unit)? = null
 
-    private var lastTaskPost = 0L
+    @Volatile private var lastTaskPost = 0L
 
     /** Um trabalho de chat aberto: o agente, a pasta (nome dentro de ~/projetos; "" = a raiz) e o chat. */
     class ChatSlot(val agentId: String, val folder: String, val chat: AgentChat)

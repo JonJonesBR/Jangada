@@ -119,6 +119,9 @@ object LanNetwork {
 
     internal fun isUsableLocalIpv4(addr: Inet4Address): Boolean {
         if (addr.isLoopbackAddress || addr.isLinkLocalAddress) return false
-        return addr.isSiteLocalAddress
+        if (addr.isSiteLocalAddress) return true
+        // CGNAT (100.64.0.0/10): é a faixa de redes como Tailscale e de alguns roteadores móveis.
+        val b = addr.address
+        return (b[0].toInt() and 0xFF) == 100 && (b[1].toInt() and 0xC0) == 0x40
     }
 }

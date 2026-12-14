@@ -6,6 +6,8 @@ O Jangada traz um Linux Debian completo para dentro do app e deixa você instala
 <li>Chat com respostas em tempo real, permissões com botões (também pela notificação), anexos e histórico.</li>
 <li>Projetos com git: criar, clonar, ver as mudanças, fazer o commit e enviar ao GitHub ou ao GitLab.</li>
 <li>Vários agentes trabalhando ao mesmo tempo, cada um na sua pasta, com cuidado com a memória do celular: agentes parados dormem e os comandos pesados cedem primeiro.</li>
+<li>Cópias isoladas (worktrees) para o agente trabalhar sem mexer na sua pasta, e abertura de pull requests e merge requests.</li>
+<li>Acesso pelo computador: painel na rede local, protegido por PIN, para acompanhar e conversar com os agentes pelo navegador.</li>
 <li>Terminal completo com abas, teclas extras e caixa de texto com corretor e voz.</li>
 <li>Os agentes continuam trabalhando em segundo plano.</li>
 <li>Acesso aos arquivos do celular, chaves de API com criptografia e backup.</li>
@@ -14,4 +16,4 @@ O Jangada traz um Linux Debian completo para dentro do app e deixa você instala
 
 Sem anúncios e sem rastreamento. Cada agente usa a sua própria conta ou chave de API no serviço de IA correspondente.
 
-Requisitos: Android 8 ou mais novo, processador ARM de 64 bits e cerca de 700 MB livres. Para instalar, baixe o APK nas Releases do GitHub ou use o Obtainium, que também avisa das atualizações.
+Requisitos: Android 8 ou mais novo, processador ARM de 64 bits (ou x86_64) e cerca de 700 MB livres. Para instalar, baixe o APK nas Releases do GitHub ou use o Obtainium, que também avisa das atualizações.

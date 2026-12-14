@@ -15,6 +15,7 @@ class LanNetworkTest {
         assertTrue(LanNetwork.isUsableLocalIpv4(ipv4("192.168.0.10")))
         assertTrue(LanNetwork.isUsableLocalIpv4(ipv4("10.1.2.3")))
         assertTrue(LanNetwork.isUsableLocalIpv4(ipv4("172.16.5.4")))
+        assertTrue(LanNetwork.isUsableLocalIpv4(ipv4("100.72.1.9")))
     }
 
     @Test
