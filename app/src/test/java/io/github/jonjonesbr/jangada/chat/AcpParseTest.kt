@@ -333,4 +333,23 @@ class AcpParseTest {
         assertEquals("File Lister (research)\nListe os arquivos", AcpParse.toolSummary(call))
         assertNull(AcpParse.subagentSummary(JSONObject("""{"name":"run_command","rawInput":{"CommandLine":"ls"}}""")))
     }
+
+    @Test
+    fun `guardian review do codex usa a acao legivel em vez do json cru do evento`() {
+        val withContent = JSONObject(
+            """{"toolCallId":"guardian_assessment:rev-1","title":"Guardian Review","rawInput":{"threadId":"01a","turnId":"01b","action":{"type":"command","command":"git status"}},"content":[{"type":"content","content":{"type":"text","text":"Status: In progress\nAction: shell git status"}}]}""",
+        )
+        assertEquals("shell git status", AcpParse.toolSummary(withContent))
+
+        val withActionOnly = JSONObject(
+            """{"toolCallId":"guardian_assessment:rev-2","title":"Guardian Review","rawInput":{"threadId":"01a","turnId":"01b","action":{"type":"command","command":"ls -la"}}}""",
+        )
+        assertEquals("ls -la", AcpParse.toolSummary(withActionOnly))
+
+        val opaqueOnly = JSONObject(
+            """{"toolCallId":"guardian_assessment:rev-3","title":"Guardian Review","rawInput":{"threadId":"01a","turnId":"01b"}}""",
+        )
+        assertEquals("", AcpParse.toolSummary(opaqueOnly))
+        assertNull(AcpParse.guardianReviewSummary(JSONObject("""{"toolCallId":"cmd-1","title":"exec_command","rawInput":{"command":"ls"}}""")))
+    }
 }

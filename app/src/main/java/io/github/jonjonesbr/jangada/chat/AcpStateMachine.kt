@@ -284,6 +284,7 @@ internal class AcpStateMachine(
             .put("terminal", false)
             .put("auth", JSONObject().put("terminal", true))
         if (agentId == OPENCODE_ID) capabilities.put("_meta", JSONObject().put(ChildAgents.CAPABILITY, true))
+        if (agentId == CODEX_ID) capabilities.put("session", JSONObject().put("notices", JSONObject()))
         val initToken = timers.arm(AcpTimerKind.INIT)
         emit(AcpEffect.ScheduleTimer(initToken, INIT_TIMEOUT_MS))
         request(
@@ -1087,9 +1088,16 @@ internal class AcpStateMachine(
                     emit(AcpEffect.NotifyChanged())
                 }
             }
-            "notice" -> addItem(
-                ChatItem.Info(listOf(update.optText("title"), update.optText("description")).filter { it.isNotEmpty() }.joinToString(": ")),
-            )
+            "notice" -> {
+                finishAssistantDraft(nowEpochMs)
+                thoughtDraft = null
+                val text = listOf(update.optText("title"), update.optText("description"))
+                    .filter { it.isNotEmpty() }
+                    .joinToString(": ")
+                if (text.isNotEmpty()) {
+                    addItem(ChatItem.Info(text, isError = update.optText("severity") == "error"))
+                }
+            }
         }
     }
 

@@ -320,6 +320,7 @@ internal object AcpParse {
      */
     fun toolSummary(call: JSONObject): String {
         subagentSummary(call)?.let { return it }
+        guardianReviewSummary(call)?.let { return it }
         call.optJSONObject("rawInput")?.let { input ->
             ToolText.summary("", input).takeIf { it.isNotEmpty() }?.let { return it }
         }
@@ -343,6 +344,41 @@ internal object AcpParse {
         }
         val prompt = ToolText.pick(input, listOf("prompt")).orEmpty().take(400)
         return listOf(head, prompt).filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { null }
+    }
+
+    /**
+     * Resumo do Guardian Review do Codex (`codex-acp`): o `rawInput` traz o evento cru
+     * (`{"threadId":...,"turnId":...}`), enquanto a ação legível vem na linha `Action:` de `content`
+     * (ou em `rawInput.action`). Devolve vazio quando é Guardian Review sem ação legível, para não
+     * despejar o JSON cru na tela; null quando a ação não é Guardian Review.
+     */
+    fun guardianReviewSummary(call: JSONObject): String? {
+        val isGuardian = call.optString("toolCallId").startsWith("guardian_assessment:") ||
+            toolName(call).equals("Guardian Review", ignoreCase = true)
+        if (!isGuardian) return null
+        val content = call.optJSONArray("content")
+        if (content != null) {
+            for (i in 0 until content.length()) {
+                val text = content.optJSONObject(i)
+                    ?.takeIf { it.optString("type") == "content" }
+                    ?.optJSONObject("content")
+                    ?.let { contentText(it) }
+                    ?: continue
+                val action = text.lineSequence()
+                    .map { it.trim() }
+                    .firstOrNull { it.startsWith("Action:") }
+                    ?.removePrefix("Action:")
+                    ?.trim()
+                if (!action.isNullOrEmpty()) return action.take(400)
+            }
+        }
+        val actionObj = call.optJSONObject("rawInput")?.optJSONObject("action")
+        if (actionObj != null) {
+            ToolText.pick(actionObj, listOf("command", "program", "target", "host"))
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { return it.take(400) }
+        }
+        return ""
     }
 
     /**

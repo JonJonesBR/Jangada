@@ -1012,4 +1012,45 @@ class AcpStateMachineTest {
         assertEquals("taste learning failed: Bad Request", otherReply.text)
         assertFalse(otherReply.streaming)
     }
+
+    @Test
+    fun codexAnunciaNoticesENoticeSeparaDaRespostaDoAssistente() {
+        val codex = AcpStateMachine(cwd = "/p", appVersion = "1.0", agentId = AcpStateMachine.CODEX_ID)
+        val initReq = sentByMethod(codex.start(), "initialize").single()
+        val caps = initReq.getJSONObject("params").getJSONObject("clientCapabilities")
+        assertNotNull(caps.optJSONObject("session")?.optJSONObject("notices"))
+
+        val other = AcpStateMachine(cwd = "/p", appVersion = "1.0", agentId = AcpStateMachine.AGY_ID)
+        val otherCaps = sentByMethod(other.start(), "initialize").single()
+            .getJSONObject("params").getJSONObject("clientCapabilities")
+        assertNull(otherCaps.optJSONObject("session"))
+
+        val initId = initReq.getInt("id")
+        val afterInit = codex.handle(rpcResult(initId, initResult(loadSession = false)))
+        val newId = sentByMethod(afterInit, "session/new").single().getInt("id")
+        codex.handle(rpcResult(newId, JSONObject().put("sessionId", "s-codex")))
+
+        codex.sendMessage("oi")
+        codex.handle(sessionUpdate(chunk("agent_message_chunk", "Antes do aviso.")), nowEpochMs = 1_000L)
+        codex.handle(
+            sessionUpdate(
+                JSONObject()
+                    .put("sessionUpdate", "notice")
+                    .put("severity", "warning")
+                    .put("title", "Falling back from WebSockets to HTTPS transport."),
+            ),
+            nowEpochMs = 2_000L,
+        )
+        codex.handle(sessionUpdate(chunk("agent_message_chunk", "Depois do aviso.")), nowEpochMs = 3_000L)
+
+        val assistants = codex.items.filterIsInstance<ChatItem.Assistant>()
+        assertEquals(2, assistants.size)
+        assertEquals("Antes do aviso.", assistants[0].text)
+        assertFalse(assistants[0].streaming)
+        assertEquals("Depois do aviso.", assistants[1].text)
+
+        val info = codex.items.filterIsInstance<ChatItem.Info>().single()
+        assertEquals("Falling back from WebSockets to HTTPS transport.", info.text)
+        assertFalse(info.isError)
+    }
 }
