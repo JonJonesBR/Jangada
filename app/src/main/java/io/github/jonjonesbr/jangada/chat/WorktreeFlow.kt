@@ -2,6 +2,8 @@ package io.github.jonjonesbr.jangada.chat
 
 import android.app.AlertDialog
 import android.widget.Button
+import android.view.View
+import android.widget.TextView
 import android.widget.Toast
 import io.github.jonjonesbr.jangada.ChatActivity
 import io.github.jonjonesbr.jangada.R
@@ -22,6 +24,14 @@ internal class WorktreeFlow(private val activity: ChatActivity) {
     /** O trabalho isolado desta tela está sendo tirado: os chats da pasta fecham e não reabrem. Lido e escrito só na thread principal. */
     var removing = false
         private set
+    private var merging = false
+
+    private fun progress(message: Int? = null) {
+        val bar = activity.findViewById<View>(R.id.chat_worktree_progress)
+        if (message != null) bar.findViewById<TextView>(R.id.chat_worktree_progress_text).setText(message)
+        bar.visibility = if (message == null) View.GONE else View.VISIBLE
+    }
+
     /** Remoção pedida sem o serviço ligado (tela parada): roda quando ele voltar. */
     private var pendingRemoval: Pair<WorktreeJob, Boolean>? = null
 
@@ -55,7 +65,7 @@ internal class WorktreeFlow(private val activity: ChatActivity) {
      * cópia que não estão no HEAD do repositório base e os arquivos sem commit, e mostra o que dá para fazer.
      */
     internal fun showWorktreeFinish(folders: List<Workspace.Folder>) {
-        if (removing) return
+        if (merging || removing) return
         val worktree = folders.firstOrNull { it.name == activity.folder } ?: return
         val baseName = worktree.worktreeOf ?: return
         if (folders.none { it.name == baseName && Worktrees.canBeBase(it) }) {
@@ -174,29 +184,37 @@ internal class WorktreeFlow(private val activity: ChatActivity) {
         val baseBranch = job.baseBranch ?: return
         val path = Workspace.path(job.folder)
         val basePath = Workspace.path(job.base)
+        if (merging || removing) return
+        merging = true
+        progress(R.string.chat_worktree_merging)
+        fun finishMerge(result: () -> Unit) = activity.onUi {
+            merging = false
+            progress()
+            result()
+        }
         thread(name = "chat-worktree-merge") {
             val mine = Git.status(linux, path)
             val theirs = Git.status(linux, basePath)
             val failed = listOf(mine, theirs).firstOrNull { it.code != 0 }
             when {
-                failed != null -> activity.onUi { activity.showDetails(R.string.git_failed_title, failed.shown.ifBlank { getString(R.string.git_failed_title) }) }
-                Git.parseStatus(mine.output).isNotEmpty() -> activity.onUi { showUncommitted() }
-                Git.parseStatus(theirs.output).isNotEmpty() -> activity.onUi { showWorktreeMessage(getString(R.string.chat_worktree_base_dirty, job.base)) }
+                failed != null -> finishMerge { activity.showDetails(R.string.git_failed_title, failed.shown.ifBlank { getString(R.string.git_failed_title) }) }
+                Git.parseStatus(mine.output).isNotEmpty() -> finishMerge { showUncommitted() }
+                Git.parseStatus(theirs.output).isNotEmpty() -> finishMerge { showWorktreeMessage(getString(R.string.chat_worktree_base_dirty, job.base)) }
                 // A branch vem do HEAD (não é confiável): Git.branchName já recusou nomes com "-" no início.
                 headBranch(basePath) != baseBranch || headBranch(path) != branch ->
-                    activity.onUi { showWorktreeMessage(getString(R.string.chat_worktree_moved, job.base)) }
+                    finishMerge { showWorktreeMessage(getString(R.string.chat_worktree_moved, job.base)) }
                 else -> {
                     val merged = Git.run(linux, basePath, "merge", "--no-ff", "--no-edit", branch)
                     if (merged.code != 0) {
                         // Sem junção em andamento (falhou antes de começar), o --abort só erra: tudo bem.
                         Git.run(linux, basePath, "merge", "--abort")
-                        activity.onUi {
+                        finishMerge {
                             val explain = getString(R.string.chat_worktree_merge_failed, job.base) + "\n\n" + merged.shown
                             val body = if (Git.identityMissing(merged.output)) getString(R.string.changes_identity) + "\n\n" + explain else explain
                             activity.showDetails(R.string.chat_worktree_title, body)
                         }
                     } else {
-                        activity.onUi {
+                        finishMerge {
                             Toast.makeText(activity, getString(R.string.chat_worktree_merged, baseBranch), Toast.LENGTH_SHORT).show()
                             startRemoval(job, force = false)
                         }
@@ -240,10 +258,10 @@ internal class WorktreeFlow(private val activity: ChatActivity) {
      * da pasta; sem o serviço ligado (tela parada), a remoção espera ele voltar.
      */
     private fun startRemoval(job: WorktreeJob, force: Boolean) {
-        if (removing) return
+        if (merging || removing) return
         removing = true
         activity.setPreparing(true)
-        Toast.makeText(activity, R.string.chat_worktree_closing, Toast.LENGTH_SHORT).show()
+        progress(R.string.chat_worktree_closing)
         val svc = service
         if (svc == null) pendingRemoval = job to force else removeWorktree(svc, job, force)
     }
@@ -258,6 +276,7 @@ internal class WorktreeFlow(private val activity: ChatActivity) {
         val started = svc.closeFolder(job.folder) { removeFromGit(svc, job, force) }
         if (!started) {
             removing = false
+            progress()
             activity.setPreparing(false)
             Toast.makeText(activity, R.string.projects_folder_busy, Toast.LENGTH_LONG).show()
         }
@@ -271,6 +290,7 @@ internal class WorktreeFlow(private val activity: ChatActivity) {
     private fun removeFromGit(svc: TerminalService, job: WorktreeJob, force: Boolean) {
         val basePath = Workspace.path(job.base)
         val removeArgs = listOfNotNull("worktree", "remove", if (force) "--force" else null, Workspace.path(job.folder))
+        activity.onUi { progress(R.string.chat_worktree_removing) }
         thread(name = "chat-worktree-remove") {
             val removed = runCatching { Git.run(linux, basePath, *removeArgs.toTypedArray()) }
             val branch = job.branch
@@ -280,6 +300,7 @@ internal class WorktreeFlow(private val activity: ChatActivity) {
             activity.runOnUiThread {
                 svc.releaseFolder(job.folder)
                 if (activity.isDestroyed || activity.isFinishing) return@runOnUiThread
+                progress()
                 val result = removed.getOrNull()
                 if (result == null || result.code != 0) {
                     showRemoveFailed(job, result)

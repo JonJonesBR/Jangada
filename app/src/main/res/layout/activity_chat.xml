@@ -177,6 +177,32 @@
 
 
     <LinearLayout
+        android:id="@+id/chat_worktree_progress"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="10dp"
+        android:visibility="gone">
+
+        <ProgressBar
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:importantForAccessibility="no"
+            android:indeterminateTint="@color/key_active" />
+
+        <TextView
+            android:id="@+id/chat_worktree_progress_text"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:accessibilityLiveRegion="polite"
+            android:textColor="@color/setup_text"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <LinearLayout
         android:id="@+id/chat_status"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

@@ -953,6 +953,8 @@
     <string name="chat_worktree_detached">Merging is not available: this copy is not on a branch (detached HEAD). Create a branch for it in the terminal, or discard it.</string>
     <string name="chat_worktree_base_detached">Merging is not available: the %1$s repository is not on a branch (detached HEAD). Check out a branch there first.</string>
     <string name="chat_worktree_moved">A branch changed in %1$s or in this copy since the summary was shown. Nothing was merged; open End isolated copy again.</string>
+    <string name="chat_worktree_merging">Merging changes into the original project…</string>
+    <string name="chat_worktree_removing">Removing the isolated copy…</string>
     <string name="chat_worktree_closing">Closing the chats and terminals of this folder…</string>
     <string name="chat_worktree_remove_failed">The isolated copy could not be removed. The chats of this folder were already closed; reopen the job to keep working, or go to the base repository.</string>
     <string name="chat_worktree_reopen">Reopen the job</string>

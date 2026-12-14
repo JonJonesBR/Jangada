@@ -949,6 +949,8 @@
     <string name="chat_worktree_detached">Juntar não está disponível: esta cópia não está numa branch (HEAD solto). Crie uma branch para ela no terminal ou descarte.</string>
     <string name="chat_worktree_base_detached">Juntar não está disponível: o repositório %1$s não está numa branch (HEAD solto). Volte para uma branch lá primeiro.</string>
     <string name="chat_worktree_moved">Uma branch mudou em %1$s ou nesta cópia desde que o resumo abriu. Nada foi juntado; abra Encerrar cópia isolada de novo.</string>
+    <string name="chat_worktree_merging">Juntando as mudanças ao projeto original…</string>
+    <string name="chat_worktree_removing">Removendo a cópia isolada…</string>
     <string name="chat_worktree_closing">Fechando os chats e terminais desta pasta…</string>
     <string name="chat_worktree_remove_failed">Não deu para tirar a cópia isolada. Os chats desta pasta já foram fechados; reabra o trabalho para continuar ou vá para o repositório base.</string>
     <string name="chat_worktree_reopen">Reabrir o trabalho</string>
