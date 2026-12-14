@@ -503,7 +503,7 @@ class LanServer(
                 return
             }
 
-            keepOpen = dispatch(socket, input, out, req)
+            keepOpen = dispatch(socket, input, out, req, clientAddress(socket))
         } catch (_: Exception) {
             // Conexão encerrada pelo cliente ou timeout.
         } finally {
@@ -513,43 +513,22 @@ class LanServer(
         }
     }
 
-    private fun dispatch(socket: Socket, input: InputStream, out: OutputStream, req: LanHttp.HttpRequest): Boolean {
+    private fun clientAddress(socket: Socket): String? =
+        runCatching { socket.inetAddress?.hostAddress }.getOrNull()
+
+    private fun dispatch(
+        socket: Socket,
+        input: InputStream,
+        out: OutputStream,
+        req: LanHttp.HttpRequest,
+        address: String?,
+    ): Boolean {
         val token = auth.extractSessionCookie(req.headers["cookie"])
         val authed = auth.isValidSession(token)
 
         if (req.method == "GET" && req.path == "/") {
-            val queryPin = req.query["pin"]
-            if (queryPin != null) {
-                return when (val res = auth.authenticate(queryPin)) {
-                    is LanAuth.AuthResult.Ok -> {
-                        val chatParam = req.query["chat"]?.takeIf { it.isNotEmpty() }
-                        val location = if (chatParam != null) {
-                            "/?chat=${java.net.URLEncoder.encode(chatParam, "UTF-8")}"
-                        } else {
-                            "/"
-                        }
-                        LanHttp.writeRedirect(
-                            out,
-                            location,
-                            mapOf("Set-Cookie" to cookieHeader(res.token)),
-                        )
-                        false
-                    }
-                    is LanAuth.AuthResult.Locked -> {
-                        LanHttp.writeJson(
-                            out,
-                            429,
-                            "Too Many Requests",
-                            JSONObject().put("error", "locked").put("retryAfter", res.retryAfterSec),
-                        )
-                        false
-                    }
-                    is LanAuth.AuthResult.Invalid -> {
-                        LanHttp.writeRedirect(out, "/?error=invalid")
-                        false
-                    }
-                }
-            }
+            // O PIN nunca chega pela URL: o link o carrega no fragmento (#pin=), que o navegador não
+            // envia ao servidor, e a página troca por uma sessão com POST /api/auth.
             return serveAsset(out, "web/index.html", "text/html; charset=utf-8")
         }
 
@@ -563,7 +542,7 @@ class LanServer(
         if (req.method == "POST" && req.path == "/api/auth") {
             val json = parseBodyJson(req)
             val pin = json?.optString("pin", "").orEmpty()
-            when (val res = auth.authenticate(pin)) {
+            when (val res = auth.authenticate(pin, address)) {
                 is LanAuth.AuthResult.Ok -> {
                     LanHttp.writeJson(
                         out,

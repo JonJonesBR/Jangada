@@ -418,7 +418,7 @@ class LanServerTest {
     }
 
     @Test
-    fun queryPinRedirecionaComCookie() {
+    fun queryPinNaoAutenticaMais() {
         val bridge = FakeBridge()
         val srv = LanServer(bridge, preferredPort = 0, bindAddress = InetAddress.getByName("127.0.0.1"))
         server = srv
@@ -426,9 +426,9 @@ class LanServerTest {
         val conn = (URL("http://127.0.0.1:$port/?pin=${srv.auth.currentPin()}&chat=claude-code%7Cdemo").openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = false
         }
-        assertEquals(302, conn.responseCode)
-        assertEquals("/?chat=claude-code%7Cdemo", conn.getHeaderField("Location"))
-        assertTrue(conn.getHeaderField("Set-Cookie").orEmpty().contains(LanAuth.COOKIE_NAME))
+        // O PIN só vale por POST /api/auth (o link o leva no fragmento): a query serve a página, sem sessão.
+        assertEquals(200, conn.responseCode)
+        assertEquals(null, conn.getHeaderField("Set-Cookie"))
     }
 
     @Test

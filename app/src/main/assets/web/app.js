@@ -332,19 +332,31 @@ dom.connRetry.addEventListener("click", () => {
 
 async function bootstrap() {
   const params = new URLSearchParams(location.search);
+  const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
   const chatParam = params.get("chat");
+  // O link compartilhado traz o PIN no fragmento (#pin=), que o servidor nunca vê: ele é trocado
+  // por uma sessão aqui e some da barra de endereços antes de qualquer pedido.
+  const linkPin = hash.get("pin");
+  if (chatParam || linkPin) history.replaceState({}, "", "/");
   if (chatParam) {
     state.selectedKey = chatParam;
     localStorage.setItem("jangada_selected_key", state.selectedKey);
-    history.replaceState({}, "", "/");
   }
-  if (params.get("error") === "invalid") {
-    history.replaceState({}, "", "/");
+  if (linkPin) {
+    const result = await client.authenticate(linkPin.trim());
+    if (!result.ok) {
+      showAuth(
+        result.status === 429
+          ? tr(`Muitas tentativas. Aguarde ${result.retryAfter || 30}s.`, `Too many attempts. Wait ${result.retryAfter || 30}s.`)
+          : tr("PIN inválido. Confira o código no celular.", "Invalid PIN. Check the code on your phone."),
+      );
+      return;
+    }
   }
   try {
     const res = await fetch("/api/state", { credentials: "same-origin" });
     if (res.status === 401) {
-      showAuth(params.get("error") === "invalid" ? tr("PIN inválido.", "Invalid PIN.") : null);
+      showAuth();
       return;
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);

@@ -1294,7 +1294,16 @@
     <string name="lan_connected_count">Active · %1$d connected</string>
     <string name="lan_pin_label">PIN</string>
     <string name="lan_address_label">Address</string>
-    <string name="lan_security_note">Use only on trusted Wi-Fi networks.</string>
+    <string name="lan_security_note">The connection is not encrypted. Use only on trusted Wi-Fi networks.</string>
+    <plurals name="lan_blocked_clients">
+        <item quantity="one">%1$d address is blocked for wrong PIN attempts.</item>
+        <item quantity="other">%1$d addresses are blocked for wrong PIN attempts.</item>
+    </plurals>
+    <string name="lan_lockout_title">LAN panel: PIN attempts</string>
+    <string name="lan_lockout_text">A device missed the PIN repeatedly and is blocked for %1$s.</string>
+    <string name="lan_lockout_text_address">%1$s missed the PIN repeatedly and is blocked for %2$s.</string>
+    <string name="lan_lockout_seconds">%1$d s</string>
+    <string name="lan_lockout_minutes">%1$d min</string>
     <string name="lan_shortcut_desc">Computer access</string>
     <string name="lan_model_label">Model</string>
     <string name="lan_effort_label">Effort</string>

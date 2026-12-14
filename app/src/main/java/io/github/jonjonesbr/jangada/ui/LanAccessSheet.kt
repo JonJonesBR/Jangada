@@ -37,21 +37,30 @@ object LanAccessSheet {
         return "$scheme://$sslipHost$portPart"
     }
 
+    /**
+     * Link que abre o painel já conectado: o PIN vai no fragmento da URL (`#pin=`), que o navegador
+     * não envia ao servidor, e a página o troca por uma sessão com POST. Assim o PIN não aparece em
+     * histórico, referrer nem no log de quem pedir a URL antes de abrir no navegador.
+     */
     fun directLink(status: TerminalService.LanStatus, chatKey: String? = null): String? {
         val url = status.url ?: return null
         val pin = status.pin ?: return null
-        val base = "$url/?pin=$pin"
-        if (chatKey.isNullOrEmpty()) return base
-        return "$base&chat=${URLEncoder.encode(chatKey, "UTF-8")}"
+        return if (chatKey.isNullOrEmpty()) {
+            "$url/#pin=$pin"
+        } else {
+            "$url/?chat=${URLEncoder.encode(chatKey, "UTF-8")}#pin=$pin"
+        }
     }
 
     fun shareLink(status: TerminalService.LanStatus, chatKey: String? = null): String? {
         val url = status.url ?: return null
         val pin = status.pin ?: return null
         val shareUrl = toShareableUrl(url)
-        val base = "$shareUrl/?pin=$pin"
-        if (chatKey.isNullOrEmpty()) return base
-        return "$base&chat=${URLEncoder.encode(chatKey, "UTF-8")}"
+        return if (chatKey.isNullOrEmpty()) {
+            "$shareUrl/#pin=$pin"
+        } else {
+            "$shareUrl/?chat=${URLEncoder.encode(chatKey, "UTF-8")}#pin=$pin"
+        }
     }
 
     fun copyText(context: Context, label: String, text: String, toastRes: Int) {
@@ -256,6 +265,21 @@ object LanAccessSheet {
                 setPadding(0, dp(10), 0, 0)
             },
         )
+
+        if (status.blockedClients > 0) {
+            card.addView(
+                TextView(context).apply {
+                    text = context.resources.getQuantityString(
+                        R.plurals.lan_blocked_clients,
+                        status.blockedClients,
+                        status.blockedClients,
+                    )
+                    setTextColor(ContextCompat.getColor(context, R.color.setup_error_text))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setPadding(0, dp(8), 0, 0)
+                },
+            )
+        }
 
         return card
     }

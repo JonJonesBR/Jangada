@@ -1290,7 +1290,16 @@
     <string name="lan_connected_count">Ativo · %1$d conectado(s)</string>
     <string name="lan_pin_label">PIN</string>
     <string name="lan_address_label">Endereço</string>
-    <string name="lan_security_note">Use apenas em redes Wi-Fi confiáveis.</string>
+    <string name="lan_security_note">A conexão não é criptografada. Use apenas em redes Wi-Fi confiáveis.</string>
+    <plurals name="lan_blocked_clients">
+        <item quantity="one">%1$d endereço bloqueado por tentativas de PIN.</item>
+        <item quantity="other">%1$d endereços bloqueados por tentativas de PIN.</item>
+    </plurals>
+    <string name="lan_lockout_title">Painel LAN: tentativas de PIN</string>
+    <string name="lan_lockout_text">Um aparelho errou o PIN repetidamente e ficou bloqueado por %1$s.</string>
+    <string name="lan_lockout_text_address">%1$s errou o PIN repetidamente e ficou bloqueado por %2$s.</string>
+    <string name="lan_lockout_seconds">%1$d s</string>
+    <string name="lan_lockout_minutes">%1$d min</string>
     <string name="lan_shortcut_desc">Acesso pelo computador</string>
     <string name="lan_model_label">Modelo</string>
     <string name="lan_effort_label">Esforço</string>

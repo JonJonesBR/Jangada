@@ -15,22 +15,22 @@ class LanAccessSheetTest {
         TerminalService.LanStatus(running = true, url = url, pin = pin, port = 8765)
 
     @Test
-    fun linkDiretoLevaOPin() {
-        assertEquals("http://192.168.0.103:8765/?pin=123456", LanAccessSheet.directLink(status()))
+    fun linkDiretoLevaOPinNoFragmento() {
+        assertEquals("http://192.168.0.103:8765/#pin=123456", LanAccessSheet.directLink(status()))
         // Sem conversa escolhida, o link abre a lista de trabalhos.
-        assertEquals("http://192.168.0.103:8765/?pin=123456", LanAccessSheet.directLink(status(), chatKey = null))
-        assertEquals("http://192.168.0.103:8765/?pin=123456", LanAccessSheet.directLink(status(), chatKey = ""))
+        assertEquals("http://192.168.0.103:8765/#pin=123456", LanAccessSheet.directLink(status(), chatKey = null))
+        assertEquals("http://192.168.0.103:8765/#pin=123456", LanAccessSheet.directLink(status(), chatKey = ""))
     }
 
     @Test
     fun linkDiretoAbreAConversaPedida() {
         // A chave é "agente|pasta"; o "|" e o espaço precisam ir codificados na URL.
         assertEquals(
-            "http://192.168.0.103:8765/?pin=123456&chat=claude-code%7Cdemo",
+            "http://192.168.0.103:8765/?chat=claude-code%7Cdemo#pin=123456",
             LanAccessSheet.directLink(status(), chatKey = "claude-code|demo"),
         )
         assertEquals(
-            "http://192.168.0.103:8765/?pin=123456&chat=claude-code%7Cmeu+app",
+            "http://192.168.0.103:8765/?chat=claude-code%7Cmeu+app#pin=123456",
             LanAccessSheet.directLink(status(), chatKey = "claude-code|meu app"),
         )
     }
@@ -45,12 +45,12 @@ class LanAccessSheetTest {
     @Test
     fun linkCompartilhavelTrocaOIpPorSslipIo() {
         assertEquals(
-            "http://192-168-0-103.sslip.io:8765/?pin=123456",
+            "http://192-168-0-103.sslip.io:8765/#pin=123456",
             LanAccessSheet.shareLink(status()),
         )
         // O endereço em si (para copiar e abrir no computador) continua com o IP.
         assertEquals(
-            "http://192.168.0.103:8765/?pin=123456&chat=claude-code%7Cdemo",
+            "http://192.168.0.103:8765/?chat=claude-code%7Cdemo#pin=123456",
             LanAccessSheet.directLink(status(), chatKey = "claude-code|demo"),
         )
     }
@@ -58,7 +58,7 @@ class LanAccessSheetTest {
     @Test
     fun linkCompartilhavelAbreAConversaPedida() {
         assertEquals(
-            "http://192-168-0-103.sslip.io:8765/?pin=123456&chat=claude-code%7Cmeu+app",
+            "http://192-168-0-103.sslip.io:8765/?chat=claude-code%7Cmeu+app#pin=123456",
             LanAccessSheet.shareLink(status(), chatKey = "claude-code|meu app"),
         )
     }

@@ -138,6 +138,8 @@ class TerminalService : Service() {
         val pin: String?,
         val port: Int,
         val connectedClients: Int = 0,
+        /** Endereços bloqueados agora por errarem o PIN (o painel avisa e não mostra o IP). */
+        val blockedClients: Int = 0,
     )
 
     val isLanRunning: Boolean get() = lanServer?.isRunning == true
@@ -156,6 +158,7 @@ class TerminalService : Service() {
             pin = srv.auth.currentPin(),
             port = srv.port,
             connectedClients = srv.connectedClients,
+            blockedClients = srv.auth.blockedCount(),
         )
     }
 
@@ -800,6 +803,10 @@ class TerminalService : Service() {
             }
         }
         watchNetworkDns()
+        // Um aparelho da rede errando o PIN: bloqueia só ele e avisa o dono no canal de atenção.
+        lanAuth.onLocked = { address, retryAfterSec ->
+            main.post { notifyLanLockout(address, retryAfterSec) }
+        }
         scheduleAutoClean()
         main.postDelayed(retentionCheck, AUTO_CLEAN_DELAY_MS)
         thread(name = "jangada-calls") { ensureCallServer() }
@@ -2116,6 +2123,26 @@ class TerminalService : Service() {
         attentionNotification(REQUEST_MEMORY, NOTIFICATION_MEMORY, getString(R.string.notify_memory_title), text, open)
     }
 
+    /**
+     * Aviso de PIN errado no painel LAN: um endereço passou do limite e ficou bloqueado por um tempo
+     * (ver [LanAuth]). O IP aparece só para o dono saber de onde veio; o painel não o mostra.
+     */
+    private fun notifyLanLockout(address: String?, retryAfterSec: Int) {
+        val duration = if (retryAfterSec >= 60) {
+            getString(R.string.lan_lockout_minutes, retryAfterSec / 60)
+        } else {
+            getString(R.string.lan_lockout_seconds, retryAfterSec)
+        }
+        val text = if (address.isNullOrEmpty()) {
+            getString(R.string.lan_lockout_text, duration)
+        } else {
+            getString(R.string.lan_lockout_text_address, address, duration)
+        }
+        val open = Intent(this, HomeActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        attentionNotification(REQUEST_LAN, NOTIFICATION_LAN, getString(R.string.lan_lockout_title), text, open)
+    }
+
     /** Some com o aviso de pouca memória (a memória voltou ao normal). */
     internal fun cancelLowMemory() = notifications().cancel(NOTIFICATION_MEMORY)
 
@@ -2366,10 +2393,14 @@ class TerminalService : Service() {
         private const val NOTIFICATION_MEMORY = 6
         /** Aviso de limite do plano acima de 90%: um por agente, com o id do agente como tag. */
         private const val NOTIFICATION_LIMIT = 7
+        /** Aviso de PIN errado no painel LAN: um só, substituído a cada novo bloqueio. */
+        private const val NOTIFICATION_LAN = 8
         private const val REQUEST_HOME = 10
         private const val REQUEST_SETUP = 11
         /** Toque no aviso de pouca memória (o trabalho que mais usa muda: o PendingIntent é atualizado). */
         private const val REQUEST_MEMORY = 13
+        /** Toque no aviso de PIN errado no painel LAN. */
+        private const val REQUEST_LAN = 14
         /** Base do código do PendingIntent de cada aviso de clone (soma o hash da pasta). */
         private const val REQUEST_CLONE = 12
         /** Limites do texto do aviso de permissão (linha de baixo e texto expandido). */

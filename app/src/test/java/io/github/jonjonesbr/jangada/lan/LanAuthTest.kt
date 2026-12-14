@@ -24,6 +24,28 @@ class LanAuthTest {
     }
 
     @Test
+    fun bloqueioEPorEnderecoECresce() {
+        var now = 1_000L
+        val auth = LanAuth(nowMs = { now })
+        var avisos = 0
+        auth.onLocked = { _, _ -> avisos++ }
+
+        repeat(4) { assertTrue(auth.authenticate("000000", "10.0.0.5") is LanAuth.AuthResult.Invalid) }
+        val primeiro = auth.authenticate("000000", "10.0.0.5") as LanAuth.AuthResult.Locked
+        assertEquals(30, primeiro.retryAfterSec)
+        assertEquals(1, avisos)
+        assertEquals(1, auth.blockedCount())
+        // Outro aparelho (e o dono) seguem entrando.
+        assertTrue(auth.authenticate(auth.currentPin(), "10.0.0.9") is LanAuth.AuthResult.Ok)
+
+        // Depois do bloqueio, nova rodada de erros dura o dobro.
+        now += LanAuth.LOCKOUT_MS + 1L
+        repeat(4) { assertTrue(auth.authenticate("000000", "10.0.0.5") is LanAuth.AuthResult.Invalid) }
+        val segundo = auth.authenticate("000000", "10.0.0.5") as LanAuth.AuthResult.Locked
+        assertEquals(60, segundo.retryAfterSec)
+    }
+
+    @Test
     fun bloqueiaAposCincoTentativasELiberaDepoisDoTempo() {
         var now = 1_000L
         val auth = LanAuth(nowMs = { now })
