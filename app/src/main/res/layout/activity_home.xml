@@ -418,8 +418,34 @@
             android:textStyle="bold"
             android:visibility="gone" />
 
+        <Button
+            android:id="@+id/open_terminal"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:minHeight="52dp"
+            android:background="@drawable/card_bg"
+            android:text="@string/home_open_terminal"
+            android:textAllCaps="false"
+            android:textColor="@color/setup_text"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/lan_access_open"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:minHeight="52dp"
+            android:background="@drawable/card_bg"
+            android:text="@string/home_lan_access"
+            android:textAllCaps="false"
+            android:textColor="@color/setup_text"
+            android:textSize="16sp" />
+
         <!--
-            Sistema: memória, terminal, projetos e armazenamento. Recolhido por padrão (o estado fica em prefs,
+            Sistema: memória e armazenamento. Recolhido por padrão (o estado fica em prefs,
             ver HomeActivity.renderSystem). Recolhido, a linha de alerta aparece se houver pouca memória ou
             pouco espaço/sem acesso aos arquivos; tocar nela (ou no cabeçalho) expande.
         -->
@@ -558,32 +584,6 @@
                         android:textSize="13sp"
                         android:visibility="gone" />
                 </LinearLayout>
-
-                <Button
-                    android:id="@+id/open_terminal"
-                    style="?android:attr/borderlessButtonStyle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:minHeight="52dp"
-                    android:background="@drawable/card_bg"
-                    android:text="@string/home_open_terminal"
-                    android:textAllCaps="false"
-                    android:textColor="@color/setup_text"
-                    android:textSize="16sp" />
-
-                <Button
-                    android:id="@+id/lan_access_open"
-                    style="?android:attr/borderlessButtonStyle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:minHeight="52dp"
-                    android:background="@drawable/card_bg"
-                    android:text="@string/home_lan_access"
-                    android:textAllCaps="false"
-                    android:textColor="@color/setup_text"
-                    android:textSize="16sp" />
 
                 <LinearLayout
                     android:id="@+id/storage_card"

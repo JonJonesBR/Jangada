@@ -1,6 +1,7 @@
 package io.github.jonjonesbr.jangada.ui
 
 import android.content.Intent
+import android.view.View
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -45,6 +46,27 @@ class HomeScreenTest {
     private val context = ChatUi.context
     private val device = ChatUi.device
     private val naoInstalado get() = context.getString(R.string.agent_not_installed)
+
+    @Test
+    fun terminalEAcessoPeloComputadorVisiveisComSistemaRecolhido() {
+        ActivityScenario.launch(HomeActivity::class.java).use { scenario ->
+            scenario.onActivity { home ->
+                val body = home.findViewById<View>(R.id.system_body)
+                val title = home.findViewById<View>(R.id.system_title)
+                val wasOpen = body.visibility == View.VISIBLE
+                if (wasOpen) title.performClick()
+                try {
+                    assertFalse(body.isShown)
+                    for (id in listOf(R.id.open_terminal, R.id.lan_access_open)) {
+                        val button = home.findViewById<View>(id)
+                        assertTrue(button.isShown && button.isEnabled && button.hasOnClickListeners())
+                    }
+                } finally {
+                    if (wasOpen) title.performClick()
+                }
+            }
+        }
+    }
 
     @Test
     fun novaConversaEscolheProjetoEHistoricoPermiteRetomar() {
