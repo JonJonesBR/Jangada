@@ -25,6 +25,14 @@ class LanNetworkTest {
     }
 
     @Test
+    fun soAvisaTrocaDeEnderecoQuandoHaviaUmAnteriorDiferente() {
+        assertTrue(LanNetwork.shouldAnnounceAddressChange("192.168.0.10", "192.168.0.11"))
+        assertFalse(LanNetwork.shouldAnnounceAddressChange("192.168.0.10", "192.168.0.10"))
+        assertFalse(LanNetwork.shouldAnnounceAddressChange(null, "192.168.0.11"))
+        assertFalse(LanNetwork.shouldAnnounceAddressChange("192.168.0.10", null))
+    }
+
+    @Test
     fun prefereWifiOuEthernetForaDeVpn() {
         assertTrue(LanNetwork.isLinkTransport(wifi = true, ethernet = false, vpn = false))
         assertTrue(LanNetwork.isLinkTransport(wifi = false, ethernet = true, vpn = false))

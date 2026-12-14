@@ -103,6 +103,8 @@ class AcpChat(
         agyEconomy = { runCatching { agyEconomy() }.getOrDefault(false) },
         autoApprove = { autoApprove },
         savedOptionDefault = { id, category -> appSettings.acpDefault(id, category)?.first },
+        // Erros e avisos do ACP passam pela máquina de estados (não por [ProcessChat.add]).
+        onItemAdded = { item -> if (item is ChatItem.Info && item.isError) onNotice?.invoke(item) },
     )
 
     override val sessionId: String? get() = stateMachine.sessionId

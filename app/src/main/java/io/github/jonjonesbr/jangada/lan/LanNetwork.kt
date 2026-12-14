@@ -110,6 +110,13 @@ object LanNetwork {
     internal fun isLinkTransport(wifi: Boolean, ethernet: Boolean, vpn: Boolean): Boolean =
         !vpn && (wifi || ethernet)
 
+    /**
+     * O painel precisa avisar que o link mudou: havia um endereço em uso e o novo é outro.
+     * (O navegador não descobre o IP novo sozinho; ver `TerminalService.onLanAddressChanged`.)
+     */
+    internal fun shouldAnnounceAddressChange(previous: String?, current: String?): Boolean =
+        previous != null && current != null && previous != current
+
     internal fun isUsableLocalIpv4(addr: Inet4Address): Boolean {
         if (addr.isLoopbackAddress || addr.isLinkLocalAddress) return false
         return addr.isSiteLocalAddress

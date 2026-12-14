@@ -14,6 +14,7 @@ import {
   formatDuration,
   formatReset,
   isContextWarning,
+  latestUnseenNotice,
   limitKindLabel,
   renderDiff,
   renderMarkdown,
@@ -117,6 +118,20 @@ test("arrangeVisibleItems filtra auto-user, thinking e agrupa tools no modo summ
   assert.equal(summary[3].name, "bash");
   assert.equal(summary[4].type, "tool");
   assert.equal(summary[4].hiddenByChild, true);
+});
+
+test("latestUnseenNotice escolhe o mais novo acima da hora dispensada", () => {
+  const notices = [
+    { at: 1000, text: "antigo" },
+    { at: 3000, text: "novo" },
+    { at: 2000, text: "meio" },
+  ];
+  assert.equal(latestUnseenNotice(notices, 0).text, "novo");
+  assert.equal(latestUnseenNotice(notices, 2500).text, "novo");
+  assert.equal(latestUnseenNotice(notices, 3000), null);
+  assert.equal(latestUnseenNotice(notices, 4000), null);
+  assert.equal(latestUnseenNotice(null, 0), null);
+  assert.equal(latestUnseenNotice([{ at: 0, text: "sem hora" }], 0), null);
 });
 
 test("appCommandsFor e filterSlashCommands respeitam suporte, prioridade, deduplicação e limite", () => {

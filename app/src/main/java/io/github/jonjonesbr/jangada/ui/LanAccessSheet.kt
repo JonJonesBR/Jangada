@@ -60,6 +60,12 @@ object LanAccessSheet {
         Toast.makeText(context, toastRes, Toast.LENGTH_SHORT).show()
     }
 
+    /** O IP do painel mudou: o link/QR já compartilhado não vale mais; a tela avisa o endereço novo. */
+    fun notifyAddressChanged(activity: Activity, url: String) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        Toast.makeText(activity, activity.getString(R.string.lan_address_changed, url), Toast.LENGTH_LONG).show()
+    }
+
     fun shareAccess(activity: Activity, status: TerminalService.LanStatus, chatKey: String? = null) {
         val link = shareLink(status, chatKey) ?: return
         val text = activity.getString(R.string.lan_share_text, link)

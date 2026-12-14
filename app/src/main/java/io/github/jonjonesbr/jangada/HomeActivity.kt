@@ -168,6 +168,10 @@ class HomeActivity : JangadaActivity() {
     /** Limites do plano que cada agente informou (ver PlanLimitsStore). */
     private val limitsStore by lazy { PlanLimitsStore(this) }
     private val sessionsListener: () -> Unit = { renderSessions() }
+    /** IP novo do painel: só esta tela limpa o aviso se ainda for dona do slot (ver onStop). */
+    private val lanAddressListener: (String) -> Unit = { url ->
+        io.github.jonjonesbr.jangada.ui.LanAccessSheet.notifyAddressChanged(this, url)
+    }
     /**
      * Confere a lista de trabalhos enquanto há chat aberto (o estado muda sem aviso). Só
      * redesenha se algum estado mudou: refazer as linhas no meio de um toque o perderia.
@@ -517,6 +521,8 @@ class HomeActivity : JangadaActivity() {
             it.removeSessionsListener(sessionsListener)
             it.onTasksChanged = null
             it.onLimitsChanged = null
+            // O slot pode já ser de outra tela (Home → Chat): só limpa se ainda for nosso.
+            if (it.onLanAddressChanged === lanAddressListener) it.onLanAddressChanged = null
         }
         service = null
         // Desfaz o bind sempre que foi feito, mesmo se a conexão ainda não chegou.
@@ -544,6 +550,8 @@ class HomeActivity : JangadaActivity() {
             svc.addSessionsListener(sessionsListener)
             svc.onTasksChanged = { onTasksChanged() }
             svc.onLimitsChanged = { renderAgents() }
+            // O painel no navegador não descobre o IP novo sozinho: avisa que o link/QR mudou.
+            svc.onLanAddressChanged = lanAddressListener
             svc.refreshCheapLimits()
             // Tarefas que terminaram com a tela fora (ex.: a fila do Atualizar todos) também contam.
             if (acknowledgeFinished(svc)) refreshInstalled(force = true)

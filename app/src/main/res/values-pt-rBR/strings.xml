@@ -1282,6 +1282,7 @@
     <string name="lan_copy_address">Copiar endereço</string>
     <string name="lan_copy_address_desc">Só o endereço (se o navegador já estiver conectado)</string>
     <string name="lan_address_copied">Endereço copiado</string>
+    <string name="lan_address_changed">O endereço do painel mudou para %1$s. Compartilhe o novo link.</string>
     <string name="lan_new_pin_desc">Desconecta os navegadores abertos agora</string>
     <string name="lan_turn_off_desc">Desliga o servidor na rede local</string>
     <string name="lan_turn_on_desc">Inicia o servidor local no seu Wi-Fi</string>

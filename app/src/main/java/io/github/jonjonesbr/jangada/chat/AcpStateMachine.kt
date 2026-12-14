@@ -168,6 +168,8 @@ internal class AcpStateMachine(
     private val agyEconomy: () -> Boolean = { false },
     private val autoApprove: () -> Boolean = { false },
     private val savedOptionDefault: (agentId: String, category: String) -> String? = { _, _ -> null },
+    /** Item novo na conversa (a tela usa para persistir avisos efêmeros; ver [ChatNotices]). */
+    private val onItemAdded: ((ChatItem) -> Unit)? = null,
 ) {
     private val timers = AcpTimerTracker()
     private var currentEffects: MutableList<AcpEffect>? = null
@@ -1274,6 +1276,7 @@ internal class AcpStateMachine(
 
     private fun addItem(item: ChatItem) {
         items += item
+        onItemAdded?.invoke(item)
         emit(AcpEffect.NotifyChanged())
         when (item) {
             is ChatItem.Permission -> emit(AcpEffect.Attention(ChatAttention.PERMISSION))
