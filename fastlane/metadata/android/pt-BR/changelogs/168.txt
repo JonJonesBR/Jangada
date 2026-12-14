@@ -1,0 +1,1 @@
+No Codex, avisos internos (como a queda de WebSockets para HTTPS) passam a aparecer como aviso separado no chat em vez de colar no texto da resposta, e o Guardian Review mostra a ação legível no lugar do JSON cru na lista e na barra de status.

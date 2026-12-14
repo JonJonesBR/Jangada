@@ -1,0 +1,1 @@
+In Codex, internal warnings (such as falling back from WebSockets to HTTPS) now appear as separate chat notices instead of appending to the assistant reply, and Guardian Review shows the readable action instead of raw JSON in the action list and status bar.

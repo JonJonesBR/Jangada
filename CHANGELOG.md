@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.49.1
+
+- Codex: avisos internos (como queda de WebSockets para HTTPS) chegam como aviso separado no chat, sem se misturar ao texto da resposta.
+- Codex: ações do Guardian Review mostram o resumo legível da ação em vez do JSON cru (`{"threadId":...}`) na lista e na barra de status.
+
 ## 1.49.0
 
 - Ajustes: o cartão de economia de bateria (Doze) mostra se o Jangada já está isento e pede a isenção do próprio app.
