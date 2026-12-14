@@ -1,7 +1,7 @@
 // Ponto de entrada da Web UI do Jangada: estado compartilhado, bootstrap e eventos DOM.
 
 import { applyStaticI18n, createI18n } from "./i18n.mjs";
-import { currentChat, formatClock, totalPendingPermissions } from "./logic.mjs";
+import { currentChat, formatClock, latestUnseenNotice, totalPendingPermissions } from "./logic.mjs";
 import { createClient } from "./api.mjs";
 import {
   clearComposerForCommand,
@@ -82,6 +82,9 @@ const dom = {
   connRetry: document.getElementById("conn-retry"),
   connSub: document.getElementById("conn-sub"),
   connLabel: document.getElementById("conn-label"),
+  noticeBanner: document.getElementById("notice-banner"),
+  noticeText: document.getElementById("notice-text"),
+  noticeDismiss: document.getElementById("notice-dismiss"),
   chatTitle: document.getElementById("chat-title"),
   chatSubtitle: document.getElementById("chat-subtitle"),
   chatTopActions: document.getElementById("chat-top-actions"),
@@ -234,6 +237,7 @@ function showApp() {
 function renderAll() {
   const totalPending = totalPendingPermissions(state.snapshot);
   document.title = totalPending > 0 ? `(${totalPending}) Jangada` : "Jangada";
+  renderNotices();
   renderSidebar(ctx);
   renderChat(ctx);
   const chat = currentChat(state.snapshot, state.selectedKey);
@@ -265,6 +269,32 @@ function setConnection(connected) {
       `Disconnected from phone since ${since}. Showing the state from ${formatClock(state.lastSnapshotAt, i18n.locale)}.`,
     );
 }
+
+/**
+ * Aviso efêmero que o painel não viu (erro/dormir antes de reconectar ou com o chat já fora da
+ * memória). Só o mais novo aparece, e "Dispensar" guarda a hora para não repetir.
+ */
+function renderNotices() {
+  const seenAt = Number(localStorage.getItem("jangada_notices_seen")) || 0;
+  const notice = latestUnseenNotice(state.snapshot?.notices, seenAt);
+  if (!notice) {
+    dom.noticeBanner.classList.add("hidden");
+    return;
+  }
+  const where = [notice.agentName, notice.folder].filter(Boolean).join(" · ");
+  const kind = notice.isError ? tr("Falha", "Failure") : tr("Aviso", "Notice");
+  // O texto do aviso pode ter quebra de linha (motivo + dica): numa linha só, usa um separador.
+  const text = String(notice.text || "").replace(/\s*\n\s*/g, " — ").trim();
+  dom.noticeText.textContent = `${kind} ${formatClock(notice.at, i18n.locale)}${where ? ` · ${where}` : ""} · ${text}`;
+  dom.noticeText.title = text;
+  dom.noticeBanner.classList.remove("hidden");
+}
+
+dom.noticeDismiss.addEventListener("click", () => {
+  const at = (state.snapshot?.notices || []).reduce((max, notice) => Math.max(max, Number(notice?.at) || 0), 0);
+  localStorage.setItem("jangada_notices_seen", String(at));
+  dom.noticeBanner.classList.add("hidden");
+});
 
 const client = createClient({
   onUnauthorized: () => showAuth(),

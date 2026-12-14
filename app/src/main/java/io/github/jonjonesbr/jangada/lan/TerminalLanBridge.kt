@@ -30,6 +30,7 @@ import io.github.jonjonesbr.jangada.chat.ChatExport
 import io.github.jonjonesbr.jangada.chat.ChatHandoff
 import io.github.jonjonesbr.jangada.chat.ChatHistory
 import io.github.jonjonesbr.jangada.chat.ChatItem
+import io.github.jonjonesbr.jangada.chat.noticeId
 import io.github.jonjonesbr.jangada.chat.readOnlyCopy
 import io.github.jonjonesbr.jangada.chat.CodeMode
 import io.github.jonjonesbr.jangada.chat.Conciseness
@@ -118,7 +119,12 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
     }
 
     /** Um chat já com o estado leve pronto; os itens são serializados fora da main (ver [snapshot]). */
-    private class ChatEntry(val agentId: String, val json: JSONObject, val items: List<ChatItem>)
+    private class ChatEntry(
+        val key: String,
+        val agentId: String,
+        val json: JSONObject,
+        val items: List<ChatItem>,
+    )
 
     override fun snapshot(): JSONObject {
         val (chatEntries, termsArr) = onMain {
@@ -127,6 +133,7 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
                 // O estado e os itens mutáveis do chat pertencem à thread principal: só a cópia da
                 // lista (referências) fica aqui; o JSON de todos os itens é montado no worker da LAN.
                 ChatEntry(
+                    key,
                     slot.agentId,
                     LanJson.chatToJson(
                         key = key,
@@ -155,20 +162,40 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
             entries to terms
         }
         val chatsArr = JSONArray()
+        // Avisos que o painel já recebe na conversa (dentro do orçamento do snapshot) não se repetem.
+        val shownNotices = HashSet<String>()
         for (entry in chatEntries) {
             // Visão ao vivo: cada mudança leva só o trecho que cabe no orçamento (ver LanSnapshot).
             val start = LanSnapshot.itemsStart(entry.items)
             val arr = JSONArray()
-            for (index in start until entry.items.size) arr.put(LanJson.itemToJson(index, entry.items[index]))
+            for (index in start until entry.items.size) {
+                val item = entry.items[index]
+                arr.put(LanJson.itemToJson(index, item))
+                if (item is ChatItem.Info) shownNotices += noticeId(entry.key, item.text, item.isError)
+            }
             entry.json.put("pendingPermissions", entry.items.count { it is ChatItem.Permission && it.chosen == null })
             entry.json.put("items", arr)
             if (start > 0) entry.json.put("itemsFrom", start)
             val limits = limitsStore.load(entry.agentId)
             chatsArr.put(entry.json.put("limits", limits?.let { LanJson.limitsToJson(it) } ?: JSONObject.NULL))
         }
+        val noticesArr = JSONArray()
+        for (notice in service.chatNotices.recent()) {
+            if (noticeId(notice.key, notice.text, notice.isError) in shownNotices) continue
+            noticesArr.put(
+                JSONObject()
+                    .put("at", notice.at)
+                    .put("agentId", notice.agentId)
+                    .put("agentName", agentNames[notice.agentId] ?: notice.agentId)
+                    .put("folder", notice.folder)
+                    .put("text", notice.text)
+                    .put("isError", notice.isError),
+            )
+        }
         return JSONObject()
             .put("chats", chatsArr)
             .put("terminals", termsArr)
+            .put("notices", noticesArr)
     }
 
     override fun listProjects(): JSONArray {

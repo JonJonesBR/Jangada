@@ -103,6 +103,9 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
     /** Avisos para o usuário (na thread principal); ver [ChatAttention]. */
     override var onAttention: ((ChatAttention) -> Unit)? = null
 
+    /** Aviso efêmero (erro, dormir, parada forçada) para persistir e reexibir no painel da LAN. */
+    override var onNotice: ((ChatItem.Info) -> Unit)? = null
+
     protected val main = Handler(Looper.getMainLooper())
 
     private class Connection {
@@ -147,7 +150,9 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
      */
     protected fun forceStopIfStuck(): Boolean {
         if (!cancelling || SystemClock.elapsedRealtime() - cancelAtMs < FORCE_STOP_MS) return false
-        add(ChatItem.Info(context.getString(R.string.chat_force_stopped)))
+        val notice = ChatItem.Info(context.getString(R.string.chat_force_stopped))
+        add(notice)
+        onNotice?.invoke(notice)
         stop()
         return true
     }
@@ -514,7 +519,9 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
             if (removed > 0) items.add(0, ChatItem.Info(context.getString(R.string.chat_trimmed)))
         }
         // Info normal (não é erro): stop() não acrescenta mensagem de saída, pois connection já não é a execução.
-        add(ChatItem.Info(context.getString(R.string.chat_asleep)))
+        val notice = ChatItem.Info(context.getString(R.string.chat_asleep))
+        add(notice)
+        onNotice?.invoke(notice)
         stop()
     }
 
@@ -547,6 +554,7 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
 
     protected fun add(item: ChatItem) {
         items += item
+        if (item is ChatItem.Info && item.isError) onNotice?.invoke(item)
         // Uma conversa ativa também não pode crescer sem limite; o teto é mais folgado que o do sono.
         if (items.size > ChatMemory.TRIM_ABOVE_ACTIVE) {
             val removed = ChatMemory.trim(items, ChatMemory.KEEP_ACTIVE)

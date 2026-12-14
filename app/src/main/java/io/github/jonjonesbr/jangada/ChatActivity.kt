@@ -519,6 +519,10 @@ class ChatActivity : JangadaActivity() {
     }
 
     private val lanSessionsListener: () -> Unit = { updateLanButton() }
+    /** IP novo do painel: só esta tela limpa o aviso se ainda for dona do slot (ver onStop). */
+    private val lanAddressListener: (String) -> Unit = { url ->
+        io.github.jonjonesbr.jangada.ui.LanAccessSheet.notifyAddressChanged(this, url)
+    }
 
     private fun updateLanButton() {
         val btn = findViewById<android.widget.ImageView?>(R.id.chat_lan_access) ?: return
@@ -536,7 +540,11 @@ class ChatActivity : JangadaActivity() {
         lifecycleEpoch++
         opening = false
         jobSwitcher.onStop()
-        service?.let { if (it.screenLinkOpener === linkOpener) it.screenLinkOpener = null }
+        service?.let {
+            if (it.screenLinkOpener === linkOpener) it.screenLinkOpener = null
+            // O slot pode já ser da Home (Chat → Home): só limpa se ainda for nosso.
+            if (it.onLanAddressChanged === lanAddressListener) it.onLanAddressChanged = null
+        }
         service?.removeSessionsListener(lanSessionsListener)
         engine?.onChanged = null
         // Sempre desfaz o bind feito em onStart, mesmo que o serviço ainda não tenha respondido.
@@ -583,6 +591,8 @@ class ChatActivity : JangadaActivity() {
             service = svc
             svc.screenLinkOpener = linkOpener
             svc.addSessionsListener(lanSessionsListener)
+            // O painel no navegador não descobre o IP novo sozinho: avisa que o link/QR mudou.
+            svc.onLanAddressChanged = lanAddressListener
             updateLanButton()
             // Se a tela já estava em primeiro plano quando o serviço chegou, o onResume não pôde avisar.
             if (resumed) svc.visibleChat = chatKey
@@ -657,6 +667,7 @@ class ChatActivity : JangadaActivity() {
             lifecycleEpoch++
             opening = false
             service?.removeSessionsListener(lanSessionsListener)
+            service?.let { if (it.onLanAddressChanged === lanAddressListener) it.onLanAddressChanged = null }
             service = null
             updateLanButton()
             jobSwitcher.cancelLoading()

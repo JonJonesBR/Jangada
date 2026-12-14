@@ -284,6 +284,19 @@ select {
 }
 .conn-banner-main { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
 .conn-banner-hint { font-size: 11px; opacity: 0.85; }
+.notice-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: rgba(255, 158, 138, 0.08);
+  color: var(--text);
+  padding: 5px 12px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.notice-banner #notice-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.notice-banner .btn { flex-shrink: 0; }
 .chat-header {
   display: flex;
   flex-direction: column;

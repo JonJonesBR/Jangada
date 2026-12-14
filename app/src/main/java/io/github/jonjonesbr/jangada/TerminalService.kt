@@ -36,6 +36,7 @@ import io.github.jonjonesbr.jangada.chat.ChatDrafts
 import io.github.jonjonesbr.jangada.chat.ChatEngine
 import io.github.jonjonesbr.jangada.chat.ChatHistory
 import io.github.jonjonesbr.jangada.chat.ChatItem
+import io.github.jonjonesbr.jangada.chat.ChatNotices
 import io.github.jonjonesbr.jangada.chat.CheapLimits
 import io.github.jonjonesbr.jangada.chat.ChildAgents
 import io.github.jonjonesbr.jangada.chat.Conciseness
@@ -120,6 +121,14 @@ class TerminalService : Service() {
     private var lanIp: String? = null
     /** O painel estava no ar: se a rede local mudar, ele volta sozinho (ver rebindLanIfAddressChanged). */
     private var lanWanted = false
+    /** Endereço já mostrado ao usuário; se o rebind mudar, a tela avisa que há um link novo. */
+    private var announcedLanIp: String? = null
+    /**
+     * O endereço do painel mudou (a tela avisa que o link/QR antigo não vale mais). O navegador não
+     * consegue descobrir o IP novo sozinho: mDNS/DNS-SD não existe no JS do navegador, então o
+     * caminho é o usuário reabrir o link novo. Só a thread principal.
+     */
+    var onLanAddressChanged: ((String) -> Unit)? = null
     /** O PIN sobrevive a um rebind (o servidor novo não sorteia outro; as sessões caem com o servidor). */
     private val lanAuth = LanAuth()
 
@@ -173,6 +182,12 @@ class TerminalService : Service() {
         lanIp = ip
         // Só um painel que subiu de verdade volta sozinho quando a rede muda.
         lanWanted = true
+        val previousIp = announcedLanIp
+        announcedLanIp = ip
+        if (LanNetwork.shouldAnnounceAddressChange(previousIp, ip)) {
+            val url = lanStatus().url
+            if (url != null) main.post { onLanAddressChanged?.invoke(url) }
+        }
         goForeground()
         sessionsChanged()
         return lanStatus()
@@ -180,6 +195,8 @@ class TerminalService : Service() {
 
     fun stopLanServer() {
         lanWanted = false
+        // O usuário desligou de propósito: o próximo link é um começo, não uma troca de endereço.
+        announcedLanIp = null
         val had = lanServer != null
         stopLanServerInternal()
         if (had) leaveForegroundIfIdle()
@@ -371,6 +388,8 @@ class TerminalService : Service() {
 
     /** Trabalhos de chat abertos, por [chatKey] (um por par agente + pasta). Só a thread principal mexe. */
     val chats = LinkedHashMap<String, ChatSlot>()
+    /** Últimos avisos efêmeros guardados (ver [ChatNotices]); o painel da LAN os reexibe. */
+    val chatNotices by lazy { ChatNotices(this) }
     /** Ponte para um agente chamar outro (`jangada-call`); sobe quando o Debian está pronto. */
     @Volatile private var callServer: CallServer? = null
     private val callServerLifecycle = CallServerLifecycle()
@@ -496,6 +515,7 @@ class TerminalService : Service() {
         retentionCancellation?.set(true)
         // O chat anterior deste par é substituído: ele não pode mais mandar avisos.
         current?.onAttention = null
+        current?.onNotice = null
         val linux = LinuxEnv(this)
         // A integração com o Linux é refeita pelo próprio chat, fora da thread principal.
         startLinkWatcher(linux)
@@ -550,6 +570,8 @@ class TerminalService : Service() {
         chats[key] = ChatSlot(agentId, folder, chat)
         // Só avisa enquanto for o chat deste par (um substituído ou fechado fica calado).
         chat.onAttention = { attention -> if (chats[key]?.chat === chat) onChatAttention(agentId, folder, attention) }
+        // Aviso efêmero: guarda para o painel da LAN mesmo que o chat saia da memória depois.
+        chat.onNotice = { info -> chatNotices.record(key, agentId, folder, info.text, info.isError) }
         // O turno começa e termina sem passar por aqui: o WakeLock é reavaliado a cada mudança.
         chat.addChangeListener { main.post { if (chats[key]?.chat === chat) applyCpuAwake() } }
         goForeground()
@@ -687,6 +709,7 @@ class TerminalService : Service() {
         val key = chatKey(agentId, folder)
         val current = chats.remove(key)?.chat
         current?.onAttention = null
+        current?.onNotice = null
         notifications().cancel(key, NOTIFICATION_CHAT)
         sessionsChanged()
         if (current == null) {
@@ -830,6 +853,7 @@ class TerminalService : Service() {
         lanServer = null
         lanIp = null
         lanWanted = false
+        announcedLanIp = null
         savedWorkMarker = null
         WorkMarker.clear(this)
         memoryWatch.stop()
@@ -1777,6 +1801,7 @@ class TerminalService : Service() {
         lanServer = null
         lanIp = null
         lanWanted = false
+        announcedLanIp = null
         tearDownSessions().forEach { it.stop() }
         cancelRunningTasks()
         sessionListeners.forEach { it() }
@@ -1802,6 +1827,7 @@ class TerminalService : Service() {
             lanServer = null
             lanIp = null
             lanWanted = false
+            announcedLanIp = null
         }
         val gone = tearDownSessions()
         // Sem terminais nem conversas o marcador não pode ficar apontando trabalho que já acabou.

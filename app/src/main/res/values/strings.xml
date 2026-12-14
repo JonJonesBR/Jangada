@@ -1286,6 +1286,7 @@
     <string name="lan_copy_address">Copy address</string>
     <string name="lan_copy_address_desc">Only the URL (for an already signed-in browser)</string>
     <string name="lan_address_copied">Address copied</string>
+    <string name="lan_address_changed">Panel address changed to %1$s. Share the new link.</string>
     <string name="lan_new_pin_desc">Disconnects currently open browsers</string>
     <string name="lan_turn_off_desc">Stops the local network server</string>
     <string name="lan_turn_on_desc">Starts the local server on your Wi-Fi</string>

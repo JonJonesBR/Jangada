@@ -380,6 +380,13 @@ interface AgentChat {
      * login, fim de um turno ou falha.
      */
     var onAttention: ((ChatAttention) -> Unit)?
+    /**
+     * Aviso efêmero (erro, dormir, parada forçada) para persistir e reexibir no painel da LAN.
+     * Os chats que não falam o protocolo simplesmente não chamam.
+     */
+    var onNotice: ((ChatItem.Info) -> Unit)?
+        get() = null
+        set(value) {}
 
     /** Modos de permissão que o agente oferece (id e nome); vazia quando ele não oferece nenhum. */
     val modeChoices: List<Pair<String, String>> get() = emptyList()

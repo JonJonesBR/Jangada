@@ -194,6 +194,19 @@ export function filterSlashCommands(chat, val, tr = (pt) => pt) {
   return [...appMatches, ...agentMatches].slice(0, 12);
 }
 
+/**
+ * Aviso mais novo do celular que o painel ainda não dispensou (os anteriores a `seenAt`).
+ * O painel os reexibe quando o serviço reiniciou ou o chat saiu da memória (ver ChatNotices).
+ */
+export function latestUnseenNotice(notices, seenAt = 0) {
+  let best = null;
+  for (const notice of notices || []) {
+    const at = Number(notice?.at) || 0;
+    if (at > seenAt && (!best || at > Number(best.at))) best = notice;
+  }
+  return best;
+}
+
 export function totalPendingPermissions(snapshotOrChats) {
   const chats = Array.isArray(snapshotOrChats) ? snapshotOrChats : (snapshotOrChats?.chats || []);
   return chats.reduce((acc, c) => acc + (c.pendingPermissions || 0), 0);

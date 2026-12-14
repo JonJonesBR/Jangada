@@ -47,6 +47,7 @@ export const STATIC_I18N = {
   reconnecting: ["Reconectando ao celular…", "Reconnecting to phone…"],
   retry_now: ["Tentar agora", "Retry now"],
   conn_hint: ["Se o celular mudou de rede, abra o novo link/QR no celular.", "If the phone changed networks, open the new link/QR on the phone."],
+  dismiss: ["Dispensar", "Dismiss"],
   no_job_selected: ["Nenhum trabalho selecionado", "No job selected"],
   new_conv_short: ["+ Nova", "+ New"],
   new_conv_title: ["Iniciar nova conversa nesta pasta", "Start a new conversation in this folder"],
