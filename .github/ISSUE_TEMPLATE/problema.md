@@ -9,7 +9,9 @@ about: Algo não funciona como esperado
 
 **Como reproduzir**
 
-**Versão do Jangada, aparelho e Android**
+**Diagnóstico**
+
+Em Ajustes → Diagnóstico, copie o relatório básico. Inclua logs só se forem necessários e remova dados privados antes de publicar.
 
 **Agente em uso (se for o caso)**
 

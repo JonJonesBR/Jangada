@@ -31,6 +31,9 @@ class JangadaApp : Application() {
     }
 
     companion object {
+        // A Home apaga o arquivo após ler. Só a prévia fica disponível durante esta execução.
+        internal var lastCrashPreview: String? = null
+
         fun crashFile(app: android.content.Context) = File(app.filesDir, "last_crash.txt")
     }
 }

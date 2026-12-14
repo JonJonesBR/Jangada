@@ -1358,4 +1358,14 @@
         <item quantity="one">Apagar %1$d mensagem?</item>
         <item quantity="other">Apagar %1$d mensagens?</item>
     </plurals>
+    <string name="settings_diagnostics">Diagnóstico</string>
+    <string name="diag_space">Espaço livre</string>
+    <string name="diag_doze">Isento da otimização de bateria</string>
+    <string name="diag_notifications">Notificações ativadas</string>
+    <string name="diag_yes">Sim</string>
+    <string name="diag_no">Não</string>
+    <string name="diag_add">Incluir logs</string>
+    <string name="diag_warning">Os logs podem conter chaves, mensagens ou dados pessoais. Revise e edite o relatório antes de copiar.</string>
+    <string name="diag_empty">Nenhuma falha ou erro de trabalho disponível.</string>
+    <string name="diag_crash">Última falha</string>
 </resources>

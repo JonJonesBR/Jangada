@@ -1362,4 +1362,14 @@
         <item quantity="one">Delete %1$d message?</item>
         <item quantity="other">Delete %1$d messages?</item>
     </plurals>
+    <string name="settings_diagnostics">Diagnostics</string>
+    <string name="diag_space">Free space</string>
+    <string name="diag_doze">Exempt from battery optimization</string>
+    <string name="diag_notifications">Notifications enabled</string>
+    <string name="diag_yes">Yes</string>
+    <string name="diag_no">No</string>
+    <string name="diag_add">Add logs</string>
+    <string name="diag_warning">Logs may contain keys, messages or personal data. Review and edit the report before copying.</string>
+    <string name="diag_empty">No crash or job errors available.</string>
+    <string name="diag_crash">Last crash</string>
 </resources>

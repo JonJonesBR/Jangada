@@ -1,6 +1,8 @@
 package io.github.jonjonesbr.jangada.ui
 
+import android.app.AlertDialog
 import android.content.Intent
+import android.widget.EditText
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -8,9 +10,13 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.jonjonesbr.jangada.AboutActivity
 import io.github.jonjonesbr.jangada.ApiKeysActivity
 import io.github.jonjonesbr.jangada.HomeActivity
+import io.github.jonjonesbr.jangada.JangadaApp
 import io.github.jonjonesbr.jangada.SettingsActivity
+import io.github.jonjonesbr.jangada.showDiagnostics
 import io.github.jonjonesbr.jangada.ShareActivity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -18,6 +24,32 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ScreensTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test
+    fun diagnosticoSoIncluiFalhaAPedidoEPreservaEdicoes() {
+        ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
+            scenario.onActivity { settings ->
+                val previous = JangadaApp.lastCrashPreview
+                try {
+                    JangadaApp.lastCrashPreview = "erro-de-teste"
+                    val dialog = settings.showDiagnostics()
+                    try {
+                        val report = requireNotNull(dialog.findViewById<EditText>(android.R.id.edit))
+                        assertTrue(report.text.contains("ABI:"))
+                        assertFalse(report.text.contains("erro-de-teste"))
+                        report.setText("revisado")
+                        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).performClick()
+                        assertTrue(report.text.startsWith("revisado"))
+                        assertTrue(report.text.contains("erro-de-teste"))
+                    } finally {
+                        dialog.dismiss()
+                    }
+                } finally {
+                    JangadaApp.lastCrashPreview = previous
+                }
+            }
+        }
+    }
 
     @Test
     fun telasAbremSemTravar() {

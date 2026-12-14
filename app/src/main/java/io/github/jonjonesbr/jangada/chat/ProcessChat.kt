@@ -121,6 +121,20 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
 
     /** Execução atual do agente (só a thread principal mexe). */
     private var connection: Connection? = null
+    private var failedStderr = ""
+
+    /** Somente para a prévia solicitada nos Ajustes. Não grava o stderr em disco. */
+    internal fun diagnosticStderr(): String {
+        val tail = connection?.stderrTail ?: return failedStderr
+        return synchronized(tail) {
+            var result = ""
+            for (line in tail.reversed()) {
+                result = line.takeLast(2048) + "\n" + result
+                if (result.length >= 2048) break
+            }
+            result.takeLast(2048).trimEnd()
+        }
+    }
 
     /** Mensagens na fila, em ordem (só a thread principal mexe). */
     protected val queue = ArrayDeque<QueuedMessage>()
@@ -177,6 +191,7 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
     protected fun launch(interactive: Boolean, prepare: () -> String) {
         val c = Connection()
         connection = c
+        failedStderr = ""
         asleep = false
         keepAwakeUntilMs = 0L
         val now = SystemClock.elapsedRealtime()
@@ -239,6 +254,7 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
         val c = connection
         connection = null
         running = false
+        failedStderr = ""
         // Parado pelo usuário: não é uma saída inesperada do agente.
         lastExitCode = null
         // Parado pelo usuário: o turno interrompido não avisa que terminou.
@@ -347,7 +363,9 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
                 // o Parar (que desliga a conexão) nunca deixa um código para trás.
                 if (code != 0 || midTurn) lastExitCode = code
                 // A mensagem da saída (inclusive a de resposta pela metade) fica com onExited: um texto só.
-                onExited(code, synchronized(c.stderrTail) { c.stderrTail.joinToString("\n") }, midTurn)
+                val stderr = synchronized(c.stderrTail) { c.stderrTail.joinToString("\n") }
+                if (code != 0 || midTurn) failedStderr = stderr.takeLast(2048)
+                onExited(code, stderr, midTurn)
                 // O AcpChat pode mostrar o cartão de login na saída: aí o cartão é o único aviso.
                 val loginShown = loginBefore || items.lastOrNull() is ChatItem.Login
                 // Continuar só faz sentido se a mesma conversa pode ser retomada.

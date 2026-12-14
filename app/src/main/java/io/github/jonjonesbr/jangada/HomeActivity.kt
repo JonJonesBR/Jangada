@@ -369,6 +369,7 @@ class HomeActivity : JangadaActivity() {
         val details = runCatching { file.readText() }.getOrDefault("")
         file.delete()
         if (details.isBlank()) return
+        JangadaApp.lastCrashPreview = details.take(4096)
         AlertDialog.Builder(this)
             .setTitle(R.string.crash_title)
             .setMessage(getString(R.string.crash_message) + "\n\n" + details.lineSequence().take(6).joinToString("\n"))

@@ -780,6 +780,7 @@ class TerminalService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        diagnosticChats = java.lang.ref.WeakReference(chats)
         // Limpeza de restos de versões antigas: em segundo plano, sem atrasar o serviço.
         legacyCleanup = thread(name = "jangada-legacy") {
             runCatching {
@@ -853,6 +854,7 @@ class TerminalService : Service() {
     }
 
     override fun onDestroy() {
+        if (diagnosticChats?.get() === chats) diagnosticChats = null
         val oldCallServer = detachCallServer(permanent = true)
         if (oldCallServer != null) thread(name = "jangada-call-stop") { oldCallServer.stop(stopAllAgents = false); oldCallServer.awaitStopped(5_000) }
         HeadlessAgent.stopAll()
@@ -2364,6 +2366,11 @@ class TerminalService : Service() {
 
     companion object {
         private const val TAG = "Jangada"
+
+        // Só na thread principal. Consultar o diagnóstico não deve iniciar um serviço parado.
+        private var diagnosticChats: java.lang.ref.WeakReference<LinkedHashMap<String, ChatSlot>>? = null
+        internal fun diagnosticJobs(): List<ChatSlot> = diagnosticChats?.get()?.values?.toList().orEmpty()
+
         /** Sem saída por este tempo, o terminal parado não segura mais CPU/rádio (agente entre saídas tem folga). */
         private const val TERMINAL_ACTIVE_MS = 60_000L
         /** Intervalo mínimo entre as leituras baratas dos limites ao abrir a Home. */

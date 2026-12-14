@@ -508,6 +508,7 @@ class SettingsActivity : JangadaActivity() {
         // ---- Backup e Sobre ----
         findViewById<View>(R.id.settings_backup_export).setOnClickListener { chooseBackup() }
         findViewById<View>(R.id.settings_backup_import).setOnClickListener { pickBackup() }
+        findViewById<View>(R.id.settings_diagnostics).setOnClickListener { showDiagnostics() }
         findViewById<View>(R.id.settings_about).setOnClickListener {
             startActivity(Intent(this, AboutActivity::class.java))
         }
