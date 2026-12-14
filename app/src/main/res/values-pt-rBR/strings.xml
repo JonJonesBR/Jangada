@@ -824,6 +824,7 @@
         <item quantity="one">%d commit à frente do remoto</item>
         <item quantity="other">%d commits à frente do remoto</item>
     </plurals>
+    <string name="changes_busy">Há uma operação em andamento. Tente de novo em instantes.</string>
     <string name="changes_loading">Lendo as mudanças…</string>
     <string name="changes_none">Nada para fazer commit</string>
     <string name="changes_not_repo">Esta pasta não é um repositório git</string>

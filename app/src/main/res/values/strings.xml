@@ -826,6 +826,7 @@
         <item quantity="one">%d commit ahead of the remote</item>
         <item quantity="other">%d commits ahead of the remote</item>
     </plurals>
+    <string name="changes_busy">Another operation is in progress. Try again in a moment.</string>
     <string name="changes_loading">Reading changes…</string>
     <string name="changes_none">Nothing to commit</string>
     <string name="changes_not_repo">This folder is not a git repository</string>

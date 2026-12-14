@@ -56,6 +56,15 @@
             android:textSize="18sp" />
     </LinearLayout>
 
+    <ProgressBar
+        android:id="@+id/changes_progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:contentDescription="@string/changes_loading"
+        android:indeterminate="true"
+        android:visibility="gone" />
+
     <TextView
         android:id="@+id/changes_summary"
         android:layout_width="match_parent"
@@ -104,6 +113,17 @@
         android:padding="32dp"
         android:textColor="@color/setup_muted_text"
         android:textSize="15sp"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/changes_projects"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:text="@string/projects_open"
+        android:textAllCaps="false"
+        android:textColor="@color/accent_text"
         android:visibility="gone" />
 
     <!-- Com mudanças e um agente na tela: pede a ele o commit (abre o chat com a mensagem pronta). -->

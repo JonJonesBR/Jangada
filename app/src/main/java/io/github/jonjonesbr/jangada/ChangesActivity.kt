@@ -139,6 +139,9 @@ class ChangesActivity : JangadaActivity() {
         findViewById<View>(R.id.changes_refresh).setOnClickListener { load() }
         remoteRow.setOnClickListener { showRemote() }
         commitButton.setOnClickListener { commit() }
+        findViewById<View>(R.id.changes_projects).setOnClickListener {
+            startActivity(Intent(this, ProjectsActivity::class.java))
+        }
         askAgentButton.setOnClickListener { askAgentToCommit() }
         messageField.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -174,6 +177,7 @@ class ChangesActivity : JangadaActivity() {
             empty.visibility = View.VISIBLE
             list.visibility = View.GONE
         }
+        findViewById<View>(R.id.changes_progress).visibility = View.VISIBLE
         loading = true
         thread(name = "changes-load") {
             val read = readState()
@@ -185,6 +189,7 @@ class ChangesActivity : JangadaActivity() {
                     load()
                     return@runOnUiThread
                 }
+                findViewById<View>(R.id.changes_progress).visibility = View.GONE
                 show(read)
             }
         }
@@ -228,6 +233,8 @@ class ChangesActivity : JangadaActivity() {
         val openReview = openReviewOnLoad
         openReviewOnLoad = false
         shown = true
+        val noRepo = !read.isRepo && !read.timedOut && read.errorMessage == null
+        findViewById<View>(R.id.changes_projects).visibility = if (noRepo) View.VISIBLE else View.GONE
         isRepo = read.isRepo
         hasHead = read.hasHead
         changes = read.changes
@@ -347,7 +354,7 @@ class ChangesActivity : JangadaActivity() {
     }
 
     private fun showReview(repo: ReviewRequests.Repository?) {
-        if (remoteBusy || committing) return
+        if (warnBusy(remoteBusy || committing)) return
         if (repo == null || !hasHead) {
             val message = if (repo == null) R.string.review_origin else R.string.remote_push_no_commit
             Toast.makeText(this, message, Toast.LENGTH_LONG).show()
@@ -441,7 +448,7 @@ class ChangesActivity : JangadaActivity() {
     }
 
     private fun <T> runReviewTask(title: Int, action: () -> T, onDone: (T) -> Unit) {
-        if (remoteBusy || committing) return
+        if (warnBusy(remoteBusy || committing)) return
         remoteBusy = true
         val progress = busyDialog(getString(title))
         pushDialog = progress
@@ -555,7 +562,7 @@ class ChangesActivity : JangadaActivity() {
      * (com a dica, se reconhecida), ou o aviso de que pode ter sido criado no site sem o vínculo aqui.
      */
     private fun createOnHost(host: Hosting.Host, isPrivate: Boolean) {
-        if (remoteBusy || !Hosting.canCreate(folder)) return
+        if (warnBusy(remoteBusy) || !Hosting.canCreate(folder)) return
         remoteBusy = true
         val label = getString(host.label)
         val progress = busyDialog(getString(R.string.host_creating, label))
@@ -662,7 +669,7 @@ class ChangesActivity : JangadaActivity() {
      * Erro: a saída do git, e a tela também relê (o comando pode ter mudado algo pela metade).
      */
     private fun runRemote(vararg args: String) {
-        if (remoteBusy) return
+        if (warnBusy(remoteBusy)) return
         remoteBusy = true
         thread(name = "changes-remote") {
             val out = runCatching { Git.run(linux, cwd, *args) }.getOrElse { Git.Result(-1, it.message ?: "") }
@@ -684,7 +691,7 @@ class ChangesActivity : JangadaActivity() {
      * O diálogo fecha em todo caminho, até com a tela já saindo. Erro: a dica (se conhecida) e a saída.
      */
     private fun push() {
-        if (remoteBusy) return
+        if (warnBusy(remoteBusy)) return
         remoteBusy = true
         val progress = busyDialog(getString(R.string.remote_pushing))
         pushDialog = progress
@@ -713,7 +720,7 @@ class ChangesActivity : JangadaActivity() {
      * Se a branch daqui e a do remoto se separaram, a explicação diz para pedir ao agente.
      */
     private fun pull() {
-        if (remoteBusy) return
+        if (warnBusy(remoteBusy)) return
         remoteBusy = true
         val progress = busyDialog(getString(R.string.remote_pulling))
         pushDialog = progress
@@ -747,6 +754,11 @@ class ChangesActivity : JangadaActivity() {
     }
 
     /** Commit só com repositório, mudanças e mensagem; e sem outro commit rodando. */
+    private fun warnBusy(busy: Boolean): Boolean {
+        if (busy) Toast.makeText(this, R.string.changes_busy, Toast.LENGTH_SHORT).show()
+        return busy
+    }
+
     private fun updateCommit() {
         commitButton.isEnabled = isRepo && !committing && changes.isNotEmpty() && messageField.text.isNotBlank()
     }
@@ -868,7 +880,7 @@ class ChangesActivity : JangadaActivity() {
      * ainda, compara com o indexado e com o não indexado.
      */
     private fun showDiff(change: Git.Change) {
-        if (reading) return
+        if (warnBusy(reading)) return
         reading = true
         val head = hasHead
         val paths = listOfNotNull(change.from, change.path).toTypedArray()
@@ -904,7 +916,7 @@ class ChangesActivity : JangadaActivity() {
      * num arquivo mostra o conteúdo dele como diff.
      */
     private fun showFolderFiles(dir: String) {
-        if (reading) return
+        if (warnBusy(reading)) return
         reading = true
         thread(name = "changes-folder") {
             val result = Git.run(linux, cwd, "--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z", "--", dir)
