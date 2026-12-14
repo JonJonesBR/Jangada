@@ -12,6 +12,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.BufferedReader
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.InetAddress
@@ -1159,6 +1160,29 @@ class LanServerTest {
             assertTrue(text.contains("payload_too_large"))
         }
         assertEquals(0, bridge.uploadCalls)
+    }
+
+    @Test
+    fun cabecalhoAcimaDoLimiteRecusa431SemDrenar() {
+        val bridge = FakeBridge()
+        val srv = LanServer(bridge, preferredPort = 0, bindAddress = InetAddress.getByName("127.0.0.1"))
+        server = srv
+        val port = srv.start()
+
+        Socket("127.0.0.1", port).use { s ->
+            s.soTimeout = 5_000
+            // Sem o "\r\n\r\n" final: o servidor tem que responder 431 sem esperar o fim da linha.
+            s.getOutputStream().write(
+                ("GET / HTTP/1.1\r\nX: " + "a".repeat(9000)).toByteArray(Charsets.ISO_8859_1),
+            )
+            s.getOutputStream().flush()
+            // Acumula tolerando reset: o servidor fecha logo após responder, e o RST pode chegar antes do fim.
+            val buf = ByteArrayOutputStream()
+            runCatching { s.getInputStream().copyTo(buf) }
+            val text = buf.toString("UTF-8")
+            assertTrue(text.startsWith("HTTP/1.1 431"))
+            assertTrue(text.contains("header_too_large"))
+        }
     }
 
     @Test

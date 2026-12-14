@@ -9,6 +9,7 @@ import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -496,6 +497,19 @@ class LanServer(
             } catch (_: LanHttp.PayloadTooLargeException) {
                 LanHttp.writeJson(out, 413, "Payload Too Large", JSONObject().put("error", "payload_too_large"))
                 return
+            } catch (_: LanHttp.HeaderTooLargeException) {
+                LanHttp.writeJson(out, 431, "Request Header Fields Too Large", JSONObject().put("error", "header_too_large"))
+                drainQuietly(socket)
+                return
+            } catch (_: LanHttp.HeaderTimeoutException) {
+                LanHttp.writeJson(out, 408, "Request Timeout", JSONObject().put("error", "header_timeout"))
+                drainQuietly(socket)
+                return
+            } catch (_: SocketTimeoutException) {
+                // Cliente parou de enviar no meio dos cabeçalhos (soTimeout de cada leitura).
+                LanHttp.writeJson(out, 408, "Request Timeout", JSONObject().put("error", "header_timeout"))
+                drainQuietly(socket)
+                return
             } ?: return
 
             if (req.method == "POST" && !auth.isOriginAllowed(req.headers["origin"], req.headers["host"])) {
@@ -515,6 +529,35 @@ class LanServer(
 
     private fun clientAddress(socket: Socket): String? =
         runCatching { socket.inetAddress?.hostAddress }.getOrNull()
+
+    /**
+     * Drena de forma limitada o que sobrou da requisição antes de fechar: sem isso o cliente
+     * recebe RST e perde a resposta de erro. Lê no máximo [LanHttp.MAX_HEADER_LINE] bytes, com
+     * 250 ms por leitura e 500 ms no total, então não reabre o slowloris.
+     */
+    private fun drainQuietly(socket: Socket) {
+        val timeoutAnterior = runCatching { socket.soTimeout }.getOrDefault(0)
+        val prazo = System.nanoTime() + 500_000_000L
+        try {
+            socket.soTimeout = 250
+            val input = socket.getInputStream()
+            val buf = ByteArray(1024)
+            var total = 0
+            while (total < LanHttp.MAX_HEADER_LINE && System.nanoTime() < prazo) {
+                val n = try {
+                    input.read(buf)
+                } catch (_: SocketTimeoutException) {
+                    break
+                }
+                if (n < 0) break
+                total += n
+            }
+        } catch (_: IOException) {
+            // Conexão já encerrada: nada a drenar.
+        } finally {
+            runCatching { socket.soTimeout = timeoutAnterior }
+        }
+    }
 
     private fun dispatch(
         socket: Socket,

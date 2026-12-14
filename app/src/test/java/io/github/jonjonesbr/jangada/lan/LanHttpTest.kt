@@ -8,6 +8,7 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
+import java.io.InputStream
 
 class LanHttpTest {
 
@@ -146,5 +147,48 @@ class LanHttpTest {
     @Test(expected = EOFException::class)
     fun readBodyFalhaEmCorpoTruncado() {
         LanHttp.readBody(ByteArrayInputStream(byteArrayOf(1, 2)), 10, maxBytes = 128)
+    }
+
+    /** Stream que devolve `'a'` para sempre e conta as leituras pedidas. */
+    private class StreamInfinito(private val onRead: () -> Unit = {}) : InputStream() {
+        var leituras = 0
+        override fun read(): Int {
+            leituras++
+            onRead()
+            return 'a'.code
+        }
+    }
+
+    @Test
+    fun linhaDeCabecalhoInfinitaRecusaSemDrenar() {
+        val input = StreamInfinito()
+
+        val erro = runCatching { LanHttp.parseRequest(input) }.exceptionOrNull()
+
+        assertTrue(erro is LanHttp.HeaderTooLargeException)
+        // Parou logo depois do limite: não consumiu o resto da linha infinita.
+        assertTrue(input.leituras <= LanHttp.MAX_HEADER_LINE + 2)
+    }
+
+    @Test
+    fun gotejamentoLentoEstouraOTempoDosCabecalhos() {
+        var agora = 0L
+        // Cada byte lido avança 5 s no relógio falso; 20 s no total viram 408.
+        val input = StreamInfinito { agora += 5_000_000_000L }
+
+        val erro = runCatching { LanHttp.parseRequest(input, now = { agora }) }.exceptionOrNull()
+
+        assertTrue(erro is LanHttp.HeaderTimeoutException)
+    }
+
+    @Test
+    fun linhaDeCabecalhoComExatamenteOLimiteContinuaValida() {
+        val valor = "a".repeat(LanHttp.MAX_HEADER_LINE - 3) // "X: " + valor = MAX_HEADER_LINE
+        val raw = "GET / HTTP/1.1\r\nX: $valor\r\n\r\n".toByteArray(Charsets.ISO_8859_1)
+
+        val req = LanHttp.parseRequest(ByteArrayInputStream(raw))
+
+        assertNotNull(req)
+        assertEquals(valor, req!!.headers["x"])
     }
 }

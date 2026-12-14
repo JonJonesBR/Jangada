@@ -15,6 +15,12 @@ object LanHttp {
 
     class PayloadTooLargeException : Exception("Payload too large")
 
+    /** Cabeçalho que passa de [MAX_HEADER_LINE] bytes: recusado na hora, sem drenar o resto da linha. */
+    class HeaderTooLargeException : Exception("Header too large")
+
+    /** Cabeçalhos que somam mais de [HEADER_READ_TIMEOUT_MS] no total (defesa contra gotejamento lento). */
+    class HeaderTimeoutException : Exception("Header timeout")
+
     data class HttpRequest(
         val method: String,
         val path: String,
@@ -35,8 +41,12 @@ object LanHttp {
     /** Backup de centenas de MB: o corpo fica no socket e é lido em pedaços, nunca inteiro na memória. */
     const val BACKUP_MAX_BODY = 1_500_000_000
 
-    private const val MAX_HEADER_LINE = 8192
+    internal const val MAX_HEADER_LINE = 8192
     private const val MAX_HEADERS = 64
+
+    /** Limite total de leitura dos cabeçalhos: o `soTimeout` do socket vale por leitura, não no total. */
+    internal const val HEADER_READ_TIMEOUT_MS = 20_000L
+    private const val HEADER_READ_TIMEOUT_NS = HEADER_READ_TIMEOUT_MS * 1_000_000L
 
     /**
      * Lê a linha de requisição e os cabeçalhos. Caminhos em [deferBody] não leem o corpo: ele fica
@@ -46,8 +56,10 @@ object LanHttp {
         input: InputStream,
         maxBodyBytes: Int = DEFAULT_MAX_BODY,
         deferBody: Set<String> = emptySet(),
+        now: () -> Long = System::nanoTime,
     ): HttpRequest? {
-        val requestLine = readLine(input) ?: return null
+        val started = now()
+        val requestLine = readLine(input, started, now) ?: return null
         if (requestLine.isEmpty()) return null
         val parts = requestLine.split(' ')
         if (parts.size < 2) return null
@@ -62,7 +74,7 @@ object LanHttp {
         val headers = LinkedHashMap<String, String>()
         var count = 0
         while (true) {
-            val line = readLine(input) ?: break
+            val line = readLine(input, started, now) ?: break
             if (line.isEmpty()) break
             if (++count > MAX_HEADERS) break
             val colon = line.indexOf(':')
@@ -135,8 +147,10 @@ object LanHttp {
         403 -> "Forbidden"
         404 -> "Not Found"
         405 -> "Method Not Allowed"
+        408 -> "Request Timeout"
         413 -> "Payload Too Large"
         429 -> "Too Many Requests"
+        431 -> "Request Header Fields Too Large"
         500 -> "Internal Server Error"
         503 -> "Service Unavailable"
         else -> "Unknown"
@@ -302,15 +316,22 @@ object LanHttp {
     private fun decode(s: String): String =
         runCatching { URLDecoder.decode(s, "UTF-8") }.getOrDefault(s)
 
-    private fun readLine(input: InputStream): String? {
+    /**
+     * Lê uma linha de cabeçalho. Passar de [MAX_HEADER_LINE] bytes lança [HeaderTooLargeException]
+     * na hora (sem drenar a linha) e passar de [HEADER_READ_TIMEOUT_MS] no total lança
+     * [HeaderTimeoutException], para uma linha infinita ou um gotejamento lento não prender o worker.
+     */
+    private fun readLine(input: InputStream, started: Long, now: () -> Long): String? {
         val buf = ByteArrayOutputStream()
         var b = input.read()
         if (b == -1) return null
         while (b != -1) {
             if (b == '\n'.code) break
-            if (b != '\r'.code && buf.size() < MAX_HEADER_LINE) {
+            if (b != '\r'.code) {
+                if (buf.size() >= MAX_HEADER_LINE) throw HeaderTooLargeException()
                 buf.write(b)
             }
+            if (now() - started > HEADER_READ_TIMEOUT_NS) throw HeaderTimeoutException()
             b = input.read()
         }
         return buf.toString("ISO-8859-1")
