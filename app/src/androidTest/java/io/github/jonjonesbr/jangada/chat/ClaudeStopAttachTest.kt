@@ -98,7 +98,15 @@ class ClaudeStopAttachTest {
             shell("settings put system font_scale 1.3")
             Thread.sleep(3_000)
             assertNotNull("o anexo sumiu ao mudar a fonte", device.wait(Until.findObject(By.textContains("teste-anexo")), 15_000))
-            assertEquals("o anexo duplicou", 1, device.findObjects(By.textContains("teste-anexo")).size)
+            val anexos = device.findObjects(By.textContains("teste-anexo"))
+            assertEquals("o anexo duplicou", 1, anexos.size)
+            anexos.single().click()
+            assertTrue(device.wait(Until.gone(By.textContains("teste-anexo")), 5_000))
+            scenario.recreate()
+            scenario.onActivity { activity ->
+                val row = activity.findViewById<android.view.ViewGroup>(R.id.chat_attachments)
+                assertEquals("o anexo removido voltou", 0, row.childCount)
+            }
         }
     }
 

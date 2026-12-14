@@ -32,6 +32,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.addCallback
+import androidx.activity.viewModels
+import androidx.lifecycle.ViewModel
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -256,7 +258,15 @@ class ChatActivity : JangadaActivity() {
     internal var engine: AgentChat? = null
         private set
     private val enterSends = EnterSends(enabled = { settings.enterSends }, onSend = { send() })
-    private val pendingAttachments = mutableListOf<Attachment>()
+    /** Sobrevive à rotação desta tela, sem manter imagens numa tabela global nem no Bundle. */
+    class AttachmentDraft : ViewModel() {
+        var key: String? = null
+        val files = mutableListOf<Attachment>()
+    }
+
+    private val attachmentDraft by viewModels<AttachmentDraft>()
+    private val pendingAttachments get() = attachmentDraft.files
+    private var restoringAttachments = emptyList<Triple<String, String, String>>()
     /** Texto pedido por [EXTRA_SEND] (ex.: pedir o commit), enviado quando o chat deste trabalho estiver ligado. */
     private var pendingSend: String? = null
     private var pendingHistory = false
@@ -371,14 +381,13 @@ class ChatActivity : JangadaActivity() {
             intent.getStringExtra(EXTRA_SEND)
         }
         intent.removeExtra(EXTRA_SEND)
-        // Tela recriada (idioma, tamanho da fonte, o Android a fechou em segundo plano): os anexos voltam.
-        val kept = keptAttachments.remove(chatKey)
-        if (savedInstanceState != null && !kept.isNullOrEmpty()) {
-            pendingAttachments += kept
-            renderAttachments()
+        if (attachmentDraft.key != chatKey) {
+            pendingAttachments.clear()
+            attachmentDraft.key = chatKey
         }
-        // Anexos que estavam na caixa ao sair da tela: só quando a tela não foi recriada (ela já os trouxe).
-        if (savedInstanceState == null && pendingAttachments.isEmpty()) restoreDraftAttachments()
+        // Após morte do processo, só os caminhos do rascunho sobrevivem.
+        if (pendingAttachments.isNotEmpty()) renderAttachments()
+        restoreDraftAttachments()
         findViewById<View>(R.id.chat_home).setOnClickListener { goHome() }
         sendButton.setOnClickListener { send() }
         findViewById<View>(R.id.chat_attach).setOnClickListener { pickAttachment() }
@@ -446,7 +455,7 @@ class ChatActivity : JangadaActivity() {
             }
         })
         // Tela recriada: a intent volta com os extras originais (o removeExtra vale só para a cópia daqui), e
-        // os anexos dela já vieram guardados (keptAttachments). Ler de novo os duplicaria.
+        // os anexos dela já vieram do rascunho. Ler de novo os duplicaria.
         if (savedInstanceState == null) takeShared(intent)
     }
 
@@ -481,9 +490,6 @@ class ChatActivity : JangadaActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_PENDING_SEND, pendingSend)
-        // As imagens em base64 não cabem no Bundle: os anexos ficam guardados no processo (ver keptAttachments).
-        if (pendingAttachments.isNotEmpty()) keptAttachments[chatKey] = pendingAttachments.toList()
-        else keptAttachments.remove(chatKey)
     }
 
     override fun onResume() {
@@ -511,7 +517,9 @@ class ChatActivity : JangadaActivity() {
         // abrir o terminal ou ir para outro app não o perde. Os anexos pendentes também (nome e caminho;
         // a imagem é refeita ao voltar, em [restoreDraftAttachments]).
         drafts.put(chatKey, input.text.toString())
-        drafts.putAttachments(chatKey, pendingAttachments.map { Triple(it.name, it.guestPath, it.mimeType) })
+        // Outra rotação durante a leitura não pode apagar os caminhos ainda em restauração.
+        val prepared = pendingAttachments.map { Triple(it.name, it.guestPath, it.mimeType) }
+        drafts.putAttachments(chatKey, (prepared + restoringAttachments).distinctBy { it.second })
         dismissCommandSuggestions()
         super.onPause()
     }
@@ -566,8 +574,6 @@ class ChatActivity : JangadaActivity() {
         handoff.destroy()
         stopStatusClock()
         handler.removeCallbacksAndMessages(null)
-        // Saiu de vez (não vai ser recriada): os anexos guardados não voltam, e a memória é liberada.
-        if (isFinishing) keptAttachments.remove(chatKey)
         super.onDestroy()
     }
 
@@ -1986,16 +1992,18 @@ class ChatActivity : JangadaActivity() {
 
     /** Anexos guardados no rascunho deste trabalho: refaz os que ainda estão em ~/projetos/anexos. */
     private fun restoreDraftAttachments() {
-        val saved = drafts.getAttachments(chatKey)
+        val ready = pendingAttachments.mapTo(HashSet()) { it.guestPath }
+        val saved = drafts.getAttachments(chatKey).filterNot { it.second in ready }
         if (saved.isEmpty()) return
+        restoringAttachments = saved
         trackAttachments(true)
         thread(name = "chat-draft-attachments") {
             val restored = saved.mapNotNull { (name, path, mime) ->
                 runCatching { Attachments.restore(linux, name, path, mime) }.getOrNull()
             }
             runOnUiThread {
-                // Se o usuário já anexou algo (ou a tela fechou), não mexe; o que faltar é somado.
                 if (isDestroyed) return@runOnUiThread
+                restoringAttachments = emptyList()
                 trackAttachments(false)
                 val have = pendingAttachments.mapTo(HashSet()) { it.name }
                 val missing = restored.filter { it.name !in have }
@@ -2574,11 +2582,6 @@ class ChatActivity : JangadaActivity() {
         /** Tamanho máximo do pedido lido no anúncio do leitor de tela. */
         private const val ANNOUNCE_MAX = 120
 
-        /**
-         * Anexos ainda não enviados de cada trabalho (pela chatKey), guardados quando a tela salva o estado
-         * e devolvidos quando ela é recriada. Só a thread principal mexe.
-         */
-        private val keptAttachments = HashMap<String, List<Attachment>>()
         internal val MODELS = arrayOf("", "opus", "sonnet", "haiku")
         internal val EFFORTS = arrayOf("", "low", "medium", "high", "xhigh", "max")
     }

@@ -80,6 +80,10 @@ class ProjectsActivity : JangadaActivity() {
     /** Arquivos com mudança sem commit de cada repositório (chave: nome); some da linha se 0. Só a principal escreve. */
     private val dirtyFiles = HashMap<String, Int>()
 
+    /** Só as linhas do filtro atual. Uma medição não precisa reconstruir os outros cartões. */
+    private class Metrics(val size: TextView, val changes: TextView)
+    private val visibleMetrics = HashMap<String, Metrics>()
+
     /** Geração da medição: cada nova medição (ou sair da tela) soma 1 e a antiga para sozinha. Só a principal escreve. */
     @Volatile private var measuring = 0
 
@@ -331,7 +335,7 @@ class ProjectsActivity : JangadaActivity() {
                 runOnUiThread {
                     if (!isDestroyed && measuring == gen) {
                         sizes[item.name] = size
-                        render()
+                        updateMetrics(item.name)
                     }
                 }
             }
@@ -343,7 +347,7 @@ class ProjectsActivity : JangadaActivity() {
                 runOnUiThread {
                     if (!isDestroyed && measuring == gen && dirtyFiles[item.name] != count) {
                         dirtyFiles[item.name] = count
-                        render()
+                        updateMetrics(item.name)
                     }
                 }
             }
@@ -352,6 +356,7 @@ class ProjectsActivity : JangadaActivity() {
 
     /** Desenha uma linha por projeto (a lista já lida) e a explicação quando não há nenhum. */
     private fun render() {
+        visibleMetrics.clear()
         list.removeAllViews()
         val query = search.text?.toString()?.trim().orEmpty()
         val visible = if (query.isEmpty()) listing else listing.filter { it.name.contains(query, ignoreCase = true) }
@@ -389,15 +394,24 @@ class ProjectsActivity : JangadaActivity() {
         setOnClickListener { showActions(item) }
         addView(label(item.name, 16f, R.color.setup_text, bold = true, top = 0))
         Workspace.describe(this@ProjectsActivity, item)?.let { addView(label(it, 14f, R.color.setup_muted_text)) }
-        sizes[item.name]?.let {
-            addView(label(Formatter.formatShortFileSize(this@ProjectsActivity, it.total), 14f, R.color.setup_muted_text))
-        }
-        dirtyFiles[item.name]?.takeIf { it > 0 }?.let {
-            addView(label(resources.getQuantityString(R.plurals.changes_count, it, it), 14f, R.color.setup_muted_text))
-        }
+        val metrics = Metrics(label("", 14f, R.color.setup_muted_text), label("", 14f, R.color.setup_muted_text))
+        addView(metrics.size)
+        addView(metrics.changes)
+        visibleMetrics[item.name] = metrics
+        updateMetrics(item.name)
         if (open) addView(label(getString(R.string.projects_open_work), 14f, R.color.setup_done_text))
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply { topMargin = dp(10) }
+    }
+
+    private fun updateMetrics(name: String) {
+        val metrics = visibleMetrics[name] ?: return
+        val size = sizes[name]
+        metrics.size.visibility = if (size == null) View.GONE else View.VISIBLE
+        if (size != null) metrics.size.text = Formatter.formatShortFileSize(this, size.total)
+        val count = dirtyFiles[name] ?: 0
+        metrics.changes.visibility = if (count > 0) View.VISIBLE else View.GONE
+        if (count > 0) metrics.changes.text = resources.getQuantityString(R.plurals.changes_count, count, count)
     }
 
     /**
