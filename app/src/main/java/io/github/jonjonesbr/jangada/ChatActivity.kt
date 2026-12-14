@@ -125,6 +125,7 @@ class ChatActivity : JangadaActivity() {
     private lateinit var empty: TextView
     private lateinit var status: View
     private lateinit var statusText: TextView
+    private var lastSpokenStatus: List<Any>? = null
     /** Só gira enquanto o agente trabalha: em pedido de permissão ou travamento a faixa não pode parecer ativa. */
     private lateinit var statusSpinner: View
     private lateinit var stopButton: View
@@ -1206,6 +1207,20 @@ class ChatActivity : JangadaActivity() {
         val lines = statusLines(state, background, children).toMutableList()
         // Turno acabou, mas o agente segue com algo em segundo plano: sem isso o chat parece parado.
         if (watching && background.isEmpty()) lines += getString(R.string.chat_watching)
+        // O cronômetro muda a cada segundo. Anunciar só mudanças de estado.
+        val stalled = when (state) {
+            is AgentStatus.State.Thinking -> state.stalled
+            is AgentStatus.State.Running -> state.stalled
+            else -> false
+        }
+        val action = (state as? AgentStatus.State.Running)?.label.orEmpty()
+        val spokenStatus = listOf(state.javaClass, action, stalled, background.size, runningChildren, watching)
+        statusText.accessibilityLiveRegion = if (spokenStatus != lastSpokenStatus) {
+            View.ACCESSIBILITY_LIVE_REGION_POLITE
+        } else {
+            View.ACCESSIBILITY_LIVE_REGION_NONE
+        }
+        lastSpokenStatus = spokenStatus
         statusText.maxLines = if (compactLayout) 1 else 3
         statusText.text = lines.joinToString(if (compactLayout) " · " else "\n")
     }

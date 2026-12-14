@@ -337,8 +337,8 @@
     <string name="chat_question_skipped">Pulada</string>
     <string name="chat_question_other">Outra resposta…</string>
     <string name="chat_question_missing">Responda todas as perguntas antes.</string>
-    <string name="chat_question_selected">%1$s, marcada</string>
-    <string name="chat_question_not_selected">%1$s, não marcada</string>
+    <string name="chat_question_selected">marcada</string>
+    <string name="chat_question_not_selected">não marcada</string>
     <string name="chat_plan_title">Plano</string>
     <string name="chat_plan_wants">%1$s propõe um plano</string>
     <string name="chat_plan_approve">Aprovar plano</string>

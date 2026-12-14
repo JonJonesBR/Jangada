@@ -340,7 +340,7 @@ class Sheet(private val activity: Activity) {
             isEnabled = row.enabled
             isClickable = row.enabled
             isSelected = row.checked
-            if (row.checked && Build.VERSION.SDK_INT >= 30) stateDescription = activity.getString(R.string.sheet_selected)
+            if (row.checked) ViewCompat.setStateDescription(this, activity.getString(R.string.sheet_selected))
             alpha = if (row.enabled) 1f else 0.4f
             contentDescription = describe(row)
             if (row.enabled) setOnClickListener { choose(row) }

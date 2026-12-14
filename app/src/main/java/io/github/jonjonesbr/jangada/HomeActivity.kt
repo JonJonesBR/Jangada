@@ -1272,9 +1272,9 @@ class HomeActivity : JangadaActivity() {
      */
     private fun bindTerminalRow(row: View, session: TerminalSession) {
         val sessionName = session.mSessionName ?: TerminalService.DEFAULT_TITLE
-        row.findViewById<TextView>(R.id.session_title).text =
-            sessionName + chatFolderSuffix(folderOf(session.mHandle))
-        row.contentDescription = null
+        val title = sessionName + chatFolderSuffix(folderOf(session.mHandle))
+        row.findViewById<TextView>(R.id.session_title).text = title
+        row.contentDescription = "$title, ${getString(R.string.session_back)}"
         row.findViewById<TextView>(R.id.session_detail).apply {
             text = getString(R.string.session_back)
             visibility = View.VISIBLE

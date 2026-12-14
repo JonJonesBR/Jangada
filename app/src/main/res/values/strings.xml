@@ -339,8 +339,8 @@
     <string name="chat_question_skipped">Skipped</string>
     <string name="chat_question_other">Other answer…</string>
     <string name="chat_question_missing">Answer every question first.</string>
-    <string name="chat_question_selected">%1$s, selected</string>
-    <string name="chat_question_not_selected">%1$s, not selected</string>
+    <string name="chat_question_selected">selected</string>
+    <string name="chat_question_not_selected">not selected</string>
     <string name="chat_plan_title">Plan</string>
     <string name="chat_plan_wants">%1$s proposes a plan</string>
     <string name="chat_plan_approve">Approve plan</string>

@@ -17,6 +17,7 @@ import android.text.style.URLSpan
 import android.text.util.Linkify
 import android.view.Gravity
 import android.view.View
+import androidx.core.view.ViewCompat
 import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.Button
@@ -1221,10 +1222,11 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
             setPadding(dp(4), dp(6), dp(4), dp(6))
             isClickable = true
             isFocusable = true
-            contentDescription = getString(
-                if (on) R.string.chat_question_selected else R.string.chat_question_not_selected,
-                spoken,
-            )
+            minimumHeight = dp(48)
+            gravity = Gravity.CENTER_VERTICAL
+            contentDescription = if (description.isBlank()) spoken else "$spoken, $description"
+            val stateLabel = if (on) R.string.chat_question_selected else R.string.chat_question_not_selected
+            ViewCompat.setStateDescription(this, getString(stateLabel))
             addView(TextView(activity).apply {
                 text = label
                 setTextColor(getColor(R.color.setup_text))
