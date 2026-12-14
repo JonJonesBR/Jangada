@@ -77,6 +77,14 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
         if (recipe?.id == OpenCodeAuth.AGENT_ID) rows += openCodeEconomyRow()
         if (recipe?.id == AcpChat.AGY_ID) rows += agyEconomyRow()
         if (isClaude) rows += codeModeRow()
+        // O chip 🛡 só aparece quando há modo ou pedido pendente; o menu dá acesso ao "Aprovar tudo"
+        // desde o começo, inclusive nos agentes que não têm modos próprios.
+        rows += Sheet.Row(
+            title = getString(R.string.chat_mode_title),
+            description = getString(R.string.chat_menu_mode_desc),
+            icon = "🛡",
+            enabled = engine != null,
+        ) { showModeSheet() }
         rows += Sheet.Row(
             title = getString(R.string.chat_search),
             description = getString(R.string.chat_search_desc),

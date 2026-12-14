@@ -58,6 +58,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -628,7 +629,12 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
     override fun restoreBackup(input: InputStream, length: Int): JSONObject {
         var cleanupFinished = false
         var resetToken = 0L
+        var staged: File? = null
         try {
+            // Copia e confere o .tar.gz antes de fechar qualquer coisa: upload truncado ou arquivo
+            // trocado falha aqui, sem encerrar chats, terminais e instalações do usuário.
+            val archive = stageRestore(input, length)
+            staged = archive
             // Como na tela do Android: fecha chats, terminais e instalações antes de extrair.
             // O servidor LAN segue no ar para a resposta chegar ao navegador.
             val closed = CountDownLatch(1)
@@ -643,12 +649,43 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
                 return JSONObject().put("ok", false).put("error", service.getString(R.string.lan_error_close_timeout))
             }
             cleanupFinished = true
-            Backup.readArchive(service, input)
+            archive.inputStream().use { Backup.readArchive(service, it) }
             return JSONObject().put("ok", true)
         } catch (e: Exception) {
             return JSONObject().put("ok", false).put("error", e.message ?: e.javaClass.simpleName)
         } finally {
+            staged?.delete()
             if (cleanupFinished) service.resumeCallServerAfterReset(resetToken)
+        }
+    }
+
+    /**
+     * Guarda o upload em `/tmp` do Debian e confere que é um .tar.gz completo com `tar -tzf`.
+     * Devolve o arquivo no disco do Android (visível como `/tmp/<nome>` dentro do proot); quem
+     * chamou apaga no fim.
+     */
+    private fun stageRestore(input: InputStream, length: Int): File {
+        if (length <= 0) throw IOException(service.getString(R.string.backup_error_invalid))
+        val linux = LinuxEnv(service)
+        val tmp = File(linux.rootfs, "tmp").apply { mkdirs() }
+        if (length.toLong() + RESTORE_HEADROOM_BYTES > tmp.usableSpace) {
+            throw IOException(service.getString(R.string.backup_error_space))
+        }
+        val host = File(tmp, "jangada-restore-${UUID.randomUUID().toString().take(8)}.tar.gz")
+        try {
+            host.outputStream().use { input.copyTo(it, 64 * 1024) }
+            val errors = StringBuilder()
+            val code = linux.run("tar -tzf '/tmp/${host.name}' >/dev/null") { line ->
+                if (errors.isEmpty()) errors.append(line)
+            }
+            if (code != 0) {
+                val why = errors.lines().firstOrNull { it.isNotBlank() }
+                throw IOException(why ?: service.getString(R.string.backup_error_invalid))
+            }
+            return host
+        } catch (e: Exception) {
+            host.delete()
+            throw e
         }
     }
 
@@ -706,6 +743,24 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         return linux to Workspace.path(clean)
     }
 
+    /**
+     * Caminho relativo de um arquivo do projeto, ou null se ele puder sair da pasta: absoluto,
+     * com ".."/"." ou com qualquer trecho que seja link simbólico. O diff não pode ler
+     * `/root/.claude.json` nem seguir um link do repositório para fora dele.
+     */
+    private fun safeDiffPath(linux: LinuxEnv, cwd: String, path: String): String? {
+        if (path.length > 4096 || path.startsWith("/") || '\u0000' in path) return null
+        val parts = path.split('/')
+        if (parts.any { it.isEmpty() || it == "." || it == ".." }) return null
+        var host = Workspace.hostPath(linux.rootfs, cwd)
+        for ((index, part) in parts.withIndex()) {
+            host = File(host, part)
+            if (Files.isSymbolicLink(host.toPath())) return null
+            if (index < parts.lastIndex && !Fs.isDir(host.toPath())) return null
+        }
+        return path
+    }
+
     override fun gitStatus(folder: String): JSONObject {
         val (linux, cwd) = gitCwd(folder) ?: return JSONObject()
             .put("ok", false)
@@ -744,19 +799,23 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         val (linux, cwd) = gitCwd(folder) ?: return JSONObject()
             .put("ok", false)
             .put("error", "linux_not_ready")
-        val res = if (path.isNullOrBlank()) {
+        val safePath = if (path.isNullOrBlank()) null else safeDiffPath(linux, cwd, path)
+        if (!path.isNullOrBlank() && safePath == null) {
+            return JSONObject().put("ok", false).put("error", "invalid_path")
+        }
+        val res = if (safePath == null) {
             val head = Git.run(linux, cwd, "diff", "HEAD")
             if (head.code == 0) head else Git.run(linux, cwd, "diff")
         } else {
-            val head = Git.run(linux, cwd, "diff", "HEAD", "--", path)
+            val head = Git.run(linux, cwd, "diff", "HEAD", "--", safePath)
             if (head.code == 0 && head.output.isNotBlank()) {
                 head
             } else {
-                val cached = Git.run(linux, cwd, "diff", "--cached", "--", path)
+                val cached = Git.run(linux, cwd, "diff", "--cached", "--", safePath)
                 if (cached.code == 0 && cached.output.isNotBlank()) {
                     cached
                 } else {
-                    Git.run(linux, cwd, "diff", "--no-index", "--", "/dev/null", path)
+                    Git.run(linux, cwd, "diff", "--no-index", "--", "/dev/null", safePath)
                 }
             }
         }
@@ -1536,6 +1595,9 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
 
     companion object {
         private const val HISTORY_EXPORT_TIMEOUT_MS = 15_000L
+
+        /** Folga de disco para a cópia de conferência do backup em /tmp. */
+        private const val RESTORE_HEADROOM_BYTES = 8L * 1024 * 1024
 
         internal fun tryBeginBackup(flag: AtomicBoolean): Boolean = flag.compareAndSet(false, true)
 
