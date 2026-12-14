@@ -105,6 +105,13 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
     private val answers = WeakHashMap<ChatItem.Assistant, ChatRender.Rendered>()
 
     /**
+     * Última resposta em streaming e as partes já formatadas. A resposta cresce a cada aviso;
+     * reaproveitar as partes concluídas evita reformatar o texto inteiro (O(n²)) a cada 150 ms.
+     */
+    private var streamItem: ChatItem.Assistant? = null
+    private var streamRendered: ChatRender.Rendered? = null
+
+    /**
      * Linha de estado de cada cartão de subagente montado (para o tempo andar sem redesenhar).
      * Vale só para a leitura atual: o [snapshot] limpa o mapa, então cartões antigos não ficam presos
      * (o valor guarda o próprio item em `tag`, e um WeakHashMap não coletaria a entrada).
@@ -401,15 +408,41 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
     /** Resposta já separada e formatada. Só guarda no cache o que não está em streaming. */
     private fun answerOf(item: ChatItem.Assistant): ChatRender.Rendered {
         if (item.streaming) return renderAnswer(item)
+        if (streamItem === item) {
+            streamItem = null
+            streamRendered = null
+        }
         answers[item]?.takeIf { it.text == item.text }?.let { return it }
         return renderAnswer(item).also { answers[item] = it }
     }
 
-    /** Markdown de cada parte de texto (null nas partes de código); os links já ficam marcados. */
+    /**
+     * Markdown de cada parte de texto (null nas partes de código); os links já ficam marcados.
+     * Em streaming, as partes que já terminaram (tudo menos a última) vêm do desenho anterior:
+     * só a parte que ainda cresce é reformatada.
+     */
     private fun renderAnswer(item: ChatItem.Assistant): ChatRender.Rendered {
         val parts = ChatRender.splitCode(item.text)
-        val bodies = parts.map { part ->
-            if (part.isCode) {
+        val cached = streamRendered?.takeIf { item.streaming && streamItem === item }
+        val bodies = ArrayList<CharSequence?>(parts.size)
+        var reused = 0
+        if (cached != null) {
+            // A última parte pode estar mudando; só as anteriores são estáveis.
+            val limit = minOf(cached.parts.size, parts.size) - 1
+            while (reused < limit) {
+                val before = cached.parts[reused]
+                val now = parts[reused]
+                if (before.text != now.text || before.isCode != now.isCode || before.language != now.language) break
+                reused++
+            }
+        }
+        for (index in parts.indices) {
+            if (index < reused) {
+                bodies += cached!!.bodies[index]
+                continue
+            }
+            val part = parts[index]
+            bodies += if (part.isCode) {
                 null
             } else {
                 SpannableStringBuilder(Markdown.render(part.text.trim('\n'), getColor(R.color.code_bg))).also {
@@ -417,7 +450,12 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
                 }
             }
         }
-        return ChatRender.Rendered(item.text, parts, bodies)
+        val rendered = ChatRender.Rendered(item.text, parts, bodies)
+        if (item.streaming) {
+            streamItem = item
+            streamRendered = rendered
+        }
+        return rendered
     }
 
     /**

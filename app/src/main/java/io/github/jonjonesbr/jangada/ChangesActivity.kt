@@ -12,6 +12,7 @@ import android.text.Spanned
 import android.text.TextUtils
 import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
+import android.util.Patterns
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -770,10 +771,87 @@ class ChangesActivity : JangadaActivity() {
                     load()
                 } else {
                     val identity = Git.identityMissing(done.output)
-                    val body = if (identity) getString(R.string.changes_identity) + "\n\n" + done.shown else done.shown
-                    showText(R.string.git_failed_title, body.ifBlank { getString(R.string.git_failed_title) })
+                    if (identity) {
+                        // Sem nome/e-mail, o commit não tem saída pela tela: pede aqui e repete.
+                        showIdentityDialog(done.shown)
+                    } else {
+                        showText(R.string.git_failed_title, done.shown.ifBlank { getString(R.string.git_failed_title) })
+                    }
                     // O add -A pode ter mudado o índice: a lista mostra o estado de agora.
                     load()
+                    updateCommit()
+                }
+            }
+        }
+    }
+
+    /**
+     * Pede nome e e-mail do git, grava em `--global` e repete o commit que falhou.
+     * [details] é a saída do git, mostrada abaixo da explicação.
+     */
+    private fun showIdentityDialog(details: String) {
+        val nameField = EditText(this).apply {
+            hint = getString(R.string.changes_identity_name)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setSingleLine()
+        }
+        val emailField = EditText(this).apply {
+            hint = getString(R.string.changes_identity_email)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            setSingleLine()
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), 0)
+            addView(nameField)
+            addView(emailField)
+        }
+        val body = getString(R.string.changes_identity_message) +
+            details.takeIf { it.isNotBlank() }?.let { "\n\n$it" }.orEmpty()
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.changes_identity_title)
+            .setMessage(body)
+            .setView(content)
+            .setPositiveButton(R.string.changes_identity_save, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val name = nameField.text.toString().trim()
+                val email = emailField.text.toString().trim()
+                when {
+                    name.isEmpty() -> nameField.error = getString(R.string.changes_identity_invalid)
+                    !Patterns.EMAIL_ADDRESS.matcher(email).matches() ->
+                        emailField.error = getString(R.string.changes_identity_invalid)
+                    else -> {
+                        dialog.dismiss()
+                        saveIdentity(name, email)
+                    }
+                }
+            }
+        }
+        dialog.show()
+        nameField.requestFocus()
+    }
+
+    /** Grava nome e e-mail no git global (fora da thread principal) e repete o commit pendente. */
+    private fun saveIdentity(name: String, email: String) {
+        committing = true
+        updateCommit()
+        thread(name = "changes-identity") {
+            val named = Git.run(linux, cwd, "config", "--global", "user.name", name)
+            val mailed = if (named.code == 0) {
+                Git.run(linux, cwd, "config", "--global", "user.email", email)
+            } else {
+                named
+            }
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                committing = false
+                if (mailed.code == 0) {
+                    commit()
+                } else {
+                    showText(R.string.git_failed_title, mailed.shown.ifBlank { getString(R.string.git_failed_title) })
                     updateCommit()
                 }
             }

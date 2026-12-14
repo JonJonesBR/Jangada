@@ -270,7 +270,7 @@
     <string name="settings_chat">Chat</string>
     <string name="settings_permissions_ask">Perguntar antes de cada ação (recomendado)</string>
     <string name="settings_permissions_auto">Automático: o agente decide o que é seguro</string>
-    <string name="settings_permissions_note">Vale para as próximas conversas. O modo também se troca no chat, pelo chip 🛡.</string>
+    <string name="settings_permissions_note">Vale para as próximas conversas. O modo também se troca no chat, pelo chip 🛡 ou pelo menu ⋮.</string>
     <string name="home_settings">Ajustes</string>
 
     <string name="chat_model_default">Padrão da conta</string>
@@ -359,6 +359,7 @@
     <string name="chat_menu_jobs_desc">Outros chats e pastas, rodando ao mesmo tempo</string>
     <string name="chat_menu_finish_desc">Juntar o resultado ou descartar esta cópia isolada</string>
     <string name="chat_menu_settings_desc">Pasta, modelo, visualização e opções do agente</string>
+    <string name="chat_menu_mode_desc">Escolha o modo de permissão ou aprove tudo</string>
     <string name="chat_chip_folder_description">Pasta %1$s, branch %2$s. Toque para trocar.</string>
     <string name="chat_chip_folder_plain">Pasta %1$s. Toque para trocar.</string>
     <string name="chat_chip_model_description">Modelo %1$s, esforço %2$s. Toque para mudar.</string>
@@ -707,6 +708,8 @@
     <string name="backup_error_target">Não consegui abrir o arquivo de destino</string>
     <string name="backup_error_open_backup">Não consegui abrir o arquivo do backup</string>
     <string name="backup_error_tar_exit">tar terminou com código %1$d</string>
+    <string name="backup_error_invalid">Este arquivo não é um backup válido (truncado ou não é .tar.gz).</string>
+    <string name="backup_error_space">Espaço livre insuficiente para conferir o backup antes de restaurar.</string>
     <string name="chat_permission_agent_stopped">O agente parou; envie uma mensagem para retomar.</string>
     <string name="chat_acp_agent_stopped">O agente parou antes de responder.</string>
     <string name="chat_acp_init_timeout">O agente não respondeu ao iniciar. Feche o trabalho e abra de novo; se continuar, reinstale o agente na tela inicial.</string>
@@ -827,6 +830,12 @@
     <string name="changes_commit">Fazer commit</string>
     <string name="changes_committed">Commit feito: %1$s</string>
     <string name="changes_identity">O git precisa de nome e e-mail para fazer commit. No terminal, configure com git config --global user.name e git config --global user.email.</string>
+    <string name="changes_identity_title">Configurar o Git</string>
+    <string name="changes_identity_message">O git precisa de nome e e-mail para fazer commit. Eles ficam salvos para todos os projetos deste aparelho.</string>
+    <string name="changes_identity_name">Nome</string>
+    <string name="changes_identity_email">E-mail</string>
+    <string name="changes_identity_invalid">Preencha o nome e um e-mail válido.</string>
+    <string name="changes_identity_save">Salvar e fazer commit</string>
     <string name="changes_ask_agent">Pedir ao agente para fazer o commit</string>
     <string name="changes_ask_agent_prompt">Revise as mudanças com git status e git diff, escreva uma mensagem de commit clara e faça o commit.</string>
     <string name="changes_diff_empty">Sem diferenças de texto</string>
