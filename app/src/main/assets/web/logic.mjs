@@ -92,6 +92,10 @@ export function formatDuration(sec) {
   return `${m}m ${s}s`;
 }
 
+export function formatClock(ms, locale = "pt-BR") {
+  return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms));
+}
+
 export function formatBytes(bytes) {
   if (!bytes || bytes <= 0) return "0 B";
   const units = ["B", "KB", "MB", "GB"];

@@ -1,7 +1,7 @@
 // Ponto de entrada da Web UI do Jangada: estado compartilhado, bootstrap e eventos DOM.
 
 import { applyStaticI18n, createI18n } from "./i18n.mjs";
-import { currentChat, totalPendingPermissions } from "./logic.mjs";
+import { currentChat, formatClock, totalPendingPermissions } from "./logic.mjs";
 import { createClient } from "./api.mjs";
 import {
   clearComposerForCommand,
@@ -78,6 +78,10 @@ const dom = {
   cloneFolder: document.getElementById("clone-folder"),
   projectToolsMsg: document.getElementById("project-tools-msg"),
   connBanner: document.getElementById("conn-banner"),
+  connBannerText: document.getElementById("conn-banner-text"),
+  connRetry: document.getElementById("conn-retry"),
+  connSub: document.getElementById("conn-sub"),
+  connLabel: document.getElementById("conn-label"),
   chatTitle: document.getElementById("chat-title"),
   chatSubtitle: document.getElementById("chat-subtitle"),
   chatTopActions: document.getElementById("chat-top-actions"),
@@ -137,6 +141,8 @@ const state = {
   selectedKey: localStorage.getItem("jangada_selected_key") || null,
   viewMode: localStorage.getItem("jangada_view_mode") || "normal",
   eventSource: null,
+  lastSnapshotAt: null,
+  disconnectedAt: null,
   historyLoadedKey: null,
   gitOpen: false,
   selectedGitPath: "",
@@ -242,15 +248,32 @@ function renderAll() {
   dom.composer.querySelector('[type="submit"]').disabled = state.sending.has(key);
 }
 
+function setConnection(connected) {
+  dom.connBanner.classList.toggle("hidden", connected);
+  dom.connSub.classList.toggle("offline", !connected);
+  dom.connLabel.textContent = connected ? tr("Conectado", "Connected") : tr("Sem conexão", "Offline");
+  if (connected) {
+    state.disconnectedAt = null;
+    return;
+  }
+  if (state.disconnectedAt == null) state.disconnectedAt = Date.now();
+  const since = formatClock(state.disconnectedAt, i18n.locale);
+  dom.connBannerText.textContent = state.lastSnapshotAt == null
+    ? tr(`Sem conexão com o celular desde ${since}.`, `Disconnected from phone since ${since}.`)
+    : tr(
+      `Sem conexão com o celular desde ${since}. Mostrando o estado de ${formatClock(state.lastSnapshotAt, i18n.locale)}.`,
+      `Disconnected from phone since ${since}. Showing the state from ${formatClock(state.lastSnapshotAt, i18n.locale)}.`,
+    );
+}
+
 const client = createClient({
   onUnauthorized: () => showAuth(),
   onState: (nextSnapshot) => {
     state.snapshot = nextSnapshot;
+    state.lastSnapshotAt = Date.now();
     renderAll();
   },
-  onConnectionChange: (connected) => {
-    dom.connBanner.classList.toggle("hidden", connected);
-  },
+  onConnectionChange: setConnection,
 });
 
 const ctx = {
@@ -268,6 +291,14 @@ function connectEvents() {
   if (state.eventSource) state.eventSource.close();
   state.eventSource = client.connectEvents();
 }
+
+dom.connRetry.addEventListener("click", () => {
+  dom.connRetry.disabled = true;
+  connectEvents();
+  setTimeout(() => {
+    dom.connRetry.disabled = false;
+  }, 3000);
+});
 
 async function bootstrap() {
   const params = new URLSearchParams(location.search);
@@ -288,6 +319,7 @@ async function bootstrap() {
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     state.snapshot = await res.json();
+    state.lastSnapshotAt = Date.now();
     showApp();
     renderAll();
     connectEvents();

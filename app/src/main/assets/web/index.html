@@ -47,7 +47,7 @@
           </svg>
           <div>
             <strong>Jangada</strong>
-            <div class="conn-sub"><span class="brand-dot"></span> <span data-i18n="connected">Conectado</span></div>
+            <div id="conn-sub" class="conn-sub"><span id="conn-dot" class="brand-dot"></span> <span id="conn-label" data-i18n="connected">Conectado</span></div>
           </div>
         </div>
         <button id="logout-btn" class="btn ghost small" type="button" title="Sair" data-i18n="logout" data-i18n-title="logout">Sair</button>
@@ -122,7 +122,13 @@
     </aside>
 
     <main class="chat-main">
-      <div id="conn-banner" class="conn-banner hidden" data-i18n="reconnecting">Reconectando ao celular…</div>
+      <div id="conn-banner" class="conn-banner hidden">
+        <div class="conn-banner-main">
+          <span id="conn-banner-text">Reconectando ao celular…</span>
+          <button id="conn-retry" class="btn tiny" type="button" data-i18n="retry_now">Tentar agora</button>
+        </div>
+        <div class="conn-banner-hint" data-i18n="conn_hint">Se o celular mudou de rede, abra o novo link/QR no celular.</div>
+      </div>
 
       <header id="chat-header" class="chat-header">
         <div class="header-top-row">
