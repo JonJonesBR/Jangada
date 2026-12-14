@@ -104,6 +104,8 @@ html, body {
 .brand-row { display: flex; align-items: center; gap: 10px; }
 .brand-icon { width: 26px; height: 26px; flex-shrink: 0; }
 .conn-sub { font-size: 11px; color: var(--teal); display: flex; align-items: center; gap: 5px; }
+.conn-sub.offline { color: var(--coral); }
+.conn-sub.offline .brand-dot { background: var(--coral); }
 .brand-dot {
   width: 7px;
   height: 7px;
@@ -269,13 +271,19 @@ select {
   outline-offset: -4px;
 }
 .conn-banner {
-  background: rgba(233, 162, 59, 0.18);
-  color: var(--accent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  background: rgba(255, 158, 138, 0.12);
+  color: var(--coral);
   text-align: center;
   padding: 6px 12px;
   font-size: 12px;
-  border-bottom: 1px solid rgba(233, 162, 59, 0.35);
+  border-bottom: 1px solid rgba(255, 158, 138, 0.35);
 }
+.conn-banner-main { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.conn-banner-hint { font-size: 11px; opacity: 0.85; }
 .chat-header {
   display: flex;
   flex-direction: column;

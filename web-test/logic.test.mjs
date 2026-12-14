@@ -10,6 +10,7 @@ import {
   escapeHtml,
   filterSlashCommands,
   formatBytes,
+  formatClock,
   formatDuration,
   formatReset,
   isContextWarning,
@@ -164,6 +165,9 @@ test("currentChat e helpers de formatação/limites", () => {
 
   assert.equal(formatDuration(45), "45s");
   assert.equal(formatDuration(125), "2m 5s");
+  const localNoon = new Date(2026, 11, 14, 12, 34);
+  assert.equal(formatClock(localNoon.getTime(), "pt-BR"), "12:34");
+  assert.equal(formatClock(localNoon.getTime(), "en-US"), "12:34");
 
   assert.equal(formatBytes(0), "0 B");
   assert.equal(formatBytes(512), "512 B");
