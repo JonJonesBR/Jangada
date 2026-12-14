@@ -289,6 +289,8 @@ class ChatActivity : JangadaActivity() {
 
     /** Adaptador ACP ainda não pronto (instalando, ou falhou): campo de texto e Enviar desligados. */
     private var preparing = false
+    private var attachmentJobs = 0
+    private var attachmentEpoch = 0
 
     /** Sugestões de comandos "/" (do app e do agente), acima da caixa de texto. */
     private var commandPopup: ListPopupWindow? = null
@@ -861,8 +863,26 @@ class ChatActivity : JangadaActivity() {
     internal fun setPreparing(on: Boolean) {
         preparing = on
         input.isEnabled = !on
-        sendButton.isEnabled = !on
-        sendButton.alpha = if (on) 0.4f else 1f
+        updateSendButton()
+    }
+
+    private fun updateSendButton() {
+        val enabled = !preparing && attachmentJobs == 0
+        sendButton.isEnabled = enabled
+        sendButton.alpha = if (enabled) 1f else 0.4f
+    }
+
+    // A restauração do rascunho e novas seleções podem terminar em qualquer ordem.
+    private fun trackAttachments(starting: Boolean) {
+        if (starting) {
+            attachmentEpoch++
+            attachmentJobs++
+        } else {
+            attachmentJobs--
+        }
+        findViewById<View>(R.id.chat_attachment_progress).visibility =
+            if (attachmentJobs > 0) View.VISIBLE else View.GONE
+        updateSendButton()
     }
 
     /** Marca o adaptador deste agente como em instalação; false se outra tela já a está fazendo. */
@@ -915,7 +935,7 @@ class ChatActivity : JangadaActivity() {
         pendingSend = null
         val typed = input.text.toString().trimEnd()
         // Texto digitado ou anexos pendentes: o pedido não pode levá-los junto ao agente sem o usuário ver.
-        if (typed.isNotBlank() || pendingAttachments.isNotEmpty()) {
+        if (typed.isNotBlank() || pendingAttachments.isNotEmpty() || attachmentJobs > 0) {
             input.setText(if (typed.isBlank()) text else typed + "\n" + text)
             input.setSelection(input.text.length)
             return
@@ -1765,7 +1785,7 @@ class ChatActivity : JangadaActivity() {
 
     private fun send() {
         dismissCommandSuggestions()
-        if (preparing) return
+        if (preparing || attachmentJobs > 0) return
         val text = input.text.toString().trim()
         if (text.isEmpty() && pendingAttachments.isEmpty()) return
         // /new, /clear, /reset e /resume sem anexos viram ações do próprio app (ver [classifySlashSend]).
@@ -1786,12 +1806,16 @@ class ChatActivity : JangadaActivity() {
             deliver(running)
             return
         }
+        val epoch = attachmentEpoch
         // Chat parado: só abre depois que o adaptador estiver pronto (instala na primeira vez).
         // O texto fica no campo até lá; se a instalação falhar, nada se perde.
         ensureAdapter {
             if (isDestroyed) return@ensureAdapter
             // Trabalho novo precisa de vaga; o que já existe (parado ou dormindo) é reaberto.
-            withRoom(svc) { deliver(wake(svc)) }
+            withRoom(svc) {
+                // Se chegaram anexos durante a instalação, pedir novo envio pelo botão.
+                if (epoch == attachmentEpoch) deliver(wake(svc))
+            }
         }
     }
 
@@ -1848,6 +1872,7 @@ class ChatActivity : JangadaActivity() {
     /** Prepara os arquivos fora da thread principal e os põe na fila de anexos. */
     private fun prepareAttachments(uris: List<Uri>) {
         if (uris.isEmpty()) return
+        trackAttachments(true)
         thread(name = "attachments") {
             val failures = mutableListOf<Throwable>()
             val prepared = uris.mapNotNull { uri ->
@@ -1855,6 +1880,7 @@ class ChatActivity : JangadaActivity() {
             }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
+                trackAttachments(false)
                 when {
                     failures.any { it is AttachmentTooLargeException } -> Toast.makeText(
                         this, getString(R.string.chat_attach_too_large, Attachments.MAX_ATTACHMENT_BYTES / (1024 * 1024)), Toast.LENGTH_LONG
@@ -1953,6 +1979,7 @@ class ChatActivity : JangadaActivity() {
     private fun restoreDraftAttachments() {
         val saved = drafts.getAttachments(chatKey)
         if (saved.isEmpty()) return
+        trackAttachments(true)
         thread(name = "chat-draft-attachments") {
             val restored = saved.mapNotNull { (name, path, mime) ->
                 runCatching { Attachments.restore(linux, name, path, mime) }.getOrNull()
@@ -1960,6 +1987,7 @@ class ChatActivity : JangadaActivity() {
             runOnUiThread {
                 // Se o usuário já anexou algo (ou a tela fechou), não mexe; o que faltar é somado.
                 if (isDestroyed) return@runOnUiThread
+                trackAttachments(false)
                 val have = pendingAttachments.mapTo(HashSet()) { it.name }
                 val missing = restored.filter { it.name !in have }
                 if (missing.isNotEmpty()) {

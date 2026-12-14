@@ -212,6 +212,18 @@
             android:textColor="@color/setup_error_text" />
     </LinearLayout>
 
+    <TextView
+        android:id="@+id/chat_attachment_progress"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:accessibilityLiveRegion="polite"
+        android:background="@color/bar_bg"
+        android:padding="8dp"
+        android:text="@string/chat_attachment_progress"
+        android:textColor="@color/setup_text"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
