@@ -148,6 +148,12 @@ class HomeActivity : JangadaActivity() {
 
     /** Cartão de cada agente (id -> view), para mexer só no que mudou. */
     private val cards = HashMap<String, View>()
+    /** Ids dos cartões desenhados, na ordem; se a lista não mudar, os cartões são reaproveitados. */
+    private var drawnCardIds: List<String> = emptyList()
+    /** Chaves das linhas da lista de trabalhos na ordem (ver [renderSessions]). */
+    private var drawnSessionKeys: List<String> = emptyList()
+    /** Views das linhas desenhadas, na mesma ordem de [drawnSessionKeys], para reaproveitar. */
+    private val sessionRowViews = ArrayList<View>()
     /** Estado de cada tarefa na última vez que os cartões foram desenhados. */
     private val drawnTasks = HashMap<String, HomeJobsState.TaskMarkSnapshot>()
     /** Ids na fila de atualização na última vez que os cartões foram desenhados. */
@@ -757,8 +763,6 @@ class HomeActivity : JangadaActivity() {
     // ---- Cartões ----
 
     private fun renderAgents() {
-        agentsList.removeAllViews()
-        cards.clear()
         // O estado é anotado antes de desenhar: se mudar no meio, a próxima chamada corrige.
         drawnTasks.clear()
         for ((id, task) in service?.tasks.orEmpty()) {
@@ -767,10 +771,19 @@ class HomeActivity : JangadaActivity() {
         drawnQueue = service?.queuedIds().orEmpty()
         val inflater = LayoutInflater.from(this)
         val ordered = listedAgents()
-        for (recipe in ordered) {
-            val card = buildCard(inflater, recipe)
-            cards[recipe.id] = card
-            agentsList.addView(card)
+        val ids = ordered.map { it.id }
+        if (ids == drawnCardIds && ids.all { cards.containsKey(it) }) {
+            // Mesma sequência: reaproveita os cartões e só reaplica os valores (sem recriar views).
+            for (recipe in ordered) bindCard(cards.getValue(recipe.id), recipe)
+        } else {
+            agentsList.removeAllViews()
+            cards.clear()
+            for (recipe in ordered) {
+                val card = buildCard(inflater, recipe)
+                cards[recipe.id] = card
+                agentsList.addView(card)
+            }
+            drawnCardIds = ids
         }
         renderMoreAgents(recipes.size - ordered.size)
         renderUpdateAll()
@@ -877,6 +890,15 @@ class HomeActivity : JangadaActivity() {
 
     private fun buildCard(inflater: LayoutInflater, recipe: AgentRecipe): View {
         val card = inflater.inflate(R.layout.item_agent, agentsList, false)
+        bindCard(card, recipe)
+        return card
+    }
+
+    /**
+     * Preenche o cartão de um agente. Todo estado é reaplicado a cada chamada: o cartão pode ser
+     * reaproveitado de um desenho anterior (tarefa rodando ou na fila, erro, botão Atualizar).
+     */
+    private fun bindCard(card: View, recipe: AgentRecipe) {
         card.findViewById<TextView>(R.id.name).text = recipe.name
 
         val status = card.findViewById<TextView>(R.id.status)
@@ -887,6 +909,26 @@ class HomeActivity : JangadaActivity() {
         val taskError = card.findViewById<TextView>(R.id.task_error)
         val taskActions = card.findViewById<View>(R.id.task_actions)
         val taskCancel = card.findViewById<Button>(R.id.task_cancel)
+        val agentLimits = card.findViewById<TextView>(R.id.agent_limits)
+        val taskRetry = card.findViewById<Button>(R.id.task_retry)
+        val taskTerminal = card.findViewById<Button>(R.id.task_terminal)
+        val taskDetails = card.findViewById<Button>(R.id.task_details)
+
+        // Tudo o que é condicional volta ao estado escondido antes de reaplicar: o cartão pode vir
+        // de um estado diferente (tarefa rodando, na fila, erro ou com Atualizar visível).
+        agentLimits.visibility = View.GONE
+        progress.visibility = View.GONE
+        taskLine.visibility = View.GONE
+        taskCancel.visibility = View.GONE
+        taskCancel.setOnClickListener(null)
+        taskError.visibility = View.GONE
+        taskActions.visibility = View.GONE
+        taskRetry.setOnClickListener(null)
+        taskTerminal.setOnClickListener(null)
+        taskDetails.setOnClickListener(null)
+        update.visibility = View.GONE
+        update.setOnClickListener(null)
+        primary.setOnClickListener(null)
 
         val known = installed
         val isInstalled = known?.contains(recipe.command) == true
@@ -894,7 +936,7 @@ class HomeActivity : JangadaActivity() {
         if (isInstalled) {
             val limits = limitsStore.load(recipe.id)?.let { PlanLimitsParser.current(it, System.currentTimeMillis()) }
             limitsSummary(this, limits)?.let { summary ->
-                card.findViewById<TextView>(R.id.agent_limits).apply {
+                agentLimits.apply {
                     text = summary.text
                     setTextColor(getColor(if (summary.high) R.color.setup_error_text else R.color.setup_muted_text))
                     contentDescription = getString(
@@ -959,6 +1001,7 @@ class HomeActivity : JangadaActivity() {
         } else {
             // Agentes com chat: no Modo Simples o botão principal é "Conversar" (chat)
             // e o terminal fica no ⋯ como alternativa; no Modo Pro, o contrário.
+            primary.visibility = View.VISIBLE
             val chatFirst = recipe.hasChat && simpleMode
             primary.setText(
                 when {
@@ -995,13 +1038,13 @@ class HomeActivity : JangadaActivity() {
                 },
             )
             taskActions.visibility = View.VISIBLE
-            card.findViewById<Button>(R.id.task_retry).setOnClickListener {
+            taskRetry.setOnClickListener {
                 if (task.uninstalling) startUninstall(recipe) else startTask(recipe, task.updating)
             }
-            card.findViewById<Button>(R.id.task_terminal).setOnClickListener {
+            taskTerminal.setOnClickListener {
                 openTerminal(recipe.name, if (task.uninstalling) recipe.uninstallScript() else recipe.installScript(this, task.updating))
             }
-            card.findViewById<Button>(R.id.task_details).setOnClickListener { showLog(recipe, task) }
+            taskDetails.setOnClickListener { showLog(recipe, task) }
         }
 
         // ⋯ : fornecedor, descrição, nota, site, Nova conversa, o chat ou terminal alternativo, reinstalar e desinstalar.
@@ -1010,7 +1053,6 @@ class HomeActivity : JangadaActivity() {
             val busy = service?.tasks?.get(recipe.id)?.state == AgentTask.State.RUNNING
             showAgentMenu(recipe, installed = isInstalled && !queued, chatReady = isInstalled && !queued && !busy)
         }
-        return card
     }
 
     /**
@@ -1127,7 +1169,6 @@ class HomeActivity : JangadaActivity() {
      */
     private fun renderSessions() {
         renderLanStatus()
-        sessionsList.removeAllViews()
         jobDetails.clear()
         reviewRows.clear()
         val jobs = orderedJobs()
@@ -1141,61 +1182,43 @@ class HomeActivity : JangadaActivity() {
         if (filtering) drawFilters(folders)
         val filter = jobFilter
 
-        val inflater = LayoutInflater.from(this)
-        for ((slot, state) in jobs) {
-            if (!HomeJobsState.inFilter(filter, isTerminal = false, waitingPermission = state == ChatState.WAITING, folder = slot.folder)) continue
-            val row = inflater.inflate(R.layout.item_session, sessionsList, false)
-            val name = recipes.firstOrNull { it.id == slot.agentId }?.name ?: getString(R.string.chat_title)
-            row.findViewById<TextView>(R.id.session_title).text = jobLabel(name, slot.folder, state)
-            val folderLabel = Workspace.label(slot.folder, getString(R.string.home_filter_root))
-            val baseDescription = getString(
-                R.string.home_job_description,
-                name,
-                folderLabel,
-                stateText(this, state),
-            )
-            row.contentDescription = baseDescription
-            // O detalhe nasce escondido: só aparece com relatório de memória (ver renderJobDetails).
-            // O texto padrão do layout fica para as linhas de terminal, que não têm memória a mostrar.
-            val detail = row.findViewById<TextView>(R.id.session_detail)
-            detail.visibility = View.GONE
-            jobDetails[TerminalService.chatKey(slot.agentId, slot.folder)] =
-                JobDetail(detail, row, baseDescription)
-            row.setOnClickListener { openChat(slot.agentId, slot.folder) }
-            val reviewKey = TerminalService.chatKey(slot.agentId, slot.folder)
-            val changesButton = row.findViewById<Button>(R.id.session_changes)
-            changesButton.contentDescription = getString(R.string.home_job_changes_desc, name, folderLabel)
-            reviewRows[reviewKey] = ReviewRow(row.findViewById(R.id.session_review), changesButton, slot.folder, state)
-            changesButton.setOnClickListener { openChanges(slot.agentId, slot.folder) }
-            applyReview(reviewKey)
-            val closeButton = row.findViewById<Button>(R.id.session_close)
-            closeButton.contentDescription = getString(R.string.home_job_close_desc, name, folderLabel)
-            closeButton.setOnClickListener {
-                // Trabalho rodando ou esperando você para na hora: pergunta antes. Parado ou pronto fecha direto.
-                val now = chatState(slot.chat)
-                if (now == ChatState.WORKING || now == ChatState.WAITING) confirmCloseJob(slot.agentId, slot.folder)
-                else service?.closeChat(slot.agentId, slot.folder)
-            }
-            sessionsList.addView(row)
+        val shownJobs = jobs.filter { (slot, state) ->
+            HomeJobsState.inFilter(filter, isTerminal = false, waitingPermission = state == ChatState.WAITING, folder = slot.folder)
         }
-        for (session in sessions) {
+        val shownSessions = sessions.filter { session ->
             // Terminal nunca entra em "Esperando você".
-            if (!HomeJobsState.inFilter(filter, isTerminal = true, waitingPermission = false, folder = folderOf(session.mHandle))) continue
-            val row = inflater.inflate(R.layout.item_session, sessionsList, false)
-            val sessionName = session.mSessionName ?: TerminalService.DEFAULT_TITLE
-            row.findViewById<TextView>(R.id.session_title).text =
-                sessionName + chatFolderSuffix(folderOf(session.mHandle))
-            row.setOnClickListener { showSession(session.mHandle) }
-            row.findViewById<Button>(R.id.session_close).apply {
-                contentDescription = getString(
-                    R.string.home_job_close_desc,
-                    sessionName,
-                    Workspace.label(folderOf(session.mHandle), getString(R.string.home_filter_root)),
-                )
-                setOnClickListener { service?.closeSession(session.mHandle) }
-            }
-            sessionsList.addView(row)
+            HomeJobsState.inFilter(filter, isTerminal = true, waitingPermission = false, folder = folderOf(session.mHandle))
         }
+        // Chave de cada linha na ordem da tela: trabalho (chatKey) e depois terminal ("term:handle").
+        val keys = shownJobs.map { (slot, _) -> TerminalService.chatKey(slot.agentId, slot.folder) } +
+            shownSessions.map { "term:" + it.mHandle }
+        // Mesma sequência: reaproveita as linhas e só reaplica os valores (sem recriar views).
+        val reuse = keys == drawnSessionKeys && sessionRowViews.size == keys.size
+        if (!reuse) {
+            sessionsList.removeAllViews()
+            sessionRowViews.clear()
+        }
+        val inflater = LayoutInflater.from(this)
+        var index = 0
+        for ((slot, state) in shownJobs) {
+            val row = if (reuse) sessionRowViews[index] else inflater.inflate(R.layout.item_session, sessionsList, false)
+            bindJobRow(row, slot, state)
+            if (!reuse) {
+                sessionRowViews.add(row)
+                sessionsList.addView(row)
+            }
+            index++
+        }
+        for (session in shownSessions) {
+            val row = if (reuse) sessionRowViews[index] else inflater.inflate(R.layout.item_session, sessionsList, false)
+            bindTerminalRow(row, session)
+            if (!reuse) {
+                sessionRowViews.add(row)
+                sessionsList.addView(row)
+            }
+            index++
+        }
+        drawnSessionKeys = keys
         // Trabalho que mudou de estado desde a última lista é relido no git (ver requestReviews).
         val drawnBefore = drawnJobStates.toMap()
         val changed = jobs.filter { (slot, state) -> drawnBefore[TerminalService.chatKey(slot.agentId, slot.folder)] != state }
@@ -1205,6 +1228,75 @@ class HomeActivity : JangadaActivity() {
         scheduleJobsTick()
         renderMemory()
         requestReviews(changed)
+    }
+
+    /** Preenche uma linha de trabalho (chat): título, descrição, botões e os mapas usados por [renderMemory]. */
+    private fun bindJobRow(row: View, slot: TerminalService.ChatSlot, state: ChatState) {
+        val name = recipes.firstOrNull { it.id == slot.agentId }?.name ?: getString(R.string.chat_title)
+        row.findViewById<TextView>(R.id.session_title).text = jobLabel(name, slot.folder, state)
+        val folderLabel = Workspace.label(slot.folder, getString(R.string.home_filter_root))
+        val baseDescription = getString(
+            R.string.home_job_description,
+            name,
+            folderLabel,
+            stateText(this, state),
+        )
+        row.contentDescription = baseDescription
+        // O detalhe nasce escondido: só aparece com relatório de memória (ver renderJobDetails).
+        // O texto padrão do layout fica para as linhas de terminal, que não têm memória a mostrar.
+        val detail = row.findViewById<TextView>(R.id.session_detail)
+        detail.visibility = View.GONE
+        detail.text = ""
+        jobDetails[TerminalService.chatKey(slot.agentId, slot.folder)] =
+            JobDetail(detail, row, baseDescription)
+        row.setOnClickListener { openChat(slot.agentId, slot.folder) }
+        val reviewKey = TerminalService.chatKey(slot.agentId, slot.folder)
+        val changesButton = row.findViewById<Button>(R.id.session_changes)
+        changesButton.contentDescription = getString(R.string.home_job_changes_desc, name, folderLabel)
+        reviewRows[reviewKey] = ReviewRow(row.findViewById(R.id.session_review), changesButton, slot.folder, state)
+        changesButton.setOnClickListener { openChanges(slot.agentId, slot.folder) }
+        applyReview(reviewKey)
+        val closeButton = row.findViewById<Button>(R.id.session_close)
+        closeButton.contentDescription = getString(R.string.home_job_close_desc, name, folderLabel)
+        closeButton.setOnClickListener {
+            // Trabalho rodando ou esperando você para na hora: pergunta antes. Parado ou pronto fecha direto.
+            val now = chatState(slot.chat)
+            if (now == ChatState.WORKING || now == ChatState.WAITING) confirmCloseJob(slot.agentId, slot.folder)
+            else service?.closeChat(slot.agentId, slot.folder)
+        }
+    }
+
+    /**
+     * Preenche uma linha de terminal. Ela usa o mesmo layout das linhas de trabalho, mas mostra o
+     * detalhe padrão e não tem revisão nem Mudanças: tudo isso volta ao estado certo ao reaproveitar.
+     */
+    private fun bindTerminalRow(row: View, session: TerminalSession) {
+        val sessionName = session.mSessionName ?: TerminalService.DEFAULT_TITLE
+        row.findViewById<TextView>(R.id.session_title).text =
+            sessionName + chatFolderSuffix(folderOf(session.mHandle))
+        row.contentDescription = null
+        row.findViewById<TextView>(R.id.session_detail).apply {
+            text = getString(R.string.session_back)
+            visibility = View.VISIBLE
+        }
+        row.findViewById<TextView>(R.id.session_review).apply {
+            text = ""
+            visibility = View.GONE
+        }
+        row.findViewById<Button>(R.id.session_changes).apply {
+            contentDescription = null
+            visibility = View.GONE
+            setOnClickListener(null)
+        }
+        row.setOnClickListener { showSession(session.mHandle) }
+        row.findViewById<Button>(R.id.session_close).apply {
+            contentDescription = getString(
+                R.string.home_job_close_desc,
+                sessionName,
+                Workspace.label(folderOf(session.mHandle), getString(R.string.home_filter_root)),
+            )
+            setOnClickListener { service?.closeSession(session.mHandle) }
+        }
     }
 
     /**
