@@ -86,6 +86,7 @@
     <string name="agent_open">Open</string>
     <string name="agent_update">Update</string>
     <string name="home_more_agents">＋ More agents (%1$d)</string>
+    <string name="home_agents_checking">Checking installed agents. Try again in a moment.</string>
     <string name="home_more_agents_title">More agents</string>
     <string name="home_more_agents_description">More agents: %1$d not installed</string>
     <string name="agent_update_all">Update all (%d)</string>

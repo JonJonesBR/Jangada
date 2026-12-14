@@ -833,7 +833,11 @@ class HomeActivity : JangadaActivity() {
         val hidden = recipes.filter { it !in listed }
         if (hidden.isEmpty()) return
         // Mesma regra do botão Instalar do cartão: precisa da detecção pronta e de aparelho suportado.
-        val enabled = installed != null && linux.isDeviceSupported
+        if (linux.isDeviceSupported && installed == null) {
+            Toast.makeText(this, R.string.home_agents_checking, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val enabled = linux.isDeviceSupported
         val painel = Sheet(this).title(getString(R.string.home_more_agents_title))
         if (!linux.isDeviceSupported) painel.message(getString(R.string.setup_unsupported))
         painel.rows(hidden.map { recipe ->

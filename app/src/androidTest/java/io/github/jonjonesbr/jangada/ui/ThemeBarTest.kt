@@ -5,6 +5,8 @@ import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
 import android.os.ParcelFileDescriptor
 import android.view.View
+import android.widget.EditText
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -99,6 +101,25 @@ class ThemeBarTest {
             }
         } finally {
             shell("cmd uimode night no")
+        }
+    }
+
+    @Test
+    fun recriarAjustesPreservaBuscaERolagem() {
+        ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
+            scenario.onActivity { it.findViewById<EditText>(R.id.settings_search).setText("a") }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity {
+                val scroll = it.findViewById<ScrollView>(R.id.settings_scroll)
+                scroll.scrollTo(0, 120)
+                assertEquals(120, scroll.scrollY)
+            }
+            scenario.recreate()
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity {
+                assertEquals("a", it.findViewById<EditText>(R.id.settings_search).text.toString())
+                assertEquals(120, it.findViewById<ScrollView>(R.id.settings_scroll).scrollY)
+            }
         }
     }
 

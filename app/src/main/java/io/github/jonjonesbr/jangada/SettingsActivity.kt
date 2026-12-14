@@ -53,6 +53,7 @@ class SettingsActivity : JangadaActivity() {
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
         val search = EditText(this).apply {
+            id = R.id.settings_search
             hint = getString(R.string.settings_search_hint)
             setSingleLine()
             setPadding(dp(4), dp(4), dp(4), dp(4))
