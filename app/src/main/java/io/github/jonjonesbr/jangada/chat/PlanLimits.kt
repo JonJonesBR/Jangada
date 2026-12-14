@@ -163,7 +163,8 @@ object PlanLimitsParser {
     fun fromCommandCodeCredits(text: String, nowMs: Long): PlanLimits? = runCatching {
         val start = text.indexOf('{')
         if (start < 0) return null
-        val limits = JSONObject(text.substring(start)).optJSONObject("windowLimits") ?: return null
+        val root = JSONObject(text.substring(start))
+        val limits = root.optJSONObject("windowLimits") ?: return null
         val windows = listOf(
             "fiveHour" to LimitWindow.Kind.FIVE_HOUR,
             "weekly" to LimitWindow.Kind.WEEKLY,
@@ -178,9 +179,25 @@ object PlanLimitsParser {
             }
             val resetsAt = meter.optDouble("resetAt", Double.NaN).takeIf { !it.isNaN() && it > 0 }?.toLong()
             LimitWindow(kind, percent, resetsAt)
-        }
+        } + creditsWindow(root.optJSONObject("credits"))
         build(windows, nowMs)
     }.getOrNull()
+
+    /**
+     * Saldo de créditos do Command Code (mensal + comprado + grátis). As janelas de 5h/semana podem
+     * estar folgadas e a API recusar com "insufficient credits" mesmo assim; com o saldo abaixo de
+     * [COMMAND_CODE_MIN_CREDITS] mostramos uma janela "créditos" cheia, para o aviso bater com o erro.
+     */
+    private fun creditsWindow(credits: JSONObject?): List<LimitWindow> {
+        credits ?: return emptyList()
+        val total = listOf("monthlyCredits", "purchasedCredits", "freeCredits").sumOf {
+            credits.optDouble(it, 0.0).takeIf { v -> !v.isNaN() } ?: 0.0
+        }
+        if (total >= COMMAND_CODE_MIN_CREDITS) return emptyList()
+        return listOf(LimitWindow(LimitWindow.Kind.OTHER, 100, null, "créditos"))
+    }
+
+    private const val COMMAND_CODE_MIN_CREDITS = 0.5
 
     /**
      * Saída de `agy -p /usage`, tabulada: `grupo<TAB>Weekly Limit Remaining|Five Hour Limit Remaining<TAB>NN%|disabled<TAB>horário ISO (opcional)`.

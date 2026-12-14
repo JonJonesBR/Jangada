@@ -109,6 +109,17 @@ class PlanLimitsTest {
         assertNull(PlanLimitsParser.fromCommandCodeCredits("""{"windowLimits":{}}""", agora))
     }
 
+    /** Janelas folgadas, mas saldo de créditos quase zerado (resposta real de 14/12/2026): a API recusa. */
+    @Test
+    fun commandCodeSemCreditosApareceCheio() {
+        val texto = """{"credits":{"belowThreshold":false,"creditThreshold":0,"monthlyCredits":0.0987,"purchasedCredits":0,"freeCredits":0},
+"windowLimits":{"fiveHour":{"used":1.2,"cap":3,"exceeded":false,"resetAt":1797272059660},
+"weekly":{"used":1.2,"cap":6,"exceeded":false,"resetAt":1797858859660}}}"""
+        val limits = PlanLimitsParser.fromCommandCodeCredits(texto, agora)!!
+        assertEquals(LimitWindow(LimitWindow.Kind.OTHER, 100, null, "créditos"), limits.windows.last())
+        assertEquals(3, limits.windows.size)
+    }
+
     @Test
     fun commandCodeExceededContaComoCheioESemHorario() {
         val texto = """{"windowLimits":{"fiveHour":{"used":3,"cap":3,"exceeded":true}}}"""
