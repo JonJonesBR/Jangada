@@ -709,6 +709,8 @@
     <!-- Auditoria 1.0.2: segurança, chat, telas e terminal -->
     <string name="backup_error_target">Could not open the destination file</string>
     <string name="backup_error_open_backup">Could not open the backup file</string>
+    <string name="backup_error_unsafe">Unsafe backup: it contains “%1$s”, outside the home folder.</string>
+    <string name="backup_validating">Checking the backup…</string>
     <string name="backup_error_tar_exit">tar finished with code %1$d</string>
     <string name="backup_error_invalid">This file is not a valid backup (truncated or not a .tar.gz).</string>
     <string name="backup_error_space">Not enough free space to check the backup before restoring.</string>

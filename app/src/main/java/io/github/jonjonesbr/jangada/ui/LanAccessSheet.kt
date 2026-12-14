@@ -65,7 +65,12 @@ object LanAccessSheet {
 
     fun copyText(context: Context, label: String, text: String, toastRes: Int) {
         val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
-        clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+        val clip = ClipData.newPlainText(label, text)
+        // PIN e link de acesso: o Android 13+ esconde o conteúdo na prévia da área de transferência.
+        clip.description.extras = android.os.PersistableBundle().apply {
+            putBoolean("android.content.extra.IS_SENSITIVE", true)
+        }
+        clipboard.setPrimaryClip(clip)
         Toast.makeText(context, toastRes, Toast.LENGTH_SHORT).show()
     }
 

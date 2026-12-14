@@ -707,6 +707,8 @@
     <!-- Auditoria 1.0.2: segurança, chat, telas e terminal -->
     <string name="backup_error_target">Não consegui abrir o arquivo de destino</string>
     <string name="backup_error_open_backup">Não consegui abrir o arquivo do backup</string>
+    <string name="backup_error_unsafe">Backup inseguro: contém “%1$s”, fora da pasta pessoal.</string>
+    <string name="backup_validating">Conferindo o backup…</string>
     <string name="backup_error_tar_exit">tar terminou com código %1$d</string>
     <string name="backup_error_invalid">Este arquivo não é um backup válido (truncado ou não é .tar.gz).</string>
     <string name="backup_error_space">Espaço livre insuficiente para conferir o backup antes de restaurar.</string>

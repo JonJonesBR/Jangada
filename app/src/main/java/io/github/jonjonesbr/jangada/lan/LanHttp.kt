@@ -106,10 +106,14 @@ object LanHttp {
         if (length == 0) return ByteArray(0)
         val buf = ByteArray(length)
         var offset = 0
+        // Prazo total: corpo gotejado (1 byte por vez, cada leitura dentro do soTimeout) não prende o worker.
+        // 30 s de base mais o tempo para uma taxa mínima de ~32 KB/s (o backup de 1,5 GB continua cabendo).
+        val deadline = System.nanoTime() + (30_000L + length / 32L) * 1_000_000L
         while (offset < length) {
             val n = input.read(buf, offset, length - offset)
             if (n < 0) throw EOFException("Unexpected EOF reading body")
             offset += n
+            if (offset < length && System.nanoTime() > deadline) throw java.net.SocketTimeoutException("Body too slow")
         }
         return buf
     }

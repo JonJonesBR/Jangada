@@ -100,7 +100,8 @@ class SecretStore(context: Context) {
          */
         private val RESERVED = setOf(
             "PATH", "HOME", "USER", "LOGNAME", "LANG", "TERM", "COLORTERM",
-            "TMPDIR", "BROWSER", "SHELL", "PWD",
+            "TMPDIR", "BROWSER", "SHELL", "PWD", "BASH_ENV", "ENV", "NODE_OPTIONS",
+            "GIT_SSH_COMMAND", "SSH_ASKPASS", "GIT_ASKPASS",
         )
 
         fun isReserved(name: String): Boolean {

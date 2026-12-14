@@ -752,18 +752,33 @@ class SettingsActivity : JangadaActivity() {
                 .setTitle(R.string.backup_restore_title)
                 .setMessage(R.string.backup_restore_message)
                 .setPositiveButton(R.string.backup_import) { _, _ ->
-                    val progress = AlertDialog.Builder(this).setMessage(R.string.backup_restoring).setCancelable(false).show()
-                    ServiceCloser { resetService, resetToken ->
-                        runCatching { progress.dismiss() }
-                        runBackupTask(R.string.backup_restoring, {
-                            try {
-                                Backup.restore(this, uri)
-                            } finally {
-                                if (resetService != null) resetService.resumeCallServerAfterReset(resetToken)
+                    // Confere o arquivo antes de fechar o serviço: backup inválido não derruba chats nem terminais.
+                    val checking = AlertDialog.Builder(this).setMessage(R.string.backup_validating).setCancelable(false).show()
+                    thread(name = "backup-check") {
+                        val error = runCatching { Backup.validate(this, uri) }.exceptionOrNull()
+                        runOnUiThread {
+                            runCatching { checking.dismiss() }
+                            if (isDestroyed) return@runOnUiThread
+                            if (error != null) {
+                                AlertDialog.Builder(this)
+                                    .setMessage(getString(R.string.backup_failed, error.message ?: error.javaClass.simpleName))
+                                    .setPositiveButton(android.R.string.ok, null).show()
+                                return@runOnUiThread
                             }
-                            getString(R.string.backup_restored)
-                        })
-                    }.start()
+                            val progress = AlertDialog.Builder(this).setMessage(R.string.backup_restoring).setCancelable(false).show()
+                            ServiceCloser { resetService, resetToken ->
+                                runCatching { progress.dismiss() }
+                                runBackupTask(R.string.backup_restoring, {
+                                    try {
+                                        Backup.restore(this, uri)
+                                    } finally {
+                                        if (resetService != null) resetService.resumeCallServerAfterReset(resetToken)
+                                    }
+                                    getString(R.string.backup_restored)
+                                })
+                            }.start()
+                        }
+                    }
                 }
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()

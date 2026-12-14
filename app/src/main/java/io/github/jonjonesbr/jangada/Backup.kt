@@ -68,6 +68,72 @@ object Backup {
         }
     }
 
+    /**
+     * Confere o backup de [uri] sem extrair nada (tar -t): recusa caminho absoluto, ".." e link
+     * (simbólico ou físico) que aponte para fora, e arquivo que não seja tar.gz. Lança IOException.
+     */
+    fun validate(context: Context, uri: Uri) {
+        val source = context.contentResolver.openInputStream(uri)
+            ?: throw IOException(context.getString(R.string.backup_error_open_backup))
+        source.use { validate(context, it) }
+    }
+
+    /** Como [validate] com [Uri], sobre um fluxo já aberto (não o fecha). */
+    fun validate(context: Context, input: InputStream) {
+        run {
+            val linux = LinuxEnv(context)
+            val process = linux.startProcess("cd /root && tar -tzvf -", login = false, secrets = false)
+            try {
+                val errors = StringBuilder()
+                val stderr = thread { runCatching { errors.append(process.errorStream.bufferedReader().readText()) } }
+                var bad: String? = null
+                val reader = thread {
+                    runCatching {
+                        process.inputStream.bufferedReader().forEachLine { line -> if (bad == null) bad = unsafeEntry(line) }
+                    }
+                }
+                try {
+                    process.outputStream.use { input.copyTo(it, 64 * 1024) }
+                } catch (_: IOException) {
+                    // tar saiu cedo (não é tar.gz): a mensagem real vem do stderr abaixo.
+                }
+                val code = process.waitFor()
+                stderr.join(2000)
+                reader.join(2000)
+                bad?.let { throw IOException(context.getString(R.string.backup_error_unsafe, it)) }
+                if (code != 0) {
+                    throw IOException(
+                        errors.lines().firstOrNull { it.isNotBlank() }
+                            ?: context.getString(R.string.backup_error_tar_exit, code),
+                    )
+                }
+            } finally {
+                process.destroy()
+            }
+        }
+    }
+
+    /** Linha do "tar -tv": devolve o nome se a entrada for insegura, ou null. */
+    internal fun unsafeEntry(line: String): String? {
+        // Formato: "lrwxrwxrwx user/group size data hora nome -> alvo" (hard link: "nome link to alvo").
+        val parts = line.trim().split(Regex("\\s+"), limit = 6)
+        if (parts.size < 6) return null
+        val rest = parts[5]
+        val isLink = parts[0].startsWith("l")
+        val name = when {
+            isLink -> rest.substringBefore(" -> ")
+            " link to " in rest -> rest.substringBefore(" link to ")
+            else -> rest
+        }
+        fun outside(path: String) = path.startsWith("/") || path.split('/').any { it == ".." }
+        // Link simbólico relativo ou absoluto é comum e o tar não escreve através dele; só o link físico é conferido.
+        val target = when {
+            " link to " in rest -> rest.substringAfter(" link to ")
+            else -> ""
+        }
+        return if (outside(name) || (target.isNotEmpty() && outside(target))) name else null
+    }
+
     /** Extrai o backup de [uri] dentro da pasta pessoal do Linux. */
     fun restore(context: Context, uri: Uri) {
         // Como no export: o arquivo é aberto antes do processo.

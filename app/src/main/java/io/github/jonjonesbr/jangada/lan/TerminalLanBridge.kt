@@ -662,6 +662,7 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
             // trocado falha aqui, sem encerrar chats, terminais e instalações do usuário.
             val archive = stageRestore(input, length)
             staged = archive
+            archive.inputStream().use { Backup.validate(service, it) }
             // Como na tela do Android: fecha chats, terminais e instalações antes de extrair.
             // O servidor LAN segue no ar para a resposta chegar ao navegador.
             val closed = CountDownLatch(1)
@@ -1164,9 +1165,16 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
             .put("projects", listProjects())
     }
 
+    private var storageCache: Pair<Long, JSONObject>? = null
+
+    @Synchronized
     override fun systemStorage(): JSONObject {
         val linux = LinuxEnv(service)
         if (!linux.isReady) return JSONObject().put("ok", false).put("error", "linux_not_ready")
+        // A varredura do rootfs é cara: chamadas seguidas (e simultâneas, pelo @Synchronized) reaproveitam o resultado.
+        storageCache?.let { (at, json) ->
+            if (android.os.SystemClock.elapsedRealtime() - at < STORAGE_CACHE_MS) return JSONObject(json.toString())
+        }
         val b = measure(linux.rootfs) { false }
             ?: return JSONObject().put("ok", false).put("error", "measure_failed")
         val topArr = JSONArray()
@@ -1181,6 +1189,7 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
             .put("cachesBytes", b.cachesBytes)
             .put("systemBytes", b.systemBytes)
             .put("topDirs", topArr)
+            .also { storageCache = android.os.SystemClock.elapsedRealtime() to JSONObject(it.toString()) }
     }
 
     override fun cleanCaches(): JSONObject {
@@ -1196,6 +1205,7 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         if (!latch.await(90, TimeUnit.SECONDS)) {
             return JSONObject().put("ok", false).put("error", "timeout")
         }
+        storageCache = null
         return JSONObject().put("ok", true).put("freedKb", freedKb)
     }
 
@@ -1384,9 +1394,11 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         val file = File(dir, "$id.jsonl")
         val path = file.toPath()
         if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) return null
+        // Teto de tamanho: um histórico enorme não pode estourar a memória do processo ao exportar.
+        if (runCatching { Files.size(path) }.getOrDefault(Long.MAX_VALUE) > MAX_EXPORT_BYTES) return null
         return runCatching {
             Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).bufferedReader(Charsets.UTF_8).useLines { lines ->
-                ChatHistory.parse(lines, Int.MAX_VALUE)
+                ChatHistory.parse(lines, MAX_EXPORT_ITEMS)
             }
         }.getOrNull()?.takeIf { it.isNotEmpty() }
     }
@@ -1621,6 +1633,9 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
     }
 
     companion object {
+        private const val MAX_EXPORT_BYTES = 32L * 1024 * 1024
+        private const val MAX_EXPORT_ITEMS = 20_000
+        private const val STORAGE_CACHE_MS = 30_000L
         private const val HISTORY_EXPORT_TIMEOUT_MS = 15_000L
 
         /** Folga de disco para a cópia de conferência do backup em /tmp. */
