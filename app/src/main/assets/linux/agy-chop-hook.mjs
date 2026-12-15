@@ -2,6 +2,7 @@
 // Reescreve comandos elegíveis de run_command preservando guardas do context-mode e saídas de máquina.
 
 import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -329,7 +330,7 @@ function runAdapter() {
 
   if (typeof rewritten === "string" && rewritten.trim() && rewritten !== cmd) {
     process.stdout.write(
-      JSON.stringify({ decision: "allow", overwrite: { [argKey]: limited(rewritten) } }) + "\n",
+      JSON.stringify({ decision: "allow", overwrite: { [argKey]: limited(rewritten, payload, "agy") } }) + "\n",
     );
     process.exit(0);
   }
@@ -348,12 +349,24 @@ if (process.argv[2] === "--limit") {
 }
 
 // Só envolve consultas simples. Nunca inserir o resumo em um fluxo consumido por outro comando.
-function limited(command) {
-  if (!/^chop (?:rg|grep|git (?:diff|show|log|grep)|gh run view)(?:\s|$)/.test(command) ||
+function limited(command, payload, agent) {
+  if (!/^chop (?:cat|rg|grep|git (?:diff|show|log|grep)|gh run view)(?:\s|$)/.test(command) ||
       /[;&|<>$`\n\r(){}]|--(?:json|format|pretty|raw|binary|null|output|numstat|name-|porcelain)|\s-\w*[zZ0]/.test(command)) {
     return command;
   }
-  return "node /usr/local/lib/jangada/agy-chop-hook.mjs --limit " + command;
+  // Não criar cópias de arquivos de credenciais ou da própria saída recuperada.
+  if (/jangada-context\/|(?:^|[\s/])(?:\.env(?:\.|$)|\.ssh\/|\.aws\/|\.netrc|id_rsa|id_ed25519)|credentials|secrets?|\.pem\b/i.test(command)) {
+    return command;
+  }
+  const session = payload.session_id || payload.sessionId ||
+    (agent === "codex" && process.env.CODEX_THREAD_ID) || process.env.JANGADA_CHAT;
+  const runner = "node /usr/local/lib/jangada/agy-chop-hook.mjs --limit ";
+  if (typeof session !== "string" || !session.trim()) {
+    return command.startsWith("chop cat ") ? command : runner + command;
+  }
+  // Apenas o hash hexadecimal entra no shell, nunca o identificador recebido do agente.
+  const scope = digest([agent, session, payload.agent_id, process.env.JANGADA_CHAT]);
+  return runner + "--scope=" + scope + " " + command;
 }
 
 function nativeHook() {
@@ -365,7 +378,7 @@ function nativeHook() {
     const result = JSON.parse(raw);
     const update = result.hookSpecificOutput?.updatedInput;
     if (typeof update?.command === "string") {
-      update.command = limited(update.command);
+      update.command = limited(update.command, JSON.parse(input), args.includes("--codex") ? "codex" : "claude");
       output = JSON.stringify(result);
     }
   } catch {
@@ -374,13 +387,19 @@ function nativeHook() {
   process.stdout.write(output);
 }
 
-function openLog() {
+function cacheDir(name) {
   const base = process.env.TMPDIR || "/tmp";
   if (!/^\/[a-zA-Z0-9_./-]+$/.test(base)) return;
-  const dir = path.join(base, "jangada-output");
+  const dir = path.join(base, name);
   fs.mkdirSync(dir, { mode: 0o700, recursive: true });
   const stat = fs.lstatSync(dir);
   if (!stat.isDirectory() || stat.uid !== process.getuid() || (stat.mode & 0o077)) return;
+  return dir;
+}
+
+function openLog() {
+  const dir = cacheDir("jangada-output");
+  if (!dir) return;
   const logs = fs.readdirSync(dir).filter(name => /^\d+-\d+\.log$/.test(name)).sort();
   for (const [index, name] of logs.entries()) {
     if (logs.length - index <= 7 && Date.now() - Number(name.split("-")[0]) < 3600000) break;
@@ -390,9 +409,73 @@ function openLog() {
   return { file, fd: fs.openSync(file, "wx", 0o600) };
 }
 
+function digest(parts) {
+  return createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 32);
+}
+
+// Uma faixa alterada com uma linha de contexto. Se a mudança for extensa, usar a saída habitual.
+function changes(before, after) {
+  if (before === after) return "Resultado idêntico ao anterior.";
+  const old = before.split("\n"), now = after.split("\n");
+  let start = 0, end = 0;
+  while (start < old.length && start < now.length && old[start] === now[start]) start++;
+  while (end < Math.min(old.length, now.length) - start &&
+         old[old.length - end - 1] === now[now.length - end - 1]) end++;
+  const removed = old.length - start - end, added = now.length - start - end;
+  if (removed + added > 80) return;
+  return [
+    "@@ -" + (start + 1) + "," + removed + " +" + (start + 1) + "," + added + " @@",
+    ...(start ? [" " + now[start - 1]] : []),
+    ...old.slice(start, start + removed).map(line => "-" + line),
+    ...now.slice(start, start + added).map(line => "+" + line),
+    ...(end ? [" " + now[now.length - end]] : []),
+  ].join("\n");
+}
+
+// Máximo de 24 versões privadas de até 64 KiB. O caminho de recuperação é imutável.
+function summarize(key, data) {
+  const dir = cacheDir("jangada-context");
+  if (!dir) return;
+  const entries = fs.readdirSync(dir).filter(name => /^[a-f0-9]{32}-\d+-\d+\.txt$/.test(name))
+    .map(name => ({ name, time: Number(name.split("-")[1]) })).sort((a, b) => b.time - a.time);
+  let previous;
+  const now = Date.now();
+  for (const [index, entry] of entries.entries()) {
+    const file = path.join(dir, entry.name);
+    if (index >= 23 || now - entry.time > 600000 || entry.time > now) fs.unlinkSync(file);
+    else if (!previous && entry.name.startsWith(key + "-")) previous = file;
+  }
+  if (!data || data.includes(0) || !Buffer.from(data.toString()).equals(data)) {
+    for (const entry of entries) {
+      if (entry.name.startsWith(key + "-")) fs.rmSync(path.join(dir, entry.name), { force: true });
+    }
+    return;
+  }
+  const current = path.join(dir, key + "-" + now + "-" + process.pid + ".txt");
+  const temp = current + ".tmp";
+  try {
+    fs.writeFileSync(temp, data, { flag: "wx", mode: 0o600 });
+    fs.renameSync(temp, current);
+  } finally {
+    fs.rmSync(temp, { force: true });
+  }
+  if (!previous || !fs.lstatSync(previous).isFile()) return;
+  const delta = changes(fs.readFileSync(previous, "utf8"), data.toString());
+  if (!delta) return;
+  const summary = delta + "\n[Saída atual completa: /bin/cat " + current + "]";
+  if (Buffer.byteLength(summary) >= Math.min(data.length / 2, 4096)) return;
+  // Mesmo com status zero, não esconder diagnósticos emitidos por ferramentas de CI.
+  if (data.toString().split("\n").some(line => FAILURE.test(line) && !delta.includes(line))) return;
+  return summary;
+}
+
 function runLimited() {
-  const child = spawn(process.argv[3], process.argv.slice(4), { stdio: ["inherit", "pipe", "pipe"] });
+  const scoped = /^--scope=[a-f0-9]{32}$/.test(process.argv[3]);
+  const argv = process.argv.slice(scoped ? 4 : 3);
+  const key = scoped && digest([process.argv[3], process.cwd(), argv]);
+  const child = spawn(argv[0], argv.slice(1), { stdio: ["inherit", "pipe", "pipe"] });
   let size = 0, head = Buffer.alloc(0), tail = Buffer.alloc(0), errors = "";
+  let hasStderr = false;
   let log, incomplete = false, saved = 0;
   const carry = new Map();
   const pending = [];
@@ -408,6 +491,7 @@ function runLimited() {
     }
   }
   function collect(data, stream) {
+    if (stream === process.stderr) hasStderr = true;
     size += data.length;
     if (size <= 8192) {
       pending.push({ data, stream });
@@ -437,7 +521,20 @@ function runLimited() {
   child.on("error", err => { console.error(err.message); process.exitCode = 127; });
   child.on("close", (code, signal) => {
     if (log) fs.closeSync(log.fd);
-    if (size <= 8192) {
+    let summary;
+    if (key) {
+      try {
+        let data;
+        if (code === 0 && !signal && !hasStderr && size >= 1024 && size <= 65536) {
+          if (size <= 8192) data = Buffer.concat(pending.map(item => item.data));
+          else if (log && !incomplete) data = fs.readFileSync(log.file);
+        }
+        summary = summarize(key, data);
+      } catch { /* Falha de cache nunca deve ocultar o resultado. */ }
+    }
+    if (summary) {
+      console.log(summary);
+    } else if (size <= 8192) {
       for (const item of pending) item.stream.write(item.data);
     } else {
       for (const line of carry.values()) {

@@ -1,5 +1,14 @@
 # Novidades
 
+## 1.50.0
+
+- Consultas repetidas dos agentes podem mostrar só as mudanças, com acesso à saída completa.
+- Ajustes preserva a busca e oferece diagnóstico editável com logs opcionais.
+- O chat mostra o preparo de anexos e o progresso ao juntar ou remover cópias isoladas.
+- O painel LAN avisa sobre desconexões e mudanças de endereço.
+- Melhorias de acessibilidade, desempenho e segurança na rede local e na restauração de backups.
+- O Command Code informa quando os créditos acabam. A tela Mudanças dá acesso a Projetos e indica operações em andamento.
+
 ## 1.49.1
 
 - Codex: avisos internos (como queda de WebSockets para HTTPS) chegam como aviso separado no chat, sem se misturar ao texto da resposta.

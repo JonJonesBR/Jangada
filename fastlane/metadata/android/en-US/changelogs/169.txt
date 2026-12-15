@@ -1,0 +1,5 @@
+- Repeated agent queries can show just the changes, with access to the full output.
+- Settings remembers searches and offers editable diagnostics with optional logs.
+- Chat shows attachment preparation and progress when merging or removing isolated copies.
+- The LAN panel reports lost connections and address changes.
+- Improved accessibility, performance, local network security and backup restoration checks.
