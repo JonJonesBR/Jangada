@@ -42,3 +42,7 @@
 -keep class kotlin.** { *; }
 -keep class kotlinx.** { *; }
 -dontwarn kotlin.**
+# ScreensTest chama showDiagnostics e altera lastCrashPreview diretamente no APK de teste.
+-keep class io.github.jonjonesbr.jangada.JangadaApp { *; }
+-keep class io.github.jonjonesbr.jangada.JangadaApp$Companion { *; }
+-keep class io.github.jonjonesbr.jangada.DiagnosticsKt { *; }
