@@ -29,14 +29,15 @@ object AgentInstructions {
         - Close the browser as soon as each test ends (browser.close()), and stop any server or background process you started once you no longer need it.
         - Prefer headless browsers with a single page, and avoid running heavy builds or test suites in parallel subagents.
         - If a command dies with "Killed" or exit code 137, memory ran out: run it again alone, with less parallelism.
-        - Save context and quota: search first (`ctx_search`/grep) to locate exact lines before reading a slice once (never page through whole files in repeated 100-line reads), batch independent tool calls in a single turn, ignore heavy folders (`node_modules/`, `.git/`, `dist/`, `build/`, `.log`), and keep responses concise without repeating unchanged code.
-        - When delegating to native subagents, use lightweight models for exploration and routine implementation and reserve stronger models for planning and review. Keep prompts and replies concise, avoid redundant `| head`/`| tail` pipes when `chop` is active, and avoid polling loops in long conversations.
+        - Batch independent lookups. For broad searches use `rg -c -e 'pattern' path` first. For precise ones go straight to `rg -n -M 180 --max-columns-preview -e 'pattern' path` or ctx_search. Skip generated trees and logs unless relevant. Read matching ranges once, expanding clipped evidence before edits.
+        - Check focused diffs. For verbose tests keep full output locally, preserve exit status and inspect failures first. Avoid redundant pipes with chop and repeated polling.
+        - Prefer lightweight subagents for routine work, stronger models for planning and review.
     """.trimIndent()
 
     /** Seção que só entra com as chamadas entre agentes ligadas (ver AgentRoles/jangada-call). */
     val CALLS = """
         ## Calling another agent (Jangada)
-        Use `jangada-call --agent ID [--role ROLE] "request"` to delegate one turn with Jangada's role presets. IDs: claude-code, opencode, codex, antigravity. Roles: revisor (review), planejador (plan), implementador (implement), orquestrador (coordinate). The called agent receives your request and cannot delegate again with jangada-call. Include the goal and relevant context.
+        Use `jangada-call --agent ID [--role ROLE] "request"` to delegate one turn with Jangada's role presets. IDs: claude-code, opencode, codex, antigravity. Roles: revisor (review), planejador (plan), implementador (implement), orquestrador (coordinate). No nested calls. Handle small tasks directly. For separable work prefer a cheaper installed agent when savings justify handoff. Send goal, scope, file locations and constraints. Request concise findings with line references or changes and checks. Verify before integrating.
     """.trimIndent()
 
     /** Arquivo maior que isso não é lido nem alterado pelo app. */
