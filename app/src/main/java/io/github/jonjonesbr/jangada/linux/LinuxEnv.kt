@@ -9,6 +9,7 @@ import android.util.Log
 import io.github.jonjonesbr.jangada.AppSettings
 import io.github.jonjonesbr.jangada.agents.AgentCatalog
 import io.github.jonjonesbr.jangada.chat.AgyEconomy
+import java.io.BufferedReader
 import java.io.File
 import java.io.IOException
 import java.nio.file.FileAlreadyExistsException
@@ -267,7 +268,13 @@ class LinuxEnv(context: Context) {
         return builder.start()
     }
 
-    private fun runArgv(inner: List<String>, onStart: ((Process) -> Unit)?, onLine: (String) -> Unit): Int {
+    private fun runArgv(inner: List<String>, onStart: ((Process) -> Unit)?, onLine: (String) -> Unit): Int =
+        readArgv(inner, onStart) { it.lineSequence().forEach(onLine) }
+
+    internal fun runReader(script: String, readOutput: (BufferedReader) -> Unit): Int =
+        readArgv(scriptCommand(script), null, readOutput)
+
+    private fun readArgv(inner: List<String>, onStart: ((Process) -> Unit)?, readOutput: (BufferedReader) -> Unit): Int {
         val builder = ProcessBuilder(*prootArgv(inner))
             .directory(files)
             .redirectErrorStream(true)
@@ -282,7 +289,7 @@ class LinuxEnv(context: Context) {
         return try {
             onStart?.invoke(process)
             process.outputStream.close()
-            process.inputStream.bufferedReader().useLines { lines -> lines.forEach(onLine) }
+            process.inputStream.bufferedReader().use(readOutput)
             process.waitFor()
         } catch (e: IOException) {
             // Leitura cortada (processo morto ou fechado): sai com -1, como Git.run, sem derrubar quem chama.

@@ -1,6 +1,7 @@
 package io.github.jonjonesbr.jangada.linux
 
 import io.github.jonjonesbr.jangada.agents.AgentRecipe
+import java.io.Reader
 
 /**
  * Git dentro do Debian. [run] espera o processo terminar: chame só fora da
@@ -56,8 +57,7 @@ object Git {
      * simples ([AgentRecipe.q]): aspas, `$`, crase e quebras de linha chegam ao git como texto.
      * Exceções viram Result(-1, mensagem).
      *
-     * A saída chega por linhas; a quebra é recolocada como "\n". Com `-z` (separado por NUL) isso
-     * só muda um nome de arquivo com "\r" solto, que vira "\n" (raríssimo).
+     * Lê em blocos para preservar CR e LF nos caminhos e limitar a memória mesmo sem quebras de linha.
      */
     fun run(linux: LinuxEnv, cwd: String, vararg args: String): Result {
         val out = StringBuilder()
@@ -68,21 +68,23 @@ object Git {
             val command = "cd ${AgentRecipe.q(cwd)} && GIT_PAGER=cat GIT_TERMINAL_PROMPT=0 LC_ALL=C.UTF-8 " +
                 "${limit}git -c color.ui=false -c core.quotepath=false " +
                 args.joinToString(" ") { AgentRecipe.q(it) }
-            val code = linux.run(command) { line ->
-                if (!cut) {
-                    val room = MAX_OUTPUT - out.length
-                    if (line.length + 1 <= room) {
-                        out.append(line).append('\n')
-                    } else {
-                        // Guarda o pedaço que cabe (com -z tudo vem numa "linha" só) e descarta o resto.
-                        out.append(line, 0, room.coerceIn(0, line.length))
-                        cut = true
-                    }
-                }
-            }
+            val code = linux.runReader(command) { cut = readOutput(it, out) }
             Result(code, out.toString(), cut)
         } catch (e: Exception) {
             Result(-1, e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /** Drena até EOF para não bloquear o processo. Devolve true se descartou parte da saída. */
+    internal fun readOutput(reader: Reader, out: StringBuilder): Boolean {
+        val buffer = CharArray(8192)
+        var cut = false
+        while (true) {
+            val count = reader.read(buffer)
+            if (count < 0) return cut
+            val keep = minOf(count, MAX_OUTPUT - out.length)
+            out.append(buffer, 0, keep)
+            if (keep < count) cut = true
         }
     }
 
@@ -110,8 +112,8 @@ object Git {
 
     /**
      * Lê `git status --porcelain=v1 -z`: entradas separadas por NUL, "XY caminho". Em renomeação
-     * ou cópia, o caminho antigo vem como a entrada seguinte. Entradas vazias ou incompletas
-     * (o "\n" final de [run]) são ignoradas. Com a saída cortada, a última entrada pode estar
+     * ou cópia, o caminho antigo vem como a entrada seguinte. Entradas vazias são ignoradas.
+     * Com a saída cortada, a última entrada pode estar
      * pela metade: quem chama descarta ela (ver [Result.cut]).
      */
     fun parseStatus(output: String): List<Change> {
@@ -125,7 +127,7 @@ object Git {
             val path = entry.substring(3)
             var from: String? = null
             if ('R' in code || 'C' in code) {
-                from = fields.getOrNull(i)?.takeIf { it.isNotEmpty() && it != "\n" }
+                from = fields.getOrNull(i)?.takeIf { it.isNotEmpty() && (i < fields.lastIndex || it != "\n") }
                 i++
             }
             changes += Change(path, code, from)
@@ -135,7 +137,7 @@ object Git {
 
     /** Caminhos de uma saída com `-z` (ex.: `git ls-files -z`): separados por NUL, sem os vazios. */
     fun parseNul(output: String): List<String> =
-        output.split('\u0000').filter { it.isNotEmpty() && it != "\n" }
+        output.removeSuffix("\n").split('\u0000').filter { it.isNotEmpty() }
 
     /**
      * Branch da saída de `git symbolic-ref -q --short HEAD`; null se o HEAD está solto (código

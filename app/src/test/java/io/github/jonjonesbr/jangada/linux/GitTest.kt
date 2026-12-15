@@ -20,7 +20,29 @@ class GitTest {
     }
 
 
-    /** Como o [Git.run] entrega a saída do `-z`: tudo numa linha, com o "\n" recolocado no fim. */
+    @Test
+    fun preservaQuebrasDeLinhaNosCaminhosInclusiveEmRenomeacao() {
+        val name = "a\rb\r\nc\n"
+        val out = StringBuilder()
+        assertFalse(Git.readOutput("R  $name\u0000\n\u0000".reader(), out))
+        val change = Git.parseStatus(out.toString()).single()
+        assertEquals(name, change.path)
+        assertEquals("\n", change.from)
+        assertEquals(listOf(name, "\n"), Git.parseNul("$name\u0000\n\u0000"))
+    }
+
+    @Test
+    fun limitaSaidaSemQuebraDeLinhaMasLeAteOFim() {
+        val limit = "x".repeat(200 * 1024)
+        assertFalse(Git.readOutput(limit.reader(), StringBuilder()))
+        val reader = (limit + "y".repeat(10000)).reader()
+        val out = StringBuilder()
+        assertTrue(Git.readOutput(reader, out))
+        assertEquals(limit, out.toString())
+        assertEquals(-1, reader.read())
+    }
+
+    /** Compatibilidade com a saída antiga, que acrescentava LF após o último NUL. */
     private fun z(vararg entries: String) = entries.joinToString("") { "$it\u0000" } + "\n"
 
     @Test
