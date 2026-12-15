@@ -1,13 +1,14 @@
 // Adaptador PreToolUse do Antigravity (agy) para o chop e registrador em hooks.json.
 // Reescreve comandos elegíveis de run_command preservando guardas do context-mode e saídas de máquina.
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
 const CHOP_BIN = process.env.JANGADA_CHOP_BIN || "/root/.local/bin/chop";
 const HOOK_NAME = "jangada-chop";
 const HOOK_COMMAND = "node /usr/local/lib/jangada/agy-chop-hook.mjs";
+const FAILURE = /error|erro\b|fail|exception|fatal|panic|caused by|assertion/i;
 const ALLOW_JSON = '{"decision":"allow"}\n';
 
 const BLOCKED_CMDS_RE = /^(?:cat|tail|less|more|curl|wget|type|gc)(?:\.exe)?\b/i;
@@ -328,7 +329,7 @@ function runAdapter() {
 
   if (typeof rewritten === "string" && rewritten.trim() && rewritten !== cmd) {
     process.stdout.write(
-      JSON.stringify({ decision: "allow", overwrite: { [argKey]: rewritten } }) + "\n",
+      JSON.stringify({ decision: "allow", overwrite: { [argKey]: limited(rewritten) } }) + "\n",
     );
     process.exit(0);
   }
@@ -336,8 +337,117 @@ function runAdapter() {
   allow();
 }
 
-if (process.argv.includes("--register")) {
+if (process.argv[2] === "--limit") {
+  runLimited();
+} else if (process.argv[2] === "--native") {
+  nativeHook();
+} else if (process.argv.includes("--register")) {
   registerHook();
 } else {
   runAdapter();
+}
+
+// Só envolve consultas simples. Nunca inserir o resumo em um fluxo consumido por outro comando.
+function limited(command) {
+  if (!/^chop (?:rg|grep|git (?:diff|show|log|grep)|gh run view)(?:\s|$)/.test(command) ||
+      /[;&|<>$`\n\r(){}]|--(?:json|format|pretty|raw|binary|null|output|numstat|name-|porcelain)|\s-\w*[zZ0]/.test(command)) {
+    return command;
+  }
+  return "node /usr/local/lib/jangada/agy-chop-hook.mjs --limit " + command;
+}
+
+function nativeHook() {
+  const input = fs.readFileSync(0);
+  const args = ["hook", ...process.argv.slice(3)];
+  const raw = execFileSync(CHOP_BIN, args, { input, encoding: "utf8" });
+  let output = raw;
+  try {
+    const result = JSON.parse(raw);
+    const update = result.hookSpecificOutput?.updatedInput;
+    if (typeof update?.command === "string") {
+      update.command = limited(update.command);
+      output = JSON.stringify(result);
+    }
+  } catch {
+    // Algumas versões do chop não retornam JSON.
+  }
+  process.stdout.write(output);
+}
+
+function openLog() {
+  const base = process.env.TMPDIR || "/tmp";
+  if (!/^\/[a-zA-Z0-9_./-]+$/.test(base)) return;
+  const dir = path.join(base, "jangada-output");
+  fs.mkdirSync(dir, { mode: 0o700, recursive: true });
+  const stat = fs.lstatSync(dir);
+  if (!stat.isDirectory() || stat.uid !== process.getuid() || (stat.mode & 0o077)) return;
+  const logs = fs.readdirSync(dir).filter(name => /^\d+-\d+\.log$/.test(name)).sort();
+  for (const [index, name] of logs.entries()) {
+    if (logs.length - index <= 7 && Date.now() - Number(name.split("-")[0]) < 3600000) break;
+    fs.unlinkSync(path.join(dir, name));
+  }
+  const file = path.join(dir, Date.now() + "-" + process.pid + ".log");
+  return { file, fd: fs.openSync(file, "wx", 0o600) };
+}
+
+function runLimited() {
+  const child = spawn(process.argv[3], process.argv.slice(4), { stdio: ["inherit", "pipe", "pipe"] });
+  let size = 0, head = Buffer.alloc(0), tail = Buffer.alloc(0), errors = "";
+  let log, incomplete = false, saved = 0;
+  const carry = new Map();
+  const pending = [];
+  function save(data) {
+    if (!log || incomplete) return;
+    try {
+      const part = data.subarray(0, Math.max(0, 8388608 - saved));
+      fs.writeFileSync(log.fd, part);
+      saved += part.length;
+      incomplete = part.length !== data.length;
+    } catch {
+      incomplete = true;
+    }
+  }
+  function collect(data, stream) {
+    size += data.length;
+    if (size <= 8192) {
+      pending.push({ data, stream });
+      return;
+    }
+    if (size - data.length <= 8192) {
+      try { log = openLog(); } catch { /* cache indisponível */ }
+      data = Buffer.concat([...pending.map(item => item.data), data]);
+      head = data.subarray(0, 2400);
+    }
+    save(data);
+    tail = Buffer.concat([tail, data]).subarray(-3200);
+    if (errors.length < 1600) {
+      const lines = ((carry.get(stream) || "") + data.toString()).split("\n");
+      carry.set(stream, lines.pop().slice(-512));
+      for (const line of lines) {
+        const match = line.search(FAILURE);
+        if (match >= 0) {
+          errors += line.slice(Math.max(0, match - 60)).slice(0, 320) + "\n";
+          if (errors.length >= 1600) break;
+        }
+      }
+    }
+  }
+  child.stdout.on("data", data => collect(data, process.stdout));
+  child.stderr.on("data", data => collect(data, process.stderr));
+  child.on("error", err => { console.error(err.message); process.exitCode = 127; });
+  child.on("close", (code, signal) => {
+    if (log) fs.closeSync(log.fd);
+    if (size <= 8192) {
+      for (const item of pending) item.stream.write(item.data);
+    } else {
+      for (const line of carry.values()) {
+        if (FAILURE.test(line)) errors += line + "\n";
+      }
+      const hint = log ? "sed -n '30,60p' " + log.file + (incomplete ? " (parcial)" : "") : "sem cache";
+      console.log(head.toString(), "\n[… " + size + " bytes no total. Ex.: " + hint + "]\n" +
+        errors.slice(0, 1600) + "\n[…]\n" + tail.toString());
+    }
+    if (signal) process.kill(process.pid, signal);
+    else if (!process.exitCode) process.exitCode = code;
+  });
 }

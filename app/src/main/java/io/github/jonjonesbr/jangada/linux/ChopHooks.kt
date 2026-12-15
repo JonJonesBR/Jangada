@@ -14,16 +14,21 @@ import java.nio.file.StandardCopyOption
 /**
  * Registra o compressor `chop` nos agentes que o suportam nativamente (Claude Code e Codex)
  * quando `/root/.local/bin/chop` e a pasta do agente existem. Nunca sobrescreve configurações do
- * usuário, não duplica se já houver hook do `chop`, ignora JSON inválido e nunca segue symlinks.
+ * usuário, atualiza só comandos padrão antigos, ignora JSON inválido e nunca segue symlinks.
  */
 object ChopHooks {
     const val CHOP_FILE = ".local/bin/chop"
     const val CLAUDE_DIR = ".claude"
     const val CLAUDE_SETTINGS = ".claude/settings.json"
-    const val CLAUDE_COMMAND = "\"/root/.local/bin/chop\" hook"
+    private const val OLD_CLAUDE = "\"/root/.local/bin/chop\" hook"
     const val CODEX_DIR = ".codex"
     const val CODEX_SETTINGS = ".codex/settings.json"
-    const val CODEX_COMMAND = "\"/root/.local/bin/chop\" hook --codex"
+    private const val OLD_CODEX = "$OLD_CLAUDE --codex"
+    private const val SCRIPT = "/usr/local/lib/jangada/agy-chop-hook.mjs"
+    const val CLAUDE_COMMAND =
+        "if command -v node >/dev/null && test -r $SCRIPT; then node $SCRIPT --native; else $OLD_CLAUDE; fi"
+    const val CODEX_COMMAND =
+        "if command -v node >/dev/null && test -r $SCRIPT; then node $SCRIPT --native --codex; else $OLD_CODEX; fi"
 
     private val NOFOLLOW = LinkOption.NOFOLLOW_LINKS
 
@@ -74,35 +79,40 @@ object ChopHooks {
 
         val hooks = json.optJSONObject("hooks") ?: JSONObject().also { json.put("hooks", it) }
         val pre = hooks.optJSONArray("PreToolUse") ?: JSONArray().also { hooks.put("PreToolUse", it) }
-        if (hasChopHook(pre)) return settingsFile
-
-        pre.put(
-            JSONObject()
-                .put("matcher", matcher)
-                .put(
-                    "hooks",
-                    JSONArray().put(
-                        JSONObject()
-                            .put("type", "command")
-                            .put("command", command),
+        val existing = findChopHook(pre)
+        if (existing != null) {
+            val old = if (command == CODEX_COMMAND) OLD_CODEX else OLD_CLAUDE
+            if (existing.optString("command") != old) return settingsFile
+            existing.put("command", command)
+        } else {
+            pre.put(
+                JSONObject()
+                    .put("matcher", matcher)
+                    .put(
+                        "hooks",
+                        JSONArray().put(
+                            JSONObject()
+                                .put("type", "command")
+                                .put("command", command),
+                        ),
                     ),
-                ),
-        )
+            )
+        }
         val bytes = (json.toString(2) + "\n").toByteArray(StandardCharsets.UTF_8)
         writeAtomic(configDir, settingsFile, bytes)
         return settingsFile
     }
 
-    private fun hasChopHook(pre: JSONArray): Boolean {
+    private fun findChopHook(pre: JSONArray): JSONObject? {
         for (i in 0 until pre.length()) {
             val group = pre.optJSONObject(i) ?: continue
             val handlers = group.optJSONArray("hooks") ?: continue
             for (j in 0 until handlers.length()) {
                 val cmd = handlers.optJSONObject(j)?.optString("command", "").orEmpty()
-                if (cmd.contains("chop")) return true
+                if (cmd.contains("chop")) return handlers.optJSONObject(j)
             }
         }
-        return false
+        return null
     }
 
     internal fun validHomeWithChop(root: Path): Path? {
