@@ -105,7 +105,12 @@ class ServiceForegroundTest {
             val port = server.port
             val pin = server.auth.currentPin()
             val host = "127.0.0.1:$port"
-            fun request(path: String, json: JSONObject? = null, cookie: String? = null): Pair<List<String>, JSONObject> =
+            fun request(
+                path: String,
+                json: JSONObject? = null,
+                cookie: String? = null,
+                csrf: String? = null,
+            ): Pair<List<String>, JSONObject> =
                 Socket("127.0.0.1", port).use { socket ->
                     socket.soTimeout = 20_000
                     val body = json?.toString()?.toByteArray() ?: byteArrayOf()
@@ -113,6 +118,7 @@ class ServiceForegroundTest {
                     val headers = buildString {
                         append("$method $path HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n")
                         if (cookie != null) append("Cookie: $cookie\r\n")
+                        if (csrf != null) append("X-Jangada-CSRF: $csrf\r\n")
                         if (json != null) append("Content-Type: application/json\r\nContent-Length: ${body.size}\r\n")
                         append("\r\n")
                     }
@@ -127,9 +133,10 @@ class ServiceForegroundTest {
                     responseHeaders to JSONObject(input.readText())
                 }
 
-            val (authHeaders) = request("/api/auth", JSONObject().put("pin", pin))
+            val (authHeaders, authBody) = request("/api/auth", JSONObject().put("pin", pin))
             val cookie = authHeaders.first { it.startsWith("Set-Cookie:", ignoreCase = true) }
                 .substringAfter(':').substringBefore(';').trim()
+            val csrf = authBody.getString("csrfToken")
             val (_, listing) = request("/api/attachments", cookie = cookie)
             val attachments = listing.getJSONArray("attachments")
             val names = files.map { it.name }.toSet()
@@ -140,13 +147,13 @@ class ServiceForegroundTest {
 
             val first = files.first()
             val single = entries.first { it.getString("name") == first.name }
-            val (_, singleDeletion) = request("/api/attachments/delete", single, cookie)
+            val (_, singleDeletion) = request("/api/attachments/delete", single, cookie, csrf)
             assertTrue(singleDeletion.getBoolean("ok"))
             assertFalse(first.exists())
 
             val remaining = entries.filter { it.getString("name") != first.name }
             val batch = JSONObject().put("attachments", JSONArray(remaining))
-            val (_, deletion) = request("/api/attachments/delete", batch, cookie)
+            val (_, deletion) = request("/api/attachments/delete", batch, cookie, csrf)
             assertEquals(2, deletion.getInt("deleted"))
             assertFalse(files.dropLast(1).any(File::exists))
             assertTrue(draft.exists())
