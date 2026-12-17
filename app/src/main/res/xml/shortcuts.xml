@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_job"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_new_job"
+        android:shortcutLongLabel="@string/shortcut_new_job">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.jonjonesbr.jangada"
+            android:targetClass="io.github.jonjonesbr.jangada.HomeActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="terminal"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_terminal"
+        android:shortcutLongLabel="@string/shortcut_terminal">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.jonjonesbr.jangada"
+            android:targetClass="io.github.jonjonesbr.jangada.MainActivity">
+            <extra android:name="new_shell" android:value="true" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="projects"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_projects"
+        android:shortcutLongLabel="@string/shortcut_projects">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.jonjonesbr.jangada"
+            android:targetClass="io.github.jonjonesbr.jangada.ProjectsActivity" />
+    </shortcut>
+</shortcuts>

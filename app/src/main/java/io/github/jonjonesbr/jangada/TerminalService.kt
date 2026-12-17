@@ -842,6 +842,10 @@ class TerminalService : Service() {
             leaveForegroundIfIdle()
             return START_NOT_STICKY
         }
+        if (intent != null && intent.action == ACTION_TOGGLE_LAN) {
+            if (isLanRunning) stopLanServer() else startLanServer()
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_SETUP) {
             retentionCancellation?.set(true)
             // Instalação do Linux em primeiro plano: a notificação mostra o progresso.
@@ -1699,12 +1703,20 @@ class TerminalService : Service() {
 
     /** Estado dos trabalhos mudou: atualiza o aviso e as telas. Também acorda o vigia de memória, se há chat rodando. */
     internal fun sessionsChanged() {
+        lanActive = isLanRunning
         dropStalePermissionNotices()
         updateNotification()
         // Sessão/tarefa começou ou terminou: o WakeLock acompanha o trabalho real.
         applyCpuAwake()
         memoryWatch.ensureRunning()
         updateWorkMarker()
+        val count = liveSessions() + chats.size
+        val summary = if (count == 0) {
+            getString(R.string.widget_jobs_idle)
+        } else {
+            resources.getQuantityString(R.plurals.service_sessions, count, count)
+        }
+        runCatching { JobsWidgetProvider.updateSummary(this, summary) }
         sessionListeners.forEach { it() }
     }
 
@@ -2015,7 +2027,7 @@ class TerminalService : Service() {
             )
             else -> resources.getQuantityString(R.plurals.service_sessions, count, count)
         }
-        return Notification.Builder(this, CHANNEL_SESSIONS)
+        val builder = Notification.Builder(this, CHANNEL_SESSIONS)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.service_title))
             .setContentText(text)
@@ -2029,7 +2041,17 @@ class TerminalService : Service() {
                     exit,
                 ).build(),
             )
-            .build()
+        when {
+            setup != null -> {
+                val p = setup.progress
+                if (p != null) builder.setProgress(100, (p * 100).toInt().coerceIn(0, 100), false)
+                else builder.setProgress(0, 0, true)
+            }
+            running != null || cloning != null || cleaningCaches() || foregroundHolds > 0 -> {
+                builder.setProgress(0, 0, true)
+            }
+        }
+        return builder.build()
     }
 
     private fun createChannels() {
@@ -2469,6 +2491,11 @@ class TerminalService : Service() {
         /** Extra do aviso de clone ou cópia que falhou: a pasta, para a tela abrir o log dela. */
         const val EXTRA_CLONE_FAILED = "clone_failed"
         /** Permitir ou recusar um pedido pelo aviso (extras: chave do trabalho, id do pedido e se permite). */
+        /** Alterna o servidor LAN a partir do tile das Configurações rápidas. */
+        const val ACTION_TOGGLE_LAN = "io.github.jonjonesbr.jangada.TOGGLE_LAN"
+        @Volatile
+        var lanActive: Boolean = false
+            internal set
         private const val ACTION_ANSWER_PERMISSION = "io.github.jonjonesbr.jangada.ANSWER_PERMISSION"
         private const val ACTION_RETRY_CHAT = "io.github.jonjonesbr.jangada.RETRY_CHAT"
         private const val ACTION_DISMISS_NOTICE = "io.github.jonjonesbr.jangada.DISMISS_NOTICE"

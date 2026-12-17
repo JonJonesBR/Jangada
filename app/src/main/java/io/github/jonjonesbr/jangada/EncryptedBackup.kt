@@ -1,0 +1,127 @@
+package io.github.jonjonesbr.jangada
+
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * Backup "novo aparelho": exporta e importa ajustes, presets e chaves de API cifrados por senha
+ * (PBKDF2WithHmacSHA256 + AES-256-GCM), já que o Android Keystore não sai do aparelho.
+ */
+object EncryptedBackup {
+
+    private const val MAGIC = 0x4A47424B // "JGBK"
+    private const val VERSION = 1
+    private const val SALT_BYTES = 16
+    private const val IV_BYTES = 12
+    private const val KEY_BITS = 256
+    private const val GCM_TAG_BITS = 128
+    private const val PBKDF2_ITERATIONS = 120_000
+    const val MIN_PASSWORD_LENGTH = 6
+
+    data class Payload(
+        val settings: Map<String, Any?>,
+        val secrets: Map<String, String>,
+    )
+
+    fun encrypt(payload: Payload, password: String): ByteArray {
+        require(password.length >= MIN_PASSWORD_LENGTH) { "Senha muito curta" }
+        val json = JSONObject().apply {
+            put("version", VERSION)
+            val settingsObj = JSONObject()
+            for ((k, v) in payload.settings) {
+                if (v != null) settingsObj.put(k, v)
+            }
+            put("settings", settingsObj)
+            val secretsObj = JSONObject()
+            for ((k, v) in payload.secrets) {
+                secretsObj.put(k, v)
+            }
+            put("secrets", secretsObj)
+        }
+        val plain = json.toString().toByteArray(Charsets.UTF_8)
+        val rng = SecureRandom()
+        val salt = ByteArray(SALT_BYTES).also { rng.nextBytes(it) }
+        val iv = ByteArray(IV_BYTES).also { rng.nextBytes(it) }
+        val key = deriveKey(password, salt)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+        val ciphertext = cipher.doFinal(plain)
+        val out = ByteArrayOutputStream()
+        DataOutputStream(out).use { dos ->
+            dos.writeInt(MAGIC)
+            dos.writeInt(VERSION)
+            dos.writeInt(PBKDF2_ITERATIONS)
+            dos.writeInt(salt.size)
+            dos.write(salt)
+            dos.writeInt(iv.size)
+            dos.write(iv)
+            dos.writeInt(ciphertext.size)
+            dos.write(ciphertext)
+        }
+        return out.toByteArray()
+    }
+
+    fun decrypt(blob: ByteArray, password: String): Payload {
+        require(password.isNotEmpty()) { "Senha vazia" }
+        val dis = DataInputStream(ByteArrayInputStream(blob))
+        val magic = dis.readInt()
+        require(magic == MAGIC) { "Formato de backup inválido" }
+        val version = dis.readInt()
+        require(version == VERSION) { "Versão de backup não suportada: $version" }
+        val iterations = dis.readInt()
+        require(iterations in 10_000..1_000_000) { "Parâmetro inválido" }
+        val saltLen = dis.readInt()
+        require(saltLen in 8..64) { "Salt inválido" }
+        val salt = ByteArray(saltLen).also { dis.readFully(it) }
+        val ivLen = dis.readInt()
+        require(ivLen in 12..16) { "IV inválido" }
+        val iv = ByteArray(ivLen).also { dis.readFully(it) }
+        val ctLen = dis.readInt()
+        require(ctLen in 16..(16 * 1024 * 1024)) { "Tamanho inválido" }
+        val ciphertext = ByteArray(ctLen).also { dis.readFully(it) }
+
+        val key = deriveKey(password, salt, iterations)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+        val plain = cipher.doFinal(ciphertext)
+        val json = JSONObject(String(plain, Charsets.UTF_8))
+
+        val settings = LinkedHashMap<String, Any?>()
+        json.optJSONObject("settings")?.let { s ->
+            val keys = s.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                settings[k] = s.get(k)
+            }
+        }
+        val secrets = LinkedHashMap<String, String>()
+        json.optJSONObject("secrets")?.let { s ->
+            val keys = s.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = s.optString(k, "")
+                if (v.isNotEmpty()) secrets[k] = v
+            }
+        }
+        return Payload(settings, secrets)
+    }
+
+    private fun deriveKey(password: String, salt: ByteArray, iterations: Int = PBKDF2_ITERATIONS): SecretKeySpec {
+        val spec = PBEKeySpec(password.toCharArray(), salt, iterations, KEY_BITS)
+        return try {
+            val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            SecretKeySpec(factory.generateSecret(spec).encoded, "AES")
+        } finally {
+            spec.clearPassword()
+        }
+    }
+}

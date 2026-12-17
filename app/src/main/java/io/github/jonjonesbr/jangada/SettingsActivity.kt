@@ -508,6 +508,10 @@ class SettingsActivity : JangadaActivity() {
         // ---- Backup e Sobre ----
         findViewById<View>(R.id.settings_backup_export).setOnClickListener { chooseBackup() }
         findViewById<View>(R.id.settings_backup_import).setOnClickListener { pickBackup() }
+        findViewById<View>(R.id.settings_device_backup_export).setOnClickListener { startDeviceBackupExport() }
+        findViewById<View>(R.id.settings_device_backup_import).setOnClickListener { startDeviceBackupImport() }
+        findViewById<View>(R.id.settings_language).setOnClickListener { chooseLanguage(settings) }
+        findViewById<View>(R.id.settings_env_repair).setOnClickListener { showEnvRepair() }
         findViewById<View>(R.id.settings_diagnostics).setOnClickListener { showDiagnostics() }
         findViewById<View>(R.id.settings_about).setOnClickListener {
             startActivity(Intent(this, AboutActivity::class.java))
@@ -734,6 +738,115 @@ class SettingsActivity : JangadaActivity() {
             .show()
     }
 
+    private var pendingDeviceBackupPassword: String? = null
+
+    private fun chooseLanguage(settings: AppSettings) {
+        val current = settings.appLanguage
+        fun select(tag: String) {
+            settings.appLanguage = tag
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                val list = if (tag.isEmpty()) android.os.LocaleList.getEmptyLocaleList() else android.os.LocaleList.forLanguageTags(tag)
+                runCatching { getSystemService(android.app.LocaleManager::class.java)?.applicationLocales = list }
+            }
+            JangadaActivity.themeGeneration++
+            recreate()
+        }
+        Sheet(this)
+            .title(getString(R.string.settings_language))
+            .rows(
+                listOf(
+                    Sheet.Row(title = getString(R.string.settings_language_system), checked = current.isEmpty()) { select("") },
+                    Sheet.Row(title = getString(R.string.settings_language_pt), checked = current == "pt-BR") { select("pt-BR") },
+                    Sheet.Row(title = getString(R.string.settings_language_en), checked = current == "en") { select("en") },
+                ),
+            )
+            .show()
+    }
+
+    private fun showEnvRepair() {
+        val linux = LinuxEnv(this)
+        fun runInTerminal(titleRes: Int, script: String) {
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .putExtra(MainActivity.EXTRA_TITLE, getString(titleRes))
+                    .putExtra(MainActivity.EXTRA_SCRIPT, script)
+                    .putExtra(MainActivity.EXTRA_SECRETS, false),
+            )
+        }
+        Sheet(this)
+            .title(getString(R.string.settings_env_repair))
+            .rows(
+                listOf(
+                    Sheet.Row(title = getString(R.string.env_repair_ssh_install)) {
+                        runInTerminal(R.string.env_repair_ssh_install, io.github.jonjonesbr.jangada.linux.EnvRepair.installSshScript())
+                    },
+                    Sheet.Row(title = getString(R.string.env_repair_ssh_key)) {
+                        runInTerminal(R.string.env_repair_ssh_key, io.github.jonjonesbr.jangada.linux.EnvRepair.createSshKeyScript())
+                    },
+                    Sheet.Row(title = getString(R.string.env_repair_ssh_copy)) {
+                        AppExecutors.io.execute {
+                            val key = io.github.jonjonesbr.jangada.linux.EnvRepair.readPublicKey(linux.rootfs)
+                            runOnUiThread {
+                                if (isDestroyed || isFinishing) return@runOnUiThread
+                                if (key == null) {
+                                    Toast.makeText(this, R.string.env_repair_ssh_missing, Toast.LENGTH_LONG).show()
+                                } else {
+                                    getSystemService(android.content.ClipboardManager::class.java)
+                                        ?.setPrimaryClip(android.content.ClipData.newPlainText("SSH public key", key))
+                                    Toast.makeText(this, R.string.setup_copied, Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                    },
+                    Sheet.Row(title = getString(R.string.env_repair_debian_update)) {
+                        runInTerminal(R.string.env_repair_debian_update, io.github.jonjonesbr.jangada.linux.EnvRepair.updateDebianScript())
+                    },
+                ),
+            )
+            .show()
+    }
+
+    private fun askBackupPassword(titleRes: Int, requireMinLen: Boolean, onPassword: (String) -> Unit) {
+        val field = EditText(this).apply {
+            hint = getString(R.string.device_backup_password_hint)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(titleRes)
+            .setView(field)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val pwd = field.text?.toString().orEmpty()
+                if (requireMinLen && pwd.length < EncryptedBackup.MIN_PASSWORD_LENGTH) {
+                    Toast.makeText(this, R.string.device_backup_password_short, Toast.LENGTH_LONG).show()
+                } else if (pwd.isNotEmpty()) {
+                    onPassword(pwd)
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun startDeviceBackupExport() {
+        askBackupPassword(R.string.device_backup_export, requireMinLen = true) { pwd ->
+            pendingDeviceBackupPassword = pwd
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/octet-stream")
+                .putExtra(Intent.EXTRA_TITLE, "jangada-device-$stamp.jgbk")
+            runCatching { startActivityForResult(intent, REQUEST_DEVICE_EXPORT) }
+        }
+    }
+
+    private fun startDeviceBackupImport() {
+        askBackupPassword(R.string.device_backup_import, requireMinLen = false) { pwd ->
+            pendingDeviceBackupPassword = pwd
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            runCatching { startActivityForResult(intent, REQUEST_DEVICE_IMPORT) }
+        }
+    }
+
     private fun pickBackup() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
         runCatching { startActivityForResult(intent, REQUEST_IMPORT) }
@@ -750,6 +863,38 @@ class SettingsActivity : JangadaActivity() {
                 getString(R.string.backup_done, String.format(java.util.Locale.getDefault(), "%.1f", bytes / 1_048_576.0)) +
                     if (backupEverything) "\n\n" + getString(R.string.backup_logins_warning) else ""
             })
+            REQUEST_DEVICE_EXPORT -> {
+                val pwd = pendingDeviceBackupPassword.also { pendingDeviceBackupPassword = null } ?: return
+                AppExecutors.io.execute {
+                    val ok = runCatching {
+                        val store = SecretStore(this)
+                        val secrets = store.names().mapNotNull { n -> store.get(n)?.let { n to it } }.toMap()
+                        val bytes = EncryptedBackup.encrypt(
+                            EncryptedBackup.Payload(AppSettings(this).exportPreferences(), secrets),
+                            pwd,
+                        )
+                        contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("stream")
+                    }.isSuccess
+                    runOnUiThread {
+                        if (!isDestroyed) Toast.makeText(this, if (ok) R.string.device_backup_exported else R.string.device_backup_failed, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            REQUEST_DEVICE_IMPORT -> {
+                val pwd = pendingDeviceBackupPassword.also { pendingDeviceBackupPassword = null } ?: return
+                AppExecutors.io.execute {
+                    val ok = runCatching {
+                        val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("stream")
+                        val payload = EncryptedBackup.decrypt(bytes, pwd)
+                        AppSettings(this).importPreferences(payload.settings)
+                        val store = SecretStore(this)
+                        for ((k, v) in payload.secrets) store.put(k, v)
+                    }.isSuccess
+                    runOnUiThread {
+                        if (!isDestroyed) Toast.makeText(this, if (ok) R.string.device_backup_imported else R.string.device_backup_failed, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
             REQUEST_IMPORT -> AlertDialog.Builder(this)
                 .setTitle(R.string.backup_restore_title)
                 .setMessage(R.string.backup_restore_message)
@@ -930,6 +1075,8 @@ class SettingsActivity : JangadaActivity() {
     private companion object {
         const val REQUEST_EXPORT = 21
         const val REQUEST_IMPORT = 22
+        const val REQUEST_DEVICE_EXPORT = 23
+        const val REQUEST_DEVICE_IMPORT = 24
         const val STATE_BACKUP_EVERYTHING = "backup_everything"
         /** Nome de cada escolha do tamanho do chat, na mesma ordem de [AppSettings.CHAT_TEXT_SCALES]. */
         val CHAT_TEXT_NAMES = listOf(

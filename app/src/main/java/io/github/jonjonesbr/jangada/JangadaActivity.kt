@@ -90,17 +90,24 @@ open class JangadaActivity : ComponentActivity() {
     }
 
     override fun attachBaseContext(newBase: Context) {
-        val night = when (AppSettings(newBase).appTheme) {
+        val settings = AppSettings(newBase)
+        val night = when (settings.appTheme) {
             AppSettings.THEME_LIGHT -> Configuration.UI_MODE_NIGHT_NO
             AppSettings.THEME_DARK -> Configuration.UI_MODE_NIGHT_YES
             else -> null
         }
-        if (night == null) {
+        val lang = settings.appLanguage
+        if (night == null && lang.isEmpty()) {
             super.attachBaseContext(newBase)
             return
         }
         val config = Configuration(newBase.resources.configuration)
-        config.uiMode = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night
+        if (night != null) {
+            config.uiMode = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night
+        }
+        if (lang.isNotEmpty()) {
+            config.setLocale(java.util.Locale.forLanguageTag(lang))
+        }
         super.attachBaseContext(newBase.createConfigurationContext(config))
     }
 

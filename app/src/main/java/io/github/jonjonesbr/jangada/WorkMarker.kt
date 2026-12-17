@@ -40,4 +40,10 @@ internal object WorkMarker {
         prefs.edit().remove(NOTICE).commit()
         return summary
     }
+
+    /** Indica se há trabalho interrompido registrado (usado no BootReceiver sem consumir o aviso). */
+    fun hasInterruptedWork(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return !prefs.getString(KEY, null).isNullOrBlank() || !prefs.getString(NOTICE, null).isNullOrBlank()
+    }
 }

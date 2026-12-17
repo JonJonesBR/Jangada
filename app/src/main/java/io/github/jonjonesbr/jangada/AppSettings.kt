@@ -155,6 +155,34 @@ class AppSettings(context: Context) {
         get() = prefs.getString(KEY_APP_THEME, THEME_SYSTEM) ?: THEME_SYSTEM
         set(value) = prefs.edit().putString(KEY_APP_THEME, value).apply()
 
+    /** Idioma do app: "" (sistema), "pt-BR" ou "en". */
+    var appLanguage: String
+        get() = prefs.getString(KEY_APP_LANGUAGE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_APP_LANGUAGE, value).apply()
+
+    /** Exporta ajustes simples para o backup cifrado "novo aparelho". */
+    fun exportPreferences(): Map<String, Any?> = LinkedHashMap<String, Any?>().apply {
+        for ((k, v) in prefs.all) {
+            if (v is Boolean || v is Int || v is Long || v is Float || v is String) put(k, v)
+        }
+    }
+
+    /** Restaura ajustes importados do backup cifrado "novo aparelho". */
+    fun importPreferences(values: Map<String, Any?>) {
+        val editor = prefs.edit()
+        for ((k, v) in values) {
+            when (v) {
+                is Boolean -> editor.putBoolean(k, v)
+                is Int -> editor.putInt(k, v)
+                is Long -> editor.putLong(k, v)
+                is Float -> editor.putFloat(k, v)
+                is Double -> editor.putFloat(k, v.toFloat())
+                is String -> editor.putString(k, v)
+            }
+        }
+        editor.apply()
+    }
+
     /** Agentes de chat rodando ao mesmo tempo: 1..AgentLimit.MAX, ou 0 = automático (ver AgentLimit). */
     var maxAgents: Int
         get() = prefs.getInt(KEY_MAX_AGENTS, 0)
@@ -491,6 +519,7 @@ class AppSettings(context: Context) {
         private const val KEY_LAST_AUTO_RETENTION = "last_auto_retention_at"
         /** Pastas marcadas com "Sempre direto" no painel do novo trabalho (ver directFolder). */
         private const val KEY_DIRECT_FOLDERS = "direct_folders"
+        private const val KEY_APP_LANGUAGE = "app_language"
     }
 }
 

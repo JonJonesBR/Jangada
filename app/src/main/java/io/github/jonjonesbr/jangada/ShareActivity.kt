@@ -59,13 +59,17 @@ class ShareActivity : JangadaActivity() {
      */
     @Suppress("DEPRECATION")
     private fun readShared() {
-        text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() }
+        text = when (intent.action) {
+            Intent.ACTION_PROCESS_TEXT -> intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()?.takeIf { it.isNotBlank() }
+            else -> intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() }
+        }
         // Lido como Parcelable e filtrado: um app que manda outro tipo (ou um extra que não abre) não derruba
         // o Jangada inteiro, com os agentes rodando; o que não é Uri é ignorado.
         val received: List<Uri> = runCatching {
             when (intent.action) {
                 Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra<Parcelable>(Intent.EXTRA_STREAM) as? Uri)
                 Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Parcelable>(Intent.EXTRA_STREAM).orEmpty().filterIsInstance<Uri>()
+                Intent.ACTION_VIEW -> listOfNotNull(intent.data)
                 else -> emptyList()
             }
         }.getOrDefault(emptyList())

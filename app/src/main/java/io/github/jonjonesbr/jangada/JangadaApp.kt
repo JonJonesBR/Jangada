@@ -1,7 +1,9 @@
 package io.github.jonjonesbr.jangada
 
 import android.app.Application
+import android.app.LocaleManager
 import android.os.Build
+import android.os.LocaleList
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -14,6 +16,7 @@ class JangadaApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        applySavedLanguage()
         // Processo novo: se o anterior morreu com trabalho aberto, o aviso fica para a Home.
         WorkMarker.capturePrevious(this)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
@@ -27,6 +30,14 @@ class JangadaApp : Application() {
                 )
             }
             previous?.uncaughtException(thread, error)
+        }
+    }
+
+    private fun applySavedLanguage() {
+        val tag = AppSettings(this).appLanguage
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val list = if (tag.isEmpty()) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(tag)
+            runCatching { getSystemService(LocaleManager::class.java)?.applicationLocales = list }
         }
     }
 

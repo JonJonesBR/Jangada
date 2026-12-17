@@ -324,6 +324,11 @@ class ChatActivity : JangadaActivity() {
         setContentView(R.layout.activity_chat)
         settings = AppSettings(this)
         linux = LinuxEnv(this)
+        val deepLink = JobDeepLink.parse(intent.dataString)
+        if (deepLink != null) {
+            intent.putExtra(EXTRA_AGENT_ID, deepLink.agentId)
+            intent.putExtra(EXTRA_FOLDER, deepLink.folder)
+        }
         agentId = intent.getStringExtra(EXTRA_AGENT_ID) ?: TerminalService.CLAUDE
         recipe = AgentCatalog.load(this).firstOrNull { it.id == agentId }
 
@@ -465,8 +470,9 @@ class ChatActivity : JangadaActivity() {
         super.onNewIntent(intent)
         // Pedido (aviso, por exemplo) de outro trabalho com esta tela no topo: como no ⇄, abre a
         // tela dele e sai desta, para não empilhar telas de chat. Os extras vão junto.
-        val otherAgent = intent.getStringExtra(EXTRA_AGENT_ID) ?: agentId
-        val otherFolder = intent.getStringExtra(EXTRA_FOLDER)?.let { Workspace.existing(linux.rootfs, it) } ?: folder
+        val deepLink = JobDeepLink.parse(intent.dataString)
+        val otherAgent = deepLink?.agentId ?: intent.getStringExtra(EXTRA_AGENT_ID) ?: agentId
+        val otherFolder = (deepLink?.folder ?: intent.getStringExtra(EXTRA_FOLDER))?.let { Workspace.existing(linux.rootfs, it) } ?: folder
         if (otherAgent != agentId || otherFolder != folder) {
             if (isFinishing) return
             startActivity(
