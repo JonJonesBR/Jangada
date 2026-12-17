@@ -1302,10 +1302,13 @@
     <string name="lan_pin_label">PIN</string>
     <string name="lan_address_label">Address</string>
     <string name="lan_security_note">The connection is not encrypted. Use only on trusted Wi-Fi networks.</string>
-    <string name="lan_security_note_tls">Encrypted with a self-signed certificate. Your browser will ask to confirm it the first time — check the SHA-256 fingerprint above.</string>
+    <string name="lan_security_note_tls">HTTPS is active with a local certificate. The browser\'s \"Your connection is not private\" warning is normal and safe: click \"Advanced\" → \"Proceed (unsafe)\". Compare the SHA-256 above to verify.</string>
     <string name="lan_tls_enable">Enable HTTPS (TLS)</string>
     <string name="lan_tls_disable">Disable HTTPS (TLS)</string>
-    <string name="lan_tls_desc">Encrypts browser traffic on Wi-Fi using a self-signed certificate</string>
+    <string name="lan_tls_desc">Encrypts Wi-Fi traffic (browser asks to confirm the first time)</string>
+    <string name="lan_tls_confirm_title">Enable HTTPS on local network?</string>
+    <string name="lan_tls_confirm_message">On the first connection, your browser will show a \"Your connection is not private\" warning.\n\nNo need to worry: the certificate is generated on this phone for a local Wi-Fi IP, and browsers have no public authority for private IPs — traffic is still encrypted.\n\nIn your browser, click \"Advanced\" and then \"Proceed (unsafe)\". To verify, compare the SHA-256 shown here with the browser certificate.</string>
+    <string name="lan_tls_confirm_action">Enable HTTPS</string>
     <string name="lan_tls_fingerprint_label">Certificate SHA-256</string>
     <plurals name="lan_blocked_clients">
         <item quantity="one">%1$d address is blocked for wrong PIN attempts.</item>

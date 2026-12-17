@@ -1,6 +1,7 @@
 package io.github.jonjonesbr.jangada.ui
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -128,9 +129,7 @@ object LanAccessSheet {
                         ),
                         description = activity.getString(R.string.lan_tls_desc),
                     ) {
-                        service.setLanTls(!status.tls)
-                        onChanged()
-                        show(activity, service, chatKey, onChanged)
+                        toggleTls(activity, service, status, chatKey, onChanged)
                     },
                 )
                 .show()
@@ -189,9 +188,7 @@ object LanAccessSheet {
                 ),
                 description = activity.getString(R.string.lan_tls_desc),
             ) {
-                service.setLanTls(!status.tls)
-                onChanged()
-                show(activity, service, chatKey, onChanged)
+                toggleTls(activity, service, status, chatKey, onChanged)
             },
         )
 
@@ -207,6 +204,34 @@ object LanAccessSheet {
         )
 
         sheet.show()
+    }
+
+    private fun toggleTls(
+        activity: Activity,
+        service: TerminalService,
+        status: TerminalService.LanStatus,
+        chatKey: String?,
+        onChanged: () -> Unit,
+    ) {
+        if (status.tls) {
+            service.setLanTls(false)
+            onChanged()
+            show(activity, service, chatKey, onChanged)
+            return
+        }
+        if (activity.isFinishing || activity.isDestroyed) return
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.lan_tls_confirm_title)
+            .setMessage(R.string.lan_tls_confirm_message)
+            .setPositiveButton(R.string.lan_tls_confirm_action) { _, _ ->
+                service.setLanTls(true)
+                onChanged()
+                show(activity, service, chatKey, onChanged)
+            }
+            .setNegativeButton(android.R.string.cancel) { _, _ ->
+                show(activity, service, chatKey, onChanged)
+            }
+            .show()
     }
 
     private fun buildStatusCard(
@@ -313,7 +338,7 @@ object LanAccessSheet {
                 text = context.getString(
                     if (status.tls) R.string.lan_security_note_tls else R.string.lan_security_note,
                 )
-                setTextColor(mutedColor)
+                setTextColor(if (status.tls) textColor else mutedColor)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setPadding(0, dp(10), 0, 0)
             },

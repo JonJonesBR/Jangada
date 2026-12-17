@@ -1298,10 +1298,13 @@
     <string name="lan_pin_label">PIN</string>
     <string name="lan_address_label">Endereço</string>
     <string name="lan_security_note">A conexão não é criptografada. Use apenas em redes Wi-Fi confiáveis.</string>
-    <string name="lan_security_note_tls">Conexão criptografada com certificado autoassinado. O navegador vai pedir confirmação na primeira vez — confira a impressão SHA-256 acima.</string>
+    <string name="lan_security_note_tls">HTTPS ativo com certificado local. O aviso \"Sua conexão não é particular\" no navegador é normal e seguro: clique em \"Avançado\" → \"Ir para o endereço (não seguro)\". Para conferir, compare o SHA-256 acima.</string>
     <string name="lan_tls_enable">Ativar HTTPS (TLS)</string>
     <string name="lan_tls_disable">Desativar HTTPS (TLS)</string>
-    <string name="lan_tls_desc">Criptografa o acesso no Wi-Fi com certificado autoassinado</string>
+    <string name="lan_tls_desc">Criptografa o acesso no Wi-Fi (o navegador pede confirmação na 1ª vez)</string>
+    <string name="lan_tls_confirm_title">Ativar HTTPS na rede local?</string>
+    <string name="lan_tls_confirm_message">Na primeira conexão, o navegador exibirá o aviso \"Sua conexão não é particular\".\n\nNão precisa se preocupar: o certificado é gerado neste celular para um IP local do Wi-Fi, e navegadores não têm autoridade pública para IPs privados — mas o tráfego continua criptografado.\n\nNo navegador, clique em \"Avançado\" e depois em \"Ir para o endereço (não seguro)\". Se quiser confirmar, compare o SHA-256 exibido aqui com o certificado no navegador.</string>
+    <string name="lan_tls_confirm_action">Ativar HTTPS</string>
     <string name="lan_tls_fingerprint_label">SHA-256 do certificado</string>
     <plurals name="lan_blocked_clients">
         <item quantity="one">%1$d endereço bloqueado por tentativas de PIN.</item>
