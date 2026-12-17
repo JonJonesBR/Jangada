@@ -1,0 +1,1 @@
+- LAN panel: added a clear explanation when enabling HTTPS (TLS) about the browser's "Your connection is not private" warning, why it is safe for local IPs, and how to proceed, plus a highlighted reminder in the status card.

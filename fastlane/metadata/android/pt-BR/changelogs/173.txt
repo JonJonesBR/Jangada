@@ -1,0 +1,1 @@
+- Painel LAN: aviso ao ativar HTTPS (TLS) explicando por que o navegador exibe "Sua conexão não é particular", por que é seguro e como avançar, além de lembrete destacado no cartão de status.

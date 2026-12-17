@@ -1,5 +1,9 @@
 # Novidades
 
+## 1.52.1
+
+- Painel LAN: ao ativar o HTTPS (TLS), o app exibe um aviso explicando que o alerta "Sua conexão não é particular" no navegador é esperado e seguro para certificados locais, com o passo a passo para avançar, e mantém o lembrete em destaque no cartão de status.
+
 ## 1.52.0
 
 - LAN com HTTPS (TLS) opcional: gera e persiste certificado autoassinado ECDSA P-256 em Kotlin puro, ativa cookie `Secure` e exibe a impressão digital SHA-256 (TOFU) no painel de acesso.
