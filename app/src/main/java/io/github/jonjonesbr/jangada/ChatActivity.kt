@@ -1,5 +1,6 @@
 package io.github.jonjonesbr.jangada
 
+import io.github.jonjonesbr.jangada.chat.ChatCommandBar
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -305,9 +306,9 @@ class ChatActivity : JangadaActivity() {
     private var attachmentEpoch = 0
 
     /** Sugestões de comandos "/" (do app e do agente), acima da caixa de texto. */
-    private var commandPopup: ListPopupWindow? = null
-    /** Sugestões que o popup mostra agora (mesma ordem da lista). */
-    private var commandMatches: List<CommandSuggestion> = emptyList()
+    private val commandBar by lazy {
+        ChatCommandBar(this, input, dp(COMMAND_ROW_DP), COMMAND_SUGGESTIONS, ::pickSuggestion)
+    }
 
     internal val isClaude get() = agentId == TerminalService.CLAUDE
     internal val agentName get() = recipe?.name ?: getString(R.string.chat_title)
@@ -1712,53 +1713,7 @@ class ChatActivity : JangadaActivity() {
      * Mostra até 6 sugestões (comandos do app, depois os do agente) que começam como o texto
      * digitado, enquanto o texto começa com "/" e não tem espaço. Fecha quando não há o que sugerir.
      */
-    private fun updateCommandSuggestions() {
-        val text = input.text.toString()
-        val chat = engine
-        // Só com a tela em primeiro plano: em segundo plano o popup fica para o próximo onResume.
-        val matches = if (resumed && chat != null && input.width > 0) {
-            computeCommandSuggestions(text, chat.supportsHistory, chat.commands, COMMAND_SUGGESTIONS)
-        } else {
-            emptyList()
-        }
-        if (matches.isEmpty()) {
-            dismissCommandSuggestions()
-            return
-        }
-        val popup = commandPopup ?: ListPopupWindow(this).also {
-            it.setAnchorView(input)
-            // Não modal (não rouba o foco): a pessoa continua digitando na caixa.
-            it.isModal = false
-            // Fica junto da caixa de texto, nunca por cima do teclado.
-            it.inputMethodMode = ListPopupWindow.INPUT_METHOD_NEEDED
-            it.setBackgroundDrawable(getDrawable(R.drawable.card_bg))
-            it.setOnItemClickListener { _, _, position, _ -> pickSuggestion(commandMatches[position]) }
-            commandPopup = it
-        }
-        // Se a lista já está aberta com esses mesmos comandos, não redesenha.
-        if (popup.isShowing && matches == commandMatches) return
-        commandMatches = matches
-        popup.setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_1, matches.map { suggestionLabel(it) }))
-        popup.width = input.width
-        // Altura fixa e deslocada para cima: o popup fica sobre a caixa, não embaixo (teclado).
-        val height = matches.size * dp(COMMAND_ROW_DP)
-        popup.height = height
-        popup.setVerticalOffset(-(input.height + height))
-        popup.show()
-    }
-
-    private fun suggestionLabel(suggestion: CommandSuggestion): String = when (suggestion) {
-        is CommandSuggestion.App -> "/${suggestion.command.command} — ${getString(appCommandDescRes(suggestion.command))}"
-        is CommandSuggestion.Agent -> commandLabel(suggestion.command)
-    }
-
-    private fun appCommandDescRes(cmd: AppCommand): Int = when (cmd) {
-        AppCommand.NEW -> R.string.chat_cmd_new
-        AppCommand.CLEAR -> R.string.chat_cmd_clear
-        AppCommand.RESET -> R.string.chat_cmd_reset
-        AppCommand.RESUME -> R.string.chat_cmd_resume
-        AppCommand.COMPACT -> R.string.chat_cmd_compact
-    }
+    private fun updateCommandSuggestions() = commandBar.update(resumed, engine)
 
     /** Toque numa sugestão: comando do app o executa aqui; comando do agente preenche a caixa. */
     private fun pickSuggestion(suggestion: CommandSuggestion) {
@@ -1787,10 +1742,7 @@ class ChatActivity : JangadaActivity() {
         input.setSelection(input.text.length)
     }
 
-    private fun dismissCommandSuggestions() {
-        commandPopup?.dismiss()
-        commandMatches = emptyList()
-    }
+    private fun dismissCommandSuggestions() = commandBar.dismiss()
 
     /** /new no campo (ou na sugestão): começa uma conversa nova, se o agente não está respondendo. */
     private fun startNewConversationFromBox() {

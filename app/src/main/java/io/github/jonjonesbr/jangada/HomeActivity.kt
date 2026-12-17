@@ -1,5 +1,6 @@
 package io.github.jonjonesbr.jangada
 
+import io.github.jonjonesbr.jangada.ui.HomeMemoryRenderer
 import android.app.AlertDialog
 import android.app.NotificationManager
 import android.content.ClipData
@@ -1347,110 +1348,33 @@ class HomeActivity : JangadaActivity() {
         }
     }
 
+    private val memoryRenderer by lazy {
+        HomeMemoryRenderer(
+            context = this,
+            memoryBlock = memoryBlock,
+            memoryAgents = memoryAgents,
+            memoryOther = memoryOther,
+            memoryFree = memoryFree,
+            memoryLegend = memoryLegend,
+            legendAgents = legendAgents,
+            legendOther = legendOther,
+            legendFree = legendFree,
+            memoryText = memoryText,
+            memoryFit = memoryFit,
+            onHide = ::hideMemory,
+            onShortChanged = { short ->
+                if (short != memoryShort) {
+                    memoryShort = short
+                    renderSystem()
+                }
+            },
+        )
+    }
+
     /** Desenha o bloco de memória e o detalhe das linhas com o mapa já lido fora da thread principal. */
     private fun applyMemory(svc: TerminalService, usage: Map<String, JobMemory.Usage?>) {
-        val info = svc.memoryWatch.memoryInfo()
         renderJobDetails(svc, usage)
-        val ov = MemoryReport.overview(info.totalMem, info.availMem, info.threshold, usage.values)
-        if (ov.agentsBytes + ov.otherBytes + ov.availBytes <= 0L) {
-            hideMemory()
-            return
-        }
-        setBarWeight(memoryAgents, ov.agentsBytes)
-        setBarWeight(memoryOther, ov.otherBytes)
-        setBarWeight(memoryFree, ov.availBytes)
-        val size = { bytes: Long -> Formatter.formatShortFileSize(this, bytes) }
-        val agents = "≈ " + size(ov.agentsBytes)
-        val other = size(ov.otherBytes)
-        val free = size(ov.availBytes)
-        val total = size(ov.totalBytes)
-        renderLegend(agents, other, free)
-        val legendDescription = getString(R.string.home_memory_legend_description, agents, other, free, total)
-        if (memoryLegend.contentDescription?.toString() != legendDescription) memoryLegend.contentDescription = legendDescription
-        val usableText = getString(R.string.home_memory_usable, size(ov.usableBytes))
-        if (memoryText.text.toString() != usableText) memoryText.text = usableText
-        renderFit(fitMessage(svc, ov.usableBytes, usage))
-        memoryBlock.visibility = View.VISIBLE
-    }
-
-    /**
-     * Legenda da barra: "● Agentes" com o valor embaixo, cada ● na cor da parte. Só troca o texto
-     * quando muda (o SpannableString não compara igual).
-     */
-    private fun renderLegend(agents: String, other: String, free: String) {
-        setLegend(legendAgents, getString(R.string.home_memory_legend_agents), agents, R.color.accent_text)
-        setLegend(legendOther, getString(R.string.home_memory_legend_other), other, R.color.setup_muted)
-        setLegend(legendFree, getString(R.string.home_memory_legend_free), free, R.color.setup_done)
-    }
-
-    private fun setLegend(view: TextView, label: String, value: String, dotColor: Int) {
-        val plain = "● $label\n$value"
-        if (view.text.toString() == plain) return
-        val text = SpannableString(plain)
-        text.setSpan(ForegroundColorSpan(getColor(dotColor)), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        view.text = text
-    }
-
-    /**
-     * Previsão de [fitMessage] na própria linha ([memoryFit]); some sem previsão. Em vermelho
-     * (setup_error_text) só quando não cabe. Só troca texto, cor e visibilidade quando mudam.
-     */
-    private fun renderFit(fit: Pair<String, Boolean>?) {
-        // O aviso em vermelho (não cabe) também aparece no alerta do bloco Sistema recolhido.
-        val short = fit?.second == true
-        if (short != memoryShort) {
-            memoryShort = short
-            renderSystem()
-        }
-        if (fit == null) {
-            if (memoryFit.visibility != View.GONE) memoryFit.visibility = View.GONE
-            return
-        }
-        if (memoryFit.visibility != View.VISIBLE) memoryFit.visibility = View.VISIBLE
-        if (memoryFit.text.toString() != fit.first) memoryFit.text = fit.first
-        val color = getColor(if (fit.second) R.color.setup_error_text else R.color.setup_muted_text)
-        if (memoryFit.currentTextColor != color) memoryFit.setTextColor(color)
-    }
-
-    /**
-     * Previsão "cabe mais um?" para o agente do último trabalho aberto: o texto e se não cabe (true =
-     * em vermelho). Null sem histórico de pico desse agente ou sem nome dele.
-     */
-    private fun fitMessage(svc: TerminalService, usableBytes: Long, usage: Map<String, JobMemory.Usage?>): Pair<String, Boolean>? {
-        val agentId = svc.chats.values.lastOrNull()?.agentId ?: return null
-        val name = recipes.firstOrNull { it.id == agentId }?.name ?: return null
-        val peak = svc.memoryWatch.peaks.typicalBytes(agentId) ?: return null
-        val running = svc.chats.values.count { it.chat.running && chatState(it.chat) != ChatState.ASLEEP }
-        val fit = MemoryReport.fit(
-            usableBytes,
-            peak,
-            svc.memoryWatch.idleUsageBytes(null, usage),
-            running,
-            svc.maxChats(),
-        )
-        val size = { bytes: Long -> Formatter.formatShortFileSize(this, bytes) }
-        return when (fit) {
-            is MemoryReport.Fit.Fits -> getString(R.string.home_fit_yes, name, size(fit.peakBytes)) to false
-            is MemoryReport.Fit.AfterSleep -> resources.getQuantityString(
-                R.plurals.home_fit_after_sleep,
-                fit.count,
-                name,
-                size(peak),
-                fit.count,
-                size(fit.freedBytes),
-            ) to false
-            is MemoryReport.Fit.NoRoom -> getString(R.string.home_fit_no, name, size(peak)) to true
-            is MemoryReport.Fit.SlotsFull -> resources.getQuantityString(R.plurals.home_fit_slots, fit.max, fit.max) to false
-        }
-    }
-
-    /** Peso de uma parte da barra, em MiB; só troca (e pede layout) quando muda. */
-    private fun setBarWeight(part: View, bytes: Long) {
-        val params = part.layoutParams as LinearLayout.LayoutParams
-        val weight = (bytes / (1024L * 1024L)).toFloat()
-        if (params.weight == weight) return
-        params.weight = weight
-        part.layoutParams = params
+        memoryRenderer.apply(svc, usage, recipes)
     }
 
     /** Texto de detalhe de cada linha de trabalho e a descrição da linha (só troca o que mudou). */

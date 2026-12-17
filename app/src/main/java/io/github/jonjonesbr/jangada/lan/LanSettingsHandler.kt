@@ -1,0 +1,292 @@
+package io.github.jonjonesbr.jangada.lan
+
+import android.app.ActivityManager
+import android.os.StatFs
+import android.os.SystemClock
+import io.github.jonjonesbr.jangada.AgentLimit
+import io.github.jonjonesbr.jangada.AppSettings
+import io.github.jonjonesbr.jangada.MemoryReport
+import io.github.jonjonesbr.jangada.SecretStore
+import io.github.jonjonesbr.jangada.TerminalService
+import io.github.jonjonesbr.jangada.chat.AgyEconomy
+import io.github.jonjonesbr.jangada.chat.AutoCompact
+import io.github.jonjonesbr.jangada.chat.CodeMode
+import io.github.jonjonesbr.jangada.chat.Conciseness
+import io.github.jonjonesbr.jangada.chat.OpenCodeEconomy
+import io.github.jonjonesbr.jangada.linux.HeadlessAgent
+import io.github.jonjonesbr.jangada.linux.LinuxEnv
+import io.github.jonjonesbr.jangada.linux.measure
+import io.github.jonjonesbr.jangada.terminal.TerminalThemes
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/** Ajustes, chaves, informações de sistema e armazenamento expostos pelo painel LAN. */
+internal class LanSettingsHandler(
+    private val service: TerminalService,
+    private val mainDispatcher: MainThreadDispatcher,
+    private val settings: AppSettings,
+    private val secretStore: SecretStore,
+    private val agentNames: () -> Map<String, String>,
+    private val listProjects: () -> JSONArray,
+) {
+
+    private var storageCache: Pair<Long, JSONObject>? = null
+
+    private fun totalMemBytes(): Long = runCatching {
+        val info = ActivityManager.MemoryInfo()
+        service.getSystemService(ActivityManager::class.java).getMemoryInfo(info)
+        info.totalMem
+    }.getOrDefault(0L)
+
+    fun getSettings(): JSONObject {
+        val names = agentNames()
+        val acpArr = JSONArray()
+        for ((agent, list) in settings.acpDefaults()) {
+            acpArr.put(
+                JSONObject()
+                    .put("agentId", agent)
+                    .put("agentName", names[agent] ?: agent)
+                    .put("summary", list.joinToString(" · ") { it.third }),
+            )
+        }
+        // Opções de "Dormir após inatividade" vêm do app para a web não divergir da lista do Android.
+        val sleepArr = JSONArray()
+        for (minutes in AppSettings.SLEEP_AFTER_MINUTES) sleepArr.put(minutes)
+        // Papéis fixos dos agentes chamados, na ordem de HeadlessAgent.AGENTS e só com receitas existentes.
+        val callRolesArr = JSONArray()
+        for (id in HeadlessAgent.AGENTS) {
+            if (id !in names) continue
+            callRolesArr.put(
+                JSONObject()
+                    .put("agentId", id)
+                    .put("agentName", names[id] ?: id)
+                    .put("role", settings.callRole(id)),
+            )
+        }
+        return JSONObject()
+            .put("simpleMode", settings.simpleMode)
+            .put("enterSends", settings.enterSends)
+            .put("askPermissions", settings.askPermissions)
+            .put("rememberApproveAll", settings.rememberApproveAll)
+            .put("chatModel", settings.chatModel)
+            .put("chatEffort", settings.chatEffort)
+            .put("chatView", settings.chatView)
+            .put("autoCompact", settings.autoCompact)
+            .put("codeMode", settings.codeMode)
+            .put("maxAgents", settings.maxAgents)
+            .put("autoAgents", AgentLimit.auto(totalMemBytes()))
+            .put("maxAgentsLimit", AgentLimit.MAX)
+            .put("sleepAfterMinutes", settings.sleepAfterMinutes)
+            .put("sleepAfterOptions", sleepArr)
+            .put("chatStallSeconds", settings.chatStallSeconds)
+            .put("chatTextScale", settings.chatTextScale.toDouble())
+            .put("conciseness", settings.conciseness)
+            .put("openCodeEconomy", settings.openCodeEconomy)
+            .put("agyEconomy", settings.agyEconomy)
+            .put("agentCalls", settings.agentCalls)
+            .put("callRoles", callRolesArr)
+            .put("keepCpuAwake", settings.keepCpuAwake)
+            .put("keepScreenOn", settings.keepScreenOn)
+            .put("showExtraKeys", settings.showExtraKeys)
+            .put("hapticOnFinish", settings.hapticOnFinish)
+            .put("agentMemoryTips", settings.agentMemoryTips)
+            .put("autoClean", settings.autoClean)
+            .put("retentionDaysOptions", JSONArray(AppSettings.RETENTION_DAYS))
+            .put("attachmentRetentionDays", settings.attachmentRetentionDays)
+            .put("claudeRetentionDays", settings.claudeRetentionDays)
+            .put("appTheme", settings.appTheme)
+            .put("terminalTheme", settings.terminalTheme)
+            .put("acpDefaults", acpArr)
+            .put("secretNames", JSONArray(secretStore.names()))
+    }
+
+    fun updateSettings(patch: JSONObject): JSONObject {
+        if (patch.has("simpleMode")) settings.simpleMode = patch.optBoolean("simpleMode", settings.simpleMode)
+        if (patch.has("enterSends")) settings.enterSends = patch.optBoolean("enterSends", settings.enterSends)
+        if (patch.has("askPermissions")) settings.askPermissions = patch.optBoolean("askPermissions", settings.askPermissions)
+        if (patch.has("rememberApproveAll")) settings.rememberApproveAll = patch.optBoolean("rememberApproveAll", settings.rememberApproveAll)
+        if (patch.has("chatModel")) settings.chatModel = patch.optString("chatModel", "")
+        if (patch.has("chatEffort")) settings.chatEffort = patch.optString("chatEffort", "")
+        if (patch.has("chatView")) settings.chatView = patch.optString("chatView", settings.chatView)
+        if (patch.has("autoCompact")) settings.autoCompact = AutoCompact.normalizeGeneral(patch.optString("autoCompact", AutoCompact.DEFAULT))
+        if (patch.has("codeMode")) settings.codeMode = CodeMode.normalizeGeneral(patch.optString("codeMode", CodeMode.OFF))
+        if (patch.has("maxAgents")) {
+            val v = patch.optInt("maxAgents", 0)
+            settings.maxAgents = if (v in 1..AgentLimit.MAX) v else 0
+        }
+        if (patch.has("sleepAfterMinutes")) {
+            val v = patch.optInt("sleepAfterMinutes", 30)
+            if (v in AppSettings.SLEEP_AFTER_MINUTES) settings.sleepAfterMinutes = v
+        }
+        if (patch.has("chatStallSeconds")) {
+            settings.chatStallSeconds = patch.optInt("chatStallSeconds", 120).coerceIn(30, 900)
+        }
+        if (patch.has("chatTextScale")) {
+            val v = patch.optDouble("chatTextScale", 1.0).toFloat()
+            if (v in AppSettings.CHAT_TEXT_SCALES) settings.chatTextScale = v
+        }
+        if (patch.has("conciseness")) {
+            settings.conciseness = Conciseness.normalizeGeneral(patch.optString("conciseness", Conciseness.NORMAL))
+            refreshAgentIntegration()
+        }
+        if (patch.has("openCodeEconomy")) {
+            settings.openCodeEconomy =
+                OpenCodeEconomy.normalizeGeneral(patch.optString("openCodeEconomy", OpenCodeEconomy.OFF))
+        }
+        if (patch.has("agyEconomy")) {
+            settings.agyEconomy = AgyEconomy.normalizeGeneral(patch.optString("agyEconomy", AgyEconomy.OFF))
+            refreshAgentIntegration()
+        }
+        if (patch.has("agentCalls")) {
+            settings.agentCalls = patch.optBoolean("agentCalls", settings.agentCalls)
+            refreshAgentIntegration()
+        }
+        if (patch.has("callRoles")) {
+            val roles = patch.optJSONObject("callRoles")
+            if (roles != null) {
+                for (agentId in roles.keys()) settings.setCallRole(agentId, roles.optString(agentId, ""))
+            }
+        }
+        if (patch.has("keepCpuAwake")) settings.keepCpuAwake = patch.optBoolean("keepCpuAwake", settings.keepCpuAwake)
+        if (patch.has("keepScreenOn")) settings.keepScreenOn = patch.optBoolean("keepScreenOn", settings.keepScreenOn)
+        if (patch.has("showExtraKeys")) settings.showExtraKeys = patch.optBoolean("showExtraKeys", settings.showExtraKeys)
+        if (patch.has("hapticOnFinish")) settings.hapticOnFinish = patch.optBoolean("hapticOnFinish", settings.hapticOnFinish)
+        if (patch.has("agentMemoryTips")) settings.agentMemoryTips = patch.optBoolean("agentMemoryTips", settings.agentMemoryTips)
+        if (patch.has("autoClean")) settings.autoClean = patch.optBoolean("autoClean", settings.autoClean)
+        var retentionTightened = false
+        val attachmentDays = patch.optInt("attachmentRetentionDays", -1)
+        if (attachmentDays in AppSettings.RETENTION_DAYS) {
+            if (attachmentDays > 0 && attachmentDays != settings.attachmentRetentionDays) retentionTightened = true
+            settings.attachmentRetentionDays = attachmentDays
+        }
+        val claudeDays = patch.optInt("claudeRetentionDays", -1)
+        if (claudeDays in AppSettings.RETENTION_DAYS) {
+            if (claudeDays > 0 && claudeDays != settings.claudeRetentionDays) retentionTightened = true
+            settings.claudeRetentionDays = claudeDays
+        }
+        if (retentionTightened) mainDispatcher.run { service.triggerDataExpiration() }
+        if (patch.has("appTheme")) settings.appTheme = patch.optString("appTheme", AppSettings.THEME_SYSTEM)
+        if (patch.has("terminalTheme")) {
+            val theme = patch.optString("terminalTheme", TerminalThemes.DEFAULT)
+            settings.terminalTheme = theme
+            mainDispatcher.run { TerminalThemes.apply(theme) }
+        }
+        return getSettings().put("ok", true)
+    }
+
+    /**
+     * Refaz a integração do Linux em segundo plano: a concisão, a economia do agy e as chamadas
+     * entre agentes entram no bloco de instruções, como na SettingsActivity.
+     */
+    private fun refreshAgentIntegration() {
+        thread(name = "lan-agent-settings") { runCatching { LinuxEnv(service).refreshIntegration() } }
+    }
+
+    fun clearAcpDefaults(agentId: String): Boolean {
+        settings.clearAcpDefaults(agentId)
+        return true
+    }
+
+    fun putSecret(name: String, value: String): JSONObject {
+        val clean = name.trim().uppercase()
+        if (!SecretStore.VALID_NAME.matches(clean) || SecretStore.isReserved(clean)) {
+            return JSONObject().put("ok", false).put("error", "invalid_name")
+        }
+        return runCatching {
+            secretStore.put(clean, value)
+            JSONObject().put("ok", true).put("name", clean)
+        }.getOrElse {
+            JSONObject().put("ok", false).put("error", "keystore_error")
+        }
+    }
+
+    fun deleteSecret(name: String): Boolean {
+        secretStore.remove(name.trim())
+        return true
+    }
+
+    fun systemInfo(): JSONObject {
+        val linux = LinuxEnv(service)
+        val memInfo = ActivityManager.MemoryInfo()
+        runCatching { service.getSystemService(ActivityManager::class.java).getMemoryInfo(memInfo) }
+        val overview = MemoryReport.Overview(memInfo.totalMem, memInfo.availMem, memInfo.threshold, 0L)
+        val stat = runCatching { StatFs(linux.rootfs.path) }.getOrNull()
+        val appVersion = runCatching {
+            service.packageManager.getPackageInfo(service.packageName, 0).versionName
+        }.getOrNull() ?: "?"
+
+        return JSONObject()
+            .put("linuxReady", linux.isReady)
+            .put("hasStorageAccess", linux.hasStorageAccess)
+            .put("appVersion", appVersion)
+            .put("cleaningCaches", service.cleaningCaches())
+            .put(
+                "memory",
+                JSONObject()
+                    .put("totalBytes", overview.totalBytes)
+                    .put("availBytes", overview.availBytes)
+                    .put("thresholdBytes", overview.thresholdBytes)
+                    .put("agentsBytes", overview.agentsBytes)
+                    .put("otherBytes", overview.otherBytes)
+                    .put("usableBytes", overview.usableBytes),
+            )
+            .put(
+                "disk",
+                stat?.let {
+                    JSONObject()
+                        .put("totalBytes", it.totalBytes)
+                        .put("freeBytes", it.availableBytes)
+                } ?: JSONObject.NULL,
+            )
+            .put("projects", listProjects())
+    }
+
+    @Synchronized
+    fun systemStorage(): JSONObject {
+        val linux = LinuxEnv(service)
+        if (!linux.isReady) return JSONObject().put("ok", false).put("error", "linux_not_ready")
+        // A varredura do rootfs é cara: chamadas seguidas (e simultâneas, pelo @Synchronized) reaproveitam o resultado.
+        storageCache?.let { (at, json) ->
+            if (SystemClock.elapsedRealtime() - at < STORAGE_CACHE_MS) return JSONObject(json.toString())
+        }
+        val b = measure(linux.rootfs) { false }
+            ?: return JSONObject().put("ok", false).put("error", "measure_failed")
+        val topArr = JSONArray()
+        for ((dir, bytes) in b.topDirs) {
+            topArr.put(JSONObject().put("path", dir).put("bytes", bytes))
+        }
+        return JSONObject()
+            .put("ok", true)
+            .put("linuxBytes", b.linuxBytes)
+            .put("projectsBytes", b.projectsBytes)
+            .put("conversationsBytes", b.conversationsBytes)
+            .put("cachesBytes", b.cachesBytes)
+            .put("systemBytes", b.systemBytes)
+            .put("topDirs", topArr)
+            .also { storageCache = SystemClock.elapsedRealtime() to JSONObject(it.toString()) }
+    }
+
+    fun cleanCaches(): JSONObject {
+        val latch = CountDownLatch(1)
+        var freedKb = 0L
+        val started = mainDispatcher.run {
+            service.cleanCaches { kb ->
+                freedKb = kb
+                latch.countDown()
+            }
+        }
+        if (!started) return JSONObject().put("ok", false).put("error", "busy")
+        if (!latch.await(90, TimeUnit.SECONDS)) {
+            return JSONObject().put("ok", false).put("error", "timeout")
+        }
+        storageCache = null
+        return JSONObject().put("ok", true).put("freedKb", freedKb)
+    }
+
+    companion object {
+        private const val STORAGE_CACHE_MS = 30_000L
+    }
+}
