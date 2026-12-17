@@ -832,6 +832,16 @@ class TerminalService : Service() {
             leaveForegroundIfIdle()
             return START_NOT_STICKY
         }
+        if (intent != null && intent.action == ACTION_RETRY_CHAT) {
+            retryChatFromNotice(intent)
+            leaveForegroundIfIdle()
+            return START_NOT_STICKY
+        }
+        if (intent != null && intent.action == ACTION_DISMISS_NOTICE) {
+            intent.getStringExtra(EXTRA_CHAT_KEY)?.let { permissionNotices -= it }
+            leaveForegroundIfIdle()
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_SETUP) {
             retentionCancellation?.set(true)
             // Instalação do Linux em primeiro plano: a notificação mostra o progresso.
@@ -2083,7 +2093,15 @@ class TerminalService : Service() {
             )
             permissionNotices += key
         } else {
-            attentionNotification(requestCode, NOTIFICATION_CHAT, getString(title, name), getString(text), open, tag = key)
+            val actions = when (attention) {
+                ChatAttention.FINISHED -> listOf(viewChangesAction(folder, key.hashCode() * 31 + 3))
+                ChatAttention.FAILED -> listOf(retryChatAction(key, key.hashCode() * 31 + 4))
+                else -> emptyList()
+            }
+            attentionNotification(
+                requestCode, NOTIFICATION_CHAT, getString(title, name), getString(text), open,
+                tag = key, actions = actions,
+            )
             permissionNotices -= key
         }
         // A lista da tela inicial mostra o estado de cada trabalho: redesenha.
@@ -2250,6 +2268,50 @@ class TerminalService : Service() {
         }
     }
 
+    /** Botão "Ver mudanças" no aviso de fim de resposta: abre a tela de mudanças da pasta. */
+    private fun viewChangesAction(folder: String, requestCode: Int): Notification.Action {
+        val intent = Intent(this, ChangesActivity::class.java)
+            .putExtra(ChangesActivity.EXTRA_FOLDER, folder)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val pending = PendingIntent.getActivity(
+            this, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return Notification.Action.Builder(
+            Icon.createWithResource(this, R.drawable.ic_notification),
+            getString(R.string.notify_action_changes),
+            pending,
+        ).build()
+    }
+
+    /** Botão "Tentar de novo" no aviso de falha: reenvia a última mensagem do usuário ou reabre o chat. */
+    private fun retryChatAction(key: String, requestCode: Int): Notification.Action {
+        val intent = Intent(this, TerminalService::class.java)
+            .setAction(ACTION_RETRY_CHAT)
+            .putExtra(EXTRA_CHAT_KEY, key)
+        val pending = PendingIntent.getService(
+            this, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return Notification.Action.Builder(
+            Icon.createWithResource(this, R.drawable.ic_notification),
+            getString(R.string.notify_action_retry),
+            pending,
+        ).build()
+    }
+
+    /** Executa o botão "Tentar de novo" do aviso de falha. */
+    private fun retryChatFromNotice(intent: Intent) {
+        val key = intent.getStringExtra(EXTRA_CHAT_KEY) ?: return
+        notifications().cancel(key, NOTIFICATION_CHAT)
+        val slot = chats[key] ?: return
+        val lastUser = slot.chat.items.toList().lastOrNull { it is ChatItem.User } as? ChatItem.User
+        if (lastUser != null && !slot.chat.busy) {
+            if (!slot.chat.running) {
+                startChat(slot.agentId, slot.folder, resume = slot.chat.sessionId)
+            }
+            chats[key]?.chat?.send(lastUser.text)
+        }
+    }
+
     /** Texto cortado em [max] caracteres (com reticências), para caber no aviso. */
     private fun clip(text: String, max: Int) = if (text.length > max) text.take(max).trimEnd() + "…" else text
 
@@ -2305,6 +2367,15 @@ class TerminalService : Service() {
             .setContentText(text)
             .setContentIntent(pending)
             .setAutoCancel(true)
+        if (tag != null) {
+            val dismiss = Intent(this, TerminalService::class.java)
+                .setAction(ACTION_DISMISS_NOTICE)
+                .putExtra(EXTRA_CHAT_KEY, tag)
+            val deletePending = PendingIntent.getService(
+                this, requestCode * 31 + 7, dismiss, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            builder.setDeleteIntent(deletePending)
+        }
         big?.let { builder.setStyle(Notification.BigTextStyle().bigText(it)) }
         actions.forEach { builder.addAction(it) }
         notifications().notify(tag, id, builder.build())
@@ -2387,6 +2458,8 @@ class TerminalService : Service() {
         const val EXTRA_CLONE_FAILED = "clone_failed"
         /** Permitir ou recusar um pedido pelo aviso (extras: chave do trabalho, id do pedido e se permite). */
         private const val ACTION_ANSWER_PERMISSION = "io.github.jonjonesbr.jangada.ANSWER_PERMISSION"
+        private const val ACTION_RETRY_CHAT = "io.github.jonjonesbr.jangada.RETRY_CHAT"
+        private const val ACTION_DISMISS_NOTICE = "io.github.jonjonesbr.jangada.DISMISS_NOTICE"
         private const val EXTRA_CHAT_KEY = "io.github.jonjonesbr.jangada.CHAT_KEY"
         private const val EXTRA_REQUEST = "io.github.jonjonesbr.jangada.REQUEST"
         private const val EXTRA_ALLOW = "io.github.jonjonesbr.jangada.ALLOW"

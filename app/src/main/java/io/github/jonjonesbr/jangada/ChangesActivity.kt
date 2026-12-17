@@ -450,15 +450,20 @@ class ChangesActivity : JangadaActivity() {
     private fun <T> runReviewTask(title: Int, action: () -> T, onDone: (T) -> Unit) {
         if (warnBusy(remoteBusy || committing)) return
         remoteBusy = true
-        val progress = busyDialog(getString(title))
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val progress = busyDialog(getString(title)) {
+            cancelled.set(true)
+            remoteBusy = false
+            pushDialog = null
+        }
         pushDialog = progress
         thread(name = "changes-review") {
             val result = runCatching(action)
             runOnUiThread {
-                progress.dismiss()
+                runCatching { progress.dismiss() }
                 if (pushDialog === progress) pushDialog = null
                 remoteBusy = false
-                if (isDestroyed || isFinishing) return@runOnUiThread
+                if (cancelled.get() || isDestroyed || isFinishing) return@runOnUiThread
                 result.onSuccess(onDone).onFailure {
                     showText(R.string.review_failed, getString(R.string.review_failed))
                 }
@@ -596,15 +601,24 @@ class ChangesActivity : JangadaActivity() {
         }
     }
 
-    /** Diálogo de progresso sem botões: não some sozinho; quem chama o fecha. */
-    private fun busyDialog(title: CharSequence): AlertDialog = AlertDialog.Builder(this)
-        .setTitle(title)
-        .setView(ProgressBar(this).apply {
-            isIndeterminate = true
-            setPadding(0, dp(16), 0, dp(16))
-        })
-        .setCancelable(false)
-        .show()
+    /** Diálogo de progresso cancelável: permite encerrar operações presas na rede. */
+    private fun busyDialog(title: CharSequence, onCancel: (() -> Unit)? = null): AlertDialog {
+        val builder = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(ProgressBar(this).apply {
+                isIndeterminate = true
+                setPadding(0, dp(16), 0, dp(16))
+            })
+            .setCancelable(onCancel != null)
+        if (onCancel != null) {
+            builder.setNegativeButton(R.string.cancel) { dialog, _ ->
+                dialog.dismiss()
+                onCancel()
+            }
+            builder.setOnCancelListener { onCancel() }
+        }
+        return builder.show()
+    }
 
     /** Abre o terminal com [script] (instalar ou entrar num host), na pasta desta tela. Ao voltar, a tela relê. */
     private fun openTerminal(title: String, script: String) {
@@ -693,16 +707,25 @@ class ChangesActivity : JangadaActivity() {
     private fun push() {
         if (warnBusy(remoteBusy)) return
         remoteBusy = true
-        val progress = busyDialog(getString(R.string.remote_pushing))
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val activeProcess = java.util.concurrent.atomic.AtomicReference<Process?>()
+        val progress = busyDialog(getString(R.string.remote_pushing)) {
+            cancelled.set(true)
+            runCatching { activeProcess.getAndSet(null)?.destroyForcibly() }
+            remoteBusy = false
+            pushDialog = null
+        }
         pushDialog = progress
         thread(name = "changes-push") {
-            val out = runCatching { Git.run(linux, cwd, *Projects.SAFE_NETWORK, "push", "-u", "origin", "HEAD") }
-                .getOrElse { Git.Result(-1, it.message ?: "") }
+            val out = runCatching {
+                Git.runCancellable(linux, cwd, { activeProcess.set(it) }, *Projects.SAFE_NETWORK, "push", "-u", "origin", "HEAD")
+            }.getOrElse { Git.Result(-1, it.message ?: "") }
+            activeProcess.set(null)
             runOnUiThread {
                 runCatching { progress.dismiss() }
                 if (pushDialog === progress) pushDialog = null
                 remoteBusy = false
-                if (isDestroyed || isFinishing) return@runOnUiThread
+                if (cancelled.get() || isDestroyed || isFinishing) return@runOnUiThread
                 if (out.code == 0) {
                     Toast.makeText(this, R.string.remote_pushed, Toast.LENGTH_SHORT).show()
                 } else {
@@ -722,16 +745,25 @@ class ChangesActivity : JangadaActivity() {
     private fun pull() {
         if (warnBusy(remoteBusy)) return
         remoteBusy = true
-        val progress = busyDialog(getString(R.string.remote_pulling))
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val activeProcess = java.util.concurrent.atomic.AtomicReference<Process?>()
+        val progress = busyDialog(getString(R.string.remote_pulling)) {
+            cancelled.set(true)
+            runCatching { activeProcess.getAndSet(null)?.destroyForcibly() }
+            remoteBusy = false
+            pushDialog = null
+        }
         pushDialog = progress
         thread(name = "changes-pull") {
-            val out = runCatching { Git.run(linux, cwd, *Projects.SAFE_NETWORK, "pull", "--ff-only") }
-                .getOrElse { Git.Result(-1, it.message ?: "") }
+            val out = runCatching {
+                Git.runCancellable(linux, cwd, { activeProcess.set(it) }, *Projects.SAFE_NETWORK, "pull", "--ff-only")
+            }.getOrElse { Git.Result(-1, it.message ?: "") }
+            activeProcess.set(null)
             runOnUiThread {
                 runCatching { progress.dismiss() }
                 if (pushDialog === progress) pushDialog = null
                 remoteBusy = false
-                if (isDestroyed || isFinishing) return@runOnUiThread
+                if (cancelled.get() || isDestroyed || isFinishing) return@runOnUiThread
                 if (out.code == 0) {
                     Toast.makeText(this, R.string.remote_pulled, Toast.LENGTH_SHORT).show()
                 } else {

@@ -272,8 +272,11 @@ class LinuxEnv(context: Context) {
     private fun runArgv(inner: List<String>, onStart: ((Process) -> Unit)?, onLine: (String) -> Unit): Int =
         readArgv(inner, onStart) { it.lineSequence().forEach(onLine) }
 
-    internal fun runReader(script: String, readOutput: (BufferedReader) -> Unit): Int =
-        readArgv(scriptCommand(script), null, readOutput)
+    internal fun runReader(
+        script: String,
+        onStart: ((Process) -> Unit)? = null,
+        readOutput: (BufferedReader) -> Unit,
+    ): Int = readArgv(scriptCommand(script), onStart, readOutput)
 
     private fun readArgv(inner: List<String>, onStart: ((Process) -> Unit)?, readOutput: (BufferedReader) -> Unit): Int {
         val builder = ProcessBuilder(*prootArgv(inner))

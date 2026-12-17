@@ -57,6 +57,40 @@ internal class NewJobFlow(private val activity: HomeActivity) {
             .show()
     }
 
+    /** Cria um projeto direto da tela inicial e abre a tela de Projetos ou o agente padrão. */
+    fun createProjectDirect() {
+        activity.askNewProject(activity.linux) { created, gitOutput, hostOutput ->
+            if (hostOutput != null) {
+                Toast.makeText(activity, R.string.host_new_failed, Toast.LENGTH_LONG).show()
+            } else if (gitOutput != null) {
+                Toast.makeText(activity, R.string.project_git_failed, Toast.LENGTH_LONG).show()
+            }
+            AppSettings(activity).chatFolder = created
+            Toast.makeText(activity, created, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Clona um repositório direto da tela inicial (sem precisar passar por "Novo trabalho"). */
+    fun cloneProjectDirect() {
+        val svc = activity.service ?: return
+        activity.askCloneRepo(activity.linux.rootfs) { url, folder ->
+            val currentSvc = activity.service ?: svc
+            val task = currentSvc.runClone("", url, folder)
+            if (task == null) {
+                Toast.makeText(activity, R.string.clone_busy, Toast.LENGTH_LONG).show()
+                return@askCloneRepo
+            }
+            activity.showCloneProgress(currentSvc, task) { done ->
+                if (done.state == TerminalService.CloneTask.State.OK) {
+                    AppSettings(activity).chatFolder = done.folder
+                    Toast.makeText(activity, done.folder, Toast.LENGTH_SHORT).show()
+                } else {
+                    activity.showCloneFailure(done)
+                }
+            }
+        }
+    }
+
     /** Lê as pastas de trabalho numa thread e mostra o painel de escolha. */
     fun chooseJobFolder(recipe: AgentRecipe, fresh: Boolean) {
         // O toque responde já: o painel abre "lendo" e é trocado quando a leitura termina.

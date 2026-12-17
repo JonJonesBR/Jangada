@@ -299,6 +299,35 @@
             android:textStyle="bold"
             android:visibility="gone" />
 
+        <LinearLayout
+            android:id="@+id/home_project_actions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="4dp"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <Button
+                android:id="@+id/home_new_project"
+                style="@style/CardTextButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="48dp"
+                android:text="@string/project_new"
+                android:textColor="@color/accent_text" />
+
+            <Button
+                android:id="@+id/home_clone_project"
+                style="@style/CardTextButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="48dp"
+                android:text="@string/clone_new"
+                android:textColor="@color/accent_text" />
+        </LinearLayout>
+
         <!-- "Trabalhos abertos": os trabalhos prontos, parados ou dormindo, logo abaixo de "Novo trabalho" (ver HomeActivity.renderJobsSection). -->
         <TextView
             android:id="@+id/running_title"

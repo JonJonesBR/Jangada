@@ -59,7 +59,11 @@ object Git {
      *
      * Lê em blocos para preservar CR e LF nos caminhos e limitar a memória mesmo sem quebras de linha.
      */
-    fun run(linux: LinuxEnv, cwd: String, vararg args: String): Result {
+    fun run(linux: LinuxEnv, cwd: String, vararg args: String): Result =
+        runCancellable(linux, cwd, null, *args)
+
+    /** Como [run], mas entrega o [Process] em [onStart] para permitir cancelamento imediato. */
+    fun runCancellable(linux: LinuxEnv, cwd: String, onStart: ((Process) -> Unit)?, vararg args: String): Result {
         val out = StringBuilder()
         var cut = false
         return try {
@@ -68,7 +72,7 @@ object Git {
             val command = "cd ${AgentRecipe.q(cwd)} && GIT_PAGER=cat GIT_TERMINAL_PROMPT=0 LC_ALL=C.UTF-8 " +
                 "${limit}git -c color.ui=false -c core.quotepath=false " +
                 args.joinToString(" ") { AgentRecipe.q(it) }
-            val code = linux.runReader(command) { cut = readOutput(it, out) }
+            val code = linux.runReader(command, onStart) { cut = readOutput(it, out) }
             Result(code, out.toString(), cut)
         } catch (e: Exception) {
             Result(-1, e.message ?: e.javaClass.simpleName)

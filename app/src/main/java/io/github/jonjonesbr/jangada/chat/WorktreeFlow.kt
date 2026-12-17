@@ -25,10 +25,13 @@ internal class WorktreeFlow(private val activity: ChatActivity) {
     var removing = false
         private set
     private var merging = false
+    private val activeProcess = java.util.concurrent.atomic.AtomicReference<Process?>()
+    private val mergeCancelled = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    private fun progress(message: Int? = null) {
+    private fun progress(message: Int? = null, onCancel: (() -> Unit)? = null) {
         val bar = activity.findViewById<View>(R.id.chat_worktree_progress)
         if (message != null) bar.findViewById<TextView>(R.id.chat_worktree_progress_text).setText(message)
+        bar.setOnClickListener(onCancel?.let { cb -> View.OnClickListener { cb() } })
         bar.visibility = if (message == null) View.GONE else View.VISIBLE
     }
 
@@ -186,17 +189,24 @@ internal class WorktreeFlow(private val activity: ChatActivity) {
         val basePath = Workspace.path(job.base)
         if (merging || removing) return
         merging = true
-        progress(R.string.chat_worktree_merging)
+        mergeCancelled.set(false)
+        progress(R.string.chat_worktree_merging) {
+            mergeCancelled.set(true)
+            runCatching { activeProcess.getAndSet(null)?.destroyForcibly() }
+            merging = false
+            progress()
+        }
         fun finishMerge(result: () -> Unit) = activity.onUi {
             merging = false
             progress()
-            result()
+            if (!mergeCancelled.get()) result()
         }
         thread(name = "chat-worktree-merge") {
             val mine = Git.status(linux, path)
             val theirs = Git.status(linux, basePath)
             val failed = listOf(mine, theirs).firstOrNull { it.code != 0 }
             when {
+                mergeCancelled.get() -> finishMerge {}
                 failed != null -> finishMerge { activity.showDetails(R.string.git_failed_title, failed.shown.ifBlank { getString(R.string.git_failed_title) }) }
                 Git.parseStatus(mine.output).isNotEmpty() -> finishMerge { showUncommitted() }
                 Git.parseStatus(theirs.output).isNotEmpty() -> finishMerge { showWorktreeMessage(getString(R.string.chat_worktree_base_dirty, job.base)) }
@@ -204,8 +214,12 @@ internal class WorktreeFlow(private val activity: ChatActivity) {
                 headBranch(basePath) != baseBranch || headBranch(path) != branch ->
                     finishMerge { showWorktreeMessage(getString(R.string.chat_worktree_moved, job.base)) }
                 else -> {
-                    val merged = Git.run(linux, basePath, "merge", "--no-ff", "--no-edit", branch)
-                    if (merged.code != 0) {
+                    val merged = Git.runCancellable(linux, basePath, { activeProcess.set(it) }, "merge", "--no-ff", "--no-edit", branch)
+                    activeProcess.set(null)
+                    if (mergeCancelled.get()) {
+                        Git.run(linux, basePath, "merge", "--abort")
+                        finishMerge {}
+                    } else if (merged.code != 0) {
                         // Sem junção em andamento (falhou antes de começar), o --abort só erra: tudo bem.
                         Git.run(linux, basePath, "merge", "--abort")
                         finishMerge {

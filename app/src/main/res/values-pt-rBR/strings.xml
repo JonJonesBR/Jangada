@@ -1368,4 +1368,6 @@
     <string name="diag_warning">Os logs podem conter chaves, mensagens ou dados pessoais. Revise e edite o relatório antes de copiar.</string>
     <string name="diag_empty">Nenhuma falha ou erro de trabalho disponível.</string>
     <string name="diag_crash">Última falha</string>
+    <string name="notify_action_changes">Ver mudanças</string>
+    <string name="notify_action_retry">Tentar de novo</string>
 </resources>

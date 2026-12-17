@@ -1372,4 +1372,6 @@
     <string name="diag_warning">Logs may contain keys, messages or personal data. Review and edit the report before copying.</string>
     <string name="diag_empty">No crash or job errors available.</string>
     <string name="diag_crash">Last crash</string>
+    <string name="notify_action_changes">View changes</string>
+    <string name="notify_action_retry">Try again</string>
 </resources>
