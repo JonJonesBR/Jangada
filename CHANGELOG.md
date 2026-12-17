@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.52.0
+
+- LAN com HTTPS (TLS) opcional: gera e persiste certificado autoassinado ECDSA P-256 em Kotlin puro, ativa cookie `Secure` e exibe a impressão digital SHA-256 (TOFU) no painel de acesso.
+- Web UI: corrigidos abertura, sono e fechamento de trabalhos/chats e terminais, com recuperação automática em `403 invalid_csrf` via `/api/csrf`, atualização imediata do estado local e avisos de erro.
+- Arquitetura: extração de handlers da bridge LAN (`Git`, `Backup`, `Settings`, `History`), notificações do serviço, renderizador de memória da Home e barra de comandos do chat.
+- Qualidade e CI: análise estática Kotlin com Detekt, ampliação dos testes da Web UI (incluindo fluxo ponta a ponta sobre HTTP real) e atualização de dependências do CI/testes.
+
 ## 1.51.0
 
 - Segurança na LAN: validação estrita do cabeçalho `Host` e proteção CSRF (`X-Jangada-CSRF`) nos `POST` autenticados, isolamento de segredos na instalação/remoção e endurecimento na listagem de pastas.

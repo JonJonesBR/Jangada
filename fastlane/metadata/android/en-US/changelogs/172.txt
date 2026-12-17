@@ -1,0 +1,4 @@
+- Optional HTTPS (TLS) for the LAN panel with self-signed ECDSA P-256 certificate, Secure cookie, and SHA-256 fingerprint (TOFU).
+- Web UI: fixed opening, sleeping, and closing jobs/chats and terminals, with automatic CSRF recovery and visible error feedback.
+- Internal modularization of the LAN bridge, service notifications, Home memory card, and chat command bar.
+- Kotlin static analysis (Detekt) in CI and expanded Web UI automated/E2E tests.

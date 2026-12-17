@@ -1,0 +1,4 @@
+- HTTPS (TLS) opcional no painel LAN com certificado autoassinado (ECDSA P-256), cookie Secure e impressão SHA-256 (TOFU).
+- Web UI: correção ao abrir, dormir e fechar trabalhos/chats e terminais, com recuperação automática de CSRF e avisos de erro.
+- Modularização interna do servidor LAN, notificações do serviço, bloco de memória da Home e barra de comandos do chat.
+- Análise estática Kotlin (Detekt) no CI e ampliação dos testes automatizados da Web UI.
