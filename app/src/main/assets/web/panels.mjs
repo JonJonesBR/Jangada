@@ -324,12 +324,12 @@ export function renderSidebar(ctx) {
       if (sleepBtn) {
         sleepBtn.onclick = async (ev) => {
           ev.stopPropagation();
-          await client.api("/api/chats/sleep", { method: "POST", body: JSON.stringify({ key: c.key }) });
+          await sleepChatJob(ctx, c.key);
         };
       }
       btn.querySelector(".close-chat-btn").onclick = async (ev) => {
         ev.stopPropagation();
-        await client.api("/api/chats/close", { method: "POST", body: JSON.stringify({ key: c.key }) });
+        await closeChatJob(ctx, c.key);
       };
       dom.chatsList.appendChild(btn);
     }
@@ -362,12 +362,128 @@ export function renderSidebar(ctx) {
       };
       btn.querySelector(".close-term-btn").onclick = async (ev) => {
         ev.stopPropagation();
-        await client.api("/api/terminals/close", { method: "POST", body: JSON.stringify({ handle: t.handle }) });
-        if (state.activeTermHandle === t.handle) closeTerminalPanel(ctx);
+        await closeTerminalJob(ctx, t.handle);
       };
       dom.terminalsList.appendChild(btn);
     }
   }
+}
+
+export async function openChatJob(ctx, agentId, folder) {
+  const { dom, state, i18n: { tr }, client } = ctx;
+  if (!agentId) return false;
+  const res = await client.api("/api/chats/open", {
+    method: "POST",
+    body: JSON.stringify({ agentId, folder }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok === false || !data.key) {
+    if (data.error === "max_chats_reached") {
+      alert(tr(
+        "Não há memória para abrir outro agente agora. Feche um trabalho ou ponha outro para dormir.",
+        "Not enough memory to open another agent right now. Close a job or put another one to sleep.",
+      ));
+    } else if (data.error === "linux_not_ready") {
+      alert(tr("O Linux ainda não está pronto.", "Linux is not ready yet."));
+    } else if (data.error === "backup_busy") {
+      alert(tr("Há um backup ou restauração em andamento.", "A backup or restore is currently in progress."));
+    } else {
+      alert(tr(
+        `Não foi possível abrir o trabalho (${data.error || `HTTP ${res.status}`}).`,
+        `Could not open job (${data.error || `HTTP ${res.status}`}).`,
+      ));
+    }
+    return false;
+  }
+  state.selectedKey = data.key;
+  localStorage.setItem("jangada_selected_key", state.selectedKey);
+  if (data.chat) {
+    const chats = Array.isArray(state.snapshot?.chats) ? [...state.snapshot.chats] : [];
+    const idx = chats.findIndex((item) => item.key === data.key);
+    if (idx >= 0) chats[idx] = data.chat; else chats.push(data.chat);
+    state.snapshot = { ...(state.snapshot || { terminals: [] }), chats };
+  }
+  closeTerminalPanel(ctx, true);
+  closeGitPanel(ctx);
+  dom.sidebar?.classList?.remove("open");
+  ctx.renderAll?.();
+  return true;
+}
+
+export async function closeChatJob(ctx, key) {
+  const { state, i18n: { tr }, client } = ctx;
+  const res = await client.api("/api/chats/close", {
+    method: "POST",
+    body: JSON.stringify({ key }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok === false) {
+    alert(tr(
+      `Não foi possível fechar o trabalho (${data.error || `HTTP ${res.status}`}).`,
+      `Could not close job (${data.error || `HTTP ${res.status}`}).`,
+    ));
+    return false;
+  }
+  if (Array.isArray(state.snapshot?.chats)) {
+    const remaining = state.snapshot.chats.filter((item) => item.key !== key);
+    state.snapshot = { ...state.snapshot, chats: remaining };
+    if (state.selectedKey === key) {
+      state.selectedKey = remaining[0]?.key || null;
+      if (state.selectedKey) localStorage.setItem("jangada_selected_key", state.selectedKey);
+      else localStorage.removeItem("jangada_selected_key");
+    }
+  }
+  ctx.renderAll?.();
+  return true;
+}
+
+export async function sleepChatJob(ctx, key) {
+  const { state, i18n: { tr }, client } = ctx;
+  const res = await client.api("/api/chats/sleep", {
+    method: "POST",
+    body: JSON.stringify({ key }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok === false) {
+    alert(tr(
+      `Não foi possível colocar o trabalho para dormir (${data.error || `HTTP ${res.status}`}).`,
+      `Could not put job to sleep (${data.error || `HTTP ${res.status}`}).`,
+    ));
+    return false;
+  }
+  if (Array.isArray(state.snapshot?.chats)) {
+    const chats = state.snapshot.chats.map((item) => (
+      item.key === key ? { ...item, running: false, state: "ASLEEP" } : item
+    ));
+    state.snapshot = { ...state.snapshot, chats };
+  }
+  ctx.renderAll?.();
+  return true;
+}
+
+export async function closeTerminalJob(ctx, handle) {
+  const { state, i18n: { tr }, client } = ctx;
+  const res = await client.api("/api/terminals/close", {
+    method: "POST",
+    body: JSON.stringify({ handle }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok === false) {
+    alert(tr(
+      `Não foi possível encerrar o terminal (${data.error || `HTTP ${res.status}`}).`,
+      `Could not close terminal (${data.error || `HTTP ${res.status}`}).`,
+    ));
+    return false;
+  }
+  if (Array.isArray(state.snapshot?.terminals)) {
+    state.snapshot = {
+      ...state.snapshot,
+      terminals: state.snapshot.terminals.filter((item) => item.handle !== handle),
+    };
+  }
+  if (state.activeTermHandle === handle) closeTerminalPanel(ctx);
+  else ctx.renderAll?.();
+  return true;
 }
 
 export function currentGitFolder(ctx) {

@@ -20,12 +20,35 @@ export function createClient({
     return { ...(headers || {}), "X-Jangada-CSRF": csrfToken };
   }
 
-  async function api(path, opts = {}) {
+  function syncCsrfFromResponse(res) {
+    const hdr = res?.headers?.get?.("X-Jangada-CSRF");
+    if (hdr) csrfToken = hdr;
+  }
+
+  async function refreshCsrfToken() {
+    try {
+      const res = await fetchImpl("/api/csrf", { credentials: "same-origin", cache: "no-store" });
+      if (res.status === 401) {
+        csrfToken = "";
+        onUnauthorized();
+        return "";
+      }
+      syncCsrfFromResponse(res);
+      const data = await res.json().catch(() => ({}));
+      if (data?.csrfToken) csrfToken = data.csrfToken;
+      return csrfToken;
+    } catch {
+      return "";
+    }
+  }
+
+  async function api(path, opts = {}, retriedCsrf = false) {
+    const method = String(opts.method || "GET").toUpperCase();
     const isFormData = typeof FormData !== "undefined" && opts.body instanceof FormData;
     const baseHeaders = isFormData
       ? (opts.headers ? { ...opts.headers } : undefined)
       : { "Content-Type": "application/json", ...(opts.headers || {}) };
-    const headers = withCsrf(opts.method, baseHeaders);
+    const headers = withCsrf(method, baseHeaders);
     const fetchOpts = {
       credentials: "same-origin",
       ...opts,
@@ -36,10 +59,18 @@ export function createClient({
       delete fetchOpts.headers;
     }
     const res = await fetchImpl(path, fetchOpts);
+    syncCsrfFromResponse(res);
     if (res.status === 401) {
       csrfToken = "";
       onUnauthorized();
       throw new Error("unauthorized");
+    }
+    if (res.status === 403 && method === "POST" && !retriedCsrf && path !== "/api/auth" && path !== "/api/logout") {
+      const errData = await (typeof res.clone === "function" ? res.clone() : res).json().catch(() => null);
+      if (errData?.error === "invalid_csrf") {
+        const refreshed = await refreshCsrfToken();
+        if (refreshed) return api(path, opts, true);
+      }
     }
     return res;
   }
@@ -116,7 +147,12 @@ export function createClient({
   }
 
   async function logout() {
-    await fetchImpl("/api/logout", { method: "POST", credentials: "same-origin" });
+    await fetchImpl("/api/logout", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: withCsrf("POST", undefined),
+    });
+    csrfToken = "";
   }
 
   function connectEvents({

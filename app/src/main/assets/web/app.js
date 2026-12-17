@@ -21,6 +21,7 @@ import {
   refreshHistory,
   renderHistoryPanel,
   loadMetadata,
+  openChatJob,
   openGitPanel,
   openTerminalPanel,
   refreshGitStatus,
@@ -409,21 +410,7 @@ dom.menuToggle.addEventListener("click", () => dom.sidebar.classList.toggle("ope
 
 dom.newChatForm.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const agentId = dom.agentSelect.value;
-  const folder = dom.projectSelect.value;
-  if (!agentId) return;
-  const res = await client.api("/api/chats/open", {
-    method: "POST",
-    body: JSON.stringify({ agentId, folder }),
-  });
-  const data = await res.json();
-  if (data.key) {
-    state.selectedKey = data.key;
-    localStorage.setItem("jangada_selected_key", state.selectedKey);
-  }
-  closeTerminalPanel(ctx, true);
-  closeGitPanel(ctx);
-  dom.sidebar.classList.remove("open");
+  await openChatJob(ctx, dom.agentSelect.value, dom.projectSelect.value);
 });
 
 dom.newConvBtn.addEventListener("click", async () => {
