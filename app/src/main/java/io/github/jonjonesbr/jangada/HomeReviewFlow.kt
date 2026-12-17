@@ -1,6 +1,5 @@
 package io.github.jonjonesbr.jangada
 
-import io.github.jonjonesbr.jangada.linux.ReviewReady
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**

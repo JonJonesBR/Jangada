@@ -1,8 +1,8 @@
 package io.github.jonjonesbr.jangada.service
 
 import io.github.jonjonesbr.jangada.HomeReviewFlow
+import io.github.jonjonesbr.jangada.ReviewReady
 import io.github.jonjonesbr.jangada.chat.ChatScreenPresenter
-import io.github.jonjonesbr.jangada.linux.ReviewReady
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

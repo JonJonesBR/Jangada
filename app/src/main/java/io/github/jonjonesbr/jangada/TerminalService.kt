@@ -2340,9 +2340,9 @@ class TerminalService : Service() {
         val lastUser = slot.chat.items.toList().lastOrNull { it is ChatItem.User } as? ChatItem.User
         if (lastUser != null && !slot.chat.busy) {
             if (!slot.chat.running) {
-                startChat(slot.agentId, slot.folder, resume = slot.chat.sessionId)
+                openChat(slot.agentId, folder = slot.folder, resume = slot.chat.sessionId, restart = true)
             }
-            chats[key]?.chat?.send(lastUser.text)
+            chats[key]?.chat?.sendMessage(lastUser.text)
         }
     }
 

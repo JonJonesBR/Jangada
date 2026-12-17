@@ -611,7 +611,7 @@ class ChangesActivity : JangadaActivity() {
             })
             .setCancelable(onCancel != null)
         if (onCancel != null) {
-            builder.setNegativeButton(R.string.cancel) { dialog, _ ->
+            builder.setNegativeButton(android.R.string.cancel) { dialog, _ ->
                 dialog.dismiss()
                 onCancel()
             }

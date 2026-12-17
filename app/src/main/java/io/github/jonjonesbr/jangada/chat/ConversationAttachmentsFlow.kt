@@ -21,7 +21,7 @@ internal class ConversationAttachmentsFlow(
     private var lastSignature: List<String>? = null
 
     fun render(attachments: List<Attachment>) {
-        val signature = attachments.map { "${it.path}|${it.name}|${it.imageBase64 != null}" }
+        val signature = attachments.map { "${it.guestPath}|${it.name}|${it.imageBase64 != null}" }
         (container.parent as? View)?.visibility = if (attachments.isEmpty()) View.GONE else View.VISIBLE
         if (signature == lastSignature && container.childCount == attachments.size) return
         lastSignature = signature
