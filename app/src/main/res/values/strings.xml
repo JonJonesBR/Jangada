@@ -1302,6 +1302,11 @@
     <string name="lan_pin_label">PIN</string>
     <string name="lan_address_label">Address</string>
     <string name="lan_security_note">The connection is not encrypted. Use only on trusted Wi-Fi networks.</string>
+    <string name="lan_security_note_tls">Encrypted with a self-signed certificate. Your browser will ask to confirm it the first time — check the SHA-256 fingerprint above.</string>
+    <string name="lan_tls_enable">Enable HTTPS (TLS)</string>
+    <string name="lan_tls_disable">Disable HTTPS (TLS)</string>
+    <string name="lan_tls_desc">Encrypts browser traffic on Wi-Fi using a self-signed certificate</string>
+    <string name="lan_tls_fingerprint_label">Certificate SHA-256</string>
     <plurals name="lan_blocked_clients">
         <item quantity="one">%1$d address is blocked for wrong PIN attempts.</item>
         <item quantity="other">%1$d addresses are blocked for wrong PIN attempts.</item>

@@ -23,6 +23,7 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.ThreadPoolExecutor
+import javax.net.ssl.SSLContext
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -132,7 +133,10 @@ class LanServer(
     private val maxPending: Int = MAX_PENDING,
     private val maxSseClients: Int = MAX_SSE_CLIENTS,
     private val maxTerminalSseClients: Int = MAX_TERMINAL_SSE_CLIENTS,
+    private val sslContext: SSLContext? = null,
 ) {
+    /** Indica se o servidor está escutando com HTTPS/TLS. */
+    val isTls: Boolean get() = sslContext != null
     /**
      * Cliente de eventos (SSE) com escritor próprio: enviar não bloqueia quem avisa, então um cliente
      * que parou de ler (celular dormindo, Wi-Fi caído) não segura os demais. Snapshot e tela são
@@ -367,11 +371,16 @@ class LanServer(
     }
 
     private fun openSocket(): ServerSocket {
+        val factory = sslContext?.serverSocketFactory
         if (preferredPort > 0) {
-            val bound = runCatching { ServerSocket(preferredPort, 32, bindAddress) }.getOrNull()
+            val bound = runCatching {
+                factory?.createServerSocket(preferredPort, 32, bindAddress)
+                    ?: ServerSocket(preferredPort, 32, bindAddress)
+            }.getOrNull()
             if (bound != null) return bound
         }
-        return ServerSocket(0, 32, bindAddress)
+        return factory?.createServerSocket(0, 32, bindAddress)
+            ?: ServerSocket(0, 32, bindAddress)
     }
 
     private fun closeAllSse() {
@@ -630,7 +639,7 @@ class LanServer(
                 200,
                 "OK",
                 JSONObject().put("ok", true),
-                mapOf("Set-Cookie" to "${LanAuth.COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"),
+                mapOf("Set-Cookie" to clearCookieHeader()),
             )
             return false
         }
@@ -1256,7 +1265,10 @@ class LanServer(
     }
 
     private fun cookieHeader(token: String): String =
-        "${LanAuth.COOKIE_NAME}=$token; Path=/; HttpOnly; SameSite=Strict"
+        "${LanAuth.COOKIE_NAME}=$token; Path=/; HttpOnly; SameSite=Strict" + if (isTls) "; Secure" else ""
+
+    private fun clearCookieHeader(): String =
+        "${LanAuth.COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0" + if (isTls) "; Secure" else ""
 
     companion object {
         const val DEFAULT_PORT = 8765

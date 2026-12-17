@@ -53,6 +53,7 @@ import io.github.jonjonesbr.jangada.chat.PlanLimitsStore
 import io.github.jonjonesbr.jangada.lan.LanAuth
 import io.github.jonjonesbr.jangada.lan.LanNetwork
 import io.github.jonjonesbr.jangada.lan.LanServer
+import io.github.jonjonesbr.jangada.lan.LanTls
 import io.github.jonjonesbr.jangada.lan.TerminalLanBridge
 import android.os.StatFs
 import io.github.jonjonesbr.jangada.linux.CACHE_CLEAN_SCRIPT
@@ -72,6 +73,7 @@ import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import io.github.jonjonesbr.jangada.service.ServiceNotifications
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
@@ -88,6 +90,7 @@ class TerminalService : Service() {
     }
 
     private val binder = LocalBinder()
+    private val serviceNotifications by lazy { ServiceNotifications(this) }
     private val main = Handler(Looper.getMainLooper())
     /** Quanto da resposta de um agente chamado cabe no aviso do chat (o texto completo vai ao chamador). */
     private val cardText = 600
@@ -119,6 +122,8 @@ class TerminalService : Service() {
     private var lanServer: LanServer? = null
     /** Endereço em que o painel escuta (o IPv4 local); null quando o servidor está parado. */
     private var lanIp: String? = null
+    /** Impressão digital SHA-256 do certificado TLS ativo; null em HTTP puro. */
+    private var lanTlsFingerprint: String? = null
     /** O painel estava no ar: se a rede local mudar, ele volta sozinho (ver rebindLanIfAddressChanged). */
     private var lanWanted = false
     /** Endereço já mostrado ao usuário; se o rebind mudar, a tela avisa que há um link novo. */
@@ -140,18 +145,31 @@ class TerminalService : Service() {
         val connectedClients: Int = 0,
         /** Endereços bloqueados agora por errarem o PIN (o painel avisa e não mostra o IP). */
         val blockedClients: Int = 0,
+        /** Indica se o painel está servindo em HTTPS com certificado autoassinado. */
+        val tls: Boolean = false,
+        /** Impressão digital SHA-256 do certificado TLS ativo (para conferência TOFU). */
+        val certFingerprint: String? = null,
     )
 
     val isLanRunning: Boolean get() = lanServer?.isRunning == true
 
     fun lanStatus(): LanStatus {
         val srv = lanServer
+        val tlsEnabled = AppSettings(this).lanTls
         if (srv == null || !srv.isRunning) {
-            return LanStatus(running = false, url = null, pin = null, port = 0, connectedClients = 0)
+            return LanStatus(
+                running = false,
+                url = null,
+                pin = null,
+                port = 0,
+                connectedClients = 0,
+                tls = tlsEnabled,
+            )
         }
         // O painel escuta num endereço só: o link mostra esse, não o que a varredura achar agora.
         val ip = lanIp ?: LanNetwork.findLocalIpv4(this)
-        val url = ip?.let { "http://$it:${srv.port}" }
+        val scheme = if (srv.isTls) "https" else "http"
+        val url = ip?.let { "$scheme://$it:${srv.port}" }
         return LanStatus(
             running = true,
             url = url,
@@ -159,6 +177,8 @@ class TerminalService : Service() {
             port = srv.port,
             connectedClients = srv.connectedClients,
             blockedClients = srv.auth.blockedCount(),
+            tls = srv.isTls,
+            certFingerprint = lanTlsFingerprint,
         )
     }
 
@@ -169,11 +189,19 @@ class TerminalService : Service() {
         val ip = LanNetwork.findLinkIpv4(this) ?: return lanStatus()
         retentionCancellation?.set(true)
         val address = runCatching { InetAddress.getByName(ip) }.getOrNull() ?: return lanStatus()
+        val tlsBundle = if (AppSettings(this).lanTls) {
+            runCatching { LanTls.loadOrCreate(File(filesDir, "lan-tls"), ip) }
+                .onFailure { Log.w(TAG, "não foi possível preparar TLS do servidor LAN", it) }
+                .getOrNull() ?: return lanStatus()
+        } else {
+            null
+        }
         val srv = LanServer(
             bridge = TerminalLanBridge(this),
             auth = lanAuth,
             bindAddress = address,
             onClientsChanged = { main.post { sessionsChanged() } },
+            sslContext = tlsBundle?.sslContext,
         )
         try {
             srv.start()
@@ -183,6 +211,7 @@ class TerminalService : Service() {
         }
         lanServer = srv
         lanIp = ip
+        lanTlsFingerprint = tlsBundle?.fingerprint
         // Só um painel que subiu de verdade volta sozinho quando a rede muda.
         lanWanted = true
         val previousIp = announcedLanIp
@@ -210,8 +239,20 @@ class TerminalService : Service() {
         val srv = lanServer ?: return
         lanServer = null
         lanIp = null
+        lanTlsFingerprint = null
         srv.stop()
         sessionsChanged()
+    }
+
+    /** Liga ou desliga HTTPS (TLS autoassinado) na rede local; se ativo, reinicia o servidor. */
+    fun setLanTls(enabled: Boolean): LanStatus {
+        AppSettings(this).lanTls = enabled
+        if (isLanRunning) {
+            stopLanServerInternal()
+            return startLanServer()
+        }
+        sessionsChanged()
+        return lanStatus()
     }
 
     /** A rede mudou: o servidor escutava no IP antigo e sobe de novo no novo (ou para sem rede local). */
@@ -1975,103 +2016,17 @@ class TerminalService : Service() {
         if (foreground) notifications().notify(NOTIFICATION_SESSIONS, buildNotification())
     }
 
-    private fun buildNotification(): Notification {
-        // O toque volta para a tela em que o usuário estava (ver ReturnActivity): o último chat, senão o mais recente.
-        val slot = lastChat?.let { chats[it] } ?: chats.values.lastOrNull()
-        val open = PendingIntent.getActivity(
-            this, 0,
-            Intent(this, ReturnActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                if (slot != null) {
-                    putExtra(ChatActivity.EXTRA_AGENT_ID, slot.agentId)
-                    putExtra(ChatActivity.EXTRA_FOLDER, slot.folder)
-                }
-            },
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        // A ação só abre a tela inicial com o pedido de fechar tudo: quem encerra é a confirmação
-        // dela (um toque errado no aviso não pode matar agentes e instalações).
-        val exit = PendingIntent.getActivity(
-            this, 1,
-            Intent(this, HomeActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                putExtra(HomeActivity.EXTRA_CLOSE_ALL, true)
-            },
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val count = liveSessions() + chats.size
-        val running = tasks.values.firstOrNull { it.state == AgentTask.State.RUNNING }
-        val cloning = clones.values.firstOrNull { it.state == CloneTask.State.RUNNING }
-        val setup = Setup.state as? Setup.State.Running
-        val text = when {
-            setup != null -> {
-                val progress = setup.progress
-                if (progress != null) getString(R.string.service_setup_progress, (progress * 100).toInt())
-                else getString(R.string.service_setup)
-            }
-            cloning != null -> getString(if (cloning.source != null) R.string.projects_copy_running else R.string.clone_running, cloning.folder)
-            running != null -> getString(
-                when {
-                    running.uninstalling -> R.string.task_uninstalling
-                    running.updating -> R.string.task_updating
-                    else -> R.string.task_installing
-                },
-                running.recipe.name,
-            )
-            cleaningCaches() -> getString(R.string.storage_cleaning)
-            foregroundHolds > 0 && count == 0 -> getString(R.string.service_backup)
-            isLanRunning && count == 0 -> getString(R.string.service_lan_active)
-            isLanRunning -> getString(
-                R.string.service_sessions_with_lan,
-                resources.getQuantityString(R.plurals.service_sessions, count, count),
-            )
-            else -> resources.getQuantityString(R.plurals.service_sessions, count, count)
-        }
-        val builder = Notification.Builder(this, CHANNEL_SESSIONS)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(R.string.service_title))
-            .setContentText(text)
-            .setContentIntent(open)
-            .setOngoing(true)
-            .setShowWhen(false)
-            .addAction(
-                Notification.Action.Builder(
-                    Icon.createWithResource(this, R.drawable.ic_notification),
-                    getString(R.string.service_exit),
-                    exit,
-                ).build(),
-            )
-        when {
-            setup != null -> {
-                val p = setup.progress
-                if (p != null) builder.setProgress(100, (p * 100).toInt().coerceIn(0, 100), false)
-                else builder.setProgress(0, 0, true)
-            }
-            running != null || cloning != null || cleaningCaches() || foregroundHolds > 0 -> {
-                builder.setProgress(0, 0, true)
-            }
-        }
-        return builder.build()
-    }
+    private fun buildNotification(): Notification = serviceNotifications.buildForeground(
+        slot = lastChat?.let { chats[it] } ?: chats.values.lastOrNull(),
+        count = liveSessions() + chats.size,
+        runningTask = tasks.values.firstOrNull { it.state == AgentTask.State.RUNNING },
+        cloning = clones.values.firstOrNull { it.state == CloneTask.State.RUNNING },
+        cleaningCaches = cleaningCaches(),
+        foregroundHolds = foregroundHolds,
+        isLanRunning = isLanRunning,
+    )
 
-    private fun createChannels() {
-        val manager = notifications()
-        manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_SESSIONS, getString(R.string.channel_sessions), NotificationManager.IMPORTANCE_LOW,
-            ).apply { setShowBadge(false) },
-        )
-        manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_LINKS, getString(R.string.channel_links), NotificationManager.IMPORTANCE_HIGH,
-            ),
-        )
-        manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_ATTENTION, getString(R.string.channel_attention), NotificationManager.IMPORTANCE_HIGH,
-            ),
-        )
-    }
+    private fun createChannels() = serviceNotifications.createChannels()
 
     /**
      * Aviso de um trabalho de chat (agente + pasta): o agente precisa de você ou terminou.
@@ -2234,46 +2189,8 @@ class TerminalService : Service() {
      * só se o pedido tem a opção correspondente. Em alto risco o Permitir não aparece aqui:
      * o aviso não consegue pedir o segundo toque que o cartão exige.
      */
-    private fun permissionActions(key: String, pending: ChatItem.Permission, project: String?): List<Notification.Action> {
-        // Pergunta e plano: o aviso só abre o chat (a resposta é nos campos do cartão; o plano se lê antes de aprovar).
-        if (pending.questions.isNotEmpty() || pending.toolName == ChatEngine.PLAN_TOOL) return emptyList()
-        val command = pending.summary.ifBlank { pending.title }
-        // Edição/escrita não traz cwd: o próprio comando é o caminho do arquivo (vale para "fora do projeto").
-        val risk = PermissionRisk.analyze(
-            command,
-            PermissionRisk.workPath(pending.workdir, pending.toolName, command),
-            project,
-        )
-        val actions = mutableListOf<Notification.Action>()
-        val requestId = pending.requestId.toString()
-        if (!risk.high && pending.options.any { it.kind == PermissionOption.Kind.ALLOW_ONCE }) {
-            actions += answerAction(key, requestId, allow = true, requestCode = key.hashCode() * 31 + 1)
-        }
-        if (pending.options.any { it.kind == PermissionOption.Kind.REJECT_ONCE }) {
-            actions += answerAction(key, requestId, allow = false, requestCode = key.hashCode() * 31 + 2)
-        }
-        return actions
-    }
-
-    /** Botão do aviso que responde ao pedido [requestId] do trabalho [key] (ver [answerPermission]). */
-    private fun answerAction(key: String, requestId: String, allow: Boolean, requestCode: Int): Notification.Action {
-        val intent = Intent(this, TerminalService::class.java)
-            .setAction(ACTION_ANSWER_PERMISSION)
-            .putExtra(EXTRA_CHAT_KEY, key)
-            .putExtra(EXTRA_REQUEST, requestId)
-            .putExtra(EXTRA_ALLOW, allow)
-        val pending = PendingIntent.getService(
-            this, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val builder = Notification.Action.Builder(
-            Icon.createWithResource(this, R.drawable.ic_notification),
-            getString(if (allow) R.string.notify_action_allow else R.string.notify_action_deny),
-            pending,
-        )
-        // Permitir pela tela bloqueada exige desbloquear o aparelho antes.
-        if (allow && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) builder.setAuthenticationRequired(true)
-        return builder.build()
-    }
+    private fun permissionActions(key: String, pending: ChatItem.Permission, project: String?): List<Notification.Action> =
+        serviceNotifications.permissionActions(key, pending, project)
 
     /**
      * Responde ao pedido de permissão tocado no aviso. Sem o pedido (já respondido na tela,
@@ -2303,34 +2220,12 @@ class TerminalService : Service() {
     }
 
     /** Botão "Ver mudanças" no aviso de fim de resposta: abre a tela de mudanças da pasta. */
-    private fun viewChangesAction(folder: String, requestCode: Int): Notification.Action {
-        val intent = Intent(this, ChangesActivity::class.java)
-            .putExtra(ChangesActivity.EXTRA_FOLDER, folder)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val pending = PendingIntent.getActivity(
-            this, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        return Notification.Action.Builder(
-            Icon.createWithResource(this, R.drawable.ic_notification),
-            getString(R.string.notify_action_changes),
-            pending,
-        ).build()
-    }
+    private fun viewChangesAction(folder: String, requestCode: Int): Notification.Action =
+        serviceNotifications.viewChangesAction(folder, requestCode)
 
     /** Botão "Tentar de novo" no aviso de falha: reenvia a última mensagem do usuário ou reabre o chat. */
-    private fun retryChatAction(key: String, requestCode: Int): Notification.Action {
-        val intent = Intent(this, TerminalService::class.java)
-            .setAction(ACTION_RETRY_CHAT)
-            .putExtra(EXTRA_CHAT_KEY, key)
-        val pending = PendingIntent.getService(
-            this, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        return Notification.Action.Builder(
-            Icon.createWithResource(this, R.drawable.ic_notification),
-            getString(R.string.notify_action_retry),
-            pending,
-        ).build()
-    }
+    private fun retryChatAction(key: String, requestCode: Int): Notification.Action =
+        serviceNotifications.retryChatAction(key, requestCode)
 
     /** Executa o botão "Tentar de novo" do aviso de falha. */
     private fun retryChatFromNotice(intent: Intent) {
@@ -2391,31 +2286,9 @@ class TerminalService : Service() {
         tag: String? = null,
         big: String? = null,
         actions: List<Notification.Action> = emptyList(),
-    ) {
-        val pending = PendingIntent.getActivity(
-            this, requestCode, target, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val builder = Notification.Builder(this, CHANNEL_ATTENTION)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setContentIntent(pending)
-            .setAutoCancel(true)
-        if (tag != null) {
-            val dismiss = Intent(this, TerminalService::class.java)
-                .setAction(ACTION_DISMISS_NOTICE)
-                .putExtra(EXTRA_CHAT_KEY, tag)
-            val deletePending = PendingIntent.getService(
-                this, requestCode * 31 + 7, dismiss, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            )
-            builder.setDeleteIntent(deletePending)
-        }
-        big?.let { builder.setStyle(Notification.BigTextStyle().bigText(it)) }
-        actions.forEach { builder.addAction(it) }
-        notifications().notify(tag, id, builder.build())
-    }
+    ) = serviceNotifications.notifyAttention(requestCode, id, title, text, target, tag, big, actions)
 
-    private fun notifications() = getSystemService(NotificationManager::class.java)
+    private fun notifications() = serviceNotifications.manager()
 
     /**
      * Repassa os eventos das sessões para a tela, quando ela está aberta.
@@ -2496,15 +2369,15 @@ class TerminalService : Service() {
         @Volatile
         var lanActive: Boolean = false
             internal set
-        private const val ACTION_ANSWER_PERMISSION = "io.github.jonjonesbr.jangada.ANSWER_PERMISSION"
-        private const val ACTION_RETRY_CHAT = "io.github.jonjonesbr.jangada.RETRY_CHAT"
-        private const val ACTION_DISMISS_NOTICE = "io.github.jonjonesbr.jangada.DISMISS_NOTICE"
-        private const val EXTRA_CHAT_KEY = "io.github.jonjonesbr.jangada.CHAT_KEY"
-        private const val EXTRA_REQUEST = "io.github.jonjonesbr.jangada.REQUEST"
-        private const val EXTRA_ALLOW = "io.github.jonjonesbr.jangada.ALLOW"
-        private const val CHANNEL_SESSIONS = "sessions"
-        private const val CHANNEL_LINKS = "links"
-        private const val CHANNEL_ATTENTION = "attention"
+        internal const val ACTION_ANSWER_PERMISSION = "io.github.jonjonesbr.jangada.ANSWER_PERMISSION"
+        internal const val ACTION_RETRY_CHAT = "io.github.jonjonesbr.jangada.RETRY_CHAT"
+        internal const val ACTION_DISMISS_NOTICE = "io.github.jonjonesbr.jangada.DISMISS_NOTICE"
+        internal const val EXTRA_CHAT_KEY = "io.github.jonjonesbr.jangada.CHAT_KEY"
+        internal const val EXTRA_REQUEST = "io.github.jonjonesbr.jangada.REQUEST"
+        internal const val EXTRA_ALLOW = "io.github.jonjonesbr.jangada.ALLOW"
+        internal const val CHANNEL_SESSIONS = "sessions"
+        internal const val CHANNEL_LINKS = "links"
+        internal const val CHANNEL_ATTENTION = "attention"
         private const val NOTIFICATION_SESSIONS = 1
         private const val NOTIFICATION_LINK = 2
         /** Avisos de chat (permissão, login, resposta pronta ou erro): um por trabalho, com a chave como tag. */

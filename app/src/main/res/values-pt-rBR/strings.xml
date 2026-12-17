@@ -1298,6 +1298,11 @@
     <string name="lan_pin_label">PIN</string>
     <string name="lan_address_label">Endereço</string>
     <string name="lan_security_note">A conexão não é criptografada. Use apenas em redes Wi-Fi confiáveis.</string>
+    <string name="lan_security_note_tls">Conexão criptografada com certificado autoassinado. O navegador vai pedir confirmação na primeira vez — confira a impressão SHA-256 acima.</string>
+    <string name="lan_tls_enable">Ativar HTTPS (TLS)</string>
+    <string name="lan_tls_disable">Desativar HTTPS (TLS)</string>
+    <string name="lan_tls_desc">Criptografa o acesso no Wi-Fi com certificado autoassinado</string>
+    <string name="lan_tls_fingerprint_label">SHA-256 do certificado</string>
     <plurals name="lan_blocked_clients">
         <item quantity="one">%1$d endereço bloqueado por tentativas de PIN.</item>
         <item quantity="other">%1$d endereços bloqueados por tentativas de PIN.</item>

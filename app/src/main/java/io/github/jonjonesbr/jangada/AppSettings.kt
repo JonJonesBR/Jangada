@@ -462,6 +462,11 @@ class AppSettings(context: Context) {
         get() = prefs.getInt(KEY_CHAT_STALL, 120).coerceIn(30, 900)
         set(value) = prefs.edit().putInt(KEY_CHAT_STALL, value).apply()
 
+    /** Criptografa o acesso pela rede local com HTTPS (certificado autoassinado). */
+    var lanTls: Boolean
+        get() = prefs.getBoolean(KEY_LAN_TLS, false)
+        set(value) = prefs.edit().putBoolean(KEY_LAN_TLS, value).apply()
+
     companion object {
         /** Escolhas do tamanho do texto do chat (multiplicam o tamanho padrão). */
         val CHAT_TEXT_SCALES = listOf(0.85f, 1f, 1.15f, 1.3f, 1.5f)
@@ -520,6 +525,7 @@ class AppSettings(context: Context) {
         /** Pastas marcadas com "Sempre direto" no painel do novo trabalho (ver directFolder). */
         private const val KEY_DIRECT_FOLDERS = "direct_folders"
         private const val KEY_APP_LANGUAGE = "app_language"
+        private const val KEY_LAN_TLS = "lan_tls"
     }
 }
 

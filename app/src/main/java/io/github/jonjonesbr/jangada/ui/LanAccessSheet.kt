@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.TerminalService
 import io.github.jonjonesbr.jangada.lan.LanNetwork
+import io.github.jonjonesbr.jangada.lan.LanTls
 import java.net.URLEncoder
 
 /**
@@ -120,6 +121,18 @@ object LanAccessSheet {
                         show(activity, service, chatKey, onChanged)
                     },
                 )
+                .row(
+                    Sheet.Row(
+                        title = activity.getString(
+                            if (status.tls) R.string.lan_tls_disable else R.string.lan_tls_enable,
+                        ),
+                        description = activity.getString(R.string.lan_tls_desc),
+                    ) {
+                        service.setLanTls(!status.tls)
+                        onChanged()
+                        show(activity, service, chatKey, onChanged)
+                    },
+                )
                 .show()
             return
         }
@@ -164,6 +177,19 @@ object LanAccessSheet {
                 description = activity.getString(R.string.lan_new_pin_desc),
             ) {
                 service.regenerateLanPin()
+                onChanged()
+                show(activity, service, chatKey, onChanged)
+            },
+        )
+
+        sheet.row(
+            Sheet.Row(
+                title = activity.getString(
+                    if (status.tls) R.string.lan_tls_disable else R.string.lan_tls_enable,
+                ),
+                description = activity.getString(R.string.lan_tls_desc),
+            ) {
+                service.setLanTls(!status.tls)
                 onChanged()
                 show(activity, service, chatKey, onChanged)
             },
@@ -262,9 +288,31 @@ object LanAccessSheet {
             },
         )
 
+        if (status.tls && !status.certFingerprint.isNullOrBlank()) {
+            card.addView(
+                TextView(context).apply {
+                    text = context.getString(R.string.lan_tls_fingerprint_label)
+                    setTextColor(mutedColor)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setPadding(0, dp(10), 0, 0)
+                },
+            )
+            card.addView(
+                TextView(context).apply {
+                    text = LanTls.shortFingerprint(status.certFingerprint)
+                    setTextColor(textColor)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    typeface = Typeface.MONOSPACE
+                    setTextIsSelectable(true)
+                },
+            )
+        }
+
         card.addView(
             TextView(context).apply {
-                text = context.getString(R.string.lan_security_note)
+                text = context.getString(
+                    if (status.tls) R.string.lan_security_note_tls else R.string.lan_security_note,
+                )
                 setTextColor(mutedColor)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setPadding(0, dp(10), 0, 0)
