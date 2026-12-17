@@ -360,6 +360,8 @@ async function bootstrap() {
       return;
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const csrf = res.headers?.get?.("X-Jangada-CSRF");
+    if (csrf) client.setCsrfToken(csrf);
     state.snapshot = await res.json();
     state.lastSnapshotAt = Date.now();
     showApp();

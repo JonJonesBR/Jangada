@@ -281,6 +281,12 @@ class LanServerTest {
         return authConn.getHeaderField("Set-Cookie").substringBefore(';')
     }
 
+    private fun HttpURLConnection.withAuth(srv: LanServer, cookie: String) {
+        withAuth(srv, cookie)
+        val token = srv.auth.extractSessionCookie(cookie)
+        srv.auth.csrfTokenFor(token)?.let { setRequestProperty(LanAuth.CSRF_HEADER_OUT, it) }
+    }
+
     @Test
     fun sseEntregaFimDoTurnoOcorridoDuranteCapturaInicial() {
         val updates = FakeBridge()
@@ -306,7 +312,7 @@ class LanServerTest {
         val base = "http://127.0.0.1:${srv.start()}"
         val cookie = authCookie(srv, base)
         val connection = (URL("$base/api/events").openConnection() as HttpURLConnection).apply {
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             readTimeout = 5_000
         }
         try {
@@ -353,7 +359,7 @@ class LanServerTest {
 
         // 3. /api/state autenticado
         val stateConn = (URL("$base/api/state").openConnection() as HttpURLConnection).apply {
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
         }
         assertEquals(200, stateConn.responseCode)
         val stateJson = JSONObject(stateConn.inputStream.bufferedReader().readText())
@@ -361,7 +367,7 @@ class LanServerTest {
 
         // 4. SSE recebe snapshot inicial e atualização após /api/chats/send
         val sseConn = (URL("$base/api/events").openConnection() as HttpURLConnection).apply {
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             readTimeout = 5_000
         }
         assertEquals(200, sseConn.responseCode)
@@ -381,7 +387,7 @@ class LanServerTest {
         val sendConn = (URL("$base/api/chats/send").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             setRequestProperty("Content-Type", "application/json")
             outputStream.use { it.write("""{"key":"claude-code|demo","text":"olá pc"}""".toByteArray()) }
         }
@@ -403,7 +409,7 @@ class LanServerTest {
         val permConn = (URL("$base/api/chats/permission").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             setRequestProperty("Content-Type", "application/json")
             outputStream.use { it.write("""{"key":"claude-code|demo","requestId":"9","optionId":"allow"}""".toByteArray()) }
         }
@@ -413,7 +419,7 @@ class LanServerTest {
         // 6. Regenerar PIN invalida cookie antigo
         srv.regeneratePin()
         val afterRegen = (URL("$base/api/state").openConnection() as HttpURLConnection).apply {
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
         }
         assertEquals(401, afterRegen.responseCode)
     }
@@ -448,14 +454,14 @@ class LanServerTest {
         val cookie = authConn.getHeaderField("Set-Cookie").substringBefore(';')
 
         val statusConn = (URL("$base/api/git/status?folder=demo").openConnection() as HttpURLConnection).apply {
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
         }
         assertEquals(200, statusConn.responseCode)
         val statusJson = JSONObject(statusConn.inputStream.bufferedReader().readText())
         assertEquals("main", statusJson.getString("branch"))
 
         val diffConn = (URL("$base/api/git/diff?folder=demo&path=README.md").openConnection() as HttpURLConnection).apply {
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
         }
         assertEquals(200, diffConn.responseCode)
         assertTrue(diffConn.inputStream.bufferedReader().readText().contains("+linha nova"))
@@ -463,7 +469,7 @@ class LanServerTest {
         val commitConn = (URL("$base/api/git/commit").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write("""{"folder":"demo","message":"feat: teste"}""".toByteArray()) }
         }
         assertEquals(200, commitConn.responseCode)
@@ -472,7 +478,7 @@ class LanServerTest {
         val pushConn = (URL("$base/api/git/sync").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write("""{"folder":"demo","action":"push"}""".toByteArray()) }
         }
         assertEquals(200, pushConn.responseCode)
@@ -480,7 +486,7 @@ class LanServerTest {
         val badSync = (URL("$base/api/git/sync").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write("""{"folder":"demo","action":"rebase"}""".toByteArray()) }
         }
         assertEquals(400, badSync.responseCode)
@@ -499,13 +505,13 @@ class LanServerTest {
         }
         val cookie = auth.getHeaderField("Set-Cookie").substringBefore(';')
         fun list(): JSONArray = (URL("$base/api/attachments").openConnection() as HttpURLConnection).run {
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             inputStream.bufferedReader().use { JSONObject(it.readText()).getJSONArray("attachments") }
         }
         fun delete(entry: JSONObject): Int = (URL("$base/api/attachments/delete").openConnection() as HttpURLConnection).run {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write(entry.toString().toByteArray()) }
             responseCode
         }
@@ -535,7 +541,7 @@ class LanServerTest {
             try {
                 requestMethod = "POST"
                 doOutput = true
-                setRequestProperty("Cookie", cookie)
+                withAuth(srv, cookie)
                 outputStream.use { it.write("""{"attachments":[$firstJson,$secondJson]}""".toByteArray()) }
                 val responseBody = (if (responseCode == 200) inputStream else errorStream).bufferedReader().use { it.readText() }
                 responseCode to JSONObject(responseBody)
@@ -569,7 +575,7 @@ class LanServerTest {
         fun open(name: String, version: Int = 123, authenticated: Boolean = true, download: Boolean = false) =
             (URL("$base/api/attachments/file?name=$name&bytes=3&modifiedAt=$version&download=${if (download) 1 else 0}")
                 .openConnection() as HttpURLConnection).apply {
-                if (authenticated) setRequestProperty("Cookie", cookie)
+                if (authenticated) withAuth(srv, cookie)
             }
 
         open("nota.txt", authenticated = false).run {
@@ -616,7 +622,7 @@ class LanServerTest {
         val upConn = (URL("$base/api/attachments?name=print.png").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             setRequestProperty("Content-Type", "image/png")
             outputStream.use { it.write(byteArrayOf(1, 2, 3, 4)) }
         }
@@ -629,7 +635,7 @@ class LanServerTest {
         val sendConn = (URL("$base/api/chats/send").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             setRequestProperty("Content-Type", "application/json")
             outputStream.use {
                 it.write(
@@ -659,7 +665,7 @@ class LanServerTest {
         val sleepConn = (URL("$base/api/chats/sleep").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write("""{"key":"claude-code|demo"}""".toByteArray()) }
         }
         assertEquals(200, sleepConn.responseCode)
@@ -667,7 +673,7 @@ class LanServerTest {
         val closeConn = (URL("$base/api/chats/close").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write("""{"key":"claude-code|demo"}""".toByteArray()) }
         }
         assertEquals(200, closeConn.responseCode)
@@ -675,7 +681,7 @@ class LanServerTest {
         val createConn = (URL("$base/api/projects/create").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write("""{"name":"novo-app","gitInit":true}""".toByteArray()) }
         }
         assertEquals(200, createConn.responseCode)
@@ -684,14 +690,14 @@ class LanServerTest {
         val cloneConn = (URL("$base/api/projects/clone").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write("""{"url":"https://github.com/org/repo.git","folder":""}""".toByteArray()) }
         }
         assertEquals(200, cloneConn.responseCode)
         assertTrue(cloneConn.inputStream.bufferedReader().readText().contains("repo"))
 
         val histConn = (URL("$base/api/history?agentId=claude-code&folder=demo&q=teste").openConnection() as HttpURLConnection).apply {
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
         }
         assertEquals(200, histConn.responseCode)
         assertTrue(histConn.inputStream.bufferedReader().readText().contains("...teste..."))
@@ -715,14 +721,14 @@ class LanServerTest {
         val createConn = (URL("$base/api/terminals/create").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write("""{"folder":"demo"}""".toByteArray()) }
         }
         assertEquals(200, createConn.responseCode)
         assertTrue(createConn.inputStream.bufferedReader().readText().contains("term-1"))
 
         val sseConn = (URL("$base/api/terminals/stream?handle=term-1").openConnection() as HttpURLConnection).apply {
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             readTimeout = 5_000
         }
         assertEquals(200, sseConn.responseCode)
@@ -740,7 +746,7 @@ class LanServerTest {
         val inputConn = (URL("$base/api/terminals/input").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write("""{"handle":"term-1","data":"ls\r"}""".toByteArray()) }
         }
         assertEquals(200, inputConn.responseCode)
@@ -759,7 +765,7 @@ class LanServerTest {
         val resizeConn = (URL("$base/api/terminals/resize").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write("""{"handle":"term-1","cols":120,"rows":40}""".toByteArray()) }
         }
         assertEquals(200, resizeConn.responseCode)
@@ -767,7 +773,7 @@ class LanServerTest {
         val closeConn = (URL("$base/api/terminals/close").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write("""{"handle":"term-1"}""".toByteArray()) }
         }
         assertEquals(200, closeConn.responseCode)
@@ -796,14 +802,14 @@ class LanServerTest {
         val optConn = (URL("$base/api/chats/option").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write("""{"key":"claude-code|demo","optionId":"claude_effort","value":"high"}""".toByteArray()) }
         }
         assertEquals(200, optConn.responseCode)
         assertTrue(optConn.inputStream.bufferedReader().readText().contains("high"))
 
         val catConn = (URL("$base/api/agents/catalog").openConnection() as HttpURLConnection).apply {
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
         }
         assertEquals(200, catConn.responseCode)
         assertTrue(catConn.inputStream.bufferedReader().readText().contains("opencode"))
@@ -811,7 +817,7 @@ class LanServerTest {
         val taskConn = (URL("$base/api/agents/task").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write("""{"agentId":"opencode","action":"update"}""".toByteArray()) }
         }
         assertEquals(200, taskConn.responseCode)
@@ -833,7 +839,7 @@ class LanServerTest {
         val cookie = authConn.getHeaderField("Set-Cookie").substringBefore(';')
 
         val getCfg = (URL("$base/api/settings").openConnection() as HttpURLConnection).apply {
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
         }
         assertEquals(200, getCfg.responseCode)
         assertTrue(getCfg.inputStream.bufferedReader().readText().contains("simpleMode"))
@@ -841,7 +847,7 @@ class LanServerTest {
         val postCfg = (URL("$base/api/settings").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write("""{"enterSends":true}""".toByteArray()) }
         }
         assertEquals(200, postCfg.responseCode)
@@ -849,13 +855,13 @@ class LanServerTest {
         val secConn = (URL("$base/api/secrets").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write("""{"name":"OPENAI_API_KEY","value":"sk-123"}""".toByteArray()) }
         }
         assertEquals(200, secConn.responseCode)
 
         val sysConn = (URL("$base/api/system/info").openConnection() as HttpURLConnection).apply {
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
         }
         assertEquals(200, sysConn.responseCode)
         assertTrue(sysConn.inputStream.bufferedReader().readText().contains("linuxReady"))
@@ -863,7 +869,7 @@ class LanServerTest {
         val cleanConn = (URL("$base/api/system/clean-caches").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write("{}".toByteArray()) }
         }
         assertEquals(200, cleanConn.responseCode)
@@ -872,7 +878,7 @@ class LanServerTest {
         val renConn = (URL("$base/api/projects/rename").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write("""{"oldName":"a","newName":"b"}""".toByteArray()) }
         }
         assertEquals(200, renConn.responseCode)
@@ -894,7 +900,7 @@ class LanServerTest {
         val cookie = authConn.getHeaderField("Set-Cookie").substringBefore(';')
 
         val expConn = (URL("$base/api/chats/export?key=claude-code%7Cdemo").openConnection() as HttpURLConnection).apply {
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
         }
         assertEquals(200, expConn.responseCode)
         assertTrue(expConn.inputStream.bufferedReader().readText().contains("# Chat"))
@@ -902,7 +908,7 @@ class LanServerTest {
         val histExp = (URL("$base/api/history/export").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             setRequestProperty("Content-Type", "application/json")
             outputStream.use {
                 it.write("""{"agentId":"claude-code","folder":"demo","id":"c1","title":"Conversa"}""".toByteArray())
@@ -916,7 +922,7 @@ class LanServerTest {
         val missingId = (URL("$base/api/history/export").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write("""{"agentId":"claude-code","folder":"demo"}""".toByteArray()) }
         }
         assertEquals(400, missingId.responseCode)
@@ -924,7 +930,7 @@ class LanServerTest {
         val delHist = (URL("$base/api/history/delete").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write("""{"agentId":"claude-code","folder":"demo","id":"c1"}""".toByteArray()) }
         }
         assertEquals(200, delHist.responseCode)
@@ -932,7 +938,7 @@ class LanServerTest {
         val wtConn = (URL("$base/api/projects/worktree").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write("""{"repo":"demo","name":"feat"}""".toByteArray()) }
         }
         assertEquals(200, wtConn.responseCode)
@@ -941,13 +947,13 @@ class LanServerTest {
         val copyConn = (URL("$base/api/projects/copy").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write("""{"source":"demo","target":"demo2"}""".toByteArray()) }
         }
         assertEquals(200, copyConn.responseCode)
 
         val handoffConn = (URL("$base/api/chats/handoff?key=claude-code%7Cdemo").openConnection() as HttpURLConnection).apply {
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
         }
         assertEquals(200, handoffConn.responseCode)
         assertTrue(handoffConn.inputStream.bufferedReader().readText().contains("Resumo"))
@@ -971,7 +977,7 @@ class LanServerTest {
                 connectTimeout = 5_000
                 readTimeout = 5_000
                 setRequestProperty("Content-Type", "application/json")
-                if (cookie != null) setRequestProperty("Cookie", cookie)
+                if (cookie != null) withAuth(srv, cookie)
                 val bytes = body.toString().toByteArray(Charsets.UTF_8)
                 setFixedLengthStreamingMode(bytes.size)
                 outputStream.use { it.write(bytes) }
@@ -1027,7 +1033,7 @@ class LanServerTest {
         val cookie = authCookie(srv, base)
 
         val conn = (URL("$base/api/backup/export?scope=projects").openConnection() as HttpURLConnection).apply {
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
         }
         assertEquals(409, conn.responseCode)
         assertTrue(conn.errorStream.bufferedReader().readText().contains("backup_busy"))
@@ -1076,7 +1082,7 @@ class LanServerTest {
         assertTrue(bridge.beginBackup())
 
         val conn = (URL("$base/api/backup/export?scope=everything").openConnection() as HttpURLConnection).apply {
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
         }
         assertEquals(409, conn.responseCode)
         assertEquals(0, bridge.exportCalls)
@@ -1098,7 +1104,7 @@ class LanServerTest {
         val conn = (URL("$base/api/backup/restore").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
             outputStream.use { it.write(body) }
         }
         assertEquals(200, conn.responseCode)
@@ -1149,6 +1155,7 @@ class LanServerTest {
                     "POST /api/attachments?name=huge.bin HTTP/1.1\r\n" +
                         "Host: 127.0.0.1:$port\r\n" +
                         "Cookie: $cookie\r\n" +
+                        "${LanAuth.CSRF_HEADER_OUT}: ${srv.auth.csrfTokenFor(srv.auth.extractSessionCookie(cookie)).orEmpty()}\r\n" +
                         "Content-Length: ${LanHttp.UPLOAD_MAX_BODY + 1}\r\n" +
                         "Connection: close\r\n" +
                         "\r\n"
@@ -1204,7 +1211,7 @@ class LanServerTest {
 
         fun openSse(url: String): HttpURLConnection =
             (URL(url).openConnection() as HttpURLConnection).apply {
-                setRequestProperty("Cookie", cookie)
+                withAuth(srv, cookie)
                 readTimeout = 5_000
             }
 
@@ -1242,7 +1249,7 @@ class LanServerTest {
 
         val cookie2 = authCookie(srv, base)
         val sse4 = (URL("$base/api/events").openConnection() as HttpURLConnection).apply {
-            setRequestProperty("Cookie", cookie2)
+            withAuth(srv, cookie2)
             readTimeout = 5_000
         }
         assertEquals(200, sse4.responseCode)
@@ -1274,7 +1281,7 @@ class LanServerTest {
         val holder = thread(isDaemon = true) {
             runCatching {
                 (URL("$base/api/state").openConnection() as HttpURLConnection).apply {
-                    setRequestProperty("Cookie", cookie)
+                    withAuth(srv, cookie)
                     readTimeout = 10_000
                 }.responseCode
             }
@@ -1319,7 +1326,7 @@ class LanServerTest {
         assertTrue(codes.all { it == 200 || it == 503 })
 
         val afterConn = (URL("$base/api/state").openConnection() as HttpURLConnection).apply {
-            setRequestProperty("Cookie", cookie)
+            withAuth(srv, cookie)
         }
         assertEquals(200, afterConn.responseCode)
     }
@@ -1453,6 +1460,39 @@ class LanServerTest {
 
         for ((method, path) in routes) {
             assertEquals("$method $path sem sessão deve responder 401", 401, status(method, path))
+        }
+    }
+
+    @Test
+    fun rejeitaPostSemCsrfEHostDnsRebinding() {
+        val bridge = FakeBridge()
+        val srv = LanServer(bridge, preferredPort = 0, bindAddress = InetAddress.getByName("127.0.0.1"))
+        server = srv
+        val port = srv.start()
+        val base = "http://127.0.0.1:$port"
+        val cookie = authCookie(srv, base)
+
+        val noCsrf = (URL("$base/api/chat/send").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            setRequestProperty("Cookie", cookie)
+            outputStream.use { it.write("""{"key":"k","text":"oi"}""".toByteArray()) }
+        }
+        assertEquals(403, noCsrf.responseCode)
+
+        Socket("127.0.0.1", port).use { s ->
+            s.soTimeout = 5_000
+            s.getOutputStream().write(
+                (
+                    "GET /api/state HTTP/1.1\r\n" +
+                        "Host: evil.example:$port\r\n" +
+                        "Cookie: $cookie\r\n" +
+                        "Connection: close\r\n\r\n"
+                    ).toByteArray(Charsets.ISO_8859_1),
+            )
+            s.getOutputStream().flush()
+            val statusLine = s.getInputStream().bufferedReader().readLine()
+            assertEquals("HTTP/1.1 403 Forbidden", statusLine)
         }
     }
 }

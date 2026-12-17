@@ -1047,7 +1047,11 @@ class HomeActivity : JangadaActivity() {
                 if (task.uninstalling) startUninstall(recipe) else startTask(recipe, task.updating)
             }
             taskTerminal.setOnClickListener {
-                openTerminal(recipe.name, if (task.uninstalling) recipe.uninstallScript() else recipe.installScript(this, task.updating))
+                openTerminal(
+                    recipe.name,
+                    if (task.uninstalling) recipe.uninstallScript() else recipe.installScript(this, task.updating),
+                    secrets = false,
+                )
             }
             taskDetails.setOnClickListener { showLog(recipe, task) }
         }
@@ -1758,12 +1762,19 @@ class HomeActivity : JangadaActivity() {
         startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_SESSION, handle))
     }
 
-    private fun openTerminal(title: String? = null, script: String? = null, agent: String? = null, folder: String = "") {
+    private fun openTerminal(
+        title: String? = null,
+        script: String? = null,
+        agent: String? = null,
+        folder: String = "",
+        secrets: Boolean = true,
+    ) {
         val intent = Intent(this, MainActivity::class.java)
         if (script != null) {
             intent.putExtra(MainActivity.EXTRA_TITLE, title)
             intent.putExtra(MainActivity.EXTRA_SCRIPT, script)
             intent.putExtra(MainActivity.EXTRA_FOLDER, folder)
+            intent.putExtra(MainActivity.EXTRA_SECRETS, secrets)
             if (agent != null) intent.putExtra(MainActivity.EXTRA_AGENT, agent)
         } else {
             intent.putExtra(MainActivity.EXTRA_NEW_SHELL, true)

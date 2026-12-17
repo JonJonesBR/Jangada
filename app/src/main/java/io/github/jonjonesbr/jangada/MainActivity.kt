@@ -351,11 +351,13 @@ class MainActivity : ComponentActivity() {
         val agent = intent.getStringExtra(EXTRA_AGENT)
         val conversation = intent.getStringExtra(EXTRA_CONVERSATION)
         val folder = intent.getStringExtra(EXTRA_FOLDER).orEmpty()
+        val secrets = intent.getBooleanExtra(EXTRA_SECRETS, true)
         intent.removeExtra(EXTRA_AGENT)
         intent.removeExtra(EXTRA_CONVERSATION)
         intent.removeExtra(EXTRA_FOLDER)
+        intent.removeExtra(EXTRA_SECRETS)
         val target = when {
-            script != null -> svc.createSession(title, script, folder).also { created ->
+            script != null -> svc.createSession(title, script, folder, secrets).also { created ->
                 if (agent != null) svc.sessionAgent[created.mHandle] = agent
                 if (conversation != null) svc.sessionConversation[created.mHandle] = conversation
             }
@@ -667,6 +669,8 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_CONVERSATION = "conversation"
         /** Pasta de trabalho da sessão nova (nome dentro de ~/projetos; "" = a raiz). */
         const val EXTRA_FOLDER = "folder"
+        /** Se false, o script roda sem exportar as chaves de API do SecretStore (instaladores). */
+        const val EXTRA_SECRETS = "secrets"
         const val EXTRA_LOGIN = "io.github.jonjonesbr.jangada.LOGIN"
     }
 }

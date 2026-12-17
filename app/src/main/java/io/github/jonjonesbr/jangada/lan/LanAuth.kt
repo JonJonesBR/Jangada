@@ -13,7 +13,7 @@ class LanAuth(
     private val nowMs: () -> Long = { System.currentTimeMillis() },
 ) {
     sealed class AuthResult {
-        class Ok(val token: String) : AuthResult()
+        class Ok(val token: String, val csrfToken: String = "") : AuthResult()
         object Invalid : AuthResult()
         class Locked(val retryAfterSec: Int) : AuthResult()
     }
@@ -21,8 +21,8 @@ class LanAuth(
     private val random = SecureRandom()
     private val lock = Any()
 
-    /** Sessão do painel: quando entrou e quando foi usada pela última vez (as duas em [nowMs]). */
-    private class Session(val createdMs: Long, var lastUsedMs: Long)
+    /** Sessão do painel: quando entrou, último uso (em [nowMs]) e token CSRF por sessão. */
+    private class Session(val createdMs: Long, var lastUsedMs: Long, val csrfToken: String)
 
     /** Tentativas de um endereço: falhas seguidas e quantos bloqueios já levou (o próximo dura o dobro). */
     private class AddressAttempts {
@@ -73,14 +73,15 @@ class LanAuth(
             if (constantTimeEquals(candidate?.trim().orEmpty(), pin)) {
                 attempts.remove(key)
                 val token = generateToken()
+                val csrfToken = generateToken()
                 forgetExpired(now)
                 // Teto de sessões: a usada há mais tempo sai para a nova entrar.
                 while (sessions.size >= MAX_SESSIONS) {
                     val oldest = sessions.entries.minByOrNull { it.value.lastUsedMs }?.key ?: break
                     sessions.remove(oldest)
                 }
-                sessions[token] = Session(now, now)
-                return@synchronized AuthResult.Ok(token)
+                sessions[token] = Session(now, now, csrfToken)
+                return@synchronized AuthResult.Ok(token, csrfToken)
             }
             record.failures++
             if (record.failures >= MAX_FAILURES) {
@@ -124,6 +125,27 @@ class LanAuth(
     fun removeSession(token: String?) {
         if (token.isNullOrBlank()) return
         synchronized(lock) { sessions.remove(token) }
+    }
+
+    /** Token CSRF da sessão ativa [token], ou null se a sessão não existir/expirou. */
+    fun csrfTokenFor(token: String?): String? = synchronized(lock) {
+        if (token.isNullOrBlank()) return null
+        val now = nowMs()
+        val found = sessions.keys.firstOrNull { constantTimeEquals(token, it) } ?: return null
+        val session = sessions[found] ?: return null
+        if (expired(session, now)) {
+            sessions.remove(found)
+            return null
+        }
+        session.csrfToken
+    }
+
+    /** Confere em tempo constante o token CSRF enviado no cabeçalho para a sessão [sessionToken]. */
+    fun isValidCsrf(sessionToken: String?, csrfHeader: String?): Boolean {
+        val expected = csrfTokenFor(sessionToken) ?: return false
+        val actual = csrfHeader?.trim().orEmpty()
+        if (actual.isEmpty()) return false
+        return constantTimeEquals(actual, expected)
     }
 
     /** Esquece as sessões vencidas por ociosidade ou pelo teto absoluto. */
@@ -175,16 +197,75 @@ class LanAuth(
     }
 
     /**
-     * Proteção contra CSRF: se o navegador enviar header `Origin`, o host(+porta) precisa
-     * corresponder ao header `Host` da requisição.
+     * Proteção contra DNS rebinding: aceita apenas IP literal (ou localhost/loopback) e, quando o
+     * servidor informa [expectedHost]/[expectedPort], exige correspondência com o endereço vinculado.
      */
-    fun isOriginAllowed(origin: String?, host: String?): Boolean {
+    fun isHostAllowed(host: String?, expectedHost: String? = null, expectedPort: Int? = null): Boolean {
+        if (host.isNullOrBlank()) return false
+        val parsed = parseAuthority(host.trim()) ?: return false
+        val (hostname, port) = parsed
+        if (!isLocalOrIpHost(hostname)) return false
+        if (expectedPort != null && port != null && port != expectedPort) return false
+        if (expectedHost != null) {
+            val expected = expectedHost.trim().lowercase()
+            val normalized = hostname.lowercase()
+            if (normalized != expected && !isLoopbackHost(normalized)) return false
+        }
+        return true
+    }
+
+    /**
+     * Proteção contra CSRF e DNS rebinding: o `Host` precisa ser aceito por [isHostAllowed] e, se o
+     * navegador enviar `Origin`, o esquema precisa ser http/https e o host(+porta) precisa bater com
+     * o `Host` permitido.
+     */
+    fun isOriginAllowed(
+        origin: String?,
+        host: String?,
+        expectedHost: String? = null,
+        expectedPort: Int? = null,
+    ): Boolean {
+        if (!host.isNullOrBlank() && !isHostAllowed(host, expectedHost, expectedPort)) return false
         if (origin.isNullOrBlank()) return true
         if (host.isNullOrBlank()) return false
         val uri = runCatching { URI(origin.trim()) }.getOrNull() ?: return false
+        val scheme = uri.scheme?.lowercase() ?: return false
+        if (scheme != "http" && scheme != "https") return false
         val originHost = uri.host ?: return false
         val originAuthority = if (uri.port > 0) "$originHost:${uri.port}" else originHost
-        return originAuthority.equals(host.trim(), ignoreCase = true)
+        return originAuthority.equals(host.trim(), ignoreCase = true) &&
+            isHostAllowed(originAuthority, expectedHost, expectedPort)
+    }
+
+    private fun parseAuthority(raw: String): Pair<String, Int?>? {
+        if (raw.isEmpty() || raw.any { it.isWhitespace() || it == '/' || it == '@' }) return null
+        if (raw.startsWith("[")) {
+            val close = raw.indexOf(']')
+            if (close <= 1) return null
+            val host = raw.substring(1, close)
+            val rest = raw.substring(close + 1)
+            val port = if (rest.isEmpty()) null else if (rest.startsWith(":")) rest.substring(1).toIntOrNull() ?: return null else return null
+            return host to port
+        }
+        val colon = raw.indexOf(':')
+        if (colon < 0) return raw to null
+        if (raw.indexOf(':', colon + 1) >= 0) return null
+        val host = raw.substring(0, colon)
+        val port = raw.substring(colon + 1).toIntOrNull() ?: return null
+        if (host.isEmpty() || port !in 1..65535) return null
+        return host to port
+    }
+
+    private fun isLoopbackHost(host: String): Boolean =
+        host == "localhost" || host == "127.0.0.1" || host == "::1"
+
+    private fun isLocalOrIpHost(host: String): Boolean {
+        val h = host.lowercase()
+        if (isLoopbackHost(h)) return true
+        if (IPV4.matches(h)) {
+            return h.split('.').all { it.toIntOrNull()?.let { n -> n in 0..255 } == true }
+        }
+        return IPV6.matches(h)
     }
 
     private fun generatePin(): String {
@@ -207,6 +288,10 @@ class LanAuth(
 
     companion object {
         const val COOKIE_NAME = "jangada_sid"
+        const val CSRF_HEADER = "x-jangada-csrf"
+        const val CSRF_HEADER_OUT = "X-Jangada-CSRF"
+        private val IPV4 = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
+        private val IPV6 = Regex("""^[0-9a-f:]+$""")
         const val MAX_FAILURES = 5
         const val LOCKOUT_MS = 30_000L
 

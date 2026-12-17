@@ -188,9 +188,10 @@ class LinuxEnv(context: Context) {
     /**
      * Roda [script] num bash interativo (lê ~/.bashrc, onde instaladores
      * costumam pôr o PATH) e, ao terminar, continua com um shell normal.
+     * [secrets] deve ser false para scripts de instalação/desinstalação de terceiros.
      */
-    fun sessionScriptCommand(script: String): List<String> =
-        guestEnv(secrets = true) + listOf("/bin/bash", "--login", "-i", "-c", script + "\nexec /bin/bash --login")
+    fun sessionScriptCommand(script: String, secrets: Boolean = true): List<String> =
+        guestEnv(secrets = secrets) + listOf("/bin/bash", "--login", "-i", "-c", script + "\nexec /bin/bash --login")
 
     /**
      * Igual ao anterior, mas sem terminal: para consultas rápidas do app.

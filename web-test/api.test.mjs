@@ -58,6 +58,10 @@ test("api() envia credentials same-origin, trata 401 e apiJson lê erro JSON", a
   assert.equal(calls[0].opts.credentials, "same-origin");
   assert.equal(calls[0].opts.headers["Content-Type"], "application/json");
 
+  client.setCsrfToken("tok-csrf");
+  await client.api("/api/ping", { method: "POST", body: "{}" });
+  assert.equal(calls[1].opts.headers["X-Jangada-CSRF"], "tok-csrf");
+
   await assert.rejects(() => client.api("/api/unauth"), /unauthorized/);
   assert.equal(unauthorizedCount, 1);
 

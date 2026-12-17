@@ -140,6 +140,25 @@ class LanAuthTest {
         assertTrue(auth.isOriginAllowed(null, "192.168.1.10:8765"))
         assertTrue(auth.isOriginAllowed("http://192.168.1.10:8765", "192.168.1.10:8765"))
         assertFalse(auth.isOriginAllowed("http://evil.example", "192.168.1.10:8765"))
+        assertFalse(auth.isOriginAllowed("http://evil.example:8765", "evil.example:8765"))
+        assertFalse(auth.isHostAllowed("evil.example:8765", "192.168.1.10", 8765))
+        assertTrue(auth.isHostAllowed("192.168.1.10:8765", "192.168.1.10", 8765))
+        assertTrue(auth.isHostAllowed("127.0.0.1:8765", "192.168.1.10", 8765))
+        assertFalse(auth.isHostAllowed("192.168.1.99:8765", "192.168.1.10", 8765))
         assertNotEquals("", auth.currentPin())
+    }
+
+    @Test
+    fun csrfTokenLigadoASessaoEValidadoEmTempoConstante() {
+        val auth = LanAuth()
+        val ok = auth.authenticate(auth.currentPin()) as LanAuth.AuthResult.Ok
+        assertTrue(ok.csrfToken.isNotBlank())
+        assertEquals(ok.csrfToken, auth.csrfTokenFor(ok.token))
+        assertTrue(auth.isValidCsrf(ok.token, ok.csrfToken))
+        assertFalse(auth.isValidCsrf(ok.token, "errado"))
+        assertFalse(auth.isValidCsrf(ok.token, null))
+        auth.removeSession(ok.token)
+        assertNull(auth.csrfTokenFor(ok.token))
+        assertFalse(auth.isValidCsrf(ok.token, ok.csrfToken))
     }
 }

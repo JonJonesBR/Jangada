@@ -933,7 +933,12 @@ class TerminalService : Service() {
      * Com [script], roda o script primeiro (ex.: abrir um agente) e depois
      * deixa um shell aberto na mesma sessão.
      */
-    fun createSession(title: String = DEFAULT_TITLE, script: String? = null, folder: String = ""): TerminalSession {
+    fun createSession(
+        title: String = DEFAULT_TITLE,
+        script: String? = null,
+        folder: String = "",
+        secrets: Boolean = true,
+    ): TerminalSession {
         retentionCancellation?.set(true)
         val linux = LinuxEnv(this)
         val session = if (linux.isReady) {
@@ -976,7 +981,7 @@ class TerminalService : Service() {
                 pending?.let { waitForFile(it.name) }.orEmpty()
             val inner = when {
                 // Depois da espera, relê o PATH do Debian (o login já o leu antes do sinal).
-                script != null -> linux.sessionScriptCommand(waits + LinuxEnv.PROFILE_RELOAD + script)
+                script != null -> linux.sessionScriptCommand(waits + LinuxEnv.PROFILE_RELOAD + script, secrets = secrets)
                 waits.isEmpty() -> linux.loginCommand()
                 // Login sem script, mas com a integração ainda pendente: espera e depois abre o shell de login.
                 else -> linux.sessionScriptCommand(waits)

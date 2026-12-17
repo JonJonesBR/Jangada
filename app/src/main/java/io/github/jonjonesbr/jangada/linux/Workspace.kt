@@ -22,6 +22,7 @@ object Workspace {
     const val ATTACHMENTS = ROOT + "/" + Attachments.DIR
 
     private const val MAX_NAME = 64
+    private const val MAX_LISTABLE_NAME = 128
     private const val MAX_READ = 4096
     private const val MAX_BRANCH = 100
     private const val GITDIR = "gitdir:"
@@ -74,9 +75,16 @@ object Workspace {
     fun isValidBranchPart(name: String): Boolean =
         !name.contains("..") && !name.contains("@{") && !name.endsWith(".lock") && !name.endsWith(".")
 
-    /** Nome de subpasta que existe e pode aparecer na lista: sem barra, não oculta e não é "anexos". */
+    /**
+     * Nome de subpasta que existe e pode aparecer na lista: não vazio/em branco, tamanho limitado,
+     * não oculta, não é "anexos", sem separadores de caminho nem caracteres de controle.
+     */
     internal fun isListable(name: String): Boolean =
-        name.isNotEmpty() && !name.startsWith(".") && name != Attachments.DIR && '/' !in name && '\u0000' !in name
+        name.length in 1..MAX_LISTABLE_NAME &&
+            name.isNotBlank() &&
+            !name.startsWith(".") &&
+            name != Attachments.DIR &&
+            name.none { it == '/' || it == '\\' || it.code < 0x20 || it.code == 0x7F }
 
     /**
      * [folder] se ele ainda é uma pasta de verdade dentro da raiz (nem link, nem apagada); senão, a raiz ("").

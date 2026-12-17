@@ -512,7 +512,15 @@ class LanServer(
                 return
             } ?: return
 
-            if (req.method == "POST" && !auth.isOriginAllowed(req.headers["origin"], req.headers["host"])) {
+            val expectedHost = bindAddress?.hostAddress
+            val expectedPort = port.takeIf { it > 0 }
+            val hostHeader = req.headers["host"]
+            if (hostHeader != null && !auth.isHostAllowed(hostHeader, expectedHost, expectedPort)) {
+                LanHttp.writeJson(out, 403, "Forbidden", JSONObject().put("error", "invalid_host"))
+                return
+            }
+
+            if (req.method == "POST" && !auth.isOriginAllowed(req.headers["origin"], hostHeader, expectedHost, expectedPort)) {
                 LanHttp.writeJson(out, 403, "Forbidden", JSONObject().put("error", "invalid_origin"))
                 return
             }
@@ -591,8 +599,11 @@ class LanServer(
                         out,
                         200,
                         "OK",
-                        JSONObject().put("ok", true),
-                        mapOf("Set-Cookie" to cookieHeader(res.token)),
+                        JSONObject().put("ok", true).put("csrfToken", res.csrfToken),
+                        mapOf(
+                            "Set-Cookie" to cookieHeader(res.token),
+                            LanAuth.CSRF_HEADER_OUT to res.csrfToken,
+                        ),
                     )
                 }
                 is LanAuth.AuthResult.Locked -> {
@@ -624,6 +635,11 @@ class LanServer(
 
         if (!authed) {
             LanHttp.writeJson(out, 401, "Unauthorized", JSONObject().put("error", "unauthorized"))
+            return false
+        }
+
+        if (req.method == "POST" && !auth.isValidCsrf(token, req.headers[LanAuth.CSRF_HEADER])) {
+            LanHttp.writeJson(out, 403, "Forbidden", JSONObject().put("error", "invalid_csrf"))
             return false
         }
 
@@ -724,7 +740,19 @@ class LanServer(
 
         when {
             req.method == "GET" && req.path == "/api/state" -> {
-                LanHttp.writeJson(out, 200, "OK", bridge.snapshot())
+                val csrf = auth.csrfTokenFor(token)
+                val extra = if (csrf != null) mapOf(LanAuth.CSRF_HEADER_OUT to csrf) else emptyMap()
+                LanHttp.writeJson(out, 200, "OK", bridge.snapshot(), extra)
+            }
+            req.method == "GET" && req.path == "/api/csrf" -> {
+                val csrf = auth.csrfTokenFor(token).orEmpty()
+                LanHttp.writeJson(
+                    out,
+                    200,
+                    "OK",
+                    JSONObject().put("ok", true).put("csrfToken", csrf),
+                    mapOf(LanAuth.CSRF_HEADER_OUT to csrf),
+                )
             }
             req.method == "GET" && req.path == "/api/projects" -> {
                 LanHttp.writeJson(out, 200, "OK", JSONObject().put("projects", bridge.listProjects()))

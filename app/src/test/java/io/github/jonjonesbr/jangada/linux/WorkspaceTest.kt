@@ -44,6 +44,20 @@ class WorkspaceTest {
     }
 
     @Test
+    fun isListableRejeitaControleBarrasEBancos() {
+        assertTrue(Workspace.isListable("meu projeto"))
+        assertFalse(Workspace.isListable(""))
+        assertFalse(Workspace.isListable("   "))
+        assertFalse(Workspace.isListable(".oculta"))
+        assertFalse(Workspace.isListable("anexos"))
+        assertFalse(Workspace.isListable("a/b"))
+        assertFalse(Workspace.isListable("a\\b"))
+        assertFalse(Workspace.isListable("a\nb"))
+        assertFalse(Workspace.isListable("a\u0000b"))
+        assertFalse(Workspace.isListable("a".repeat(129)))
+    }
+
+    @Test
     fun nomeDeTrabalhoQueOGitRecusaNaoEValido() {
         // O nome vira o branch jangada/<nome>: "..", ".lock" e ponto no fim o git recusa.
         assertNull(Workspace.worktreeFolder("jangada", "a..b"))

@@ -9,11 +9,23 @@ export function createClient({
   onTermChunk = () => {},
   onTermClosed = () => {},
 } = {}) {
+  let csrfToken = "";
+
+  function setCsrfToken(token) {
+    csrfToken = typeof token === "string" ? token : "";
+  }
+
+  function withCsrf(method, headers) {
+    if (!csrfToken || String(method || "GET").toUpperCase() !== "POST") return headers;
+    return { ...(headers || {}), "X-Jangada-CSRF": csrfToken };
+  }
+
   async function api(path, opts = {}) {
     const isFormData = typeof FormData !== "undefined" && opts.body instanceof FormData;
-    const headers = isFormData
+    const baseHeaders = isFormData
       ? (opts.headers ? { ...opts.headers } : undefined)
       : { "Content-Type": "application/json", ...(opts.headers || {}) };
+    const headers = withCsrf(opts.method, baseHeaders);
     const fetchOpts = {
       credentials: "same-origin",
       ...opts,
@@ -25,6 +37,7 @@ export function createClient({
     }
     const res = await fetchImpl(path, fetchOpts);
     if (res.status === 401) {
+      csrfToken = "";
       onUnauthorized();
       throw new Error("unauthorized");
     }
@@ -66,7 +79,7 @@ export function createClient({
       res = await fetchImpl(`/api/attachments?${qs.toString()}`, {
         method: "POST",
         credentials: "same-origin",
-        headers: { "Content-Type": file.type || "application/octet-stream" },
+        headers: withCsrf("POST", { "Content-Type": file.type || "application/octet-stream" }),
         body: file,
       });
     } catch {
@@ -91,6 +104,8 @@ export function createClient({
       body: JSON.stringify({ pin }),
     });
     if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (data?.csrfToken) csrfToken = data.csrfToken;
       return { ok: true, status: res.status };
     }
     const data = await res.json().catch(() => ({}));
@@ -212,6 +227,7 @@ export function createClient({
     uploadAttachment,
     authenticate,
     logout,
+    setCsrfToken,
     connectEvents,
     connectTerminalStream,
   };
