@@ -1,0 +1,64 @@
+# Regras do Detekt para o módulo :app (sem dependências de runtime no APK).
+# Foco: conter crescimento de classes/funções e pegar bugs estáticos reais.
+build:
+  maxIssues: 0
+  excludeCorrectable: false
+
+config:
+  validation: true
+  warningsAsErrors: false
+
+processors:
+  active: true
+
+complexity:
+  active: true
+  LargeClass:
+    active: true
+    threshold: 2500
+    excludes: ['**/test/**', '**/androidTest/**']
+  NestedBlockDepth:
+    active: true
+    threshold: 8
+    excludes: ['**/test/**', '**/androidTest/**']
+
+empty-blocks:
+  active: true
+  EmptyFinallyBlock:
+    active: true
+  EmptyInitBlock:
+    active: true
+  EmptySecondaryConstructor:
+    active: true
+  EmptyWhenBlock:
+    active: true
+
+potential-bugs:
+  active: true
+  DuplicateCaseInWhenExpression:
+    active: true
+  EqualsAlwaysReturnsTrueOrFalse:
+    active: true
+  EqualsWithHashCodeExist:
+    active: true
+  InvalidRange:
+    active: true
+  IteratorHasNextCallsNextMethod:
+    active: true
+  IteratorNotThrowingNoSuchElementException:
+    active: true
+  UnconditionalJumpStatementInLoop:
+    active: true
+  UnreachableCode:
+    active: true
+  UselessPostfixExpression:
+    active: true
+  WrongEqualsTypeParameter:
+    active: true
+
+performance:
+  active: true
+  ArrayPrimitive:
+    active: true
+  ForEachOnRange:
+    active: true

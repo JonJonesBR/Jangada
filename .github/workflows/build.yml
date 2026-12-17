@@ -89,6 +89,10 @@ jobs:
       - name: Lint
         run: ./gradlew --no-daemon :app:lintDebug :app:lintRelease
 
+      # Análise estática Kotlin (Detekt): sem impacto no APK final.
+      - name: Análise estática (Detekt)
+        run: ./gradlew --no-daemon :app:detekt
+
       - name: Guardar relatório de lint
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -97,6 +101,7 @@ jobs:
           path: |
             app/build/reports/lint-results-debug.html
             app/build/reports/lint-results-release.html
+            app/build/reports/detekt/detekt.html
           retention-days: 14
 
       # A chave fica nos "secrets" do repositório, nunca no código.
