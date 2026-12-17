@@ -98,8 +98,9 @@ class MainActivity : ComponentActivity() {
         // Atualiza o proot que veio com esta versão do app (só depois de instalar ou atualizar).
         // A cópia fica fora da thread principal; a sessão abre quando ela termina (ver handleIntent).
         if (linux.isReady) {
-            thread(name = "jangada-bootstrap") {
+            AppExecutors.io.execute {
                 runCatching { linux.installBootstrapIfChanged() }
+                    .onFailure { Log.w("MainActivity", "Falha ao atualizar bootstrap", it) }
                 runOnUiThread {
                     bootstrapDone = true
                     val pending = bootstrapService
@@ -374,12 +375,23 @@ class MainActivity : ComponentActivity() {
      * Abas das sessões abertas. No Modo Pro aparecem sempre; no Simples,
      * só quando há mais de uma. Toque troca; segurar ou o ✕ fecha; ＋ abre outra.
      */
+    private var lastTabsSignature: String? = null
+
     private fun renderTabs() {
         val svc = service ?: return
         val scroll = findViewById<View>(R.id.terminal_tabs_scroll)
         val tabs = findViewById<LinearLayout>(R.id.terminal_tabs)
         val sessions = svc.sessions.toList()
         scroll.visibility = if (!appSettings.simpleMode || sessions.size > 1) View.VISIBLE else View.GONE
+        val signature = buildString {
+            append(appSettings.simpleMode).append('|')
+            append(session?.mHandle.orEmpty()).append('|')
+            for (item in sessions) {
+                append(item.mHandle).append('=').append(item.mSessionName.orEmpty()).append(';')
+            }
+        }
+        if (signature == lastTabsSignature && tabs.childCount > 0) return
+        lastTabsSignature = signature
         tabs.removeAllViews()
         for (item in sessions) {
             val selected = item == session

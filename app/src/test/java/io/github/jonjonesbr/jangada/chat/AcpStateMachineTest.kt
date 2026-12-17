@@ -1053,4 +1053,26 @@ class AcpStateMachineTest {
         assertEquals("Falling back from WebSockets to HTTPS transport.", info.text)
         assertFalse(info.isError)
     }
+
+    @Test
+    fun podaMapaDeFerramentasEmSessaoLonga() {
+        val sm = AcpStateMachine(cwd = "/p", appVersion = "1.0", agentId = AcpStateMachine.AGY_ID)
+        handshakeReady(sm, loadSession = false, sessionResult = JSONObject().put("sessionId", "s-prune"))
+        for (i in 1..(AcpStateMachine.MAX_TRACKED_TOOLS + 50)) {
+            sm.handle(
+                sessionUpdate(
+                    JSONObject()
+                        .put("sessionUpdate", "tool_call")
+                        .put("toolCallId", "t-$i")
+                        .put("name", "read_file")
+                        .put("title", "Read $i")
+                        .put("status", "completed"),
+                ),
+            )
+        }
+        assertTrue(
+            "mapa de ferramentas deve ficar limitado a ${AcpStateMachine.MAX_TRACKED_TOOLS}, mas tinha ${sm.trackedToolCount()}",
+            sm.trackedToolCount() <= AcpStateMachine.MAX_TRACKED_TOOLS,
+        )
+    }
 }

@@ -140,9 +140,9 @@ class AppSettings(context: Context) {
         prefs.unregisterOnSharedPreferenceChangeListener(listener)
     }
 
-    /** Tela do terminal não apaga sozinha. */
+    /** Tela do terminal não apaga sozinha (desligado por padrão para poupar bateria). */
     var keepScreenOn: Boolean
-        get() = prefs.getBoolean(KEY_SCREEN_ON, true)
+        get() = prefs.getBoolean(KEY_SCREEN_ON, false)
         set(value) = prefs.edit().putBoolean(KEY_SCREEN_ON, value).apply()
 
     /** Barra de teclas extras do terminal (dá para esconder com teclado físico). */

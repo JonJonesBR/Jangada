@@ -1616,21 +1616,10 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         id.isNotBlank() && id.length <= 200 && id != "." && id != ".." &&
             '/' !in id && '\\' !in id && '\u0000' !in id
 
-    private fun <T> onMain(block: () -> T): T {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            return block()
-        }
-        var result: Result<T>? = null
-        val latch = CountDownLatch(1)
-        main.post {
-            result = runCatching(block)
-            latch.countDown()
-        }
-        if (!latch.await(5, TimeUnit.SECONDS)) {
-            throw IllegalStateException("Timeout waiting for main thread")
-        }
-        return result!!.getOrThrow()
-    }
+    private val mainDispatcher = MainThreadDispatcher(main)
+
+    private fun <T> onMain(timeoutMs: Long = MainThreadDispatcher.DEFAULT_TIMEOUT_MS, block: () -> T): T =
+        mainDispatcher.run(timeoutMs, block)
 
     companion object {
         private const val MAX_EXPORT_BYTES = 32L * 1024 * 1024

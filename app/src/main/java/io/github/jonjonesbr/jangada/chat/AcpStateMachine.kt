@@ -240,7 +240,7 @@ internal class AcpStateMachine(
 
     private var nextId = 1
     private val pending = HashMap<Int, (JSONObject?, JSONObject?) -> Unit>()
-    private val tools = HashMap<String, ChatItem.Tool>()
+    private val tools = LinkedHashMap<String, ChatItem.Tool>()
     private val autoAnswered = HashSet<Any>()
     private var draft: ChatItem.Assistant? = null
     private var draftMessageId: String? = null
@@ -1182,6 +1182,7 @@ internal class AcpStateMachine(
             it.kind = update.optText("kind")
             it.mark(ToolState.PENDING, nowElapsedMs)
             tools[id] = it
+            pruneTools()
             items += it
             catchUp.turnTools += it
         }
@@ -1366,7 +1367,28 @@ internal class AcpStateMachine(
         return if (value === JSONObject.NULL) "" else value.toString()
     }
 
+    /** Mantém o mapa de ferramentas limitado em sessões longas, descartando chamadas já encerradas mais antigas. */
+    private fun pruneTools() {
+        if (tools.size <= MAX_TRACKED_TOOLS) return
+        val it = tools.entries.iterator()
+        while (it.hasNext() && tools.size > MAX_TRACKED_TOOLS) {
+            val entry = it.next()
+            if (entry.value.state == ToolState.DONE || entry.value.state == ToolState.FAILED) {
+                it.remove()
+            }
+        }
+        // Se ainda passar muito do teto (ex.: ferramentas sem fim), poda as mais antigas.
+        val fallback = tools.entries.iterator()
+        while (fallback.hasNext() && tools.size > MAX_TRACKED_TOOLS * 2) {
+            fallback.next()
+            fallback.remove()
+        }
+    }
+
+    internal fun trackedToolCount(): Int = tools.size
+
     companion object {
+        const val MAX_TRACKED_TOOLS = 200
         const val AGY_SKIP_PERMISSIONS = "--dangerously-skip-permissions"
 
         fun launchCommand(command: String, agentId: String, autoApprove: Boolean): String =

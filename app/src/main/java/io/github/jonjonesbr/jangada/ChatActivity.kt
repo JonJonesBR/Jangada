@@ -1881,7 +1881,10 @@ class ChatActivity : JangadaActivity() {
     // ---- Anexos ----
 
     private fun pickAttachment() {
-        runCatching { attachPicker.launch("*/*") }
+        runCatching { attachPicker.launch("*/*") }.onFailure { err ->
+            android.util.Log.w("ChatActivity", "Falha ao abrir seletor de anexo", err)
+            Toast.makeText(this, R.string.chat_attach_failed, Toast.LENGTH_SHORT).show()
+        }
     }
 
     /** Prepara os arquivos fora da thread principal e os põe na fila de anexos. */
@@ -1927,10 +1930,16 @@ class ChatActivity : JangadaActivity() {
         if (!uris.isNullOrEmpty()) prepareAttachments(uris)
     }
 
+    private var lastAttachmentSignature: List<String>? = null
+
     private fun renderAttachments() {
+        val current = pendingAttachments.toList()
+        val signature = current.map { "${it.path}|${it.name}|${it.imageBase64 != null}" }
+        (attachmentsRow.parent as View).visibility = if (current.isEmpty()) View.GONE else View.VISIBLE
+        if (signature == lastAttachmentSignature && attachmentsRow.childCount == current.size) return
+        lastAttachmentSignature = signature
         attachmentsRow.removeAllViews()
-        (attachmentsRow.parent as View).visibility = if (pendingAttachments.isEmpty()) View.GONE else View.VISIBLE
-        for (attachment in pendingAttachments.toList()) {
+        for (attachment in current) {
             attachmentsRow.addView(TextView(this).apply {
                 text = (if (attachment.imageBase64 != null) "🖼 " else "📎 ") + attachment.name + "  ✕"
                 contentDescription = getString(R.string.chat_remove_attachment, attachment.name)

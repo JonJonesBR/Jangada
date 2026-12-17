@@ -1005,15 +1005,21 @@ class TerminalService : Service() {
         sessionStartedAt[session.mHandle] = System.currentTimeMillis()
         lastOutputAt[session.mHandle] = android.os.SystemClock.elapsedRealtime()
         sessionFolder[session.mHandle] = folder
+        while (sessions.size >= MAX_SESSIONS) {
+            val victim = sessions.firstOrNull { !it.isRunning } ?: sessions.firstOrNull() ?: break
+            sessions.remove(victim)
+            forgetSession(victim.mHandle)
+            victim.finishIfRunning()
+        }
         sessions += session
         goForeground()
         sessionsChanged()
         return session
     }
 
-    /** Linha de shell que espera (até 10 s) o arquivo-sinal [name] em /tmp do Debian sumir. */
+    /** Linha de shell que espera (até 3 s) o arquivo-sinal [name] em /tmp do Debian sumir. */
     private fun waitForFile(name: String): String =
-        "i=0; while [ -e /tmp/$name ] && [ \$i -lt 100 ]; do sleep 0.1; i=\$((i+1)); done; unset i\n"
+        "i=0; while [ -e /tmp/$name ] && [ \$i -lt 30 ]; do sleep 0.1; i=\$((i+1)); done; unset i\n"
 
     fun session(handle: String): TerminalSession? = sessions.firstOrNull { it.mHandle == handle }
 
@@ -1902,6 +1908,7 @@ class TerminalService : Service() {
      */
     private fun applyCpuAwake() {
         val wanted = foreground && AppSettings(this).keepCpuAwake && hasAwakeWork()
+        val wifiWanted = wanted && (lanServer?.isRunning == true || chats.values.any { it.chat.needsCpu })
         val held = wakeLock
         if (wanted) {
             if (held == null) {
@@ -1910,6 +1917,8 @@ class TerminalService : Service() {
                     setReferenceCounted(false)
                     acquire()
                 }
+            }
+            if (wifiWanted && wifiLock == null) {
                 // Falha ao criar o bloqueio do Wi-Fi não pode derrubar o serviço.
                 runCatching {
                     val wifi = applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
@@ -1924,6 +1933,9 @@ class TerminalService : Service() {
                         acquire()
                     }
                 }
+            } else if (!wifiWanted && wifiLock != null) {
+                wifiLock?.let { if (it.isHeld) it.release() }
+                wifiLock = null
             }
             // Sem saída por um tempo, o bloqueio é solto mesmo sem outro evento do serviço.
             scheduleAwakeRecheck()
@@ -2491,7 +2503,8 @@ class TerminalService : Service() {
         /** Limites do texto do aviso de permissão (linha de baixo e texto expandido). */
         private const val NOTIFY_TEXT_MAX = 200
         private const val NOTIFY_BIG_MAX = 1000
-        private const val TRANSCRIPT_ROWS = 5000
+        private const val TRANSCRIPT_ROWS = 2000
+        private const val MAX_SESSIONS = 12
         /** Limite de links abertos direto na tela: [MAX_DIRECT_LINKS] a cada [DIRECT_LINK_WINDOW_MS]. */
         private const val MAX_DIRECT_LINKS = 3
         private const val DIRECT_LINK_WINDOW_MS = 30_000L

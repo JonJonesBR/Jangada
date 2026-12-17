@@ -526,8 +526,10 @@ class LanServer(
             }
 
             keepOpen = dispatch(socket, input, out, req, clientAddress(socket))
-        } catch (_: Exception) {
-            // Conexão encerrada pelo cliente ou timeout.
+        } catch (e: Exception) {
+            if (e !is SocketTimeoutException && e !is IOException) {
+                Log.w(TAG, "Erro ao tratar requisição LAN", e)
+            }
         } finally {
             if (!keepOpen) {
                 runCatching { socket.close() }

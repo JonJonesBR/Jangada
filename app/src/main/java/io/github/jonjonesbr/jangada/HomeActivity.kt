@@ -340,9 +340,13 @@ class HomeActivity : JangadaActivity() {
     private fun openNotificationSettings() {
         val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
             .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-        runCatching { startActivity(intent) }.onFailure {
+        runCatching { startActivity(intent) }.onFailure { err ->
+            android.util.Log.w("HomeActivity", "Falha ao abrir ajustes de notificação", err)
             runCatching {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            }.onFailure { fallbackErr ->
+                android.util.Log.w("HomeActivity", "Falha ao abrir detalhes do app", fallbackErr)
+                Toast.makeText(this, R.string.notifications_off_open, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -366,24 +370,29 @@ class HomeActivity : JangadaActivity() {
         findViewById<Button>(R.id.welcome_next).visibility = if (last) View.GONE else View.VISIBLE
     }
 
-    /** Se o app fechou sozinho da última vez, mostra os detalhes para copiar. */
+    /** Se o app fechou sozinho da última vez, mostra os detalhes para copiar (leitura fora da main). */
     private fun showLastCrash() {
         val file = JangadaApp.crashFile(this)
-        if (!file.isFile) return
-        val details = runCatching { file.readText() }.getOrDefault("")
-        file.delete()
-        if (details.isBlank()) return
-        JangadaApp.lastCrashPreview = details.take(4096)
-        AlertDialog.Builder(this)
-            .setTitle(R.string.crash_title)
-            .setMessage(getString(R.string.crash_message) + "\n\n" + details.lineSequence().take(6).joinToString("\n"))
-            .setPositiveButton(R.string.crash_copy) { _, _ ->
-                getSystemService(ClipboardManager::class.java)
-                    ?.setPrimaryClip(ClipData.newPlainText("Jangada crash", details))
-                Toast.makeText(this, R.string.setup_copied, Toast.LENGTH_SHORT).show()
+        AppExecutors.io.execute {
+            if (!file.isFile) return@execute
+            val details = runCatching { file.readText() }.getOrDefault("")
+            runCatching { file.delete() }
+            if (details.isBlank()) return@execute
+            JangadaApp.lastCrashPreview = details.take(4096)
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                AlertDialog.Builder(this)
+                    .setTitle(R.string.crash_title)
+                    .setMessage(getString(R.string.crash_message) + "\n\n" + details.lineSequence().take(6).joinToString("\n"))
+                    .setPositiveButton(R.string.crash_copy) { _, _ ->
+                        getSystemService(ClipboardManager::class.java)
+                            ?.setPrimaryClip(ClipData.newPlainText("Jangada crash", details))
+                        Toast.makeText(this, R.string.setup_copied, Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
             }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        }
     }
 
     override fun onStart() {

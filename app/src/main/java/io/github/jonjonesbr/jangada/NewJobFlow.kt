@@ -109,7 +109,7 @@ internal class NewJobFlow(private val activity: HomeActivity) {
     }
 
     fun loadFolders(onLoaded: (List<Workspace.Folder>) -> Unit) {
-        thread(name = "jangada-job-folders") {
+        AppExecutors.io.execute {
             val folders = runCatching { Workspace.list(activity.linux) }.getOrDefault(emptyList())
             activity.runOnUiThread {
                 if (!activity.isDestroyed && !activity.isFinishing) onLoaded(folders)
