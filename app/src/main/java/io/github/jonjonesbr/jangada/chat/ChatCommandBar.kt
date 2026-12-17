@@ -20,7 +20,7 @@ internal class ChatCommandBar(
     fun update(resumed: Boolean, chat: AgentChat?) {
         val text = input.text.toString()
         val next = if (resumed && chat != null && input.width > 0) {
-            computeCommandSuggestions(text, chat.supportsHistory, chat.commands, maxSuggestions)
+            suggestionsFor(text, chat.supportsHistory, chat.commands, maxSuggestions)
         } else {
             emptyList()
         }
