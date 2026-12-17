@@ -1,0 +1,5 @@
+- Segurança LAN: validação estrita de Host, proteção CSRF e isolamento de segredos no instalador.
+- Backup cifrado de ajustes, reparo do ambiente Linux (SSH/Debian) e seletor de idioma no app.
+- Widget de trabalhos, bloco rápido da LAN, atalhos (jangada://job), aviso após reinício e menu de texto.
+- Novo projeto/Clonar na Home, cancelamento de operações git e ações/progresso nas notificações.
+- Menor uso de memória e bateria no terminal, chat e painel LAN.

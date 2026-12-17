@@ -1,0 +1,5 @@
+- LAN security: strict Host validation, CSRF protection, and isolated secrets in installers.
+- Encrypted settings backup, Linux environment repair (SSH/Debian), and in-app language picker.
+- Home screen jobs widget, LAN Quick Settings tile, shortcuts (jangada://job), reboot notice, and text actions.
+- Direct New project/Clone on Home, cancellable git operations, and notification actions/progress.
+- Reduced memory and battery usage across terminal, chat, and LAN bridge.

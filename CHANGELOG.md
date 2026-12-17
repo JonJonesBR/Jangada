@@ -1,5 +1,13 @@
 # Novidades
 
+## 1.51.0
+
+- Segurança na LAN: validação estrita do cabeçalho `Host` e proteção CSRF (`X-Jangada-CSRF`) nos `POST` autenticados, isolamento de segredos na instalação/remoção e endurecimento na listagem de pastas.
+- Backup cifrado de ajustes (PBKDF2 + AES-256-GCM) e reparo do ambiente Linux (OpenSSH, chave SSH e atualização do Debian) nos Ajustes.
+- Integração com o sistema: seletor de idioma no app, widget de trabalhos na tela inicial, bloco rápido (Quick Settings) para a LAN, atalhos/deep link (`jangada://job`), aviso de trabalhos interrompidos após reiniciar e menu de texto/compartilhamento.
+- UX e notificações: botões diretos de Novo projeto e Clonar na Home, cancelamento de operações do git, ações "Ver mudanças" e "Tentar de novo" e barra de progresso nas notificações.
+- Desempenho e memória: pool limitado de threads de I/O, limite de sessões e histórico no terminal, poda de ferramentas no chat, `WifiLock` restrito à LAN/chats ativos e `keepScreenOn` desligado por padrão.
+
 ## 1.50.1
 
 - Consultas repetidas dos agentes podem mostrar só as mudanças, com acesso à saída completa.
