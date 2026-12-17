@@ -1625,7 +1625,7 @@ class HomeActivity : JangadaActivity() {
         val folders = reviewPending.toList()
         reviewPending.clear()
         val gen = reviewGen
-        thread(name = "jangada-review") {
+        AppExecutors.io.execute {
             val results = folders.associateWith { readReview(it) }
             runOnUiThread {
                 reviewing.set(false)

@@ -49,8 +49,10 @@ import io.github.jonjonesbr.jangada.chat.Attachment
 import io.github.jonjonesbr.jangada.chat.AttachmentTooLargeException
 import io.github.jonjonesbr.jangada.chat.AutoCompact
 import io.github.jonjonesbr.jangada.chat.AppCommand
+import io.github.jonjonesbr.jangada.chat.ChatScreenPresenter
 import io.github.jonjonesbr.jangada.chat.ChatSettingsFlow
 import io.github.jonjonesbr.jangada.chat.CommandSuggestion
+import io.github.jonjonesbr.jangada.chat.ConversationAttachmentsFlow
 import io.github.jonjonesbr.jangada.chat.JobSwitcherFlow
 import io.github.jonjonesbr.jangada.chat.SlashSendAction
 import io.github.jonjonesbr.jangada.chat.classifySlashSend
@@ -1082,16 +1084,22 @@ class ChatActivity : JangadaActivity() {
         adapter.snapshot = ArrayList(ChatView.arrange(visible, mode))
         adapter.notifyDataSetChanged()
         announceChanges(chat, summary)
+        val viewState = ChatScreenPresenter.derive(
+            visibleSnapshotCount = adapter.snapshot.size,
+            chatBusy = chat.busy,
+            chatInterrupted = chat.interrupted,
+            previousBusy = changesBusy,
+            pendingPermissions = summary.pendingPermissions.size,
+        )
         // O turno que acabou pode ter editado arquivos: a contagem do atalho de mudanças é lida de novo.
-        if (changesBusy && !chat.busy) readChanges(force = true)
+        if (viewState.shouldRefreshChanges) readChanges(force = true)
         changesBusy = chat.busy
         // Vazia é o que a tela mostra (só raciocínio, no Normal, não deve deixar a lista em branco).
-        val isEmpty = adapter.snapshot.isEmpty()
-        empty.visibility = if (isEmpty) View.VISIBLE else View.GONE
-        listFrame.visibility = if (isEmpty) View.GONE else View.VISIBLE
+        empty.visibility = if (viewState.showEmpty) View.VISIBLE else View.GONE
+        listFrame.visibility = if (viewState.showEmpty) View.GONE else View.VISIBLE
         list.post { updateJumpButton() }
         updateStatus(chat, summary)
-        continueChip.visibility = if (chat.interrupted && !chat.busy) View.VISIBLE else View.GONE
+        continueChip.visibility = if (viewState.showContinueChip) View.VISIBLE else View.GONE
         updatePermissionBar(chat, summary)
         updateQuickbar(chat, summary)
         // Comandos que o agente acabou de anunciar também podem entrar na sugestão.
@@ -1930,34 +1938,15 @@ class ChatActivity : JangadaActivity() {
         if (!uris.isNullOrEmpty()) prepareAttachments(uris)
     }
 
-    private var lastAttachmentSignature: List<String>? = null
+    private val attachmentsFlow by lazy {
+        ConversationAttachmentsFlow(this, attachmentsRow, ::dp) { attachment ->
+            pendingAttachments.remove(attachment)
+            renderAttachments()
+        }
+    }
 
     private fun renderAttachments() {
-        val current = pendingAttachments.toList()
-        val signature = current.map { "${it.path}|${it.name}|${it.imageBase64 != null}" }
-        (attachmentsRow.parent as View).visibility = if (current.isEmpty()) View.GONE else View.VISIBLE
-        if (signature == lastAttachmentSignature && attachmentsRow.childCount == current.size) return
-        lastAttachmentSignature = signature
-        attachmentsRow.removeAllViews()
-        for (attachment in current) {
-            attachmentsRow.addView(TextView(this).apply {
-                text = (if (attachment.imageBase64 != null) "🖼 " else "📎 ") + attachment.name + "  ✕"
-                contentDescription = getString(R.string.chat_remove_attachment, attachment.name)
-                setTextColor(getColor(R.color.setup_text))
-                textSize = 13f
-                maxLines = 1
-                gravity = Gravity.CENTER_VERTICAL
-                minHeight = dp(48)
-                setBackgroundResource(R.drawable.card_bg)
-                setPadding(dp(12), dp(6), dp(12), dp(6))
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                    .apply { marginEnd = dp(6) }
-                setOnClickListener {
-                    pendingAttachments.remove(attachment)
-                    renderAttachments()
-                }
-            })
-        }
+        attachmentsFlow.render(pendingAttachments.toList())
     }
 
     // ---- Conversas ----
