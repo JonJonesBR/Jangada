@@ -282,7 +282,7 @@ class LanServerTest {
     }
 
     private fun HttpURLConnection.withAuth(srv: LanServer, cookie: String) {
-        withAuth(srv, cookie)
+        setRequestProperty("Cookie", cookie)
         val token = srv.auth.extractSessionCookie(cookie)
         srv.auth.csrfTokenFor(token)?.let { setRequestProperty(LanAuth.CSRF_HEADER_OUT, it) }
     }
