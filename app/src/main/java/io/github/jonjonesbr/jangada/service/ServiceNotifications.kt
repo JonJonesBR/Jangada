@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.os.Build
@@ -24,29 +25,48 @@ internal class ServiceNotifications(private val service: TerminalService) {
 
     fun manager(): NotificationManager = service.getSystemService(NotificationManager::class.java)
 
-    fun createChannels() {
-        val mgr = manager()
-        mgr.createNotificationChannel(
-            NotificationChannel(
+    fun createChannels() = createChannels(service)
+
+    /** Um canal de notificação: id, nome (string), importância e selo do ícone. */
+    internal data class ChannelSpec(
+        val id: String,
+        val nameRes: Int,
+        val importance: Int,
+        val showBadge: Boolean = true,
+    )
+
+    companion object {
+        /** Definição única dos canais (serviço e BootReceiver usam os mesmos ajustes). */
+        val CHANNELS = listOf(
+            ChannelSpec(
                 TerminalService.CHANNEL_SESSIONS,
-                service.getString(R.string.channel_sessions),
+                R.string.channel_sessions,
                 NotificationManager.IMPORTANCE_LOW,
-            ).apply { setShowBadge(false) },
-        )
-        mgr.createNotificationChannel(
-            NotificationChannel(
+                showBadge = false,
+            ),
+            ChannelSpec(
                 TerminalService.CHANNEL_LINKS,
-                service.getString(R.string.channel_links),
+                R.string.channel_links,
                 NotificationManager.IMPORTANCE_HIGH,
             ),
-        )
-        mgr.createNotificationChannel(
-            NotificationChannel(
+            ChannelSpec(
                 TerminalService.CHANNEL_ATTENTION,
-                service.getString(R.string.channel_attention),
+                R.string.channel_attention,
                 NotificationManager.IMPORTANCE_HIGH,
             ),
         )
+
+        /** Cria (ou atualiza) os canais do app; pode ser chamado fora do serviço. */
+        fun createChannels(context: Context) {
+            val mgr = context.getSystemService(NotificationManager::class.java) ?: return
+            for (spec in CHANNELS) {
+                mgr.createNotificationChannel(
+                    NotificationChannel(spec.id, context.getString(spec.nameRes), spec.importance).apply {
+                        if (!spec.showBadge) setShowBadge(false)
+                    },
+                )
+            }
+        }
     }
 
     fun buildForeground(

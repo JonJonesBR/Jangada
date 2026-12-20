@@ -1,12 +1,12 @@
 package io.github.jonjonesbr.jangada
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import io.github.jonjonesbr.jangada.service.ServiceNotifications
 
 /**
  * Avisa o usuário após o reinício do aparelho quando o Jangada tinha trabalhos em aberto
@@ -18,19 +18,14 @@ class BootReceiver : BroadcastReceiver() {
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
         if (!WorkMarker.hasInterruptedWork(context)) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_ATTENTION,
-                context.getString(R.string.channel_attention),
-                NotificationManager.IMPORTANCE_DEFAULT,
-            ),
-        )
+        // Mesma definição de canais do serviço (o de atenção precisa ser IMPORTANCE_HIGH).
+        ServiceNotifications.createChannels(context)
         val open = Intent(context, HomeActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pending = PendingIntent.getActivity(
             context, REQUEST_BOOT, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val notification = Notification.Builder(context, CHANNEL_ATTENTION)
+        val notification = Notification.Builder(context, TerminalService.CHANNEL_ATTENTION)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(context.getString(R.string.boot_notify_title))
             .setContentText(context.getString(R.string.boot_notify_text))
@@ -41,7 +36,6 @@ class BootReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        private const val CHANNEL_ATTENTION = "attention"
         private const val NOTIFICATION_BOOT = 9001
         private const val REQUEST_BOOT = 9001
     }

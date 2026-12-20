@@ -118,6 +118,10 @@ for lib in $(needed "$STAGE/proot"); do
   esac
 done
 
+# Android 15+ com páginas de 16 KB só carrega ELF de 64 bits cujos PT_LOAD
+# têm p_align >= 0x4000; confere proot, loader e bibliotecas antes da troca.
+python3 "$(dirname "$0")/check-elf-align.py" "$STAGE"
+
 # Troca atômica: a pasta antiga só sai depois que a nova está completa.
 rm -rf "$DEST"
 mv "$STAGE" "$DEST"
