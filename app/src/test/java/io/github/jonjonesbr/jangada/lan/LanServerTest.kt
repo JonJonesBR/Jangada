@@ -1495,4 +1495,47 @@ class LanServerTest {
             assertEquals("HTTP/1.1 403 Forbidden", statusLine)
         }
     }
+
+    @Test
+    fun rejeitaRequisicaoSemHostOuComPortaErradaEAceitaHostValido() {
+        val bridge = FakeBridge()
+        val srv = LanServer(bridge, preferredPort = 0, bindAddress = InetAddress.getByName("127.0.0.1"))
+        server = srv
+        val port = srv.start()
+        val base = "http://127.0.0.1:$port"
+        val cookie = authCookie(srv, base)
+
+        fun raw(request: String): Pair<String, JSONObject?> {
+            Socket("127.0.0.1", port).use { s ->
+                s.soTimeout = 5_000
+                s.getOutputStream().write(request.toByteArray(Charsets.ISO_8859_1))
+                s.getOutputStream().flush()
+                val reader = s.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+                val statusLine = reader.readLine()
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (line.isEmpty()) break
+                }
+                val body = reader.readText()
+                val json = if (body.isBlank()) null else runCatching { JSONObject(body) }.getOrNull()
+                return statusLine to json
+            }
+        }
+
+        // HTTP/1.0 sem Host também é recusado (não dá para conferir DNS rebinding).
+        val semHost = raw("GET /api/state HTTP/1.0\r\n\r\n")
+        assertEquals("HTTP/1.1 403 Forbidden", semHost.first)
+        assertEquals("invalid_host", semHost.second?.optString("error"))
+
+        val portaErrada = raw(
+            "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:${port + 1}\r\nCookie: $cookie\r\nConnection: close\r\n\r\n",
+        )
+        assertEquals("HTTP/1.1 403 Forbidden", portaErrada.first)
+        assertEquals("invalid_host", portaErrada.second?.optString("error"))
+
+        val valido = raw(
+            "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nCookie: $cookie\r\nConnection: close\r\n\r\n",
+        )
+        assertEquals("HTTP/1.1 200 OK", valido.first)
+    }
 }

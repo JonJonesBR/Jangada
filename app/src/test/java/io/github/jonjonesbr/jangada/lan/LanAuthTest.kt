@@ -149,6 +149,24 @@ class LanAuthTest {
     }
 
     @Test
+    fun hostPrecisaDaPortaFixaQuandoServidorTemPorta() {
+        val auth = LanAuth()
+        // Porta fixa: Host sem porta ou com outra porta é recusado.
+        assertTrue(auth.isHostAllowed("192.168.1.10:8765", "192.168.1.10", 8765))
+        assertFalse(auth.isHostAllowed("192.168.1.10", "192.168.1.10", 8765))
+        assertFalse(auth.isHostAllowed("192.168.1.10:9999", "192.168.1.10", 8765))
+        // IPv6 entre colchetes, com e sem porta.
+        assertTrue(auth.isHostAllowed("[::1]:8765", "192.168.1.10", 8765))
+        assertFalse(auth.isHostAllowed("[::1]", "192.168.1.10", 8765))
+        assertFalse(auth.isHostAllowed("[::1]:9999", "192.168.1.10", 8765))
+        // Sem porta fixa, Host sem porta continua aceito.
+        assertTrue(auth.isHostAllowed("192.168.1.10", "192.168.1.10"))
+        assertTrue(auth.isHostAllowed("[::1]", "192.168.1.10"))
+        assertTrue(auth.isHostAllowed("192.168.1.10:9999", "192.168.1.10"))
+        assertFalse(auth.isHostAllowed("evil.example", "192.168.1.10"))
+    }
+
+    @Test
     fun csrfTokenLigadoASessaoEValidadoEmTempoConstante() {
         val auth = LanAuth()
         val ok = auth.authenticate(auth.currentPin()) as LanAuth.AuthResult.Ok

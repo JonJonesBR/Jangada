@@ -205,7 +205,8 @@ class LanAuth(
         val parsed = parseAuthority(host.trim()) ?: return false
         val (hostname, port) = parsed
         if (!isLocalOrIpHost(hostname)) return false
-        if (expectedPort != null && port != null && port != expectedPort) return false
+        // Com porta fixa o Host precisa trazê-la: sem porta o navegador fala com 80/443, não com o painel.
+        if (expectedPort != null && port != expectedPort) return false
         if (expectedHost != null) {
             val expected = expectedHost.trim().lowercase()
             val normalized = hostname.lowercase()

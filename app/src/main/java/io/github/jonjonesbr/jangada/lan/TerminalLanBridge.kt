@@ -380,22 +380,31 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         val entries = files.map { DataRetention.AttachmentFile(it.name, it.bytes, it.modifiedAt) }
         val result = AtomicReference<Long>()
         val done = CountDownLatch(1)
+        // Libera o slot uma única vez: um callback atrasado não pode apagar a posse de um backup novo.
+        val released = AtomicBoolean(false)
+        val release = { if (released.compareAndSet(false, true)) endBackup() }
         val started = onMain {
             // Usa o mesmo slot para impedir um backup simultâneo à exclusão.
             if (!beginBackup()) return@onMain false
             var scheduled = false
             try {
                 scheduled = service.deleteAttachments(entries, fromLan = true) { count ->
-                    endBackup()
+                    release()
                     result.set(count)
                     done.countDown()
                 }
                 scheduled
             } finally {
-                if (!scheduled) endBackup()
+                if (!scheduled) release()
             }
         }
-        return if (started && done.await(15, TimeUnit.SECONDS)) result.get() else null
+        if (!started) return null
+        if (!done.await(15, TimeUnit.SECONDS)) {
+            // A exclusão pode seguir em segundo plano; solta o slot para não travar backup/restauração.
+            release()
+            return null
+        }
+        return result.get()
     }
 
     override fun sendMessage(key: String, text: String, attachments: List<JSONObject>): Boolean {
@@ -700,7 +709,8 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         val accepted = onMain { service.closeFolder(oldClean) { closed.countDown() } }
         if (!accepted) return JSONObject().put("ok", false).put("error", "folder_busy")
         return try {
-            closed.await(6, TimeUnit.SECONDS)
+            // Sem o fechamento confirmado não dá para mexer na pasta: ela pode ter chats gravando.
+            if (!closed.await(6, TimeUnit.SECONDS)) return JSONObject().put("ok", false).put("error", "timeout")
             validateRenameProject(oldClean, newClean, Workspace.list(linux))?.let { return it }
             val res = Projects.rename(linux, oldClean, newClean)
             if (res == Projects.Renamed.OK || res == Projects.Renamed.HISTORY_KEPT) {
@@ -724,7 +734,8 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         val accepted = onMain { service.closeFolder(clean) { closed.countDown() } }
         if (!accepted) return JSONObject().put("ok", false).put("error", "folder_busy")
         return try {
-            closed.await(6, TimeUnit.SECONDS)
+            // Sem o fechamento confirmado não dá para apagar a pasta: chats/terminais podem estar abertos.
+            if (!closed.await(6, TimeUnit.SECONDS)) return JSONObject().put("ok", false).put("error", "timeout")
             val freshListing = Workspace.list(linux)
             validateDeleteProject(clean, freshListing)?.let { return it }
             val folder = freshListing.first { it.name == clean }

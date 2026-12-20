@@ -524,7 +524,8 @@ class LanServer(
             val expectedHost = bindAddress?.hostAddress
             val expectedPort = port.takeIf { it > 0 }
             val hostHeader = req.headers["host"]
-            if (hostHeader != null && !auth.isHostAllowed(hostHeader, expectedHost, expectedPort)) {
+            // Sem Host (HTTP/1.0, por exemplo) não dá para conferir DNS rebinding: recusa.
+            if (hostHeader == null || !auth.isHostAllowed(hostHeader, expectedHost, expectedPort)) {
                 LanHttp.writeJson(out, 403, "Forbidden", JSONObject().put("error", "invalid_host"))
                 return
             }
