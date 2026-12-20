@@ -64,6 +64,8 @@ class MainActivity : ComponentActivity() {
     private var typing = false
     /** Passo pendente de [typeSlowly] (ou Enter final), para cancelar ao trocar de sessão ou sair. */
     private var typingRunnable: Runnable? = null
+    /** Enter adiado depois de colar no terminal, cancelado ao trocar de sessão ou sair. */
+    private var pasteEnterRunnable: Runnable? = null
     private var enterSends = EnterSends(enabled = { appSettings.enterSends }, onSend = { sendCompose() })
     private val appSettings by lazy { AppSettings(this) }
     /** Último tema aplicado: voltar à tela não repinta tudo se nada mudou. */
@@ -535,19 +537,38 @@ class MainActivity : ComponentActivity() {
         val asCommand = commandMode
         composeText.setText("")
         when {
-            text.isEmpty() -> current.write("\r")
+            text.isEmpty() -> {
+                cancelPasteEnter()
+                current.write("\r")
+            }
             asCommand -> typeSlowly(current, text) { current.write("\r") }
             else -> {
+                cancelPasteEnter()
                 current.emulator?.paste(text)
-                terminalView.postDelayed({ current.write("\r") }, PASTE_ENTER_DELAY_MS)
+                val enter = object : Runnable {
+                    override fun run() {
+                        if (pasteEnterRunnable !== this) return
+                        pasteEnterRunnable = null
+                        if (isDestroyed || isFinishing || session !== current) return
+                        current.write("\r")
+                    }
+                }
+                pasteEnterRunnable = enter
+                terminalView.postDelayed(enter, PASTE_ENTER_DELAY_MS)
             }
         }
+    }
+
+    private fun cancelPasteEnter() {
+        pasteEnterRunnable?.let { if (::terminalView.isInitialized) terminalView.removeCallbacks(it) }
+        pasteEnterRunnable = null
     }
 
     private fun cancelTyping() {
         typingRunnable?.let { if (::terminalView.isInitialized) terminalView.removeCallbacks(it) }
         typingRunnable = null
         typing = false
+        cancelPasteEnter()
     }
 
     private fun typeSlowly(target: TerminalSession, text: String, then: () -> Unit) {

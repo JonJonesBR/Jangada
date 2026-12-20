@@ -12,13 +12,20 @@ import java.util.concurrent.atomic.AtomicInteger
  * Limita o tempo de espera e evita esgotar o pool HTTP quando a main está ocupada.
  */
 internal class MainThreadDispatcher(
-    private val main: Handler = Handler(Looper.getMainLooper()),
+    private val postMain: (Runnable) -> Unit,
+    private val isMainThread: () -> Boolean,
     private val maxInFlight: Int = MAX_IN_FLIGHT,
 ) {
+    constructor(main: Handler, maxInFlight: Int = MAX_IN_FLIGHT) : this(
+        postMain = { main.post(it) },
+        isMainThread = { Looper.myLooper() == Looper.getMainLooper() },
+        maxInFlight = maxInFlight,
+    )
+
     private val inFlight = AtomicInteger(0)
 
     fun <T> run(timeoutMs: Long = DEFAULT_TIMEOUT_MS, block: () -> T): T {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
+        if (isMainThread()) {
             return block()
         }
         if (inFlight.incrementAndGet() > maxInFlight) {
@@ -28,11 +35,16 @@ internal class MainThreadDispatcher(
         try {
             var result: Result<T>? = null
             val latch = CountDownLatch(1)
-            main.post {
+            // 0 = agendado, 1 = já começou, 2 = abortado pelo timeout (não pode mais começar).
+            val state = AtomicInteger(PENDING)
+            postMain(Runnable {
+                // Se o timeout venceu antes de o bloco começar, não executa o efeito colateral.
+                if (!state.compareAndSet(PENDING, STARTED)) return@Runnable
                 result = runCatching(block)
                 latch.countDown()
-            }
+            })
             if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+                state.compareAndSet(PENDING, ABORTED)
                 Log.w(TAG, "Timeout (${timeoutMs}ms) waiting for main thread")
                 throw IllegalStateException("Timeout waiting for main thread")
             }
@@ -43,12 +55,15 @@ internal class MainThreadDispatcher(
     }
 
     fun post(block: () -> Unit) {
-        main.post(block)
+        postMain(block)
     }
 
     companion object {
         private const val TAG = "MainThreadDispatcher"
         const val DEFAULT_TIMEOUT_MS = 2_500L
         const val MAX_IN_FLIGHT = 6
+        private const val PENDING = 0
+        private const val STARTED = 1
+        private const val ABORTED = 2
     }
 }
