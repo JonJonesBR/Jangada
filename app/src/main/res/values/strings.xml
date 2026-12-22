@@ -539,6 +539,14 @@
     <string name="settings_battery_open">Open battery settings</string>
     <string name="settings_battery_state_exempt">Battery use is unrestricted for Jangada.</string>
     <string name="settings_battery_state_restricted">Jangada is still subject to battery optimization.</string>
+    <string name="settings_process_title">Android process limit</string>
+    <string name="settings_process_desc">Android 12 and newer stop agents when apps have more than 32 child processes open in total. It is common with several jobs, servers or browsers running.</string>
+    <string name="settings_process_open">How to lift the limit</string>
+    <string name="settings_process_state">Jangada has %1$d processes open now (limit of %2$d for all apps).</string>
+    <string name="settings_process_state_near">Jangada has %1$d processes open now, close to the limit of %2$d. Closing jobs helps.</string>
+    <string name="settings_process_open_options">Open settings</string>
+    <string name="settings_process_steps_option">1. If Developer options are off, open About phone and tap Build number 7 times.\n2. In Developer options, turn on “Disable child process restrictions”.\n3. Restart the phone.\n\nAndroid will no longer stop agents because of the number of processes. They may use more battery.</string>
+    <string name="settings_process_steps_adb">This Android version only lets you change it from a computer:\n\n1. Turn on USB debugging in Developer options and connect the cable.\n2. On the computer, run:\n\n%1$s\n\nAndroid will no longer stop agents because of the number of processes. They may use more battery.</string>
     <string name="settings_screen_on">Keep the screen on in the terminal</string>
     <string name="settings_extra_keys">Show the extra keys bar in the terminal</string>
     <string name="settings_linux">Linux</string>
@@ -661,6 +669,7 @@
     <string name="chat_exit_no_permission">The agent couldn’t start: no permission to run it (code 126).</string>
     <string name="chat_exit_code">The agent closed (code %1$d).</string>
     <string name="chat_exit_killed">Android stopped the agent, probably to free memory (code 137). Closing other jobs and apps helps.</string>
+    <string name="chat_exit_killed_limit">Android stopped the agent (code 137). It may be low memory or, on this Android version, the limit of %1$d child processes for all apps. Closing other jobs helps; to lift the limit, see Settings › Advanced.</string>
     <string name="chat_exit_midturn">The agent closed before finishing the reply. Send a message to continue.</string>
 
     <!-- Chat: mensagens e nomes das ferramentas -->
