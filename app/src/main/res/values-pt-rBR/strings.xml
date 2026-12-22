@@ -1531,4 +1531,30 @@
     <string name="skills_error_save">Não deu certo: %1$s</string>
     <string name="skills_delete_title">Apagar a skill %1$s?</string>
     <string name="skills_delete_message">Isso apaga %1$s. Não dá para desfazer.</string>
+
+    <!-- Voltar a um ponto -->
+    <string name="settings_save_points">Guardar os arquivos do projeto antes de cada mensagem, para poder voltar</string>
+    <string name="points_title">Voltar a um ponto</string>
+    <string name="points_menu_desc">Os arquivos como eram antes de uma mensagem</string>
+    <string name="points_from_message">Voltar os arquivos a antes desta mensagem</string>
+    <string name="points_intro">Escolha a mensagem: os arquivos do projeto voltam ao que eram antes dela. A conversa continua. Os pontos valem por até 13 dias.</string>
+    <string name="points_none">Ainda não há pontos. O Jangada guarda os arquivos do projeto antes de cada mensagem que você enviar a partir de agora.</string>
+    <string name="points_too_big">Esta pasta é grande demais para o Jangada guardar antes de cada mensagem. Use os commits do git para voltar.</string>
+    <string name="points_missing">Não há um ponto guardado para esta mensagem</string>
+    <string name="points_working">Conferindo os arquivos…</string>
+    <string name="points_same">Os arquivos já estão como eram nesse ponto</string>
+    <string name="points_confirm_title">Voltar a este ponto?</string>
+    <string name="points_confirm_intro">Os arquivos voltam a antes de “%1$s”.</string>
+    <string name="points_changed">Voltam ao que eram: %1$d</string>
+    <string name="points_restored">Reaparecem: %1$d</string>
+    <string name="points_removed">São apagados: %1$d</string>
+    <string name="points_confirm_note">Arquivos ignorados pelo .gitignore e os maiores que 20 MB não mudam. Os commits continuam no histórico. O estado de agora também vira um ponto, para dar para desfazer.</string>
+    <string name="points_confirm">Voltar</string>
+    <string name="points_undo_label">Antes de voltar a “%1$s”</string>
+    <string name="points_done">Os arquivos voltaram</string>
+    <string name="points_tell_agent">Voltei os arquivos do projeto ao que eram antes da minha mensagem “%1$s”. Leia os arquivos de novo antes de continuar.</string>
+    <string name="points_busy">Espere os agentes desta pasta terminarem</string>
+    <string name="points_expired">Este ponto já venceu</string>
+    <string name="points_changed_meanwhile">Os arquivos mudaram enquanto isso. Tente de novo.</string>
+    <string name="points_failed">Não deu para voltar a este ponto</string>
 </resources>

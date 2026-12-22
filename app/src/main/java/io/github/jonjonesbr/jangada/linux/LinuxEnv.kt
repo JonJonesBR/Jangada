@@ -482,6 +482,10 @@ class LinuxEnv(context: Context) {
             if (agyPlugins != null) {
                 writeReplacing(File(jangadaLib, "agy-plugins.sh"), agyPlugins, "755".toInt(8))
             }
+            val points = pointsCache ?: linuxAsset("jangada-pontos")?.also { pointsCache = it }
+            if (points != null) {
+                writeReplacing(File(jangadaLib, "jangada-pontos"), points, "755".toInt(8))
+            }
             // Instalador do Codex com download retomável (o pacote tem ~200 MB).
             val codexInstall = codexInstallCache ?: linuxAsset("codex-install.sh")?.also { codexInstallCache = it }
             if (codexInstall != null) {
@@ -833,6 +837,9 @@ class LinuxEnv(context: Context) {
 
         /** Texto do asset linux/agy-plugins.sh, lido uma vez (nulo até a primeira leitura bem-sucedida). */
         @Volatile private var agyPluginsCache: String? = null
+
+        /** Texto do asset linux/jangada-pontos, lido uma vez (nulo até a primeira leitura bem-sucedida). */
+        @Volatile private var pointsCache: String? = null
 
         /** Texto do asset linux/codex-install.sh, lido uma vez (nulo até a primeira leitura bem-sucedida). */
         @Volatile private var codexInstallCache: String? = null

@@ -7,6 +7,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import io.github.jonjonesbr.jangada.R
+import io.github.jonjonesbr.jangada.linux.Checkpoints
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.ProcessLimit
 import org.json.JSONObject
@@ -295,13 +296,35 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
     }
 
     /**
+     * Roda na fila de escrita logo antes de uma mensagem do usuário ir ao agente, com o texto dela: o
+     * agente só começa depois que termina (ver [Checkpoints]).
+     */
+    @Volatile internal var beforeMessage: ((String) -> Unit)? = null
+    /** Última mensagem que já passou por [beforeMessage]: o que o app manda sozinho no mesmo turno não conta. */
+    private var announced: ChatItem.User? = null
+
+    /** O texto da mensagem do usuário que [json] leva, ou null se não é uma mensagem nova dele. */
+    private fun newMessage(json: JSONObject): String? {
+        if (beforeMessage == null) return null
+        if (json.optString("type") != "user" && json.optString("method") != "session/prompt") return null
+        val item = items.filterIsInstance<ChatItem.User>().lastOrNull { !it.queued && !it.dropped } ?: return null
+        if (item === announced || item.auto) return null
+        announced = item
+        return ChatPointsFlow.labelOf(item)
+    }
+
+    /**
      * Escreve uma linha JSON no agente (entra na fila, atrás do início).
      * Devolve false quando não há execução do agente para receber a linha.
      */
     protected fun send(json: JSONObject): Boolean {
         val c = connection ?: return false
+        val message = newMessage(json)
         return runCatching {
             c.writer.execute {
+                if (message != null) {
+                    runCatching { beforeMessage?.invoke(message) }.onFailure { Log.w(tag, "ponto não guardado", it) }
+                }
                 val out = c.process?.outputStream ?: return@execute
                 runCatching {
                     out.write((json.toString() + "\n").toByteArray())

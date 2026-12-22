@@ -2,6 +2,7 @@ package io.github.jonjonesbr.jangada
 
 import io.github.jonjonesbr.jangada.chat.ChatCommandBar
 import io.github.jonjonesbr.jangada.chat.ChatMessageActionsFlow
+import io.github.jonjonesbr.jangada.chat.ChatPointsFlow
 import io.github.jonjonesbr.jangada.chat.ChatPreviewFlow
 import io.github.jonjonesbr.jangada.chat.ChatVoiceFlow
 import io.github.jonjonesbr.jangada.chat.ChatQuickbarController
@@ -196,6 +197,8 @@ class ChatActivity : JangadaActivity() {
     internal val chatSettings = ChatSettingsFlow(this)
     /** Prévia do site do projeto no navegador; ver [ChatPreviewFlow]. */
     internal val preview = ChatPreviewFlow(this)
+    /** Volta os arquivos do projeto a antes de uma mensagem; ver [ChatPointsFlow]. */
+    internal val points = ChatPointsFlow(this)
     /** Troca de trabalhos/pastas e controle de vagas/memória; ver [JobSwitcherFlow]. */
     internal val jobSwitcher = JobSwitcherFlow(this)
     /** Pasta do trabalho desta tela (nome dentro de ~/projetos; "" = a raiz); validada em onCreate. */
