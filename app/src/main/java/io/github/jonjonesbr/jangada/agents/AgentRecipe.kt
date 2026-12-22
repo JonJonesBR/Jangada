@@ -4,6 +4,8 @@ import android.content.Context
 import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.linux.Workspace
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.util.Locale
 
 /**
@@ -367,6 +369,7 @@ object AgentCatalog {
 
 /** Versões: ler, comparar e descobrir a mais nova no npm. */
 object Versions {
+    internal const val MAX_NPM_BYTES = 128 * 1024
     private val NUMBER = Regex("""(\d+)\.(\d+)\.(\d+)""")
 
     /** Primeiro "x.y.z" do texto (ex.: "2.1.312 (Claude Code)" -> "2.1.312"). */
@@ -380,15 +383,33 @@ object Versions {
         return false
     }
 
+    /** Lê UTF-8 do stream em blocos de 4 KB; devolve null se ultrapassar [maxBytes]. */
+    internal fun readBoundedUtf8(input: InputStream, maxBytes: Int = MAX_NPM_BYTES): String? {
+        if (maxBytes < 0) return null
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(4 * 1024)
+        var total = 0
+        while (true) {
+            val read = input.read(buf)
+            if (read < 0) break
+            if (read > maxBytes - total) return null
+            out.write(buf, 0, read)
+            total += read
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
     /** Versão mais nova publicada no npm, ou null se não der para saber. */
     fun latestOnNpm(pkg: String): String? = runCatching {
         val connection = java.net.URL("https://registry.npmjs.org/$pkg/latest").openConnection()
             as java.net.HttpURLConnection
         connection.connectTimeout = 10_000
         connection.readTimeout = 15_000
+        connection.setRequestProperty("User-Agent", "Jangada-Android")
         try {
             if (connection.responseCode != 200) return null
-            parse(org.json.JSONObject(connection.inputStream.bufferedReader().readText()).optString("version"))
+            val body = connection.inputStream.use { readBoundedUtf8(it) } ?: return null
+            parse(JSONObject(body).optString("version"))
         } finally {
             connection.disconnect()
         }
