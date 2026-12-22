@@ -505,6 +505,80 @@ class SettingsActivity : JangadaActivity() {
                 .show()
         }
 
+        // ---- Atualizações do app ----
+        bindSwitch(R.id.settings_update_check_on_open, settings.updateCheckOnOpen) {
+            settings.updateCheckOnOpen = it
+        }
+        val updateChannelGroup = findViewById<RadioGroup>(R.id.settings_update_channel)
+        updateChannelGroup.check(
+            if (settings.updateChannel == AppSettings.UPDATE_CHANNEL_NIGHTLY) {
+                R.id.update_channel_nightly
+            } else {
+                R.id.update_channel_stable
+            },
+        )
+        updateChannelGroup.setOnCheckedChangeListener { _, id ->
+            settings.updateChannel = if (id == R.id.update_channel_nightly) {
+                AppSettings.UPDATE_CHANNEL_NIGHTLY
+            } else {
+                AppSettings.UPDATE_CHANNEL_STABLE
+            }
+        }
+        val wifiOnlySwitch = findViewById<Switch>(R.id.settings_update_wifi_only)
+        wifiOnlySwitch.isChecked = settings.updateWifiOnly
+        wifiOnlySwitch.isEnabled = settings.updateAutoDownload
+        wifiOnlySwitch.setOnCheckedChangeListener { _, checked -> settings.updateWifiOnly = checked }
+        bindSwitch(R.id.settings_update_auto_download, settings.updateAutoDownload) { enabled ->
+            settings.updateAutoDownload = enabled
+            wifiOnlySwitch.isEnabled = enabled
+        }
+        val checkNowButton = findViewById<Button>(R.id.settings_update_check_now)
+        checkNowButton.setOnClickListener {
+            checkNowButton.isEnabled = false
+            checkNowButton.setText(R.string.app_update_checking)
+            val channel = settings.updateChannel
+            val (currentVersion, installedAtMs) = AppUpdater.installedInfo(this)
+            val lastStamp = settings.lastInstalledUpdateStamp
+            AppExecutors.io.execute {
+                val result = AppUpdater.check(channel, currentVersion, installedAtMs, lastStamp)
+                runOnUiThread {
+                    if (isDestroyed || isFinishing) return@runOnUiThread
+                    checkNowButton.isEnabled = true
+                    checkNowButton.setText(R.string.settings_update_check_now)
+                    when (result) {
+                        is AppUpdater.CheckResult.Available -> {
+                            val label = if (result.release.channel == AppSettings.UPDATE_CHANNEL_NIGHTLY) {
+                                getString(R.string.app_update_channel_nightly_short)
+                            } else {
+                                result.release.tag
+                            }
+                            Toast.makeText(
+                                this,
+                                getString(R.string.settings_update_found_opening_home, label),
+                                Toast.LENGTH_LONG,
+                            ).show()
+                            startActivity(
+                                Intent(this, HomeActivity::class.java)
+                                    .putExtra(HomeActivity.EXTRA_CHECK_UPDATE, true)
+                                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                            )
+                            finish()
+                        }
+                        is AppUpdater.CheckResult.UpToDate -> {
+                            Toast.makeText(
+                                this,
+                                getString(R.string.app_update_up_to_date, result.currentVersion),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                        is AppUpdater.CheckResult.Error -> {
+                            Toast.makeText(this, R.string.app_update_check_failed, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+        }
+
         // ---- Backup e Sobre ----
         findViewById<View>(R.id.settings_backup_export).setOnClickListener { chooseBackup() }
         findViewById<View>(R.id.settings_backup_import).setOnClickListener { pickBackup() }
