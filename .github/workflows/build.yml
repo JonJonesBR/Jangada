@@ -90,7 +90,7 @@ jobs:
         run: |
           set -euo pipefail
           sh -n app/src/main/assets/linux/jangada-agent app/src/main/assets/linux/jangada-call app/src/main/assets/linux/tool-env.sh
-          bash -n app/src/main/assets/linux/codex-install.sh app/src/main/assets/linux/ensure-chop.sh scripts/fetch-proot.sh
+          bash -n app/src/main/assets/linux/codex-install.sh app/src/main/assets/linux/ensure-chop.sh app/src/main/assets/linux/agy-plugins.sh scripts/fetch-proot.sh
           node --check app/src/main/assets/linux/agy-chop-hook.mjs
 
       # Lint: erros derrubam o build; avisos ficam no relatório dos artefatos. O release também

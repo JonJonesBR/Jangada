@@ -124,7 +124,7 @@ Só dentro do Linux do app e, se você der a permissão, na pasta `~/celular`, q
 
 ## Como funciona
 
-O Jangada usa o motor de terminal do [Termux](https://github.com/termux/termux-app) e roda um Debian oficial com [proot](https://github.com/termux/proot), sem root. Os agentes são instalados com os instaladores oficiais de cada projeto. O chat conversa com eles pelos protocolos que eles mesmos oferecem para a integração com editores.
+O Jangada usa o motor de terminal do [Termux](https://github.com/termux/termux-app) e roda um Debian oficial com [proot](https://github.com/termux/proot), sem root. Os agentes são instalados com os instaladores oficiais de cada projeto. Junto com eles, o app instala alguns [complementos de terceiros](THIRD_PARTY_NOTICES.md#complementos-dos-agentes) que economizam tokens. O chat conversa com eles pelos protocolos que eles mesmos oferecem para a integração com editores.
 
 Para contribuir, adicionar agentes ou compilar o APK, veja [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
 
