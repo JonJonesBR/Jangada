@@ -16,6 +16,7 @@ class EncryptedBackupTest {
                 "chat_text_scale" to 1.25,
                 "app_language" to "pt-BR",
                 "max_agents" to 3,
+                "custom_tags" to setOf("a", "b"),
             ),
             secrets = mapOf(
                 "OPENAI_API_KEY" to "valor-exemplo-openai-123456",
@@ -29,6 +30,7 @@ class EncryptedBackupTest {
         assertEquals(false, restored.settings["simple_mode"])
         assertEquals("pt-BR", restored.settings["app_language"])
         assertEquals(3, restored.settings["max_agents"])
+        assertEquals(setOf("a", "b"), restored.settings["custom_tags"])
         assertEquals("valor-exemplo-openai-123456", restored.secrets["OPENAI_API_KEY"])
         assertEquals("valor-exemplo-anthropic-7890", restored.secrets["ANTHROPIC_API_KEY"])
     }

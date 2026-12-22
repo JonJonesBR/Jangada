@@ -855,6 +855,11 @@ class SettingsActivity : JangadaActivity() {
     @Deprecated("Resposta do seletor de arquivos do Android.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        val pwd = if (requestCode == REQUEST_DEVICE_EXPORT || requestCode == REQUEST_DEVICE_IMPORT) {
+            pendingDeviceBackupPassword.also { pendingDeviceBackupPassword = null }
+        } else {
+            null
+        }
         val uri = data?.data ?: return
         if (resultCode != RESULT_OK) return
         when (requestCode) {
@@ -864,7 +869,7 @@ class SettingsActivity : JangadaActivity() {
                     if (backupEverything) "\n\n" + getString(R.string.backup_logins_warning) else ""
             })
             REQUEST_DEVICE_EXPORT -> {
-                val pwd = pendingDeviceBackupPassword.also { pendingDeviceBackupPassword = null } ?: return
+                if (pwd == null) return
                 AppExecutors.io.execute {
                     val ok = runCatching {
                         val store = SecretStore(this)
@@ -876,12 +881,12 @@ class SettingsActivity : JangadaActivity() {
                         contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("stream")
                     }.isSuccess
                     runOnUiThread {
-                        if (!isDestroyed) Toast.makeText(this, if (ok) R.string.device_backup_exported else R.string.device_backup_failed, Toast.LENGTH_LONG).show()
+                        if (!isDestroyed && !isFinishing) Toast.makeText(this, if (ok) R.string.device_backup_exported else R.string.device_backup_failed, Toast.LENGTH_LONG).show()
                     }
                 }
             }
             REQUEST_DEVICE_IMPORT -> {
-                val pwd = pendingDeviceBackupPassword.also { pendingDeviceBackupPassword = null } ?: return
+                if (pwd == null) return
                 AppExecutors.io.execute {
                     val ok = runCatching {
                         val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("stream")
@@ -891,7 +896,10 @@ class SettingsActivity : JangadaActivity() {
                         for ((k, v) in payload.secrets) store.put(k, v)
                     }.isSuccess
                     runOnUiThread {
-                        if (!isDestroyed) Toast.makeText(this, if (ok) R.string.device_backup_imported else R.string.device_backup_failed, Toast.LENGTH_LONG).show()
+                        if (!isDestroyed && !isFinishing) {
+                            Toast.makeText(this, if (ok) R.string.device_backup_imported else R.string.device_backup_failed, Toast.LENGTH_LONG).show()
+                            if (ok) recreate()
+                        }
                     }
                 }
             }
@@ -905,7 +913,7 @@ class SettingsActivity : JangadaActivity() {
                         val error = runCatching { Backup.validate(this, uri) }.exceptionOrNull()
                         runOnUiThread {
                             runCatching { checking.dismiss() }
-                            if (isDestroyed) return@runOnUiThread
+                            if (isDestroyed || isFinishing) return@runOnUiThread
                             if (error != null) {
                                 AlertDialog.Builder(this)
                                     .setMessage(getString(R.string.backup_failed, error.message ?: error.javaClass.simpleName))
@@ -937,7 +945,7 @@ class SettingsActivity : JangadaActivity() {
      * Enquanto roda, o serviço fica em primeiro plano ([ForegroundHold]): sair do app não mata o tar no meio.
      */
     private fun runBackupTask(workingText: Int, work: () -> String) {
-        val progress = if (isDestroyed) null else AlertDialog.Builder(this).setMessage(workingText).setCancelable(false).show()
+        val progress = if (isDestroyed || isFinishing) null else AlertDialog.Builder(this).setMessage(workingText).setCancelable(false).show()
         ForegroundHold { release ->
             thread(name = "backup") {
                 val message = runCatching(work).getOrElse { getString(R.string.backup_failed, it.message ?: it.javaClass.simpleName) }
@@ -945,7 +953,7 @@ class SettingsActivity : JangadaActivity() {
                     // Solta o serviço mesmo com a tela destruída (runOnUiThread roda assim mesmo).
                     release()
                     progress?.let { runCatching { it.dismiss() } }
-                    if (isDestroyed) return@runOnUiThread
+                    if (isDestroyed || isFinishing) return@runOnUiThread
                     AlertDialog.Builder(this).setMessage(message).setPositiveButton(android.R.string.ok, null).show()
                     showLinuxSize()
                 }

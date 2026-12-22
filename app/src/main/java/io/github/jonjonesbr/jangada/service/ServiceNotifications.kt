@@ -210,9 +210,12 @@ internal class ServiceNotifications(private val service: TerminalService) {
         val intent = Intent(service, TerminalService::class.java)
             .setAction(TerminalService.ACTION_RETRY_CHAT)
             .putExtra(TerminalService.EXTRA_CHAT_KEY, key)
-        val pending = PendingIntent.getService(
-            service, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val pending = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            PendingIntent.getForegroundService(service, requestCode, intent, flags)
+        } else {
+            PendingIntent.getService(service, requestCode, intent, flags)
+        }
         return Notification.Action.Builder(
             Icon.createWithResource(service, R.drawable.ic_notification),
             service.getString(R.string.notify_action_retry),
@@ -240,10 +243,10 @@ internal class ServiceNotifications(private val service: TerminalService) {
             .setContentIntent(pending)
             .setAutoCancel(true)
         if (tag != null) {
-            val dismiss = Intent(service, TerminalService::class.java)
-                .setAction(TerminalService.ACTION_DISMISS_NOTICE)
+            val dismiss = Intent(TerminalService.ACTION_DISMISS_NOTICE)
+                .setPackage(service.packageName)
                 .putExtra(TerminalService.EXTRA_CHAT_KEY, tag)
-            val deletePending = PendingIntent.getService(
+            val deletePending = PendingIntent.getBroadcast(
                 service, requestCode * 31 + 7, dismiss, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             builder.setDeleteIntent(deletePending)

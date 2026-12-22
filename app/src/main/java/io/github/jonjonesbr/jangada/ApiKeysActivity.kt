@@ -87,7 +87,32 @@ class ApiKeysActivity : JangadaActivity() {
         render()
     }
 
+    private data class KeyRowState(
+        val name: String,
+        val description: String,
+        val stored: Boolean,
+        val readable: Boolean,
+    )
+
+    private var renderSeq = 0
+
     private fun render() {
+        val seq = ++renderSeq
+        val customLabel = getString(R.string.keys_custom)
+        AppExecutors.io.execute {
+            val custom = store.names().filter { name -> presets.none { it.first == name } }
+            val rows = (presets + custom.map { it to customLabel }).map { (name, description) ->
+                // "Salva" só quando dá para ler: um blob que não decifra (ex.: Keystore apagado) não conta.
+                KeyRowState(name, description, stored = store.has(name), readable = store.get(name) != null)
+            }
+            runOnUiThread {
+                if (isDestroyed || isFinishing || renderSeq != seq) return@runOnUiThread
+                renderRows(rows)
+            }
+        }
+    }
+
+    private fun renderRows(rows: List<KeyRowState>) {
         list.removeAllViews()
         list.addView(TextView(this).apply {
             setText(R.string.keys_intro)
@@ -95,9 +120,8 @@ class ApiKeysActivity : JangadaActivity() {
             textSize = 14f
             setPadding(0, 0, 0, dp(12))
         })
-        val custom = store.names().filter { name -> presets.none { it.first == name } }
-        for ((name, description) in presets + custom.map { it to getString(R.string.keys_custom) }) {
-            list.addView(row(name, description))
+        for (item in rows) {
+            list.addView(row(item.name, item.description, item.stored, item.readable))
         }
         list.addView(Button(this, null, android.R.attr.borderlessButtonStyle).apply {
             setText(R.string.keys_add_custom)
@@ -108,10 +132,7 @@ class ApiKeysActivity : JangadaActivity() {
         })
     }
 
-    private fun row(name: String, description: String): View {
-        // "Salva" só quando dá para ler: um blob que não decifra (ex.: Keystore apagado) não conta.
-        val readable = store.get(name) != null
-        val stored = store.has(name)
+    private fun row(name: String, description: String, stored: Boolean, readable: Boolean): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.card_bg)
@@ -166,9 +187,14 @@ class ApiKeysActivity : JangadaActivity() {
             .setTitle(getString(R.string.keys_remove_title, name))
             .setMessage(R.string.keys_remove_message)
             .setPositiveButton(R.string.keys_remove_confirm) { _, _ ->
-                store.remove(name)
-                Toast.makeText(this, R.string.keys_removed, Toast.LENGTH_SHORT).show()
-                render()
+                AppExecutors.io.execute {
+                    store.remove(name)
+                    runOnUiThread {
+                        if (isDestroyed || isFinishing) return@runOnUiThread
+                        Toast.makeText(this, R.string.keys_removed, Toast.LENGTH_SHORT).show()
+                        render()
+                    }
+                }
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
@@ -186,16 +212,20 @@ class ApiKeysActivity : JangadaActivity() {
             .setPositiveButton(R.string.keys_save) { _, _ ->
                 val value = field.text.toString().trim()
                 if (value.isEmpty()) return@setPositiveButton
-                try {
-                    store.put(name, value)
-                } catch (e: Exception) {
-                    // Falha do Android Keystore: avisa na tela em vez de derrubar o app.
-                    showError(getString(R.string.api_key_save_failed))
-                    return@setPositiveButton
+                AppExecutors.io.execute {
+                    val saved = runCatching { store.put(name, value) }.isSuccess
+                    runOnUiThread {
+                        if (isDestroyed || isFinishing) return@runOnUiThread
+                        if (!saved) {
+                            // Falha do Android Keystore: avisa na tela em vez de derrubar o app.
+                            showError(getString(R.string.api_key_save_failed))
+                            return@runOnUiThread
+                        }
+                        showError(null)
+                        Toast.makeText(this, R.string.keys_saved_note, Toast.LENGTH_LONG).show()
+                        render()
+                    }
                 }
-                showError(null)
-                Toast.makeText(this, R.string.keys_saved_note, Toast.LENGTH_LONG).show()
-                render()
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()

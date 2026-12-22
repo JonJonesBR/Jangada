@@ -38,7 +38,11 @@ object EncryptedBackup {
             put("version", VERSION)
             val settingsObj = JSONObject()
             for ((k, v) in payload.settings) {
-                if (v != null) settingsObj.put(k, v)
+                when (v) {
+                    null -> Unit
+                    is Collection<*> -> settingsObj.put(k, org.json.JSONArray(v))
+                    else -> settingsObj.put(k, v)
+                }
             }
             put("settings", settingsObj)
             val secretsObj = JSONObject()
@@ -100,7 +104,14 @@ object EncryptedBackup {
             val keys = s.keys()
             while (keys.hasNext()) {
                 val k = keys.next()
-                settings[k] = s.get(k)
+                val raw = s.get(k)
+                settings[k] = if (raw is org.json.JSONArray) {
+                    LinkedHashSet<String>().apply {
+                        for (i in 0 until raw.length()) add(raw.optString(i, ""))
+                    }
+                } else {
+                    raw
+                }
             }
         }
         val secrets = LinkedHashMap<String, String>()
