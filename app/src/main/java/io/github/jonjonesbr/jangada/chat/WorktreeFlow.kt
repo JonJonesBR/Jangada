@@ -189,50 +189,58 @@ internal class WorktreeFlow(private val activity: ChatActivity) {
         val basePath = Workspace.path(job.base)
         if (merging || removing) return
         merging = true
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
         mergeCancelled.set(false)
         progress(R.string.chat_worktree_merging) {
+            cancelled.set(true)
             mergeCancelled.set(true)
             runCatching { activeProcess.getAndSet(null)?.destroyForcibly() }
-            merging = false
             progress()
         }
         fun finishMerge(result: () -> Unit) = activity.onUi {
             merging = false
             progress()
-            if (!mergeCancelled.get()) result()
+            if (!cancelled.get()) result()
         }
         thread(name = "chat-worktree-merge") {
-            val mine = Git.status(linux, path)
-            val theirs = Git.status(linux, basePath)
-            val failed = listOf(mine, theirs).firstOrNull { it.code != 0 }
-            when {
-                mergeCancelled.get() -> finishMerge {}
-                failed != null -> finishMerge { activity.showDetails(R.string.git_failed_title, failed.shown.ifBlank { getString(R.string.git_failed_title) }) }
-                Git.parseStatus(mine.output).isNotEmpty() -> finishMerge { showUncommitted() }
-                Git.parseStatus(theirs.output).isNotEmpty() -> finishMerge { showWorktreeMessage(getString(R.string.chat_worktree_base_dirty, job.base)) }
-                // A branch vem do HEAD (não é confiável): Git.branchName já recusou nomes com "-" no início.
-                headBranch(basePath) != baseBranch || headBranch(path) != branch ->
-                    finishMerge { showWorktreeMessage(getString(R.string.chat_worktree_moved, job.base)) }
-                else -> {
-                    val merged = Git.runCancellable(linux, basePath, { activeProcess.set(it) }, "merge", "--no-ff", "--no-edit", branch)
-                    activeProcess.set(null)
-                    if (mergeCancelled.get()) {
-                        Git.run(linux, basePath, "merge", "--abort")
-                        finishMerge {}
-                    } else if (merged.code != 0) {
-                        // Sem junção em andamento (falhou antes de começar), o --abort só erra: tudo bem.
-                        Git.run(linux, basePath, "merge", "--abort")
-                        finishMerge {
-                            val explain = getString(R.string.chat_worktree_merge_failed, job.base) + "\n\n" + merged.shown
-                            val body = if (Git.identityMissing(merged.output)) getString(R.string.changes_identity) + "\n\n" + explain else explain
-                            activity.showDetails(R.string.chat_worktree_title, body)
-                        }
-                    } else {
-                        finishMerge {
-                            Toast.makeText(activity, getString(R.string.chat_worktree_merged, baseBranch), Toast.LENGTH_SHORT).show()
-                            startRemoval(job, force = false)
+            try {
+                val mine = Git.status(linux, path)
+                val theirs = Git.status(linux, basePath)
+                val failed = listOf(mine, theirs).firstOrNull { it.code != 0 }
+                when {
+                    cancelled.get() -> finishMerge {}
+                    failed != null -> finishMerge { activity.showDetails(R.string.git_failed_title, failed.shown.ifBlank { getString(R.string.git_failed_title) }) }
+                    Git.parseStatus(mine.output).isNotEmpty() -> finishMerge { showUncommitted() }
+                    Git.parseStatus(theirs.output).isNotEmpty() -> finishMerge { showWorktreeMessage(getString(R.string.chat_worktree_base_dirty, job.base)) }
+                    // A branch vem do HEAD (não é confiável): Git.branchName já recusou nomes com "-" no início.
+                    headBranch(basePath) != baseBranch || headBranch(path) != branch ->
+                        finishMerge { showWorktreeMessage(getString(R.string.chat_worktree_moved, job.base)) }
+                    else -> {
+                        val merged = Git.runCancellable(linux, basePath, { activeProcess.set(it) }, "merge", "--no-ff", "--no-edit", branch)
+                        activeProcess.set(null)
+                        if (cancelled.get()) {
+                            Git.run(linux, basePath, "merge", "--abort")
+                            finishMerge {}
+                        } else if (merged.code != 0) {
+                            // Sem junção em andamento (falhou antes de começar), o --abort só erra: tudo bem.
+                            Git.run(linux, basePath, "merge", "--abort")
+                            finishMerge {
+                                val explain = getString(R.string.chat_worktree_merge_failed, job.base) + "\n\n" + merged.shown
+                                val body = if (Git.identityMissing(merged.output)) getString(R.string.changes_identity) + "\n\n" + explain else explain
+                                activity.showDetails(R.string.chat_worktree_title, body)
+                            }
+                        } else {
+                            finishMerge {
+                                Toast.makeText(activity, getString(R.string.chat_worktree_merged, baseBranch), Toast.LENGTH_SHORT).show()
+                                startRemoval(job, force = false)
+                            }
                         }
                     }
+                }
+            } catch (e: Exception) {
+                activeProcess.set(null)
+                finishMerge {
+                    activity.showDetails(R.string.git_failed_title, e.message ?: getString(R.string.git_failed_title))
                 }
             }
         }

@@ -264,6 +264,7 @@ internal class AcpStateMachine(
         emit(AcpEffect.SetContextUsage(null))
         highContextWarned = false
         tools.clear()
+        pendingChildUpdates.clear()
         catchUp.resetForStart()
         autoAnswered.clear()
         running = true
@@ -490,6 +491,7 @@ internal class AcpStateMachine(
         restoring = 0
         restoringModel = false
         loadingHistory = false
+        pendingChildUpdates.clear()
         catchUp.resetForStop()
         draft = null
         userDraft = null
@@ -914,9 +916,11 @@ internal class AcpStateMachine(
         }
     }
 
-    /** Responde erro ao agente caso um pedido dele lance exceção durante o processamento. */
+    /** Responde erro ao agente caso um pedido dele lance exceção durante o processamento e destrava estado. */
     fun onHandleFailure(json: JSONObject): List<AcpEffect> = collectEffects {
-        if (json.optText("method").isNotEmpty() && json.has("id") && !json.isNull("id")) {
+        val hasMethod = json.optText("method").isNotEmpty()
+        val hasId = json.has("id") && !json.isNull("id")
+        if (hasMethod && hasId) {
             emit(
                 AcpEffect.SendJson(
                     JSONObject()
@@ -925,6 +929,26 @@ internal class AcpStateMachine(
                         .put("error", JSONObject().put("code", -32603).put("message", "Internal error")),
                 ),
             )
+            return@collectEffects
+        }
+        var unlocked = false
+        if (!hasMethod && hasId && loadingHistory) {
+            loadingHistory = false
+            ready = true
+            unlocked = true
+        }
+        if (busy || cancelling) {
+            busy = false
+            cancelling = false
+            emit(AcpEffect.SetBusy(false))
+            emit(AcpEffect.SetCancelling(false))
+            finishDrafts(callbackEpochMs)
+            markRunningToolsCancelled(callbackElapsedMs)
+            unlocked = true
+        }
+        if (unlocked) {
+            emit(AcpEffect.NotifyChanged())
+            sendNext()
         }
     }
 
@@ -1002,6 +1026,11 @@ internal class AcpStateMachine(
 
     private fun resumeAfterCatchUp(nowElapsedMs: Long, nowEpochMs: Long) {
         ready = true
+        if (pendingChildUpdates.isNotEmpty()) {
+            val buffered = pendingChildUpdates.toList()
+            pendingChildUpdates.clear()
+            for ((childParams, atMs) in buffered) handleChildUpdate(childParams, atMs)
+        }
         if (!watching && !catchUp.continueAfterCatchUp) autoCompactIfDue(nowEpochMs)
         emit(AcpEffect.NotifyChanged())
         sendNext()
@@ -1242,10 +1271,15 @@ internal class AcpStateMachine(
         emit(AcpEffect.NotifyChanged())
     }
 
+    private val pendingChildUpdates = ArrayList<Pair<JSONObject, Long>>()
+
     private fun handleChildUpdate(params: JSONObject?, nowElapsedMs: Long) {
         params ?: return
         if (loadingHistory && skipReplay) return
-        if (catchUp.catchUpActive) return
+        if (catchUp.catchUpActive) {
+            if (pendingChildUpdates.size < MAX_TRACKED_TOOLS) pendingChildUpdates += params to nowElapsedMs
+            return
+        }
         val id = params.optText("childSessionId")
         val card = items.firstOrNull { it is ChatItem.Child && it.sessionId == id } as? ChatItem.Child
         val visible = if (card != null) ChildAgents.apply(card, params, nowElapsedMs) else ChildAgents.addCard(items, params, nowElapsedMs)
@@ -1282,7 +1316,9 @@ internal class AcpStateMachine(
 
     private fun markRunningToolsCancelled(nowElapsedMs: Long) {
         for (item in items) {
-            if (item is ChatItem.Tool && item.state == ToolState.RUNNING) item.mark(ToolState.CANCELLED, nowElapsedMs)
+            if (item is ChatItem.Tool && (item.state == ToolState.RUNNING || item.state == ToolState.PENDING)) {
+                item.mark(ToolState.CANCELLED, nowElapsedMs)
+            }
         }
     }
 

@@ -1097,4 +1097,32 @@ class AcpStateMachineTest {
             sm.items.size <= ChatMemory.TRIM_ABOVE_ACTIVE,
         )
     }
+
+    @Test
+    fun interruptCancelaFerramentaPendenteEOnHandleFailureDestravaTurno() {
+        val sm = AcpStateMachine(cwd = "/p", appVersion = "1.0", agentId = AcpStateMachine.AGY_ID)
+        handshakeReady(sm, loadSession = false, sessionResult = JSONObject().put("sessionId", "s-bloco4"))
+        sm.sendMessage("oi")
+        sm.handle(
+            sessionUpdate(
+                JSONObject()
+                    .put("sessionUpdate", "tool_call")
+                    .put("toolCallId", "tp-1")
+                    .put("name", "bash")
+                    .put("title", "Bash")
+                    .put("status", "pending"),
+            ),
+        )
+        val tool = sm.items.filterIsInstance<ChatItem.Tool>().single()
+        assertEquals(ToolState.PENDING, tool.state)
+
+        sm.interrupt(nowElapsedMs = 1_000L)
+        assertEquals(ToolState.CANCELLED, tool.state)
+
+        // Simula falha ao processar resposta de turno: onHandleFailure precisa destravar busy/cancelling.
+        val effects = sm.onHandleFailure(JSONObject().put("jsonrpc", "2.0").put("id", 99).put("result", JSONObject()))
+        assertFalse(sm.busy)
+        assertTrue(effects.any { it is AcpEffect.SetBusy && !it.busy })
+        assertTrue(effects.any { it is AcpEffect.SetCancelling && !it.cancelling })
+    }
 }

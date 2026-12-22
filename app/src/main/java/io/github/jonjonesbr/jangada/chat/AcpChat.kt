@@ -243,6 +243,7 @@ class AcpChat(
 
     private var limitsReading = false
     private var limitsAgain = false
+    private var limitsAgainForce = false
     private var scriptLimitsAt = 0L
     private var scriptLimitsNoLogin = false
     private var openCodeUsageAt = 0L
@@ -290,8 +291,10 @@ class AcpChat(
                             changed()
                         }
                         if (limitsAgain) {
+                            val retryForce = limitsAgainForce
                             limitsAgain = false
-                            if (running) refreshLimits()
+                            limitsAgainForce = false
+                            if (running) refreshLimits(force = retryForce)
                         }
                     }
                 }
@@ -340,10 +343,15 @@ class AcpChat(
     private fun refreshOpenCodeLimits(delayMs: Long = 0L, force: Boolean = false) {
         val now = System.currentTimeMillis()
         val first = scriptLimitsAt == 0L
-        if (limitsReading || (!force && !first && now - scriptLimitsAt < LIMITS_EVERY_MS)) return
+        if (limitsReading) {
+            limitsAgain = true
+            if (force) limitsAgainForce = true
+            return
+        }
+        if (!force && !first && now - scriptLimitsAt < LIMITS_EVERY_MS) return
         limitsReading = true
         scriptLimitsAt = now
-        val skipApi = scriptLimitsNoLogin
+        val skipApi = scriptLimitsNoLogin && !force
         val usageDue = force || openCodeUsageAt == 0L || now - openCodeUsageAt >= OPENCODE_USAGE_EVERY_MS
         val started = runCatching {
             thread(name = "jangada-limites-$agentId") {
@@ -408,8 +416,10 @@ class AcpChat(
                             changed()
                         }
                         if (limitsAgain) {
+                            val retryForce = limitsAgainForce
                             limitsAgain = false
-                            if (running) refreshLimits()
+                            limitsAgainForce = false
+                            if (running) refreshLimits(force = retryForce)
                         }
                     }
                 }

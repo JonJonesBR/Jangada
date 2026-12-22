@@ -87,7 +87,8 @@ class ChatEngine(
     private var draft: ChatItem.Assistant? = null
     /** Texto do rascunho que ainda não foi para [draft]: acumula os pedaços e vira string só no aviso. */
     private val draftText = StringBuilder()
-    private val tools = HashMap<String, ChatItem.Tool>()
+    private val tools = LinkedHashMap<String, ChatItem.Tool>()
+    private var startGeneration = 0
     /** Lista de tarefas (TodoWrite) da conversa: um único plano, atualizado a cada chamada. */
     private var plan: ChatItem.Plan? = null
     private var requestCounter = 0
@@ -126,6 +127,7 @@ class ChatEngine(
         previous: AgentChat? = null,
     ) {
         if (running) return
+        val runGen = ++startGeneration
         contextUsage = null
         lastContextTokens = 0L
         sentThisRun = false
@@ -155,11 +157,11 @@ class ChatEngine(
             main.post { changed() }
             if (history && id != null) {
                 if (id == previousId && previousItems.isNotEmpty()) {
-                    main.post { showHistory(previousItems, markInterrupted = false) }
+                    main.post { if (running && startGeneration == runGen) showHistory(previousItems, markInterrupted = false) }
                 } else {
                     ChatHistory.file(linux, cwd, id)?.let { file ->
                         val loaded = ChatHistory.read(file, MAX_HISTORY)
-                        main.post { showHistory(loaded, markInterrupted = true) }
+                        main.post { if (running && startGeneration == runGen) showHistory(loaded, markInterrupted = true) }
                     }
                 }
             }
@@ -516,9 +518,11 @@ class ChatEngine(
 
     /** O conjunto é por processo do CLI: ao parar, não há tarefas em segundo plano. */
     override fun onStopped() {
+        startGeneration++
         background = emptyList()
-        // Processo novo do CLI: os ids de pedido recomeçam.
+        // Processo novo do CLI: os ids de pedido e ferramentas recomeçam.
         autoAnswered.clear()
+        tools.clear()
     }
 
     /** Nenhuma resposta fica com o cursor piscando depois que o Claude parou de escrever. */
@@ -584,6 +588,7 @@ class ChatEngine(
                     tool.toolName = block.name
                     tool.mark(ToolState.PENDING, SystemClock.elapsedRealtime())
                     tools[block.id] = tool
+                    pruneTools()
                     items += tool
                 }
             }
@@ -748,8 +753,26 @@ class ChatEngine(
 
     private fun nextRequestId() = "req_${++requestCounter}_${System.nanoTime().toString(16)}"
 
+    /** Mantém o mapa de ferramentas limitado em sessões longas, descartando chamadas já encerradas mais antigas. */
+    private fun pruneTools() {
+        if (tools.size <= MAX_TRACKED_TOOLS) return
+        val it = tools.entries.iterator()
+        while (it.hasNext() && tools.size > MAX_TRACKED_TOOLS) {
+            val entry = it.next()
+            if (entry.value.state == ToolState.DONE || entry.value.state == ToolState.FAILED || entry.value.state == ToolState.CANCELLED) {
+                it.remove()
+            }
+        }
+        val fallback = tools.entries.iterator()
+        while (fallback.hasNext() && tools.size > MAX_TRACKED_TOOLS * 2) {
+            fallback.next()
+            fallback.remove()
+        }
+    }
+
     companion object {
         private const val TAG = "JangadaChat"
+        const val MAX_TRACKED_TOOLS = 200
         /** Modos de permissão que o Claude aceita (ver modeChoices). */
         private val MODE_IDS = setOf("default", "acceptEdits", "auto", "plan")
         const val MAX_HISTORY = 300
