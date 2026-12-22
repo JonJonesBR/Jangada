@@ -706,7 +706,7 @@
     <string name="install_heading_update">Updating %1$s</string>
     <string name="install_ready">✓ %1$s is ready. Opening…</string>
     <string name="install_failed">✕ Didn’t finish (code %1$s). See the messages above.</string>
-    <string name="about_credits">Jangada — GPL-3.0\nTerminal: Termux terminal-emulator and terminal-view (Apache 2.0)\nLinux: Debian, via proot (GPL-2.0), talloc (LGPL/GPL v3) and libandroid-shmem (BSD 3-Clause), from Termux\nFonts: JetBrains Mono, Noto Sans Symbols and Noto Sans Symbols 2 (SIL OFL 1.1)\nChat with agents: Agent Client Protocol (ACP)</string>
+    <string name="about_credits">Jangada — GPL-3.0\nTerminal: Termux terminal-emulator and terminal-view (Apache 2.0)\nLinux: Debian, via proot (GPL-2.0), talloc (LGPL/GPL v3) and libandroid-shmem (BSD 3-Clause), from Termux\nFonts: JetBrains Mono, Noto Sans Symbols and Noto Sans Symbols 2 (SIL OFL 1.1)\nChat with agents: Agent Client Protocol (ACP)\nAgent add-ons: chop, context-mode, context and usage (MIT)</string>
 
     <!-- Auditoria 1.0.2: segurança, chat, telas e terminal -->
     <string name="backup_error_target">Could not open the destination file</string>
