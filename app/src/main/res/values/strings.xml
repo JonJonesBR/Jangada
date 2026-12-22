@@ -1435,7 +1435,7 @@
     <string name="settings_update_check_on_open">Check for updates when opening the app</string>
     <string name="settings_update_channel_title">Update channel</string>
     <string name="settings_update_channel_stable">Stable (official releases)</string>
-    <string name="settings_update_channel_nightly">Nightly (latest main build)</string>
+    <string name="settings_update_channel_nightly">Nightly (test builds, plus official releases)</string>
     <string name="settings_update_auto_download">Download updates automatically</string>
     <string name="settings_update_wifi_only">Auto-download on Wi-Fi only</string>
     <string name="settings_update_check_now">Check for update now</string>
