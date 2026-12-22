@@ -125,13 +125,20 @@ object Backup {
             " link to " in rest -> rest.substringBefore(" link to ")
             else -> rest
         }
-        fun outside(path: String) = path.startsWith("/") || path.split('/').any { it == ".." }
+        fun unsafePath(path: String): Boolean {
+            if (path.startsWith("/")) return true
+            val parts = path.split('/')
+            if (parts.any { it == ".." }) return true
+            val normalized = parts.filter { it.isNotEmpty() && it != "." }
+            // ~/celular é o link para o armazenamento do celular: bloqueia celular, ./celular, ././celular, etc.
+            return normalized.firstOrNull() == "celular"
+        }
         // Link simbólico relativo ou absoluto é comum e o tar não escreve através dele; só o link físico é conferido.
         val target = when {
             " link to " in rest -> rest.substringAfter(" link to ")
             else -> ""
         }
-        return if (outside(name) || (target.isNotEmpty() && outside(target))) name else null
+        return if (unsafePath(name) || (target.isNotEmpty() && unsafePath(target))) name else null
     }
 
     /** Extrai o backup de [uri] dentro da pasta pessoal do Linux. */
