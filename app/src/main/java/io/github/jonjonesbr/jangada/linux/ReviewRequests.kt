@@ -44,17 +44,35 @@ internal object ReviewRequests {
         return Repository(host, hostname, path)
     }
 
-    fun prepare(linux: LinuxEnv, cwd: String, repo: Repository, preferredBase: String?): Preparation {
+    fun prepare(
+        linux: LinuxEnv,
+        cwd: String,
+        repo: Repository,
+        preferredBase: String?,
+        cancellation: Cancellation,
+    ): Preparation {
         val branch = currentBranch(linux, cwd) ?: return Preparation()
         val subject = Git.run(linux, cwd, "show", "-s", "--format=%s", "HEAD")
         if (subject.code != 0) return Preparation(error = subject.shown)
-        val info = Hosting.runCommand(linux, apiScript(repo, repo.endpoint))
+        val info = Hosting.runCommand(linux, apiScript(repo, repo.endpoint), cancellation::track)
         if (info.code != 0) return Preparation(error = info.shown)
         val defaultBase = jsonField(info, "default_branch") ?: return Preparation()
         return Preparation(Draft(repo, branch, preferredBase ?: defaultBase, subject.output.trim().ifBlank { branch }))
     }
 
-    fun create(linux: LinuxEnv, cwd: String, draft: Draft, base: String, title: String, body: String): Outcome {
+    /**
+     * Envia a branch e abre o PR/MR. O [cancellation] encerra o passo em curso e impede os seguintes;
+     * se o pedido já tinha chegado ao site, [Outcome.created] diz isso mesmo depois de cancelar.
+     */
+    fun create(
+        linux: LinuxEnv,
+        cwd: String,
+        draft: Draft,
+        base: String,
+        title: String,
+        body: String,
+        cancellation: Cancellation,
+    ): Outcome {
         val repo = draft.repository
         val branch = draft.branch
         if (base == branch || title.isBlank() || currentBranch(linux, cwd) != branch ||
@@ -64,13 +82,15 @@ internal object ReviewRequests {
         val validBase = Git.run(linux, cwd, "check-ref-format", "refs/heads/$base")
         if (validBase.code != 0) return Outcome()
         val ref = "refs/heads/$branch"
-        val push = Git.run(
-            linux, cwd, *Projects.SAFE_NETWORK, "push", "--no-follow-tags", "--recurse-submodules=no",
+        if (cancellation.cancelled) return Outcome()
+        val push = Git.runCancellable(
+            linux, cwd, cancellation::track, *Projects.SAFE_NETWORK, "push", "--no-follow-tags", "--recurse-submodules=no",
             "-u", "origin", "$ref:$ref",
         )
         if (push.code != 0) return Outcome(error = push.shown)
+        if (cancellation.cancelled) return Outcome(pushed = true)
 
-        val result = Hosting.runCommand(linux, createScript(repo, branch, base, title, body))
+        val result = Hosting.runCommand(linux, createScript(repo, branch, base, title, body), cancellation::track)
         if (result.code != 0) return Outcome(error = result.shown, pushed = true)
         val key = if (repo.host == Hosting.Host.GITHUB) "html_url" else "web_url"
         val url = jsonField(result, key)?.takeIf { address ->
