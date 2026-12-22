@@ -595,6 +595,60 @@
                 android:textAllCaps="false"
                 android:textColor="@color/setup_error_text" />
 
+            <!-- Atualizações do app: checagem automática ao abrir, canal e download automático. -->
+            <TextView
+                style="@style/HomeSection"
+                android:text="@string/settings_updates_section" />
+
+            <Switch
+                android:id="@+id/settings_update_check_on_open"
+                style="@style/SettingsOption"
+                android:text="@string/settings_update_check_on_open" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/settings_update_channel_title"
+                android:textColor="@color/setup_muted_text"
+                android:textSize="13sp" />
+
+            <RadioGroup
+                android:id="@+id/settings_update_channel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <RadioButton
+                    android:id="@+id/update_channel_stable"
+                    style="@style/SettingsOption"
+                    android:text="@string/settings_update_channel_stable" />
+
+                <RadioButton
+                    android:id="@+id/update_channel_nightly"
+                    style="@style/SettingsOption"
+                    android:text="@string/settings_update_channel_nightly" />
+            </RadioGroup>
+
+            <Switch
+                android:id="@+id/settings_update_auto_download"
+                style="@style/SettingsOption"
+                android:text="@string/settings_update_auto_download" />
+
+            <Switch
+                android:id="@+id/settings_update_wifi_only"
+                style="@style/SettingsOption"
+                android:text="@string/settings_update_wifi_only" />
+
+            <Button
+                android:id="@+id/settings_update_check_now"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/settings_update_check_now"
+                android:textAllCaps="false"
+                android:minHeight="48dp"
+                android:textColor="@color/accent_text" />
+
             <TextView
                 style="@style/HomeSection"
                 android:text="@string/settings_backup" />

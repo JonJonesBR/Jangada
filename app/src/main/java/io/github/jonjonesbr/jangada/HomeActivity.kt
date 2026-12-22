@@ -201,6 +201,7 @@ class HomeActivity : JangadaActivity() {
     private val storageFlow = HomeStorageFlow(this)
     private val newJobFlow = NewJobFlow(this)
     private val dataFlow = HomeDataFlow(this, newJobFlow)
+    private val updateFlow = HomeUpdateFlow(this) { service?.openWorkCount() ?: 0 }
     internal var paused = true
     /** Views do bloco Sistema (ver renderSystem). */
     private lateinit var systemTitle: TextView
@@ -258,6 +259,21 @@ class HomeActivity : JangadaActivity() {
         renderSystem()
         newJobButton.setOnClickListener { newJobFlow.startNewJob() }
         findViewById<Button>(R.id.home_chat_data).setOnClickListener { dataFlow.show() }
+        updateFlow.bind(
+            HomeUpdateFlow.Views(
+                homeButton = findViewById(R.id.home_update_app),
+                card = findViewById(R.id.app_update_card),
+                title = findViewById(R.id.app_update_title),
+                body = findViewById(R.id.app_update_body),
+                progress = findViewById(R.id.app_update_progress),
+                action = findViewById(R.id.app_update_action),
+                secondary = findViewById(R.id.app_update_secondary),
+            ),
+        )
+        if (intent.getBooleanExtra(EXTRA_CHECK_UPDATE, false)) {
+            intent.removeExtra(EXTRA_CHECK_UPDATE)
+            updateFlow.triggerManualCheck()
+        }
         recipes = AgentCatalog.load(this)
 
         findViewById<Button>(R.id.open_terminal).setOnClickListener { openTerminal() }
@@ -402,6 +418,7 @@ class HomeActivity : JangadaActivity() {
         connection.bind(Intent(this, TerminalService::class.java))
         refreshInstalled()
         storageFlow.renderStorage()
+        updateFlow.onAppOpened()
     }
 
     // ---- Sistema (bloco recolhível no fim da Home) ----
@@ -451,6 +468,7 @@ class HomeActivity : JangadaActivity() {
         // O Android pode matar o processo sem aviso: conta o que estava aberto (só uma vez).
         showKillNotice()
         renderNotifications()
+        updateFlow.onResume()
         if (storageFlow.askedStorage) storageFlow.afterStorageRequest() else storageFlow.renderStorage()
         // Sem serviço, não há o que mudar nos cartões: onServiceConnected desenha quando ligar.
         if (service != null) {
@@ -487,6 +505,10 @@ class HomeActivity : JangadaActivity() {
         showPendingCloneFailure()
         takeCloseAll(intent)
         showPendingCloseAll()
+        if (intent.getBooleanExtra(EXTRA_CHECK_UPDATE, false)) {
+            intent.removeExtra(EXTRA_CHECK_UPDATE)
+            updateFlow.triggerManualCheck()
+        }
     }
 
     /** Guarda o pedido de fechar tudo e tira o extra do intent (para não repetir ao girar a tela). */
@@ -552,6 +574,7 @@ class HomeActivity : JangadaActivity() {
     }
 
     override fun onDestroy() {
+        updateFlow.onDestroy()
         storageFlow.destroy() // o painel de espera fecha sem avisar (Sheet): para o cálculo aqui
         mainHandler.removeCallbacks(renderLater)
         mainHandler.removeCallbacks(jobsTicker)
@@ -1794,6 +1817,7 @@ class HomeActivity : JangadaActivity() {
     companion object {
         /** Extra do aviso: a tela inicial abre com o pedido de fechar tudo (ver showPendingCloseAll). */
         const val EXTRA_CLOSE_ALL = "close_all"
+        const val EXTRA_CHECK_UPDATE = "check_update"
         private const val TAG = "Jangada"
         private const val REQUEST_NOTIFICATIONS = 3
         /** Tempo em que versões e tamanhos guardados valem, sem consultar o Debian de novo. */

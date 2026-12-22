@@ -471,6 +471,36 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(KEY_LAN_TLS, false)
         set(value) = prefs.edit().putBoolean(KEY_LAN_TLS, value).apply()
 
+    /** Verifica novas versões do app automaticamente ao abrir a tela inicial. */
+    var updateCheckOnOpen: Boolean
+        get() = prefs.getBoolean(KEY_UPDATE_CHECK_ON_OPEN, true)
+        set(value) = prefs.edit().putBoolean(KEY_UPDATE_CHECK_ON_OPEN, value).apply()
+
+    /** Canal de atualização do app: [UPDATE_CHANNEL_STABLE] (tags v*) ou [UPDATE_CHANNEL_NIGHTLY] (main). */
+    var updateChannel: String
+        get() = prefs.getString(KEY_UPDATE_CHANNEL, UPDATE_CHANNEL_STABLE)
+            ?.takeIf { it == UPDATE_CHANNEL_STABLE || it == UPDATE_CHANNEL_NIGHTLY }
+            ?: UPDATE_CHANNEL_STABLE
+        set(value) {
+            val valid = if (value == UPDATE_CHANNEL_NIGHTLY) UPDATE_CHANNEL_NIGHTLY else UPDATE_CHANNEL_STABLE
+            prefs.edit().putString(KEY_UPDATE_CHANNEL, valid).apply()
+        }
+
+    /** Baixa o APK automaticamente em segundo plano quando encontra uma versão nova ao abrir o app. */
+    var updateAutoDownload: Boolean
+        get() = prefs.getBoolean(KEY_UPDATE_AUTO_DOWNLOAD, false)
+        set(value) = prefs.edit().putBoolean(KEY_UPDATE_AUTO_DOWNLOAD, value).apply()
+
+    /** Restringe o download automático de atualizações a redes sem medição (Wi-Fi). */
+    var updateWifiOnly: Boolean
+        get() = prefs.getBoolean(KEY_UPDATE_WIFI_ONLY, true)
+        set(value) = prefs.edit().putBoolean(KEY_UPDATE_WIFI_ONLY, value).apply()
+
+    /** Identificador da última atualização cujo instalador foi aberto pelo app (evita repetir nightly já instalada). */
+    var lastInstalledUpdateStamp: String
+        get() = prefs.getString(KEY_LAST_INSTALLED_UPDATE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_LAST_INSTALLED_UPDATE, value).apply()
+
     companion object {
         /** Escolhas do tamanho do texto do chat (multiplicam o tamanho padrão). */
         val CHAT_TEXT_SCALES = listOf(0.85f, 1f, 1.15f, 1.3f, 1.5f)
@@ -486,6 +516,8 @@ class AppSettings(context: Context) {
         const val VIEW_DETAILED = "detailed"
         const val VIEW_NORMAL = "normal"
         const val VIEW_SUMMARY = "summary"
+        const val UPDATE_CHANNEL_STABLE = "stable"
+        const val UPDATE_CHANNEL_NIGHTLY = "nightly"
         private const val KEY_CHAT_VIEW = "chat_view"
         private const val KEY_CHAT_FOLDER = "chat_folder"
         private const val KEY_APP_THEME = "app_theme"
@@ -530,6 +562,11 @@ class AppSettings(context: Context) {
         private const val KEY_DIRECT_FOLDERS = "direct_folders"
         private const val KEY_APP_LANGUAGE = "app_language"
         private const val KEY_LAN_TLS = "lan_tls"
+        private const val KEY_UPDATE_CHECK_ON_OPEN = "update_check_on_open"
+        private const val KEY_UPDATE_CHANNEL = "update_channel"
+        private const val KEY_UPDATE_AUTO_DOWNLOAD = "update_auto_download"
+        private const val KEY_UPDATE_WIFI_ONLY = "update_wifi_only"
+        private const val KEY_LAST_INSTALLED_UPDATE = "last_installed_update"
     }
 }
 
