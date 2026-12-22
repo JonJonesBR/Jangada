@@ -101,7 +101,7 @@ O chat funciona com o Claude Code e com os agentes que falam o [Agent Client Pro
 
 **Atualizações automáticas:** adicione `https://github.com/JonJonesBR/jangada` no [Obtainium](https://github.com/ImranR98/Obtainium).
 
-**Versão de teste:** o [APK nightly](https://github.com/JonJonesBR/Jangada/releases/download/nightly/Jangada.apk) inclui as alterações mais recentes do projeto.
+**Versão de teste:** o [APK nightly](https://github.com/JonJonesBR/Jangada/releases/download/nightly/Jangada.apk) é o último build de teste publicado. As novidades agora saem nas versões oficiais.
 
 **Requisitos:** Android 8 ou mais novo, aparelho arm64 ou x86_64 e cerca de 700 MB livres, mais o espaço dos agentes que você instalar.
 
@@ -194,7 +194,7 @@ Claude Code, Codex, OpenCode, Command Code and Antigravity CLI work in both chat
 
 For automatic updates, add `https://github.com/JonJonesBR/jangada` to [Obtainium](https://github.com/ImranR98/Obtainium).
 
-**Test build:** The [nightly APK](https://github.com/JonJonesBR/Jangada/releases/download/nightly/Jangada.apk) includes the latest project changes.
+**Test build:** The [nightly APK](https://github.com/JonJonesBR/Jangada/releases/download/nightly/Jangada.apk) is the last test build published. New changes now ship in the official releases.
 
 **Requirements:** Android 8 or newer, an arm64 or x86_64 device and about 700 MB of free space, plus space for the agents you install.
 

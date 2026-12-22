@@ -130,12 +130,13 @@ object Hosting {
     internal fun runCommand(
         linux: LinuxEnv,
         script: String,
+        onStart: ((Process) -> Unit)? = null,
         skipLine: (String) -> Boolean = { false },
     ): Git.Result {
         val out = StringBuilder()
         var cut = false
         return try {
-            val code = linux.runBash(script) { line ->
+            val code = linux.runBash(script, onStart) { line ->
                 if (skipLine(line)) return@runBash
                 if (cut) return@runBash
                 val room = MAX_OUTPUT - out.length

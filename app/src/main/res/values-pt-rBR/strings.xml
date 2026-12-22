@@ -1431,7 +1431,7 @@
     <string name="settings_update_check_on_open">Verificar atualizações ao abrir o app</string>
     <string name="settings_update_channel_title">Canal de atualização</string>
     <string name="settings_update_channel_stable">Estável (versões oficiais)</string>
-    <string name="settings_update_channel_nightly">Nightly (último build da main)</string>
+    <string name="settings_update_channel_nightly">Nightly (versões de teste, além das oficiais)</string>
     <string name="settings_update_auto_download">Baixar atualizações automaticamente</string>
     <string name="settings_update_wifi_only">Baixar automaticamente só no Wi-Fi</string>
     <string name="settings_update_check_now">Verificar atualização agora</string>

@@ -192,15 +192,15 @@ jobs:
       variante: ambos
       apk: Jangada-apk
 
-  # Publica só o APK assinado: build da main (versão "nightly") ou tag v* (versão nova).
+  # Publica o APK assinado só nas tags v*. O build da main compila, testa e deixa o APK nos artefatos.
   publish:
     needs: [ build, emulator ]
     if: >-
       always() &&
       github.event_name == 'push' &&
-      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) &&
+      startsWith(github.ref, 'refs/tags/v') &&
       needs.build.outputs.signed == 'true' &&
-      (needs.emulator.result == 'success' || needs.emulator.result == 'skipped')
+      needs.emulator.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -215,36 +215,9 @@ jobs:
         with:
           name: Jangada-apk
 
-      # A tag "nightly" sempre aponta para o último build da main (via API, sem credencial no git).
-      - name: Mover tag "nightly" para este build
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/nightly" > /dev/null 2>&1; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/nightly" \
-              -f sha="$GITHUB_SHA" -F force=true
-          else
-            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
-              -f ref="refs/tags/nightly" -f sha="$GITHUB_SHA"
-          fi
-
-      - name: Publicar "Build mais recente"
-        if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
-        with:
-          tag_name: nightly
-          name: Build mais recente
-          prerelease: true
-          files: |
-            Jangada.apk
-            Jangada.apk.sha256
-
       # As novidades vêm do changelog do fastlane (usado também por lojas como o IzzyOnDroid),
       # nas duas línguas: pt-BR, uma linha "---" e en-US. A conferência já foi feita no build.
       - name: Montar notas da versão
-        if: startsWith(github.ref, 'refs/tags/v')
         run: |
           set -euo pipefail
           code=$(sed -n 's/^[[:space:]]*versionCode = \([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -n 1)
@@ -259,7 +232,6 @@ jobs:
           echo "RELEASE_NOTES=$notes" >> "$GITHUB_ENV"
 
       - name: Publicar versão (tag v*)
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           files: |
@@ -270,7 +242,6 @@ jobs:
       # nova entre as outras (pelo número da versão); as demais versões e tags v* são apagadas.
       # Só entram tags de versão vX.Y.Z; outras tags (nightly, vnext...) nunca são tocadas.
       - name: Apagar versões antigas
-        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
           KEEP: 2

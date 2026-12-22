@@ -28,6 +28,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.widget.doAfterTextChanged
+import io.github.jonjonesbr.jangada.linux.Cancellation
 import io.github.jonjonesbr.jangada.linux.Fs
 import io.github.jonjonesbr.jangada.linux.Git
 import io.github.jonjonesbr.jangada.linux.Hosting
@@ -371,7 +372,7 @@ class ChangesActivity : JangadaActivity() {
             return
         }
         val preferredBase = intent.getStringExtra(EXTRA_REVIEW_BASE)
-        runReviewTask(R.string.review_loading, { ReviewRequests.prepare(linux, cwd, repo, preferredBase) }) { result ->
+        runReviewTask(R.string.review_loading, { ReviewRequests.prepare(linux, cwd, repo, preferredBase, it) }) { result ->
             val draft = result.draft
             if (draft != null) {
                 confirmReview(draft)
@@ -432,7 +433,12 @@ class ChangesActivity : JangadaActivity() {
     }
 
     private fun submitReview(draft: ReviewRequests.Draft, base: String, title: String, body: String) {
-        runReviewTask(R.string.review_creating, { ReviewRequests.create(linux, cwd, draft, base, title, body) }) { result ->
+        runReviewTask(
+            R.string.review_creating,
+            { ReviewRequests.create(linux, cwd, draft, base, title, body, it) },
+            // Cancelar tarde demais: o PR/MR já existe no site, e a tela precisa dizer isso.
+            showAfterCancel = { it.created },
+        ) { result ->
             if (result.created) {
                 val dialog = AlertDialog.Builder(this)
                     .setTitle(R.string.review_created)
@@ -457,23 +463,33 @@ class ChangesActivity : JangadaActivity() {
         }
     }
 
-    private fun <T> runReviewTask(title: Int, action: () -> T, onDone: (T) -> Unit) {
+    /**
+     * Um passo do PR/MR numa thread. Cancelar encerra o processo em curso; a tela só volta a aceitar
+     * outra operação de rede quando a thread termina, para duas não rodarem juntas.
+     */
+    private fun <T> runReviewTask(
+        title: Int,
+        action: (Cancellation) -> T,
+        showAfterCancel: (T) -> Boolean = { false },
+        onDone: (T) -> Unit,
+    ) {
         if (warnBusy(remoteBusy || committing)) return
         remoteBusy = true
-        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val cancellation = Cancellation()
         val progress = busyDialog(getString(title)) {
-            cancelled.set(true)
-            remoteBusy = false
             pushDialog = null
+            // Encerrar o processo pode esperar pela trava: fora da thread principal.
+            thread(name = "changes-review-cancel") { cancellation.cancel() }
         }
         pushDialog = progress
         thread(name = "changes-review") {
-            val result = runCatching(action)
+            val result = runCatching { action(cancellation) }
             runOnUiThread {
                 runCatching { progress.dismiss() }
                 if (pushDialog === progress) pushDialog = null
                 remoteBusy = false
-                if (cancelled.get() || isDestroyed || isFinishing) return@runOnUiThread
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                if (cancellation.cancelled && result.getOrNull()?.let(showAfterCancel) != true) return@runOnUiThread
                 result.onSuccess(onDone).onFailure {
                     showText(R.string.review_failed, getString(R.string.review_failed))
                 }
