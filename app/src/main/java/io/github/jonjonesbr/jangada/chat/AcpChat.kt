@@ -106,7 +106,12 @@ class AcpChat(
         savedOptionDefault = { id, category -> appSettings.acpDefault(id, category)?.first },
         // Erros e avisos do ACP passam pela máquina de estados (não por [ProcessChat.add]).
         onItemAdded = { item -> if (item is ChatItem.Info && item.isError) onNotice?.invoke(item) },
+        deferDraftFlush = true,
     )
+
+    override fun flushPendingText() {
+        stateMachine.flushPendingText()
+    }
 
     override val sessionId: String? get() = stateMachine.sessionId
     /** Só retoma se o agente sabe recarregar a sessão (loadSession); senão, a mensagem abre outra conversa. */
@@ -287,8 +292,10 @@ class AcpChat(
                             val now = System.currentTimeMillis()
                             val old = limitsStore.load(agentId)
                             limitsStore.save(agentId, found)
-                            warnLimits(crossedWindows(old, found).filter { it.resetsAtMs == null || it.resetsAtMs > now })
-                            changed()
+                            if (running) {
+                                warnLimits(crossedWindows(old, found).filter { it.resetsAtMs == null || it.resetsAtMs > now })
+                                changed()
+                            }
                         }
                         if (limitsAgain) {
                             val retryForce = limitsAgainForce
@@ -329,9 +336,11 @@ class AcpChat(
                         if (found != null) {
                             val old = limitsStore.load(agentId)
                             limitsStore.save(agentId, found)
-                            val at = System.currentTimeMillis()
-                            warnLimits(windowsToWarn(old, found, at, dropOther = agentId == AGY_ID))
-                            changed()
+                            if (running) {
+                                val at = System.currentTimeMillis()
+                                warnLimits(windowsToWarn(old, found, at, dropOther = agentId == AGY_ID))
+                                changed()
+                            }
                         }
                     }
                 }
@@ -411,9 +420,11 @@ class AcpChat(
                             val previous = old?.usage
                             val saved = if (found.usage == null && previous != null) found.copy(usage = previous) else found
                             limitsStore.save(agentId, saved)
-                            val at = System.currentTimeMillis()
-                            warnLimits(windowsToWarn(old, saved, at, dropOther = false))
-                            changed()
+                            if (running) {
+                                val at = System.currentTimeMillis()
+                                warnLimits(windowsToWarn(old, saved, at, dropOther = false))
+                                changed()
+                            }
                         }
                         if (limitsAgain) {
                             val retryForce = limitsAgainForce

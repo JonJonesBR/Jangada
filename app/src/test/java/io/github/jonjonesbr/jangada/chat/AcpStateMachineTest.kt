@@ -1125,4 +1125,17 @@ class AcpStateMachineTest {
         assertTrue(effects.any { it is AcpEffect.SetBusy && !it.busy })
         assertTrue(effects.any { it is AcpEffect.SetCancelling && !it.cancelling })
     }
+
+    @Test
+    fun streamingAdiadoMaterializaNoFlushPendingText() {
+        val sm = AcpStateMachine(cwd = "/p", appVersion = "1.0", agentId = AcpStateMachine.AGY_ID, deferDraftFlush = true)
+        handshakeReady(sm, loadSession = false, sessionResult = JSONObject().put("sessionId", "s-flush"))
+        sm.sendMessage("oi")
+        sm.handle(sessionUpdate(chunk("agent_message_chunk", "Olá, ")))
+        sm.handle(sessionUpdate(chunk("agent_message_chunk", "mundo!")))
+        val assistant = sm.items.filterIsInstance<ChatItem.Assistant>().single()
+        assertEquals("", assistant.text)
+        sm.flushPendingText()
+        assertEquals("Olá, mundo!", assistant.text)
+    }
 }
