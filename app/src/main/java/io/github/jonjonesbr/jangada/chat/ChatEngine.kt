@@ -588,22 +588,24 @@ class ChatEngine(
                 }
             }
         }
-        if (text.isNotEmpty() && !fromSubagent) {
-            val now = System.currentTimeMillis()
-            val current = draft
-            if (current != null) {
-                current.text = text.toString()
-                current.streaming = false
-                current.timestampMs = now
+        if (!fromSubagent) {
+            if (text.isNotEmpty()) {
+                val now = System.currentTimeMillis()
+                val current = draft
+                if (current != null) {
+                    current.text = text.toString()
+                    current.streaming = false
+                    current.timestampMs = now
+                } else {
+                    items += ChatItem.Assistant(text.toString(), streaming = false, timestampMs = now)
+                }
             } else {
-                items += ChatItem.Assistant(text.toString(), streaming = false, timestampMs = now)
+                // Sem texto novo na mensagem, o que já chegou em pedaços continua valendo.
+                flushPendingText()
             }
-        } else {
-            // Sem texto novo na mensagem, o que já chegou em pedaços continua valendo.
-            flushPendingText()
+            draft = null
+            draftText.setLength(0)
         }
-        draft = null
-        draftText.setLength(0)
         changed()
     }
 

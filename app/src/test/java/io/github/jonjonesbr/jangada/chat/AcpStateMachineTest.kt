@@ -1075,4 +1075,26 @@ class AcpStateMachineTest {
             sm.trackedToolCount() <= AcpStateMachine.MAX_TRACKED_TOOLS,
         )
     }
+
+    @Test
+    fun podaMemoriaAtivaEmSessaoLonga() {
+        val sm = AcpStateMachine(cwd = "/p", appVersion = "1.0", agentId = AcpStateMachine.AGY_ID)
+        handshakeReady(sm, loadSession = false, sessionResult = JSONObject().put("sessionId", "s-trim"))
+        for (i in 1..(ChatMemory.TRIM_ABOVE_ACTIVE + 50)) {
+            sm.handle(
+                sessionUpdate(
+                    JSONObject()
+                        .put("sessionUpdate", "tool_call")
+                        .put("toolCallId", "tm-$i")
+                        .put("name", "read_file")
+                        .put("title", "Read $i")
+                        .put("status", "completed"),
+                ),
+            )
+        }
+        assertTrue(
+            "itens ativos devem ser podados abaixo de ${ChatMemory.TRIM_ABOVE_ACTIVE}, mas havia ${sm.items.size}",
+            sm.items.size <= ChatMemory.TRIM_ABOVE_ACTIVE,
+        )
+    }
 }
