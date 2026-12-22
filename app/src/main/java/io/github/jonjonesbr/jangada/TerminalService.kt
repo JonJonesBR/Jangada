@@ -44,6 +44,7 @@ import io.github.jonjonesbr.jangada.linux.Workspace
 import java.io.File
 import java.io.IOException
 import java.net.InetAddress
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -1786,7 +1787,7 @@ class TerminalService : Service() {
         internal fun newCallToken(): String {
             val bytes = ByteArray(16)
             java.security.SecureRandom().nextBytes(bytes)
-            return bytes.joinToString("") { "%02x".format(it) }
+            return bytes.joinToString("") { "%02x".format(Locale.US, it) }
         }
 
         private val ANSI = Regex("""\u001B(\[[0-9;?]*[ -/]*[@-~]|\][^\u0007]*\u0007|[()][A-Z0-9])""")

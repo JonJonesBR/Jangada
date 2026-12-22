@@ -10,6 +10,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
+import java.util.Locale
 
 class TarExtractorTest {
 
@@ -200,18 +201,18 @@ class TarExtractorTest {
         fun entry(name: String, type: Char, data: ByteArray, link: String = "", mode: Int = "644".toInt(8)): Tar {
             val header = ByteArray(512)
             put(header, 0, name, 100)
-            put(header, 100, "%07o".format(mode), 8)
-            put(header, 108, "%07o".format(0), 8)
-            put(header, 116, "%07o".format(0), 8)
-            put(header, 124, "%011o".format(data.size), 12)
-            put(header, 136, "%011o".format(0), 12)
+            put(header, 100, "%07o".format(Locale.US, mode), 8)
+            put(header, 108, "%07o".format(Locale.US, 0), 8)
+            put(header, 116, "%07o".format(Locale.US, 0), 8)
+            put(header, 124, "%011o".format(Locale.US, data.size), 12)
+            put(header, 136, "%011o".format(Locale.US, 0), 12)
             header[156] = type.code.toByte()
             put(header, 157, link, 100)
             put(header, 257, "ustar", 6)
             put(header, 263, "00", 2)
             for (i in 148 until 156) header[i] = ' '.code.toByte()
             val sum = header.sumOf { it.toInt() and 0xFF }
-            put(header, 148, "%06o".format(sum), 7)
+            put(header, 148, "%06o".format(Locale.US, sum), 7)
             out.write(header)
             out.write(data)
             val pad = (512 - data.size % 512) % 512

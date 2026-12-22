@@ -4,35 +4,116 @@ import {
   closeModal,
   downloadBackup,
   openModal,
+  renderCatalogInto,
   renderLimitsInto,
+  renderSettingsBody,
+  showAttachmentsModal,
   showContextModal,
+  showHandoffModal,
+  showModelModal,
+  showProjectsModal,
+  showSettingsModal,
+  showSystemModal,
 } from "../app/src/main/assets/web/modals.mjs";
 import { createI18n } from "../app/src/main/assets/web/i18n.mjs";
 import { FakeElement, installDomStub } from "./dom-stub.mjs";
 
-function makeModalsCtx() {
+class RichFakeElement extends FakeElement {
+  constructor(tag = "div") {
+    super(tag);
+    this.isConnected = true;
+    this.checked = false;
+    this.indeterminate = false;
+    this.parentElement = null;
+  }
+  appendChild(child) {
+    if (child && typeof child === "object") child.parentElement = this;
+    return super.appendChild(child);
+  }
+  append(...nodes) {
+    for (const n of nodes) this.appendChild(n);
+  }
+  replaceChildren(...nodes) {
+    for (const n of nodes) {
+      if (n && typeof n === "object") n.parentElement = this;
+    }
+    super.replaceChildren(...nodes);
+  }
+  get nextElementSibling() {
+    if (!this.parentElement) return null;
+    const idx = this.parentElement.children.indexOf(this);
+    return idx >= 0 ? (this.parentElement.children[idx + 1] ?? null) : null;
+  }
+  contains(node) {
+    if (node === this) return true;
+    return this.children.some((c) => typeof c?.contains === "function" && c.contains(node));
+  }
+  insertAdjacentHTML() {}
+  after() {}
+  dispatchEvent() {}
+  querySelector(selector) {
+    if (this._queried?.has(selector)) return this._queried.get(selector);
+    const el = new RichFakeElement("div");
+    if (selector === "[data-all]") {
+      const wrap = new RichFakeElement("label");
+      wrap.appendChild(el);
+      wrap.appendChild(new RichFakeElement("span"));
+    }
+    if (!this._queried) this._queried = new Map();
+    this._queried.set(selector, el);
+    return el;
+  }
+}
+
+function installRichDomStub() {
+  const env = installDomStub();
+  const prevPrompt = globalThis.prompt;
+  const prevConfirm = globalThis.confirm;
+  globalThis.document.createElement = (tag) => new RichFakeElement(tag);
+  return {
+    ...env,
+    restore() {
+      globalThis.prompt = prevPrompt;
+      globalThis.confirm = prevConfirm;
+      env.restore();
+    },
+  };
+}
+
+function makeModalsCtx(overrides = {}) {
   const apiCalls = [];
+  let metadataReloads = 0;
   const ctx = {
     dom: {
-      modalTitle: new FakeElement("h2"),
-      modalBody: new FakeElement("div"),
-      modalBackdrop: new FakeElement("div"),
+      modalTitle: new RichFakeElement("h2"),
+      modalBody: new RichFakeElement("div"),
+      modalBackdrop: new RichFakeElement("div"),
+      messageInput: new RichFakeElement("textarea"),
     },
     state: {
       catalogTimer: null,
       catalogHadRunning: false,
       backupFrame: null,
+      modalSeq: 0,
+      selectedKey: "claude-code|app",
     },
     i18n: createI18n("pt"),
+    loadMetadata: async () => { metadataReloads++; },
     client: {
       api: async (path, opts = {}) => {
         apiCalls.push({ path, opts });
+        if (overrides.apiHandler) return overrides.apiHandler(path, opts);
         return { ok: true, json: async () => ({ ok: true }) };
+      },
+      apiJson: async (path, opts = {}) => {
+        apiCalls.push({ path, opts });
+        if (overrides.apiJsonHandler) return overrides.apiJsonHandler(path, opts);
+        return { ok: true };
       },
     },
   };
   ctx.dom.modalBackdrop.classList.add("hidden");
-  return { ctx, apiCalls };
+  return { ctx, apiCalls, getMetadataReloads: () => metadataReloads };
 }
 
 test("openModal abre com título/conteúdo e closeModal limpa timer e corpo", () => {
@@ -127,6 +208,238 @@ test("showContextModal exibe progresso e botão de compactar envia /compact", as
     assert.equal(apiCalls.length, 1);
     assert.equal(apiCalls[0].path, "/api/chats/send");
     assert.equal(JSON.parse(apiCalls[0].opts.body).text, "/compact");
+  } finally {
+    env.restore();
+  }
+});
+
+test("guarda modalSeq impede que resposta atrasada sobrescreva outro modal ou reabra após fechar", async () => {
+  const env = installRichDomStub();
+  try {
+    let resolveSettings;
+    let rejectSystem;
+    const { ctx } = makeModalsCtx({
+      apiHandler: (path) => {
+        if (path === "/api/settings") {
+          return new Promise((resolve) => { resolveSettings = resolve; });
+        }
+        if (path === "/api/system/info") {
+          return new Promise((_resolve, reject) => { rejectSystem = reject; });
+        }
+        return { ok: true, json: async () => ({ ok: true }) };
+      },
+    });
+
+    const settingsPromise = showSettingsModal(ctx);
+    assert.equal(ctx.dom.modalBackdrop.classList.contains("hidden"), false);
+    assert.match(ctx.dom.modalBody.innerHTML, /Carregando configurações/);
+
+    // Outro modal abre antes da resposta anterior chegar: resposta atrasada deve ser descartada.
+    openModal(ctx, "Modal ativo", (body) => {
+      const span = document.createElement("span");
+      span.textContent = "Conteúdo preservado";
+      body.appendChild(span);
+    });
+    resolveSettings({ ok: true, json: async () => ({ simpleMode: true }) });
+    await settingsPromise;
+    assert.equal(ctx.dom.modalTitle.textContent, "Modal ativo");
+    assert.equal(ctx.dom.modalBody.children[0].textContent, "Conteúdo preservado");
+
+    // Fechar o modal antes da falha de /api/system/info também descarta a escrita de erro.
+    const systemPromise = showSystemModal(ctx);
+    closeModal(ctx);
+    rejectSystem(new Error("network"));
+    await systemPromise;
+    assert.equal(ctx.dom.modalBackdrop.classList.contains("hidden"), true);
+    assert.equal(ctx.dom.modalBody.children.length, 0);
+    assert.doesNotMatch(ctx.dom.modalBody.innerHTML, /Erro ao carregar informações do sistema/);
+  } finally {
+    env.restore();
+  }
+});
+
+test("renderCatalogInto agenda timer enquanto roda, cancela desinstalação sem confirm e closeModal limpa timer", async () => {
+  const env = installRichDomStub();
+  try {
+    const { ctx, apiCalls, getMetadataReloads } = makeModalsCtx();
+    globalThis.confirm = () => false;
+
+    const body = document.createElement("div");
+    renderCatalogInto(ctx, body, {
+      agents: [
+        { id: "claude-code", name: "Claude Code", installed: true, taskState: "RUNNING", taskLine: "Baixando..." },
+        { id: "opencode", name: "OpenCode", installed: true, taskState: "IDLE" },
+      ],
+    });
+    assert.equal(ctx.state.catalogHadRunning, true);
+    assert.ok(ctx.state.catalogTimer);
+
+    const uninstallBtn = body.children[1].children[0].children.find((b) => b.textContent === "Desinstalar");
+    assert.ok(uninstallBtn);
+    await uninstallBtn.onclick();
+    assert.equal(apiCalls.length, 0);
+
+    closeModal(ctx);
+    assert.equal(ctx.state.catalogTimer, null);
+    assert.equal(ctx.state.catalogHadRunning, false);
+
+    // Quando catálogo tinha agente rodando e passa a ocioso, recarrega metadados.
+    ctx.state.catalogHadRunning = true;
+    renderCatalogInto(ctx, body, { agents: [{ id: "opencode", name: "OpenCode", installed: true }] });
+    assert.equal(getMetadataReloads(), 1);
+    assert.equal(ctx.state.catalogHadRunning, false);
+  } finally {
+    env.restore();
+  }
+});
+
+test("showProjectsModal ignora nomes vazios/inválidos no prompt e exclui projeto quando confirmado", async () => {
+  const env = installRichDomStub();
+  try {
+    const prompts = ["", "   ", "app"];
+    globalThis.prompt = () => prompts.shift();
+    globalThis.confirm = () => true;
+
+    const { ctx, apiCalls } = makeModalsCtx({
+      apiJsonHandler: async (path) => {
+        if (path === "/api/projects") return { projects: [{ name: "app", branch: "main" }] };
+        return { ok: true };
+      },
+    });
+
+    showProjectsModal(ctx);
+    await new Promise((r) => setTimeout(r, 0));
+
+    const view = ctx.dom.modalBody.children[0];
+    const gProj = view.children[0];
+    const entry = gProj.children[0];
+    const actions = entry.children[0];
+    const wtBtn = actions.children.find((b) => b.textContent === "Worktree");
+    const copyBtn = actions.children.find((b) => b.textContent === "Duplicar");
+    const renBtn = actions.children.find((b) => b.textContent === "Renomear");
+    const delBtn = actions.children.find((b) => b.textContent === "Excluir");
+
+    await wtBtn.onclick();
+    await copyBtn.onclick();
+    await renBtn.onclick();
+    assert.equal(apiCalls.filter((c) => c.path !== "/api/projects").length, 0);
+
+    await delBtn.onclick();
+    const deleteCall = apiCalls.find((c) => c.path === "/api/projects/delete");
+    assert.ok(deleteCall);
+    assert.deepEqual(JSON.parse(deleteCall.opts.body), { name: "app" });
+  } finally {
+    env.restore();
+  }
+});
+
+test("showAttachmentsModal trata erro HTTP 409 attachments_busy ao tentar excluir anexo", async () => {
+  const env = installRichDomStub();
+  try {
+    globalThis.confirm = () => true;
+    const files = [{ name: "log.txt", bytes: 1024, modifiedAt: 1000, protected: false }];
+    const { ctx, apiCalls } = makeModalsCtx({
+      apiJsonHandler: async (path) => {
+        if (path === "/api/attachments") return { attachments: files };
+        if (path === "/api/attachments/delete") throw new Error("attachments_busy");
+        return { ok: true };
+      },
+    });
+
+    showAttachmentsModal(ctx);
+    await new Promise((r) => setTimeout(r, 0));
+
+    const view = ctx.dom.modalBody.children[0];
+    const list = view.querySelector("[data-files]");
+    const status = view.querySelector("[role=status]");
+    const row = list.children[0];
+    const actions = row.children[1];
+    const deleteBtn = actions.children.find((b) => b.textContent === "Excluir");
+    assert.ok(deleteBtn);
+
+    await deleteBtn.onclick();
+    const delCall = apiCalls.find((c) => c.path === "/api/attachments/delete");
+    assert.ok(delCall);
+    assert.match(status.textContent, /Feche trabalhos e terminais/);
+  } finally {
+    env.restore();
+  }
+});
+
+test("showHandoffModal e showModelModal enviam seleção e showHandoffModal limpa modal ao abrir agente destino", async () => {
+  const env = installRichDomStub();
+  try {
+    const { ctx, apiCalls } = makeModalsCtx({
+      apiHandler: async (path) => {
+        if (path.startsWith("/api/chats/handoff")) {
+          return { ok: true, json: async () => ({ ok: true, prompt: "Resumo da tarefa", secretWarning: "Possível segredo" }) };
+        }
+        if (path === "/api/agents") {
+          return { ok: true, json: async () => ({ agents: [{ id: "claude-code", name: "Claude Code" }, { id: "opencode", name: "OpenCode" }] }) };
+        }
+        if (path === "/api/chats/open") {
+          return { ok: true, json: async () => ({ key: "opencode|app" }) };
+        }
+        return { ok: true, json: async () => ({ ok: true }) };
+      },
+    });
+
+    showModelModal(ctx, {
+      key: "claude-code|app",
+      configOptions: [{ id: "effort", name: "Esforço", current: "low", choices: [{ id: "low", label: "Baixo" }, { id: "high", label: "Alto" }] }],
+    });
+    const sel = ctx.dom.modalBody.children[0].children[1];
+    sel.value = "high";
+    await sel.listeners.get("change")[0]();
+    assert.deepEqual(JSON.parse(apiCalls[0].opts.body), { key: "claude-code|app", optionId: "effort", value: "high" });
+
+    await showHandoffModal(ctx, { key: "claude-code|app", agentId: "claude-code", folder: "app" });
+    const warn = ctx.dom.modalBody.children.find((el) => el.className === "auth-error");
+    assert.equal(warn.textContent, "Possível segredo");
+    const targetBtn = ctx.dom.modalBody.children.find((el) => el.tagName === "BUTTON");
+    assert.equal(targetBtn.textContent, "OpenCode");
+
+    await targetBtn.onclick();
+    assert.equal(ctx.dom.modalBackdrop.classList.contains("hidden"), true);
+    assert.equal(ctx.state.selectedKey, "opencode|app");
+    assert.equal(ctx.dom.messageInput.value, "Resumo da tarefa");
+    assert.equal(ctx.dom.messageInput.focused, true);
+    assert.equal(env.storage.get("jangada_draft_opencode|app"), "Resumo da tarefa");
+  } finally {
+    env.restore();
+  }
+});
+
+test("renderSettingsBody salva alteração de select e reverte valor quando API falha", async () => {
+  const env = installRichDomStub();
+  try {
+    let shouldFail = false;
+    const { ctx, apiCalls } = makeModalsCtx({
+      apiJsonHandler: async () => {
+        if (shouldFail) throw new Error("save_failed");
+        return { ok: true };
+      },
+    });
+
+    renderSettingsBody(ctx, { simpleMode: false, chatTextScale: 1 });
+    const firstSelectGroup = ctx.dom.modalBody.children[1];
+    const selectRow = firstSelectGroup.children.find((el) => el.children.some((c) => c.tagName === "SELECT"));
+    assert.ok(selectRow);
+    const sel = selectRow.children.find((c) => c.tagName === "SELECT");
+    const initialVal = sel.value;
+    const nextOpt = sel.children.find((o) => o.value !== initialVal);
+    assert.ok(nextOpt);
+
+    sel.value = nextOpt.value;
+    await sel.listeners.get("change")[0]();
+    assert.equal(apiCalls[0].path, "/api/settings");
+    assert.equal(ctx.dom.modalBody.children[0].textContent, "Salvo!");
+
+    shouldFail = true;
+    sel.value = initialVal;
+    await sel.listeners.get("change")[0]();
+    assert.equal(sel.value, nextOpt.value);
+    assert.equal(ctx.dom.modalBody.children[0].textContent, "Não foi possível salvar.");
   } finally {
     env.restore();
   }

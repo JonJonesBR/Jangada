@@ -11,6 +11,7 @@ import java.net.URLEncoder
 import java.security.MessageDigest
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.Locale
 
 /**
  * Cliente mínimo do Docker Hub: baixa as camadas de uma imagem oficial
@@ -247,7 +248,7 @@ class DockerHub(private val repository: String, private val registryBase: String
             }
         }
 
-        private fun hex(digest: ByteArray) = "sha256:" + digest.joinToString("") { "%02x".format(it) }
+        private fun hex(digest: ByteArray) = "sha256:" + digest.joinToString("") { "%02x".format(Locale.US, it) }
 
         private const val REGISTRY_HOST = "registry-1.docker.io"
         private const val REGISTRY = "https://$REGISTRY_HOST"
