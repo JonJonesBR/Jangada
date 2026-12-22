@@ -74,9 +74,9 @@
     <string name="home_system_alert_memory">Low memory: Android may close agents.</string>
     <string name="home_system_alert_storage">Little space on the phone or no access to phone files.</string>
     <string name="home_welcome_title">Welcome to Jangada</string>
-    <string name="home_welcome_body">Install an agent below. Each one uses its own account or API key. In Simple mode the agent opens in the chat; in Pro mode, in the terminal (change it in Settings).</string>
+    <string name="home_welcome_body">Pick an agent below and tap Install. Then sign in with your account for that agent and start chatting. Want more control? Switch to Pro mode in Settings.</string>
     <string name="home_welcome_title_2">Projects and isolated copies</string>
-    <string name="home_welcome_body_2">Your projects live in ~/projetos. You can create a new folder, clone from GitHub or open an isolated copy (worktree) so two agents work on the same repository without colliding.</string>
+    <string name="home_welcome_body_2">Each project is a folder. Create a new one or bring a project you already have on GitHub. To have two agents on the same project without colliding, open an isolated copy.</string>
     <string name="home_welcome_title_3">Approve permissions and PC access</string>
     <string name="home_welcome_body_3">In the chat, agents ask before running commands or editing files (or turn on Approve all for that conversation). Tap the computer icon at the top to use Jangada from your PC on the local Wi-Fi.</string>
     <string name="home_welcome_step">%1$d/%2$d</string>
@@ -265,8 +265,10 @@
     <string name="settings_mode">Mode</string>
     <string name="settings_search_hint">Find a setting</string>
     <string name="settings_search_none">Nothing found</string>
-    <string name="settings_mode_simple">Simple — agents open as a chat when possible, with the text box on</string>
-    <string name="settings_mode_pro">Pro — agents open in the terminal first</string>
+    <string name="settings_mode_simple">Simple — agents open as a chat, with the text box on, fewer buttons and only everyday settings</string>
+    <string name="settings_mode_pro">Pro — agents open in the terminal first, with every setting in view</string>
+    <string name="settings_show_all">Show all settings</string>
+    <string name="settings_show_less">Show only the essentials</string>
     <string name="settings_remember_approve_all">Remember \"Approve all\" between chats</string>
     <string name="settings_remember_approve_all_desc">When on, each agent (Claude, agy, OpenCode and the others) starts new chats with \"Approve all\" as you last left it. It lets the agent run actions without asking, so use with care. Turning this off forgets what was saved.</string>
     <string name="settings_enter_sends">Keyboard Enter sends the message (instead of a new line)</string>

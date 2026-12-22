@@ -62,6 +62,18 @@
                     android:text="@string/settings_mode_pro" />
             </RadioGroup>
 
+            <!-- Só no Modo Simples: mostra ou esconde os ajustes avançados (ver SettingsActivity.filterSections). -->
+            <Button
+                android:id="@+id/settings_show_all"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/settings_show_all"
+                android:textAllCaps="false"
+                android:textColor="@color/accent_text"
+                android:visibility="gone" />
+
             <!-- Aparência: tema do app, tema do terminal e tamanho do texto do chat. -->
             <TextView
                 style="@style/HomeSection"

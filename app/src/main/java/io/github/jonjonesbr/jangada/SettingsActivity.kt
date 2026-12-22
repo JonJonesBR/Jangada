@@ -38,6 +38,11 @@ class SettingsActivity : JangadaActivity() {
     private val storageFlow = SettingsStorageFlow(this)
     private val backupFlow = SettingsBackupFlow(this) { storageFlow.showLinuxSize() }
 
+    /** No Modo Simples, o usuário pediu para ver também os ajustes avançados. */
+    private var showAllSettings = false
+    /** Refaz a lista com a busca de agora (o modo ou o "Mostrar todos" mudou). */
+    private var refreshSections: () -> Unit = {}
+
     /**
      * Busca nos ajustes: um campo fixo no topo esconde as seções que não contêm o texto (o título,
      * as opções e os botões contam). Cada seção vai de um título HomeSection até o próximo.
@@ -73,6 +78,7 @@ class SettingsActivity : JangadaActivity() {
             2,
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT),
         )
+        refreshSections = { filterSections(content, search.text.toString(), empty) }
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -97,18 +103,37 @@ class SettingsActivity : JangadaActivity() {
             getString(R.string.settings_agy_economy),
             getString(R.string.settings_advanced),
             getString(R.string.settings_linux),
+            getString(R.string.settings_updates_section),
             getString(R.string.settings_backup),
         )
+        val advanced = setOf(
+            getString(R.string.settings_effort),
+            getString(R.string.settings_agent_defaults),
+            getString(R.string.settings_memory),
+            getString(R.string.settings_sleep_after),
+            getString(R.string.auto_compact_title),
+            getString(R.string.code_mode_title),
+            getString(R.string.conciseness_title),
+            getString(R.string.settings_opencode_economy),
+            getString(R.string.settings_agy_economy),
+        )
         val needle = query.trim()
+        val hideAdvanced = SettingsSearch.hidesAdvanced(AppSettings(this).simpleMode, showAllSettings, needle)
         var shown = 0
         val children = (0 until content.childCount).map { content.getChildAt(it) }
         val sections = SettingsSearch.sections(children, titles) { (it as? TextView)?.text?.toString() }
         for (group in sections) {
-            val matches = SettingsSearch.matches(group.map { viewText(it) }, needle)
-            for (view in group) view.visibility = if (matches) View.VISIBLE else View.GONE
+            val hidden = hideAdvanced && viewText(group.first()) in advanced
+            val matches = !hidden && SettingsSearch.matches(group.map { viewText(it) }, needle)
+            for (view in group) {
+                view.visibility = if (matches && !(hideAdvanced && view.id in ADVANCED_VIEWS)) View.VISIBLE else View.GONE
+            }
             if (matches) shown++
         }
         empty.visibility = if (needle.isNotEmpty() && shown == 0) View.VISIBLE else View.GONE
+        val showAll = findViewById<Button>(R.id.settings_show_all)
+        showAll.visibility = if (AppSettings(this).simpleMode && needle.isEmpty()) View.VISIBLE else View.GONE
+        showAll.setText(if (showAllSettings) R.string.settings_show_less else R.string.settings_show_all)
     }
 
     /** Todo texto visível de um controle (inclusive as opções de um RadioGroup). */
@@ -121,6 +146,7 @@ class SettingsActivity : JangadaActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         backupFlow.restoreState(savedInstanceState)
+        showAllSettings = savedInstanceState?.getBoolean(STATE_SHOW_ALL) == true
         setContentView(R.layout.activity_settings)
         setupSearch()
         val settings = AppSettings(this)
@@ -129,7 +155,14 @@ class SettingsActivity : JangadaActivity() {
 
         val mode = findViewById<RadioGroup>(R.id.settings_mode)
         mode.check(if (settings.simpleMode) R.id.mode_simple else R.id.mode_pro)
-        mode.setOnCheckedChangeListener { _, id -> settings.simpleMode = id == R.id.mode_simple }
+        mode.setOnCheckedChangeListener { _, id ->
+            settings.simpleMode = id == R.id.mode_simple
+            refreshSections()
+        }
+        findViewById<View>(R.id.settings_show_all).setOnClickListener {
+            showAllSettings = !showAllSettings
+            refreshSections()
+        }
 
         val enter = findViewById<Switch>(R.id.settings_enter_sends)
         enter.isChecked = settings.enterSends
@@ -632,6 +665,7 @@ class SettingsActivity : JangadaActivity() {
         findViewById<View>(R.id.settings_repair).setOnClickListener { storageFlow.repairLinux() }
         findViewById<View>(R.id.settings_reinstall).setOnClickListener { storageFlow.confirmReinstall() }
         storageFlow.showLinuxSize()
+        refreshSections()
     }
 
     private fun bindRetention(id: Int, label: Int, hint: Int, read: () -> Int, save: (Int) -> Unit) {
@@ -719,6 +753,7 @@ class SettingsActivity : JangadaActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         backupFlow.saveState(outState)
+        outState.putBoolean(STATE_SHOW_ALL, showAllSettings)
     }
 
     private fun chooseLanguage(settings: AppSettings) {
@@ -788,6 +823,14 @@ class SettingsActivity : JangadaActivity() {
     }
 
     private companion object {
+        const val STATE_SHOW_ALL = "show_all_settings"
+
+        /** Controles avançados dentro de seções que o Modo Simples mostra. */
+        val ADVANCED_VIEWS = setOf(
+            R.id.settings_chat_stall, R.id.settings_cpu_awake, R.id.settings_extra_keys,
+            R.id.settings_attachment_retention, R.id.settings_claude_retention, R.id.settings_reinstall,
+        )
+
         /** Nome de cada escolha do tamanho do chat, na mesma ordem de [AppSettings.CHAT_TEXT_SCALES]. */
         val CHAT_TEXT_NAMES = listOf(
             R.string.settings_chat_text_small, R.string.settings_chat_text_normal, R.string.settings_chat_text_large,

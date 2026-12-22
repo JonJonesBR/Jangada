@@ -72,9 +72,9 @@
     <string name="home_system_alert_memory">Pouca memória: o Android pode fechar agentes.</string>
     <string name="home_system_alert_storage">Pouco espaço no celular ou sem acesso aos arquivos.</string>
     <string name="home_welcome_title">Bem-vindo ao Jangada</string>
-    <string name="home_welcome_body">Instale um agente abaixo. Cada um usa a sua própria conta ou chave de API. No modo Simples o agente abre no chat; no Pro, no terminal (troque em Ajustes).</string>
+    <string name="home_welcome_body">Escolha um agente abaixo e toque em Instalar. Depois, entre com a sua conta dele e comece a conversar. Quer mais controle? Troque para o modo Pro em Ajustes.</string>
     <string name="home_welcome_title_2">Projetos e cópias isoladas</string>
-    <string name="home_welcome_body_2">Seus projetos ficam em ~/projetos. Você pode criar uma pasta nova, clonar do GitHub ou abrir uma cópia isolada (worktree) para dois agentes trabalharem no mesmo repositório sem conflito.</string>
+    <string name="home_welcome_body_2">Cada projeto é uma pasta. Crie uma nova ou traga um projeto que você já tem no GitHub. Para dois agentes no mesmo projeto sem conflito, abra uma cópia isolada.</string>
     <string name="home_welcome_title_3">Permissões e acesso pelo PC</string>
     <string name="home_welcome_body_3">No chat, o agente pede permissão antes de rodar comandos ou editar arquivos (ou ligue Aprovar tudo naquela conversa). Toque no ícone de computador no topo para usar o Jangada pelo PC no Wi-Fi local.</string>
     <string name="home_welcome_step">%1$d/%2$d</string>
@@ -263,8 +263,10 @@
     <string name="settings_mode">Modo</string>
     <string name="settings_search_hint">Achar um ajuste</string>
     <string name="settings_search_none">Nada encontrado</string>
-    <string name="settings_mode_simple">Simples — os agentes abrem como chat quando possível, com a caixa de texto ligada</string>
-    <string name="settings_mode_pro">Pro — os agentes abrem primeiro no terminal</string>
+    <string name="settings_mode_simple">Simples — os agentes abrem como chat, com a caixa de texto ligada, menos botões e só os ajustes do dia a dia</string>
+    <string name="settings_mode_pro">Pro — os agentes abrem primeiro no terminal, com todos os ajustes à vista</string>
+    <string name="settings_show_all">Mostrar todos os ajustes</string>
+    <string name="settings_show_less">Mostrar só o essencial</string>
     <string name="settings_remember_approve_all">Lembrar o \"Aprovar tudo\" entre chats</string>
     <string name="settings_remember_approve_all_desc">Ligado, cada agente (Claude, agy, OpenCode e os outros) começa os chats novos com o \"Aprovar tudo\" como você o deixou. Ele deixa o agente rodar ações sem perguntar, então use com cuidado. Desligar esquece o que estava salvo.</string>
     <string name="settings_enter_sends">Enter do teclado envia a mensagem (em vez de pular linha)</string>
