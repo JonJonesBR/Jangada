@@ -19,6 +19,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -82,11 +83,14 @@ class ChangesActivity : JangadaActivity() {
     private lateinit var commitBar: View
     private lateinit var messageField: EditText
     private lateinit var commitButton: Button
+    private lateinit var selectAll: CheckBox
     private lateinit var askAgentButton: Button
     /** Agente da tela de chat que abriu esta tela (null = nenhum: sem o botão de pedir o commit). */
     private var agentId: String? = null
     private val adapter = ChangesAdapter()
     private var changes: List<Git.Change> = emptyList()
+    /** Caminhos que o usuário tirou do commit. Guarda os de fora, para um arquivo novo já entrar marcado. */
+    private val excluded = HashSet<String>()
     private var isRepo = false
     /** Há pelo menos um commit (sem ele, o diff compara com o indexado). */
     private var hasHead = false
@@ -131,6 +135,11 @@ class ChangesActivity : JangadaActivity() {
         commitBar = findViewById(R.id.changes_commit_bar)
         messageField = findViewById(R.id.changes_message)
         commitButton = findViewById(R.id.changes_commit)
+        selectAll = findViewById(R.id.changes_select_all)
+        selectAll.setOnClickListener {
+            if (selectAll.isChecked) excluded.clear() else changes.mapTo(excluded) { it.path }
+            selectionChanged()
+        }
         askAgentButton = findViewById(R.id.changes_ask_agent)
         agentId = intent.getStringExtra(ChatActivity.EXTRA_AGENT_ID)
         openReviewOnLoad = savedInstanceState == null && intent.getBooleanExtra(EXTRA_OPEN_REVIEW, false)
@@ -156,6 +165,7 @@ class ChangesActivity : JangadaActivity() {
         setIntent(intent)
         folder = Workspace.existing(linux.rootfs, intent.getStringExtra(EXTRA_FOLDER).orEmpty())
         cwd = Workspace.path(folder)
+        excluded.clear()
         agentId = intent.getStringExtra(ChatActivity.EXTRA_AGENT_ID)
         openReviewOnLoad = intent.getBooleanExtra(EXTRA_OPEN_REVIEW, false)
         load()
@@ -249,6 +259,9 @@ class ChangesActivity : JangadaActivity() {
         isRepo = read.isRepo
         hasHead = read.hasHead
         changes = read.changes
+        // Arquivo que saiu da lista (commit, descarte) não volta desmarcado se mudar de novo.
+        excluded.retainAll(changes.mapTo(HashSet()) { it.path })
+        selectAll.visibility = if (read.isRepo && changes.size > 1) View.VISIBLE else View.GONE
         remote = read.remote
         hasUpstream = read.hasUpstream
         askAgentButton.visibility = if (read.isRepo && changes.isNotEmpty() && agentId != null) View.VISIBLE else View.GONE
@@ -818,19 +831,32 @@ class ChangesActivity : JangadaActivity() {
     }
 
     private fun updateCommit() {
-        commitButton.isEnabled = isRepo && !committing && changes.isNotEmpty() && messageField.text.isNotBlank()
+        val selected = changes.count { it.path !in excluded }
+        commitButton.isEnabled = isRepo && !committing && selected > 0 && messageField.text.isNotBlank()
+        commitButton.text = if (excluded.isEmpty()) {
+            getString(R.string.changes_commit)
+        } else {
+            getString(R.string.changes_commit_some, selected)
+        }
+        selectAll.isChecked = excluded.isEmpty()
     }
 
-    /** `git add -A` e `git commit -m`, numa thread. Erro: a saída; sucesso: o hash e a lista recarregada. */
+    /** A escolha dos arquivos mudou: a lista e o botão mostram o que entra no commit. */
+    private fun selectionChanged() {
+        adapter.notifyDataSetChanged()
+        updateCommit()
+    }
+
+    /** O commit dos arquivos marcados (ver [Git.commit]), numa thread. Erro: a saída; sucesso: o hash e a lista recarregada. */
     private fun commit() {
         val message = messageField.text.toString().trim()
-        if (committing || message.isEmpty() || changes.isEmpty()) return
+        // Tudo marcado: null, para entrar também o que não coube numa lista cortada.
+        val selected = if (excluded.isEmpty()) null else changes.filter { it.path !in excluded }
+        if (committing || message.isEmpty() || changes.isEmpty() || selected?.isEmpty() == true) return
         committing = true
         updateCommit()
         thread(name = "changes-commit") {
-            val added = Git.run(linux, cwd, "add", "-A")
-            // A mensagem vai como um argumento só, entre aspas simples: nada nela vira comando.
-            val done = if (added.code == 0) Git.run(linux, cwd, "commit", "-m", message) else added
+            val done = Git.commit(linux, cwd, message, selected)
             val hash = if (done.code == 0) Git.run(linux, cwd, "rev-parse", "--short", "HEAD").output.trim() else ""
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
@@ -847,7 +873,7 @@ class ChangesActivity : JangadaActivity() {
                     } else {
                         showText(R.string.git_failed_title, done.shown.ifBlank { getString(R.string.git_failed_title) })
                     }
-                    // O add -A pode ter mudado o índice: a lista mostra o estado de agora.
+                    // O add pode ter mudado o índice: a lista mostra o estado de agora.
                     load()
                     updateCommit()
                 }
@@ -1145,8 +1171,8 @@ class ChangesActivity : JangadaActivity() {
     private fun dp(value: Int) =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
 
-    /** Uma linha por arquivo: rótulo do tipo e caminho; 48dp de altura no mínimo. */
-    private class ChangeRowHolder(val badge: TextView, val path: TextView)
+    /** Uma linha por arquivo: entra ou não no commit, rótulo do tipo e caminho; 48dp de altura no mínimo. */
+    private class ChangeRowHolder(val check: CheckBox, val badge: TextView, val path: TextView)
 
     private inner class ChangesAdapter : BaseAdapter() {
         override fun getCount() = changes.size
@@ -1159,8 +1185,14 @@ class ChangesActivity : JangadaActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = dp(48)
-                setPadding(dp(16), dp(6), dp(16), dp(6))
+                setPadding(dp(8), 0, dp(16), 0)
                 setBackgroundResource(selectableBackground)
+                val check = CheckBox(this@ChangesActivity).apply {
+                    minWidth = dp(48)
+                    minHeight = dp(48)
+                    // Sem foco: o toque no resto da linha continua abrindo o diff.
+                    isFocusable = false
+                }
                 val badge = TextView(this@ChangesActivity).apply {
                     textSize = 12f
                     typeface = Typeface.DEFAULT_BOLD
@@ -1175,13 +1207,20 @@ class ChangesActivity : JangadaActivity() {
                     setTextColor(getColor(R.color.setup_text))
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 }
+                addView(check)
                 addView(badge)
                 addView(path)
-                tag = ChangeRowHolder(badge, path)
+                tag = ChangeRowHolder(check, badge, path)
             }
             val holder = view.tag as ChangeRowHolder
             holder.badge.text = getString(labelOf(change.code))
             holder.path.text = change.from?.let { "$it → ${change.path}" } ?: change.path
+            holder.check.contentDescription = getString(R.string.changes_include, change.path)
+            holder.check.isChecked = change.path !in excluded
+            holder.check.setOnClickListener {
+                if (holder.check.isChecked) excluded -= change.path else excluded += change.path
+                selectionChanged()
+            }
             return view
         }
     }

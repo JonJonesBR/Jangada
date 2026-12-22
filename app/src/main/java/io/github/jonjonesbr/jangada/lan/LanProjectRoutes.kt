@@ -97,7 +97,14 @@ internal object LanProjectRoutes {
                 val folder = json.optString("folder", "")
                 val message = json.optString("message", "")
                 if (message.isBlank()) return ctx.badRequest(out)
-                LanHttp.writeJson(out, 200, "OK", ctx.bridge.gitCommit(folder, message))
+                val chosen = if (json.has("paths")) {
+                    val list = json.optJSONArray("paths") ?: return ctx.badRequest(out)
+                    if (list.length() == 0) return ctx.badRequest(out)
+                    (0 until list.length()).mapTo(LinkedHashSet()) { list.opt(it) as? String ?: return ctx.badRequest(out) }
+                } else {
+                    null
+                }
+                LanHttp.writeJson(out, 200, "OK", ctx.bridge.gitCommit(folder, message, chosen))
             }
             method == "POST" && path == "/api/git/sync" -> {
                 val json = ctx.parseBodyJson(req) ?: return ctx.badRequest(out)

@@ -1,5 +1,6 @@
 package io.github.jonjonesbr.jangada.linux
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -114,5 +115,48 @@ class GitTest {
         assertTrue(Git.identityMissing("Author identity unknown\n\n*** Please tell me who you are.\n"))
         assertTrue(Git.identityMissing("fatal: unable to auto-detect email address"))
         assertFalse(Git.identityMissing("nothing to commit, working tree clean"))
+    }
+
+    @Test
+    fun commitDosEscolhidosDeixaORestoComoEstava() {
+        val repo = java.nio.file.Files.createTempDirectory("git-commit").toFile()
+        fun git(vararg args: String): Git.Result {
+            val process = ProcessBuilder("git", "-c", "user.name=teste", "-c", "user.email=teste@teste", *args)
+                .directory(repo).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().readText()
+            return Git.Result(process.waitFor(), output)
+        }
+        try {
+            org.junit.Assume.assumeTrue(git("init", "-q").code == 0)
+            for (name in listOf("mudou", "fora", "apagado", "apagado-no-indice", "velho", "x[1]")) File(repo, name).writeText("$name\n")
+            git("add", "-A")
+            assertEquals(0, git("commit", "-q", "-m", "inicial").code)
+
+            File(repo, "mudou").appendText("2\n")
+            File(repo, "fora").appendText("2\n")
+            git("add", "fora")
+            File(repo, "apagado").delete()
+            git("rm", "-q", "apagado-no-indice")
+            git("mv", "velho", "novo nome")
+            File(repo, "x[1]").appendText("2\n")
+            File(repo, "pasta").mkdir()
+            File(repo, "pasta/a.txt").writeText("a\n")
+
+            val selected = Git.parseStatus(git("status", "--porcelain=v1", "-z").output).filter { it.path != "fora" }
+            val list = File(repo, ".git/lista")
+            list.writeText(Git.pathsToAdd(selected).joinToString("") { "$it\u0000" })
+            val added = git(*Git.addArgs(list.path))
+            assertEquals(added.output, 0, added.code)
+            list.writeText(Git.pathsToCommit(selected).joinToString("") { "$it\u0000" })
+            val done = git(*Git.commitArgs("mensagem com 'aspas' e \$HOME", list.path))
+            assertEquals(done.output, 0, done.code)
+
+            assertEquals("M  fora\n", git("status", "--porcelain").output)
+            assertEquals("mensagem com 'aspas' e \$HOME\n", git("log", "-1", "--format=%s").output)
+            val tree = git("ls-tree", "-r", "--name-only", "HEAD").output.lines().filter { it.isNotEmpty() }.toSet()
+            assertEquals(setOf("fora", "mudou", "novo nome", "pasta/a.txt", "x[1]"), tree)
+        } finally {
+            repo.deleteRecursively()
+        }
     }
 }

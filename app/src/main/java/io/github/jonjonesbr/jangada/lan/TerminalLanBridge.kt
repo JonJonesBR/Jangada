@@ -609,7 +609,8 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
 
     override fun gitDiff(folder: String, path: String?): JSONObject = gitHandler.gitDiff(folder, path)
 
-    override fun gitCommit(folder: String, message: String): JSONObject = gitHandler.gitCommit(folder, message)
+    override fun gitCommit(folder: String, message: String, paths: Set<String>?): JSONObject =
+        gitHandler.gitCommit(folder, message, paths)
 
     override fun gitSync(folder: String, action: String): JSONObject = gitHandler.gitSync(folder, action)
 
