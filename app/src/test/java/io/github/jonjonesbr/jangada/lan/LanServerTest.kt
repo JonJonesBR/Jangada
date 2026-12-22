@@ -1,5 +1,6 @@
 package io.github.jonjonesbr.jangada.lan
 
+import io.github.jonjonesbr.jangada.linux.FileContent
 import io.github.jonjonesbr.jangada.linux.ProjectFiles
 import org.json.JSONArray
 import org.json.JSONObject
@@ -61,6 +62,8 @@ class LanServerTest {
         var files: ProjectFiles? = null
         override fun projectFiles(request: JSONObject): JSONObject =
             runProjectFileOperation(checkNotNull(files), request) { it() }
+        override fun openProjectFile(project: String, folder: List<String>, name: String): FileContent? =
+            runCatching { checkNotNull(files).open(folder, name) }.getOrNull()
         override fun listProjects(): JSONArray = JSONArray().put(JSONObject().put("name", "demo"))
         override fun listAgents(): JSONArray = JSONArray().put(JSONObject().put("id", "claude-code").put("name", "Claude Code"))
         override fun listHistory(agentId: String, folder: String, query: String?): JSONArray =
@@ -145,7 +148,7 @@ class LanServerTest {
             .put("diff", "+linha nova")
             .put("cut", false)
 
-        override fun gitCommit(folder: String, message: String): JSONObject = JSONObject()
+        override fun gitCommit(folder: String, message: String, paths: Set<String>?): JSONObject = JSONObject()
             .put("ok", true)
             .put("output", "[main abc] $message")
             .put("identityMissing", false)
@@ -1014,6 +1017,27 @@ class LanServerTest {
         assertEquals("file_changed", error)
         assertEquals("editado", note.readText())
         stale.disconnect()
+
+        val download = "$route/download?project=demo&path=%5B%5D&name="
+        fun get(url: String, cookie: String?): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 5_000
+            readTimeout = 5_000
+            if (cookie != null) withAuth(srv, cookie)
+        }
+        val anonymous = get(download + note.name, null)
+        assertEquals(401, anonymous.responseCode)
+        anonymous.disconnect()
+        val downloaded = get(download + note.name, cookie)
+        assertEquals(200, downloaded.responseCode)
+        assertEquals("application/octet-stream", downloaded.contentType)
+        assertTrue(downloaded.getHeaderField("Content-Disposition").startsWith("attachment;"))
+        assertEquals("editado", downloaded.inputStream.bufferedReader().use { it.readText() })
+        downloaded.disconnect()
+        for ((name, code) in listOf("sumiu.txt" to 404, ".." to 400)) {
+            val refused = get(download + name, cookie)
+            assertEquals(code, refused.responseCode)
+            refused.disconnect()
+        }
     }
 
     @Test

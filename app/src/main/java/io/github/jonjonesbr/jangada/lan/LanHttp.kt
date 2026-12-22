@@ -35,6 +35,7 @@ object LanHttp {
     const val UPLOAD_MAX_BODY = 20 * 1024 * 1024 // 20 MB
 
     internal const val PROJECT_FILES_PATH = "/api/projects/files"
+    internal const val PROJECT_DOWNLOAD_PATH = "/api/projects/files/download"
     // Dois textos UTF-8 podem usar até 6 bytes JSON por byte de texto, além do caminho e dos campos.
     internal const val PROJECT_FILES_MAX_BODY = 4 * 1024 * 1024
 

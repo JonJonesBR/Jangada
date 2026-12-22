@@ -36,6 +36,7 @@ import kotlin.concurrent.thread
 class SettingsActivity : JangadaActivity() {
 
     private val storageFlow = SettingsStorageFlow(this)
+    private val processLimitCard = ProcessLimitCard(this)
     private val backupFlow = SettingsBackupFlow(this) { storageFlow.showLinuxSize() }
 
     /**
@@ -612,6 +613,7 @@ class SettingsActivity : JangadaActivity() {
         // ---- Avançado (Pro) ----
         bindSwitch(R.id.settings_cpu_awake, settings.keepCpuAwake) { settings.keepCpuAwake = it }
         findViewById<View>(R.id.settings_battery_open).setOnClickListener { openBatterySettings() }
+        processLimitCard.bind()
         bindSwitch(R.id.settings_screen_on, settings.keepScreenOn) { settings.keepScreenOn = it }
         bindSwitch(R.id.settings_extra_keys, settings.showExtraKeys) { settings.showExtraKeys = it }
         findViewById<View>(R.id.settings_api_keys).setOnClickListener {
@@ -680,6 +682,7 @@ class SettingsActivity : JangadaActivity() {
     override fun onResume() {
         super.onResume()
         showBatteryState()
+        processLimitCard.refresh()
     }
 
     /** Diz no cartão se o Jangada já está isento da economia de bateria. */

@@ -28,7 +28,7 @@ object AgentInstructions {
         - Run browser tests (Chromium, Playwright, Puppeteer) one at a time, never in parallel, and that includes subagents: keep at most one browser open at a time.
         - Close the browser as soon as each test ends (browser.close()), and stop any server or background process you started once you no longer need it.
         - Prefer headless browsers with a single page, and avoid running heavy builds or test suites in parallel subagents.
-        - If a command dies with "Killed" or exit code 137, memory ran out: run it again alone, with less parallelism.
+        - If a command dies with "Killed" or exit code 137, Android stopped it: memory ran out, or (Android 12+) there were more than 32 child processes. Stop background processes and run it again alone, with less parallelism.
         - Batch independent lookups. For broad searches use `rg -c -e 'pattern' path` first. For precise ones go straight to `rg -n -M 180 --max-columns-preview -e 'pattern' path` or ctx_search. Skip generated trees and logs unless relevant. Read matching ranges once, expanding clipped evidence before edits.
         - Check focused diffs. For verbose tests keep full output locally, preserve exit status and inspect failures first. Avoid redundant pipes with chop and repeated polling.
         - Prefer lightweight subagents for routine work, stronger models for planning and review.

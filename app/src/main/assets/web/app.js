@@ -13,6 +13,7 @@ import {
   addAttachments,
 } from "./chat.mjs";
 import {
+  gitCommitPaths,
   TERM_KEYS,
   closeGitPanel,
   closeTerminalPanel,
@@ -123,6 +124,7 @@ const dom = {
   gitDiffView: document.getElementById("git-diff-view"),
   gitCommitForm: document.getElementById("git-commit-form"),
   gitCommitMsg: document.getElementById("git-commit-msg"),
+  gitCommitBtn: document.getElementById("git-commit-btn"),
   gitOutput: document.getElementById("git-output"),
   terminalsList: document.getElementById("terminals-list"),
   newTerminalBtn: document.getElementById("new-terminal-btn"),
@@ -149,6 +151,8 @@ const state = {
   disconnectedAt: null,
   historyLoadedKey: null,
   gitOpen: false,
+  gitChanges: [],
+  gitExcluded: new Set(),
   selectedGitPath: "",
   pendingAttachments: new Map(),
   sending: new Set(),
@@ -682,9 +686,14 @@ dom.gitCommitForm.addEventListener("submit", async (e) => {
   showGitOutput(ctx, tr("Commitando…", "Committing…"));
   const res = await client.api("/api/git/commit", {
     method: "POST",
-    body: JSON.stringify({ folder: currentGitFolder(ctx), message }),
+    body: JSON.stringify({ folder: currentGitFolder(ctx), message, ...gitCommitPaths(ctx) }),
   });
   const data = await res.json();
+  if (data.error === "changes_moved") {
+    showGitOutput(ctx, tr("As mudanças da pasta são outras agora. Confira a lista e tente de novo.", "The folder's changes are different now. Check the list and try again."));
+    refreshGitStatus(ctx);
+    return;
+  }
   showGitOutput(ctx, data.output || (data.ok ? tr("Commit realizado.", "Commit completed.") : tr("Falha no commit.", "Commit failed.")));
   if (data.ok) {
     dom.gitCommitMsg.value = "";

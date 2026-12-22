@@ -547,6 +547,14 @@
     <string name="settings_battery_open">Open battery settings</string>
     <string name="settings_battery_state_exempt">Battery use is unrestricted for Jangada.</string>
     <string name="settings_battery_state_restricted">Jangada is still subject to battery optimization.</string>
+    <string name="settings_process_title">Android process limit</string>
+    <string name="settings_process_desc">Android 12 and newer stop agents when apps have more than 32 child processes open in total. It is common with several jobs, servers or browsers running.</string>
+    <string name="settings_process_open">How to lift the limit</string>
+    <string name="settings_process_state">Jangada has %1$d processes open now (limit of %2$d for all apps).</string>
+    <string name="settings_process_state_near">Jangada has %1$d processes open now, close to the limit of %2$d. Closing jobs helps.</string>
+    <string name="settings_process_open_options">Open settings</string>
+    <string name="settings_process_steps_option">1. If Developer options are off, open About phone and tap Build number 7 times.\n2. In Developer options, turn on “Disable child process restrictions”.\n3. Restart the phone.\n\nAndroid will no longer stop agents because of the number of processes. They may use more battery.</string>
+    <string name="settings_process_steps_adb">This Android version only lets you change it from a computer:\n\n1. Turn on USB debugging in Developer options and connect the cable.\n2. On the computer, run:\n\n%1$s\n\nAndroid will no longer stop agents because of the number of processes. They may use more battery.</string>
     <string name="settings_screen_on">Keep the screen on in the terminal</string>
     <string name="settings_extra_keys">Show the extra keys bar in the terminal</string>
     <string name="settings_linux">Linux</string>
@@ -669,6 +677,7 @@
     <string name="chat_exit_no_permission">The agent couldn’t start: no permission to run it (code 126).</string>
     <string name="chat_exit_code">The agent closed (code %1$d).</string>
     <string name="chat_exit_killed">Android stopped the agent, probably to free memory (code 137). Closing other jobs and apps helps.</string>
+    <string name="chat_exit_killed_limit">Android stopped the agent (code 137). It may be low memory or, on this Android version, the limit of %1$d child processes for all apps. Closing other jobs helps; to lift the limit, see Settings › Advanced.</string>
     <string name="chat_exit_midturn">The agent closed before finishing the reply. Send a message to continue.</string>
 
     <!-- Chat: mensagens e nomes das ferramentas -->
@@ -714,7 +723,7 @@
     <string name="install_heading_update">Updating %1$s</string>
     <string name="install_ready">✓ %1$s is ready. Opening…</string>
     <string name="install_failed">✕ Didn’t finish (code %1$s). See the messages above.</string>
-    <string name="about_credits">Jangada — GPL-3.0\nTerminal: Termux terminal-emulator and terminal-view (Apache 2.0)\nLinux: Debian, via proot (GPL-2.0), talloc (LGPL/GPL v3) and libandroid-shmem (BSD 3-Clause), from Termux\nFonts: JetBrains Mono, Noto Sans Symbols and Noto Sans Symbols 2 (SIL OFL 1.1)\nChat with agents: Agent Client Protocol (ACP)</string>
+    <string name="about_credits">Jangada — GPL-3.0\nTerminal: Termux terminal-emulator and terminal-view (Apache 2.0)\nLinux: Debian, via proot (GPL-2.0), talloc (LGPL/GPL v3) and libandroid-shmem (BSD 3-Clause), from Termux\nFonts: JetBrains Mono, Noto Sans Symbols and Noto Sans Symbols 2 (SIL OFL 1.1)\nChat with agents: Agent Client Protocol (ACP)\nAgent add-ons: chop, context-mode, context and usage (MIT)</string>
 
     <!-- Auditoria 1.0.2: segurança, chat, telas e terminal -->
     <string name="backup_error_target">Could not open the destination file</string>
@@ -843,6 +852,9 @@
     <string name="changes_status_timeout">Git took more than 2 minutes to read this folder. Tap ↻ to try again, or check it in the terminal.</string>
     <string name="changes_message_hint">Commit message</string>
     <string name="changes_commit">Commit</string>
+    <string name="changes_commit_some">Commit (%1$d)</string>
+    <string name="changes_select_all">Include all files in the commit</string>
+    <string name="changes_include">Include %1$s in the commit</string>
     <string name="changes_committed">Committed %1$s</string>
     <string name="changes_identity">Git needs a name and an e-mail to commit. In the terminal, set them with git config --global user.name and git config --global user.email.</string>
     <string name="changes_identity_title">Set up Git</string>
@@ -1153,6 +1165,12 @@
     <string name="project_files_new_file">Create file</string>
     <string name="project_files_new_folder">Create folder</string>
     <string name="project_files_open_folder">Open folder</string>
+    <string name="project_files_open">Open</string>
+    <string name="project_files_share">Share</string>
+    <string name="project_files_save_phone">Save to phone</string>
+    <string name="project_files_saved">File saved</string>
+    <string name="project_files_no_app">No app on this phone opens this file. Try sharing or saving it.</string>
+    <string name="project_files_no_space">Not enough free space to copy the file</string>
     <string name="project_files_edit">Edit text</string>
     <string name="project_files_save">Save</string>
     <string name="project_files_invalid_name">Enter a valid file or folder name</string>
@@ -1443,7 +1461,7 @@
     <string name="settings_update_check_on_open">Check for updates when opening the app</string>
     <string name="settings_update_channel_title">Update channel</string>
     <string name="settings_update_channel_stable">Stable (official releases)</string>
-    <string name="settings_update_channel_nightly">Nightly (latest main build)</string>
+    <string name="settings_update_channel_nightly">Nightly (test builds, plus official releases)</string>
     <string name="settings_update_auto_download">Download updates automatically</string>
     <string name="settings_update_wifi_only">Auto-download on Wi-Fi only</string>
     <string name="settings_update_check_now">Check for update now</string>

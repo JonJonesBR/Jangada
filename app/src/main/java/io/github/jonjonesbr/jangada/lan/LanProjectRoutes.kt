@@ -1,9 +1,12 @@
 package io.github.jonjonesbr.jangada.lan
 
+import io.github.jonjonesbr.jangada.linux.ProjectFiles
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.Socket
+import java.net.URLEncoder
 
 /**
  * Rotas HTTP da API LAN para projetos, arquivos e operações Git.
@@ -38,6 +41,7 @@ internal object LanProjectRoutes {
                     else -> LanHttp.writeJson(out, 409, "Conflict", result)
                 }
             }
+            method == "GET" && path == LanHttp.PROJECT_DOWNLOAD_PATH -> return handleDownload(req, out, ctx)
             method == "POST" && path == "/api/projects/create" -> {
                 val json = ctx.parseBodyJson(req) ?: return ctx.badRequest(out)
                 val name = json.optString("name", "")
@@ -93,7 +97,14 @@ internal object LanProjectRoutes {
                 val folder = json.optString("folder", "")
                 val message = json.optString("message", "")
                 if (message.isBlank()) return ctx.badRequest(out)
-                LanHttp.writeJson(out, 200, "OK", ctx.bridge.gitCommit(folder, message))
+                val chosen = if (json.has("paths")) {
+                    val list = json.optJSONArray("paths") ?: return ctx.badRequest(out)
+                    if (list.length() == 0) return ctx.badRequest(out)
+                    (0 until list.length()).mapTo(LinkedHashSet()) { list.opt(it) as? String ?: return ctx.badRequest(out) }
+                } else {
+                    null
+                }
+                LanHttp.writeJson(out, 200, "OK", ctx.bridge.gitCommit(folder, message, chosen))
             }
             method == "POST" && path == "/api/git/sync" -> {
                 val json = ctx.parseBodyJson(req) ?: return ctx.badRequest(out)
@@ -105,5 +116,43 @@ internal object LanProjectRoutes {
             else -> return false
         }
         return true
+    }
+
+    /**
+     * Baixa um arquivo do projeto. O `path` é a lista de pastas em JSON, como no POST. Vai sempre como
+     * anexo, sem tipo: uma página ou script do projeto nunca abre com a sessão do painel.
+     */
+    private fun handleDownload(req: LanHttp.HttpRequest, out: OutputStream, ctx: LanRouteContext): Boolean {
+        val name = req.query["name"].orEmpty()
+        val folder = parseFolder(req.query["path"].orEmpty())
+        if (folder == null || !ProjectFiles.validName(name)) return ctx.badRequest(out)
+        val content = ctx.bridge.openProjectFile(req.query["project"].orEmpty(), folder, name)
+        if (content == null) {
+            LanHttp.writeJson(out, 404, "Not Found", JSONObject().put("error", "file_not_found"))
+            return true
+        }
+        val filename = URLEncoder.encode(name, "UTF-8").replace("+", "%20").replace("*", "%2A")
+        content.input.use {
+            LanHttp.writeStream(
+                out,
+                "application/octet-stream",
+                it,
+                content.size,
+                mapOf(
+                    "Content-Disposition" to "attachment; filename*=UTF-8''$filename",
+                    "X-Content-Type-Options" to "nosniff",
+                    "Content-Security-Policy" to "default-src 'none'; frame-ancestors 'none'",
+                    "Cross-Origin-Resource-Policy" to "same-origin",
+                ),
+            )
+        }
+        return true
+    }
+
+    private fun parseFolder(raw: String): List<String>? {
+        val parts = runCatching { JSONArray(raw) }.getOrNull() ?: return null
+        return (0 until parts.length()).map { index ->
+            (parts.opt(index) as? String)?.takeIf(ProjectFiles::validName) ?: return null
+        }
     }
 }
