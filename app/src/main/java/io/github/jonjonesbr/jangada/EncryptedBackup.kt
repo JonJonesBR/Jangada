@@ -18,8 +18,20 @@ import javax.crypto.spec.SecretKeySpec
  */
 object EncryptedBackup {
 
-    private const val MAGIC = 0x4A47424B // "JGBK"
+    enum class Kind { DEVICE, COMPLETE, PLAIN }
+
+    /** O tipo do arquivo, pelos 8 primeiros bytes: só ajustes e chaves, backup completo cifrado, ou .tar.gz. */
+    fun kindOf(header: ByteArray): Kind {
+        val data = DataInputStream(ByteArrayInputStream(header))
+        if (header.size < 8 || data.readInt() != MAGIC) return Kind.PLAIN
+        return if (data.readInt() == VERSION_STREAM) Kind.COMPLETE else Kind.DEVICE
+    }
+
+    internal const val MAGIC = 0x4A47424B // "JGBK"
     private const val VERSION = 1
+
+    /** O backup completo (projetos, logins, ajustes e chaves) num fluxo cifrado; ver [SealedStream]. */
+    internal const val VERSION_STREAM = 2
     private const val SALT_BYTES = 16
     private const val IV_BYTES = 12
     private const val KEY_BITS = 256
@@ -34,24 +46,7 @@ object EncryptedBackup {
 
     fun encrypt(payload: Payload, password: String): ByteArray {
         require(password.length >= MIN_PASSWORD_LENGTH) { "Senha muito curta" }
-        val json = JSONObject().apply {
-            put("version", VERSION)
-            val settingsObj = JSONObject()
-            for ((k, v) in payload.settings) {
-                when (v) {
-                    null -> Unit
-                    is Collection<*> -> settingsObj.put(k, org.json.JSONArray(v))
-                    else -> settingsObj.put(k, v)
-                }
-            }
-            put("settings", settingsObj)
-            val secretsObj = JSONObject()
-            for ((k, v) in payload.secrets) {
-                secretsObj.put(k, v)
-            }
-            put("secrets", secretsObj)
-        }
-        val plain = json.toString().toByteArray(Charsets.UTF_8)
+        val plain = toJson(payload)
         val rng = SecureRandom()
         val salt = ByteArray(SALT_BYTES).also { rng.nextBytes(it) }
         val iv = ByteArray(IV_BYTES).also { rng.nextBytes(it) }
@@ -96,7 +91,31 @@ object EncryptedBackup {
         val key = deriveKey(password, salt, iterations)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
-        val plain = cipher.doFinal(ciphertext)
+        return fromJson(cipher.doFinal(ciphertext))
+    }
+
+    internal fun toJson(payload: Payload): ByteArray {
+        val json = JSONObject().apply {
+            put("version", VERSION)
+            val settingsObj = JSONObject()
+            for ((k, v) in payload.settings) {
+                when (v) {
+                    null -> Unit
+                    is Collection<*> -> settingsObj.put(k, org.json.JSONArray(v))
+                    else -> settingsObj.put(k, v)
+                }
+            }
+            put("settings", settingsObj)
+            val secretsObj = JSONObject()
+            for ((k, v) in payload.secrets) {
+                secretsObj.put(k, v)
+            }
+            put("secrets", secretsObj)
+        }
+        return json.toString().toByteArray(Charsets.UTF_8)
+    }
+
+    internal fun fromJson(plain: ByteArray): Payload {
         val json = JSONObject(String(plain, Charsets.UTF_8))
 
         val settings = LinkedHashMap<String, Any?>()
@@ -126,7 +145,7 @@ object EncryptedBackup {
         return Payload(settings, secrets)
     }
 
-    private fun deriveKey(password: String, salt: ByteArray, iterations: Int = PBKDF2_ITERATIONS): SecretKeySpec {
+    internal fun deriveKey(password: String, salt: ByteArray, iterations: Int = PBKDF2_ITERATIONS): SecretKeySpec {
         val spec = PBEKeySpec(password.toCharArray(), salt, iterations, KEY_BITS)
         return try {
             val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")

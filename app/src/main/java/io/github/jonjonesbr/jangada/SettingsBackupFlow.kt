@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import io.github.jonjonesbr.jangada.ui.ServiceBind
@@ -25,22 +26,29 @@ internal class SettingsBackupFlow(
     private val onLinuxSizeChanged: () -> Unit,
 ) {
     private var backupEverything = false
+    /** Backup completo com senha: a senha é pedida depois de escolher o arquivo. */
+    private var backupSealed = false
     private var pendingDeviceBackupPassword: String? = null
 
     private val exportLauncher = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val uri = result.data?.data
         if (result.resultCode != Activity.RESULT_OK || uri == null) return@registerForActivityResult
-        runBackupTask(R.string.backup_working) {
-            val bytes = Backup.export(activity, uri, backupEverything)
-            activity.getString(R.string.backup_done, String.format(Locale.getDefault(), "%.1f", bytes / 1_048_576.0)) +
-                if (backupEverything) "\n\n" + activity.getString(R.string.backup_logins_warning) else ""
+        if (backupSealed) {
+            val chosen = pendingDeviceBackupPassword.also { pendingDeviceBackupPassword = null }
+            // O Android pode ter recriado a tela durante a escolha do arquivo, e a senha não vai para o disco.
+            if (chosen != null) exportSealed(uri, chosen) else {
+                askBackupPassword(R.string.backup_complete, creating = true) { exportSealed(uri, it) }
+            }
+        } else {
+            val warning = if (backupEverything) R.string.backup_logins_warning else null
+            runBackupTask(R.string.backup_working) { exportMessage(Backup.export(activity, uri, backupEverything), warning) }
         }
     }
 
     private val importLauncher = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val uri = result.data?.data
         if (result.resultCode != Activity.RESULT_OK || uri == null) return@registerForActivityResult
-        confirmImportBackup(uri)
+        chooseImport(uri)
     }
 
     private val deviceExportLauncher = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -60,10 +68,12 @@ internal class SettingsBackupFlow(
     fun restoreState(savedInstanceState: Bundle?) {
         // A escolha do backup sobrevive se o Android recriar a tela enquanto o seletor de arquivos está aberto.
         backupEverything = savedInstanceState?.getBoolean(STATE_BACKUP_EVERYTHING) ?: false
+        backupSealed = savedInstanceState?.getBoolean(STATE_BACKUP_SEALED) ?: false
     }
 
     fun saveState(outState: Bundle) {
         outState.putBoolean(STATE_BACKUP_EVERYTHING, backupEverything)
+        outState.putBoolean(STATE_BACKUP_SEALED, backupSealed)
     }
 
     fun chooseBackup() {
@@ -72,6 +82,10 @@ internal class SettingsBackupFlow(
             .title(activity.getString(R.string.backup_choose_title))
             .rows(
                 listOf(
+                    Sheet.Row(
+                        title = activity.getString(R.string.backup_complete),
+                        description = activity.getString(R.string.backup_complete_desc),
+                    ) { askBackupPassword(R.string.backup_complete, creating = true, ::startSealedExport) },
                     Sheet.Row(title = activity.getString(R.string.backup_projects)) { startExport(false) },
                     Sheet.Row(title = activity.getString(R.string.backup_everything)) { startExport(true) },
                 ),
@@ -85,7 +99,7 @@ internal class SettingsBackupFlow(
     }
 
     fun startDeviceBackupExport() {
-        askBackupPassword(R.string.device_backup_export, requireMinLen = true) { pwd ->
+        askBackupPassword(R.string.device_backup_export, creating = true) { pwd ->
             pendingDeviceBackupPassword = pwd
             val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
             val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
@@ -97,14 +111,68 @@ internal class SettingsBackupFlow(
     }
 
     fun startDeviceBackupImport() {
-        askBackupPassword(R.string.device_backup_import, requireMinLen = false) { pwd ->
+        askBackupPassword(R.string.device_backup_import, creating = false) { pwd ->
             pendingDeviceBackupPassword = pwd
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
             runCatching { deviceImportLauncher.launch(intent) }.onFailure { pendingDeviceBackupPassword = null }
         }
     }
 
+    private fun exportMessage(result: Backup.Result, warning: Int?): String = buildString {
+        append(activity.getString(R.string.backup_done, String.format(Locale.getDefault(), "%.1f", result.bytes / 1_048_576.0)))
+        if (result.unreadable.isNotEmpty()) {
+            append("\n\n")
+            append(activity.getString(R.string.backup_unreadable, result.unreadable.size, result.unreadable.take(3).joinToString("\n")))
+        }
+        if (warning != null) append("\n\n").append(activity.getString(warning))
+    }
+
+    private fun exportSealed(uri: Uri, password: String) = runBackupTask(R.string.backup_working) {
+        exportMessage(Backup.exportSealed(activity, uri, password), R.string.backup_password_warning)
+    }
+
+    private fun startSealedExport(password: String) {
+        pendingDeviceBackupPassword = password
+        backupSealed = true
+        backupEverything = true
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/octet-stream")
+            .putExtra(Intent.EXTRA_TITLE, "jangada-completo-$stamp.jgbk")
+        runCatching { exportLauncher.launch(intent) }.onFailure { pendingDeviceBackupPassword = null }
+    }
+
+    /** Um botão só para restaurar: o tipo do arquivo diz se precisa de senha e o que volta. */
+    private fun chooseImport(uri: Uri) {
+        thread(name = "backup-kind") {
+            val kind = runCatching { Backup.kindOf(activity, uri) }.getOrDefault(EncryptedBackup.Kind.PLAIN)
+            activity.runOnUiThread {
+                if (activity.isDestroyed || activity.isFinishing) return@runOnUiThread
+                when (kind) {
+                    EncryptedBackup.Kind.PLAIN -> confirmImportBackup(R.string.backup_restore_message, ArchiveSource(uri, null))
+                    EncryptedBackup.Kind.DEVICE ->
+                        askBackupPassword(R.string.device_backup_import, creating = false) { runDeviceImport(uri, it) }
+                    EncryptedBackup.Kind.COMPLETE ->
+                        askBackupPassword(R.string.backup_restore_title, creating = false) { password ->
+                            confirmImportBackup(R.string.backup_restore_complete_message, ArchiveSource(uri, password))
+                        }
+                }
+            }
+        }
+    }
+
+    /** O arquivo a restaurar; [password] só no backup completo cifrado. */
+    private inner class ArchiveSource(private val uri: Uri, private val password: String?) {
+        val isSealed get() = password != null
+
+        fun validate() = if (password == null) Backup.validate(activity, uri) else Backup.validateSealed(activity, uri, password)
+
+        fun restore() = if (password == null) Backup.restore(activity, uri) else Backup.restoreSealed(activity, uri, password)
+    }
+
     private fun startExport(everything: Boolean) {
+        backupSealed = false
         backupEverything = everything
         val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
@@ -114,25 +182,42 @@ internal class SettingsBackupFlow(
         runCatching { exportLauncher.launch(intent) }
     }
 
-    private fun askBackupPassword(titleRes: Int, requireMinLen: Boolean, onPassword: (String) -> Unit) {
-        val field = EditText(activity).apply {
-            hint = activity.getString(R.string.device_backup_password_hint)
+    /** Pede a senha. Com [creating], pede duas vezes: um erro de digitação deixaria o backup sem abrir. */
+    private fun askBackupPassword(titleRes: Int, creating: Boolean, onPassword: (String) -> Unit) {
+        fun field(hintRes: Int) = EditText(activity).apply {
+            hint = activity.getString(hintRes)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setSingleLine(true)
         }
-        AlertDialog.Builder(activity)
+        val first = field(R.string.device_backup_password_hint)
+        val second = if (creating) field(R.string.backup_password_repeat) else null
+        val fields = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            val side = (20 * resources.displayMetrics.density).toInt()
+            setPadding(side, 0, side, 0)
+            addView(first)
+            second?.let { addView(it) }
+        }
+        val dialog = AlertDialog.Builder(activity)
             .setTitle(titleRes)
-            .setView(field)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val pwd = field.text?.toString().orEmpty()
-                if (requireMinLen && pwd.length < EncryptedBackup.MIN_PASSWORD_LENGTH) {
-                    Toast.makeText(activity, R.string.device_backup_password_short, Toast.LENGTH_LONG).show()
-                } else if (pwd.isNotEmpty()) {
-                    onPassword(pwd)
-                }
-            }
+            .setView(fields)
+            .setPositiveButton(android.R.string.ok, null)
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+        // O diálogo só fecha com uma senha que serve.
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val password = first.text.toString()
+            when {
+                creating && password.length < EncryptedBackup.MIN_PASSWORD_LENGTH ->
+                    first.error = activity.getString(R.string.device_backup_password_short)
+                second != null && second.text.toString() != password ->
+                    second.error = activity.getString(R.string.backup_password_mismatch)
+                password.isNotEmpty() -> {
+                    dialog.dismiss()
+                    onPassword(password)
+                }
+            }
+        }
     }
 
     private fun runDeviceExport(uri: Uri, pwd: String) {
@@ -180,20 +265,20 @@ internal class SettingsBackupFlow(
         }
     }
 
-    private fun confirmImportBackup(uri: Uri) {
+    private fun confirmImportBackup(message: Int, source: ArchiveSource) {
         AlertDialog.Builder(activity)
             .setTitle(R.string.backup_restore_title)
-            .setMessage(R.string.backup_restore_message)
-            .setPositiveButton(R.string.backup_import) { _, _ -> validateAndRestoreBackup(uri) }
+            .setMessage(message)
+            .setPositiveButton(R.string.backup_import) { _, _ -> validateAndRestoreBackup(source) }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
-    private fun validateAndRestoreBackup(uri: Uri) {
+    private fun validateAndRestoreBackup(source: ArchiveSource) {
         // Confere o arquivo antes de fechar o serviço: backup inválido não derruba chats nem terminais.
         val checking = AlertDialog.Builder(activity).setMessage(R.string.backup_validating).setCancelable(false).show()
         thread(name = "backup-check") {
-            val error = runCatching { Backup.validate(activity, uri) }.exceptionOrNull()
+            val error = runCatching { source.validate() }.exceptionOrNull()
             activity.runOnUiThread {
                 runCatching { checking.dismiss() }
                 if (activity.isDestroyed || activity.isFinishing) return@runOnUiThread
@@ -207,9 +292,10 @@ internal class SettingsBackupFlow(
                 val progress = AlertDialog.Builder(activity).setMessage(R.string.backup_restoring).setCancelable(false).show()
                 ServiceCloser(activity) { resetService, resetToken ->
                     runCatching { progress.dismiss() }
-                    runBackupTask(R.string.backup_restoring) {
+                    // Os ajustes mudaram: a tela se refaz para mostrar os novos.
+                    runBackupTask(R.string.backup_restoring, onClosed = { if (source.isSealed) activity.recreate() }) {
                         try {
-                            Backup.restore(activity, uri)
+                            source.restore()
                         } finally {
                             if (resetService != null) resetService.resumeCallServerAfterReset(resetToken)
                         }
@@ -224,7 +310,7 @@ internal class SettingsBackupFlow(
      * Roda backup/restauração em segundo plano com um aviso de progresso (se a tela ainda existir).
      * Enquanto roda, o serviço fica em primeiro plano ([ForegroundHold]): sair do app não mata o tar no meio.
      */
-    private fun runBackupTask(workingText: Int, work: () -> String) {
+    private fun runBackupTask(workingText: Int, onClosed: () -> Unit = {}, work: () -> String) {
         val progress = if (activity.isDestroyed || activity.isFinishing) {
             null
         } else {
@@ -240,7 +326,11 @@ internal class SettingsBackupFlow(
                     release()
                     progress?.let { runCatching { it.dismiss() } }
                     if (activity.isDestroyed || activity.isFinishing) return@runOnUiThread
-                    AlertDialog.Builder(activity).setMessage(message).setPositiveButton(android.R.string.ok, null).show()
+                    AlertDialog.Builder(activity)
+                        .setMessage(message)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .setOnDismissListener { if (!activity.isDestroyed && !activity.isFinishing) onClosed() }
+                        .show()
                     onLinuxSizeChanged()
                 }
             }
@@ -295,5 +385,6 @@ internal class SettingsBackupFlow(
 
     private companion object {
         const val STATE_BACKUP_EVERYTHING = "backup_everything"
+        const val STATE_BACKUP_SEALED = "backup_sealed"
     }
 }
