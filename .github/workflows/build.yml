@@ -77,21 +77,30 @@ jobs:
         run: bash scripts/fetch-proot.sh aarch64 && bash scripts/fetch-proot.sh x86_64
 
       # Testes na JVM: leitor de tar, receitas e scripts gerados, histórico, traduções.
+      # O setup-gradle encerra o daemon ao fim do job; reaproveitá-lo entre passos evita 4 partidas a frio.
       - name: Testes
-        run: ./gradlew --no-daemon :app:testDebugUnitTest
+        run: ./gradlew :app:testDebugUnitTest
 
       # Testes da Web UI (módulos ES nativos em app/src/main/assets/web/).
       - name: Testes Web UI
         run: node --test web-test/*.test.mjs
 
+      # Sintaxe dos scripts empacotados no Debian e do fetch-proot.
+      - name: Conferir scripts Linux
+        run: |
+          set -euo pipefail
+          sh -n app/src/main/assets/linux/jangada-agent app/src/main/assets/linux/jangada-call app/src/main/assets/linux/tool-env.sh
+          bash -n app/src/main/assets/linux/codex-install.sh app/src/main/assets/linux/ensure-chop.sh scripts/fetch-proot.sh
+          node --check app/src/main/assets/linux/agy-chop-hook.mjs
+
       # Lint: erros derrubam o build; avisos ficam no relatório dos artefatos. O release também
       # roda, porque checkReleaseBuilds=false o tira do assembleRelease.
       - name: Lint
-        run: ./gradlew --no-daemon :app:lintDebug :app:lintRelease
+        run: ./gradlew :app:lintDebug :app:lintRelease
 
       # Análise estática Kotlin (Detekt): sem impacto no APK final.
       - name: Análise estática (Detekt)
-        run: ./gradlew --no-daemon :app:detekt
+        run: ./gradlew :app:detekt
 
       - name: Guardar relatório de lint
         if: always()
@@ -118,7 +127,7 @@ jobs:
           SIGNING_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew --no-daemon :app:assembleRelease
+        run: ./gradlew :app:assembleRelease
 
       - name: Preparar APK
         run: cp app/build/outputs/apk/release/app-release.apk Jangada.apk
