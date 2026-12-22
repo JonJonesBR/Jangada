@@ -317,6 +317,14 @@
     <string name="chat_copy_code">Copy</string>
     <string name="chat_copy_answer">Copy</string>
     <string name="chat_share_answer">Share</string>
+    <string name="chat_voice_dictate">Dictate the message</string>
+    <string name="chat_voice_prompt">Speak your message</string>
+    <string name="chat_voice_read">Read aloud</string>
+    <string name="chat_voice_stop">Stop reading</string>
+    <string name="chat_voice_code">Code block.</string>
+    <string name="chat_voice_nothing">There is no text to read in this message</string>
+    <string name="chat_voice_unavailable">This phone has no speech recognition</string>
+    <string name="chat_voice_no_speech">Couldn’t read aloud. Check the text-to-speech voice in the Android settings.</string>
     <string name="chat_share_failed">Could not share.</string>
     <string name="chat_message_actions">Message options</string>
     <string name="chat_message_edit">Edit in Jangada</string>

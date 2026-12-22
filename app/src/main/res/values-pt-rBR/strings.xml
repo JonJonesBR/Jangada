@@ -315,6 +315,14 @@
     <string name="chat_copy_code">Copiar</string>
     <string name="chat_copy_answer">Copiar</string>
     <string name="chat_share_answer">Compartilhar</string>
+    <string name="chat_voice_dictate">Ditar a mensagem</string>
+    <string name="chat_voice_prompt">Fale a sua mensagem</string>
+    <string name="chat_voice_read">Ler em voz alta</string>
+    <string name="chat_voice_stop">Parar a leitura</string>
+    <string name="chat_voice_code">Bloco de código.</string>
+    <string name="chat_voice_nothing">Não há texto para ler nesta mensagem</string>
+    <string name="chat_voice_unavailable">Este celular não tem reconhecimento de voz</string>
+    <string name="chat_voice_no_speech">Não deu para ler em voz alta. Confira a voz de leitura nas configurações do Android.</string>
     <string name="chat_share_failed">Não consegui compartilhar.</string>
     <string name="chat_message_actions">Opções da mensagem</string>
     <string name="chat_message_edit">Editar no Jangada</string>
