@@ -537,6 +537,14 @@
     <string name="settings_battery_open">Abrir configurações de bateria</string>
     <string name="settings_battery_state_exempt">O uso de bateria está sem restrições para o Jangada.</string>
     <string name="settings_battery_state_restricted">O Jangada ainda está sujeito à economia de bateria.</string>
+    <string name="settings_process_title">Limite de processos do Android</string>
+    <string name="settings_process_desc">O Android 12 ou mais novo encerra os agentes quando os apps somam mais de 32 processos abertos. É comum com vários trabalhos, servidores ou navegadores rodando.</string>
+    <string name="settings_process_open">Como tirar o limite</string>
+    <string name="settings_process_state">O Jangada tem %1$d processos abertos agora (limite de %2$d para todos os apps).</string>
+    <string name="settings_process_state_near">O Jangada tem %1$d processos abertos agora, perto do limite de %2$d. Fechar trabalhos ajuda.</string>
+    <string name="settings_process_open_options">Abrir configurações</string>
+    <string name="settings_process_steps_option">1. Se as Opções do desenvolvedor estiverem desligadas, abra Sobre o telefone e toque 7 vezes em Número da versão.\n2. Nas Opções do desenvolvedor, ligue “Desativar restrições de processos filhos”.\n3. Reinicie o celular.\n\nO Android deixa de encerrar os agentes pela quantidade de processos. Eles podem gastar mais bateria.</string>
+    <string name="settings_process_steps_adb">Nesta versão do Android, só dá para mudar por um computador:\n\n1. Ligue a Depuração USB nas Opções do desenvolvedor e conecte o cabo.\n2. No computador, rode:\n\n%1$s\n\nO Android deixa de encerrar os agentes pela quantidade de processos. Eles podem gastar mais bateria.</string>
     <string name="settings_screen_on">Manter a tela ligada no terminal</string>
     <string name="settings_extra_keys">Mostrar a barra de teclas extras no terminal</string>
     <string name="settings_linux">Linux</string>
@@ -659,6 +667,7 @@
     <string name="chat_exit_no_permission">O agente não pôde ser iniciado: sem permissão para executar (código 126).</string>
     <string name="chat_exit_code">O agente fechou (código %1$d).</string>
     <string name="chat_exit_killed">O Android encerrou o agente, provavelmente para liberar memória (código 137). Fechar outros trabalhos e apps ajuda.</string>
+    <string name="chat_exit_killed_limit">O Android encerrou o agente (código 137). Pode ser pouca memória ou, nesta versão do Android, o limite de %1$d processos somando todos os apps. Fechar outros trabalhos ajuda; para tirar o limite, veja Ajustes › Avançado.</string>
     <string name="chat_exit_midturn">O agente fechou antes de terminar a resposta. Envie uma mensagem para continuar.</string>
 
     <!-- Chat: mensagens e nomes das ferramentas -->
@@ -704,7 +713,7 @@
     <string name="install_heading_update">Atualizando %1$s</string>
     <string name="install_ready">✓ %1$s pronto. Abrindo…</string>
     <string name="install_failed">✕ Não terminou (código %1$s). Veja as mensagens acima.</string>
-    <string name="about_credits">Jangada — GPL-3.0\nTerminal: Termux terminal-emulator e terminal-view (Apache 2.0)\nLinux: Debian, via proot (GPL-2.0), talloc (LGPL/GPL v3) e libandroid-shmem (BSD 3-Clause), do Termux\nFontes: JetBrains Mono, Noto Sans Symbols e Noto Sans Symbols 2 (SIL OFL 1.1)\nChat com agentes: Agent Client Protocol (ACP)</string>
+    <string name="about_credits">Jangada — GPL-3.0\nTerminal: Termux terminal-emulator e terminal-view (Apache 2.0)\nLinux: Debian, via proot (GPL-2.0), talloc (LGPL/GPL v3) e libandroid-shmem (BSD 3-Clause), do Termux\nFontes: JetBrains Mono, Noto Sans Symbols e Noto Sans Symbols 2 (SIL OFL 1.1)\nChat com agentes: Agent Client Protocol (ACP)\nComplementos dos agentes: chop, context-mode, context e usage (MIT)</string>
 
     <!-- Auditoria 1.0.2: segurança, chat, telas e terminal -->
     <string name="backup_error_target">Não consegui abrir o arquivo de destino</string>
@@ -1437,7 +1446,7 @@
     <string name="settings_update_check_on_open">Verificar atualizações ao abrir o app</string>
     <string name="settings_update_channel_title">Canal de atualização</string>
     <string name="settings_update_channel_stable">Estável (versões oficiais)</string>
-    <string name="settings_update_channel_nightly">Nightly (último build da main)</string>
+    <string name="settings_update_channel_nightly">Nightly (versões de teste, além das oficiais)</string>
     <string name="settings_update_auto_download">Baixar atualizações automaticamente</string>
     <string name="settings_update_wifi_only">Baixar automaticamente só no Wi-Fi</string>
     <string name="settings_update_check_now">Verificar atualização agora</string>
