@@ -2,6 +2,7 @@ package io.github.jonjonesbr.jangada.linux
 
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
@@ -51,6 +52,17 @@ internal class ProjectFiles(private val rootfs: File, private val project: Strin
         }
         val decoded = runCatching { Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString() }.getOrNull()
         return decoded?.takeUnless { '\u0000' in it }
+    }
+
+    /** Um arquivo aberto para copiar inteiro (qualquer tipo e tamanho). Quem recebe fecha o [input]. */
+    class Content(val input: InputStream, val size: Long)
+
+    /** Abre o arquivo para leitura. Pasta, link ou arquivo que sumiu: [IOException]. */
+    fun open(folder: List<String>, name: String): Content {
+        val file = directory(folder).resolve(nameChecked(name))
+        if (!Files.isRegularFile(file, NOFOLLOW_LINKS)) throw IOException("Not a regular file")
+        val size = Files.size(file)
+        return Content(Files.newInputStream(file, NOFOLLOW_LINKS), size)
     }
 
     fun save(folder: List<String>, name: String, original: String, text: String) {

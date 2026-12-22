@@ -1145,6 +1145,12 @@
     <string name="project_files_new_file">Create file</string>
     <string name="project_files_new_folder">Create folder</string>
     <string name="project_files_open_folder">Open folder</string>
+    <string name="project_files_open">Open</string>
+    <string name="project_files_share">Share</string>
+    <string name="project_files_save_phone">Save to phone</string>
+    <string name="project_files_saved">File saved</string>
+    <string name="project_files_no_app">No app on this phone opens this file. Try sharing or saving it.</string>
+    <string name="project_files_no_space">Not enough free space to copy the file</string>
     <string name="project_files_edit">Edit text</string>
     <string name="project_files_save">Save</string>
     <string name="project_files_invalid_name">Enter a valid file or folder name</string>

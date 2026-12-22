@@ -210,6 +210,13 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         }
     }
 
+    override fun openProjectFile(project: String, folder: List<String>, name: String): ProjectFiles.Content? {
+        if (!Workspace.isListable(project)) return null
+        val linux = LinuxEnv(service)
+        if (!linux.isReady) return null
+        return runCatching { ProjectFiles(linux.rootfs, project).open(folder, name) }.getOrNull()
+    }
+
     override fun listAgents(): JSONArray {
         val recipes = AgentCatalog.load(service)
         val installed = AgentPrefs.installedCommands(service)
