@@ -10,10 +10,6 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
-import java.net.URLEncoder
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ExecutorService
@@ -118,6 +114,66 @@ data class StoredAttachment(val name: String, val bytes: Long, val modifiedAt: L
         fun parse(json: JSONObject): StoredAttachment? =
             parse(json.optString("name"), json.optLong("bytes", -1), json.optLong("modifiedAt", -1))
     }
+}
+
+/** OutputStream que anota o último write, para o vigia do export detectar cliente travado. */
+internal class LastWriteOutputStream(private val out: OutputStream) : OutputStream() {
+    @Volatile
+    var lastWriteNanos: Long = System.nanoTime()
+        private set
+
+    override fun write(b: Int) {
+        out.write(b)
+        lastWriteNanos = System.nanoTime()
+    }
+
+    override fun write(b: ByteArray, off: Int, len: Int) {
+        out.write(b, off, len)
+        lastWriteNanos = System.nanoTime()
+    }
+
+    override fun flush() {
+        out.flush()
+    }
+
+    override fun close() {
+        out.close()
+    }
+}
+
+/**
+ * Contexto leve compartilhado com os módulos de rotas HTTP do servidor LAN.
+ */
+internal class LanRouteContext(
+    val bridge: LanBridge,
+    private val onScheduleBroadcast: () -> Unit,
+    private val onWatchBackupStall: (Socket, LastWriteOutputStream) -> Unit,
+) {
+    fun parseBodyJson(req: LanHttp.HttpRequest): JSONObject? = parseBodyJson(req.body)
+
+    fun parseBodyJson(body: ByteArray): JSONObject? {
+        if (body.isEmpty()) return null
+        return runCatching { JSONObject(String(body, Charsets.UTF_8)) }.getOrNull()
+    }
+
+    /** Escreve resposta HTTP 400 e retorna `true` para indicar que a rota foi tratada. */
+    fun badRequest(out: OutputStream): Boolean {
+        LanHttp.writeJson(out, 400, "Bad Request", JSONObject().put("error", "bad_request"))
+        return true
+    }
+
+    fun writeActionResult(out: OutputStream, ok: Boolean) {
+        if (ok) {
+            LanHttp.writeJson(out, 200, "OK", JSONObject().put("ok", true))
+        } else {
+            LanHttp.writeJson(out, 404, "Not Found", JSONObject().put("error", "chat_or_item_not_found"))
+        }
+    }
+
+    fun scheduleBroadcast() = onScheduleBroadcast()
+
+    fun watchBackupStall(socket: Socket, out: LastWriteOutputStream) =
+        onWatchBackupStall(socket, out)
 }
 
 /**
@@ -241,31 +297,7 @@ class LanServer(
         }
     }
 
-    /** OutputStream que anota o último write, para o vigia do export detectar cliente travado. */
-    private class LastWriteOutputStream(private val out: OutputStream) : OutputStream() {
-        @Volatile
-        var lastWriteNanos: Long = System.nanoTime()
-            private set
-
-        override fun write(b: Int) {
-            out.write(b)
-            lastWriteNanos = System.nanoTime()
-        }
-
-        override fun write(b: ByteArray, off: Int, len: Int) {
-            out.write(b, off, len)
-            lastWriteNanos = System.nanoTime()
-        }
-
-        override fun flush() {
-            out.flush()
-        }
-
-        override fun close() {
-            out.close()
-        }
-    }
-
+    private val routeContext = LanRouteContext(bridge, ::scheduleBroadcast, ::watchBackupStall)
     private val running = AtomicBoolean(false)
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
@@ -638,7 +670,7 @@ class LanServer(
         }
 
         if (req.method == "POST" && req.path == "/api/auth") {
-            val json = parseBodyJson(req)
+            val json = routeContext.parseBodyJson(req)
             val pin = json?.optString("pin", "").orEmpty()
             when (val res = auth.authenticate(pin, address)) {
                 is LanAuth.AuthResult.Ok -> {
@@ -790,11 +822,12 @@ class LanServer(
             }
         }
 
-        when {
+        val handled = when {
             req.method == "GET" && req.path == "/api/state" -> {
                 val csrf = auth.csrfTokenFor(token)
                 val extra = if (csrf != null) mapOf(LanAuth.CSRF_HEADER_OUT to csrf) else emptyMap()
                 LanHttp.writeJson(out, 200, "OK", bridge.snapshot(), extra)
+                true
             }
             req.method == "GET" && req.path == "/api/csrf" -> {
                 val csrf = auth.csrfTokenFor(token).orEmpty()
@@ -805,459 +838,17 @@ class LanServer(
                     JSONObject().put("ok", true).put("csrfToken", csrf),
                     mapOf(LanAuth.CSRF_HEADER_OUT to csrf),
                 )
-            }
-            req.method == "GET" && req.path == "/api/projects" -> {
-                LanHttp.writeJson(out, 200, "OK", JSONObject().put("projects", bridge.listProjects()))
-            }
-            req.method == "POST" && req.path == LanHttp.PROJECT_FILES_PATH -> {
-                if (req.bodyLength > LanHttp.PROJECT_FILES_MAX_BODY) {
-                    LanHttp.writeJson(out, 413, "Payload Too Large", JSONObject().put("error", "payload_too_large"))
-                    return false
-                }
-                val bytes = LanHttp.readBody(input, req.bodyLength, LanHttp.PROJECT_FILES_MAX_BODY)
-                val json = parseBodyJson(bytes) ?: return badRequest(out)
-                val result = bridge.projectFiles(json)
-                when (result.optString("error")) {
-                    "" -> LanHttp.writeJson(out, 200, "OK", result)
-                    "bad_request" -> LanHttp.writeJson(out, 400, "Bad Request", result)
-                    "payload_too_large" -> LanHttp.writeJson(out, 413, "Payload Too Large", result)
-                    else -> LanHttp.writeJson(out, 409, "Conflict", result)
-                }
-            }
-            req.method == "GET" && req.path == "/api/agents" -> {
-                LanHttp.writeJson(out, 200, "OK", JSONObject().put("agents", bridge.listAgents()))
-            }
-            req.method == "GET" && req.path == "/api/history" -> {
-                val agentId = req.query["agentId"].orEmpty()
-                val folder = req.query["folder"].orEmpty()
-                val q = req.query["q"]?.trim()?.takeIf { it.isNotEmpty() }
-                LanHttp.writeJson(out, 200, "OK", JSONObject().put("conversations", bridge.listHistory(agentId, folder, q)))
-            }
-            req.method == "POST" && req.path == "/api/history/export" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val agentId = json.optString("agentId", "")
-                val folder = json.optString("folder", "")
-                val id = json.optString("id", "")
-                if (agentId.isEmpty() || id.isEmpty()) return badRequest(out)
-                val title = json.optString("title", "")
-                val exported = bridge.exportHistory(agentId, folder, id, title)
-                if (exported == null) {
-                    LanHttp.writeJson(out, 404, "Not Found", JSONObject().put("error", "history_not_found"))
-                } else {
-                    val (filename, md) = exported
-                    val safeFile = filename.replace(Regex("[^A-Za-z0-9._-]"), "_")
-                    LanHttp.writeResponse(
-                        out,
-                        200,
-                        "OK",
-                        "text/markdown; charset=utf-8",
-                        md.toByteArray(Charsets.UTF_8),
-                        mapOf("Content-Disposition" to "attachment; filename=\"$safeFile\""),
-                    )
-                }
-            }
-            req.method == "POST" && req.path == "/api/chats/close" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val key = json.optString("key", "")
-                if (key.isEmpty()) return badRequest(out)
-                writeActionResult(out, bridge.closeChat(key))
-            }
-            req.method == "POST" && req.path == "/api/chats/sleep" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val key = json.optString("key", "")
-                if (key.isEmpty()) return badRequest(out)
-                LanHttp.writeJson(out, 200, "OK", JSONObject().put("ok", bridge.sleepChat(key)))
-            }
-            req.method == "POST" && req.path == "/api/projects/create" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val name = json.optString("name", "")
-                if (name.isBlank()) return badRequest(out)
-                val gitInit = json.optBoolean("gitInit", true)
-                LanHttp.writeJson(out, 200, "OK", bridge.createProject(name, gitInit))
-            }
-            req.method == "POST" && req.path == "/api/projects/clone" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val url = json.optString("url", "")
-                if (url.isBlank()) return badRequest(out)
-                val folder = json.optString("folder", "")
-                LanHttp.writeJson(out, 200, "OK", bridge.cloneProject(url, folder))
-            }
-            req.method == "POST" && req.path == "/api/chats/open" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val agentId = json.optString("agentId", "").trim()
-                if (agentId.isEmpty()) return badRequest(out)
-                val folder = json.optString("folder", "")
-                val resume = json.optString("resume", "").takeIf { it.isNotEmpty() }
-                val restart = json.optBoolean("restart", false)
-                val result = bridge.openChat(agentId, folder, resume, restart)
-                val status = if (result.optBoolean("ok", true)) 200 else 409
-                LanHttp.writeJson(out, status, if (status == 200) "OK" else "Conflict", result)
-            }
-            req.method == "GET" && req.path == ATTACHMENTS_PATH -> {
-                LanHttp.writeJson(out, 200, "OK", JSONObject().put("attachments", bridge.listAttachments()))
-            }
-            req.method == "POST" && req.path == "/api/attachments/delete" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                if (!json.has("attachments")) {
-                    val file = StoredAttachment.parse(json) ?: return badRequest(out)
-                    val deleted = bridge.deleteAttachments(listOf(file))
-                    if (deleted == null) {
-                        LanHttp.writeJson(out, 409, "Conflict", JSONObject().put("error", "attachments_busy"))
-                    } else {
-                        writeActionResult(out, deleted == 1L)
-                    }
-                } else {
-                    val items = json.optJSONArray("attachments") ?: return badRequest(out)
-                    if (items.length() == 0) return badRequest(out)
-                    val files = (0 until items.length()).map { index ->
-                        val item = items.optJSONObject(index) ?: return badRequest(out)
-                        StoredAttachment.parse(item) ?: return badRequest(out)
-                    }
-                    val deleted = bridge.deleteAttachments(files)
-                    if (deleted == null) {
-                        LanHttp.writeJson(out, 409, "Conflict", JSONObject().put("error", "attachments_busy"))
-                    } else {
-                        LanHttp.writeJson(out, 200, "OK", JSONObject().put("deleted", deleted))
-                    }
-                }
-            }
-            req.method == "GET" && req.path == "/api/attachments/file" -> {
-                val file = StoredAttachment.parse(
-                    req.query["name"].orEmpty(),
-                    req.query["bytes"]?.toLongOrNull() ?: -1L,
-                    req.query["modifiedAt"]?.toLongOrNull() ?: -1L,
-                ) ?: return badRequest(out)
-                val input = bridge.openAttachment(file)
-                if (input == null) {
-                    LanHttp.writeJson(out, 404, "Not Found", JSONObject().put("error", "attachment_not_found"))
-                } else {
-                    val previewType = file.previewType.takeUnless { req.query["download"] == "1" }
-                    val disposition = if (previewType == null) "attachment" else "inline"
-                    val filename = URLEncoder.encode(file.name, "UTF-8").replace("+", "%20").replace("*", "%2A")
-                    input.use {
-                        LanHttp.writeStream(out, previewType ?: "application/octet-stream", it, file.bytes, mapOf(
-                            "Content-Disposition" to "$disposition; filename*=UTF-8''$filename",
-                            "X-Content-Type-Options" to "nosniff",
-                            "Content-Security-Policy" to "default-src 'none'; frame-ancestors 'self'",
-                            "Cross-Origin-Resource-Policy" to "same-origin",
-                        ))
-                    }
-                }
-            }
-            req.method == "POST" && req.path == ATTACHMENTS_PATH -> {
-                if (req.bodyLength <= 0) return badRequest(out)
-                if (req.bodyLength > LanHttp.UPLOAD_MAX_BODY) {
-                    LanHttp.writeJson(out, 413, "Payload Too Large", JSONObject().put("error", "payload_too_large"))
-                    return false
-                }
-                val bytes = LanHttp.readBody(input, req.bodyLength, LanHttp.UPLOAD_MAX_BODY)
-                val name = req.query["name"]?.takeIf { it.isNotBlank() } ?: "anexo"
-                val mime = req.headers["content-type"]?.substringBefore(';')?.trim().orEmpty()
-                    .ifEmpty { "application/octet-stream" }
-                val res = bridge.uploadAttachment(name, mime, bytes)
-                val status = if (res.optBoolean("ok", false)) 200 else 400
-                LanHttp.writeJson(out, status, if (status == 200) "OK" else "Bad Request", res)
-            }
-            req.method == "POST" && req.path == "/api/chats/send" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val key = json.optString("key", "")
-                val text = json.optString("text", "")
-                val arr = json.optJSONArray("attachments")
-                val attachments = ArrayList<JSONObject>(arr?.length() ?: 0)
-                if (arr != null) {
-                    for (i in 0 until arr.length()) {
-                        arr.optJSONObject(i)?.let { attachments += it }
-                    }
-                }
-                if (key.isEmpty() || (text.isBlank() && attachments.isEmpty())) return badRequest(out)
-                val ok = bridge.sendMessage(key, text, attachments)
-                writeActionResult(out, ok)
-            }
-            req.method == "POST" && req.path == "/api/chats/stop" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val key = json.optString("key", "")
-                if (key.isEmpty()) return badRequest(out)
-                writeActionResult(out, bridge.stopChat(key))
-            }
-            req.method == "POST" && req.path == "/api/chats/permission" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val key = json.optString("key", "")
-                val requestId = json.optString("requestId", "")
-                val optionId = json.optString("optionId", "").takeIf { it.isNotEmpty() }
-                val answersObj = json.optJSONObject("answers")
-                val answers = answersObj?.let { obj ->
-                    val map = LinkedHashMap<String, String>()
-                    for (k in obj.keys()) {
-                        map[k] = obj.optString(k, "")
-                    }
-                    map
-                }
-                if (key.isEmpty() || requestId.isEmpty() || (optionId == null && answers == null)) {
-                    return badRequest(out)
-                }
-                writeActionResult(out, bridge.answerPermission(key, requestId, optionId, answers))
-            }
-            req.method == "POST" && req.path == "/api/chats/mode" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val key = json.optString("key", "")
-                val modeId = json.optString("modeId", "")
-                if (key.isEmpty() || modeId.isEmpty()) return badRequest(out)
-                writeActionResult(out, bridge.setMode(key, modeId))
-            }
-            req.method == "POST" && req.path == "/api/chats/auto-approve" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val key = json.optString("key", "")
-                if (key.isEmpty() || !json.has("enabled")) return badRequest(out)
-                val enabled = json.optBoolean("enabled", false)
-                writeActionResult(out, bridge.setAutoApprove(key, enabled))
-            }
-            req.method == "POST" && req.path == "/api/chats/option" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val key = json.optString("key", "")
-                val optionId = json.optString("optionId", "")
-                val value = json.optString("value", "")
-                if (key.isEmpty() || optionId.isEmpty() || !json.has("value")) return badRequest(out)
-                LanHttp.writeJson(out, 200, "OK", bridge.setOption(key, optionId, value))
-            }
-            req.method == "POST" && req.path == "/api/chats/stop-bg" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val key = json.optString("key", "")
-                val taskId = json.optString("taskId", "")
-                if (key.isEmpty() || taskId.isEmpty()) return badRequest(out)
-                writeActionResult(out, bridge.stopBackground(key, taskId))
-            }
-            req.method == "POST" && req.path == "/api/chats/continue" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val key = json.optString("key", "")
-                if (key.isEmpty()) return badRequest(out)
-                writeActionResult(out, bridge.continueChat(key))
-            }
-            req.method == "GET" && req.path == "/api/agents/catalog" -> {
-                LanHttp.writeJson(out, 200, "OK", bridge.listCatalog())
-            }
-            req.method == "POST" && req.path == "/api/agents/task" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val agentId = json.optString("agentId", "")
-                val action = json.optString("action", "")
-                if (agentId.isEmpty() || action !in listOf("install", "update", "uninstall", "cancel")) {
-                    return badRequest(out)
-                }
-                LanHttp.writeJson(out, 200, "OK", bridge.runAgentTask(agentId, action))
-            }
-            req.method == "GET" && req.path == "/api/git/status" -> {
-                val folder = req.query["folder"].orEmpty()
-                LanHttp.writeJson(out, 200, "OK", bridge.gitStatus(folder))
-            }
-            req.method == "GET" && req.path == "/api/git/diff" -> {
-                val folder = req.query["folder"].orEmpty()
-                val path = req.query["path"]?.takeIf { it.isNotEmpty() }
-                LanHttp.writeJson(out, 200, "OK", bridge.gitDiff(folder, path))
-            }
-            req.method == "POST" && req.path == "/api/git/commit" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val folder = json.optString("folder", "")
-                val message = json.optString("message", "")
-                if (message.isBlank()) return badRequest(out)
-                LanHttp.writeJson(out, 200, "OK", bridge.gitCommit(folder, message))
-            }
-            req.method == "POST" && req.path == "/api/git/sync" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val folder = json.optString("folder", "")
-                val action = json.optString("action", "")
-                if (action != "push" && action != "pull") return badRequest(out)
-                LanHttp.writeJson(out, 200, "OK", bridge.gitSync(folder, action))
-            }
-            req.method == "POST" && req.path == "/api/terminals/create" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val folder = json.optString("folder", "")
-                LanHttp.writeJson(out, 200, "OK", bridge.createTerminal(folder))
-            }
-            req.method == "POST" && req.path == "/api/terminals/close" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val handle = json.optString("handle", "")
-                if (handle.isEmpty()) return badRequest(out)
-                writeActionResult(out, bridge.closeTerminal(handle))
-            }
-            req.method == "GET" && req.path == "/api/terminals/screen" -> {
-                val handle = req.query["handle"].orEmpty()
-                val screen = if (handle.isNotEmpty()) bridge.terminalScreen(handle) else null
-                if (screen == null) {
-                    LanHttp.writeJson(out, 404, "Not Found", JSONObject().put("error", "terminal_not_found"))
-                } else {
-                    LanHttp.writeJson(out, 200, "OK", screen)
-                }
-            }
-            req.method == "POST" && req.path == "/api/terminals/input" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val handle = json.optString("handle", "")
-                val data = json.optString("data", "")
-                if (handle.isEmpty() || data.isEmpty()) return badRequest(out)
-                writeActionResult(out, bridge.terminalInput(handle, data))
-            }
-            req.method == "POST" && req.path == "/api/terminals/resize" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val handle = json.optString("handle", "")
-                val cols = json.optInt("cols", 100).coerceIn(20, 240)
-                val rows = json.optInt("rows", 32).coerceIn(5, 120)
-                if (handle.isEmpty()) return badRequest(out)
-                writeActionResult(out, bridge.terminalResize(handle, cols, rows))
-            }
-            req.method == "GET" && req.path == "/api/settings" -> {
-                LanHttp.writeJson(out, 200, "OK", bridge.getSettings())
-            }
-            req.method == "POST" && req.path == "/api/settings" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                LanHttp.writeJson(out, 200, "OK", bridge.updateSettings(json))
-            }
-            req.method == "POST" && req.path == "/api/settings/clear-acp-defaults" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val agentId = json.optString("agentId", "")
-                if (agentId.isEmpty()) return badRequest(out)
-                writeActionResult(out, bridge.clearAcpDefaults(agentId))
-            }
-            req.method == "POST" && req.path == "/api/secrets" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val name = json.optString("name", "")
-                val value = json.optString("value", "")
-                if (name.isBlank() || value.isEmpty()) return badRequest(out)
-                val res = bridge.putSecret(name, value)
-                val status = if (res.optBoolean("ok", false)) 200 else 400
-                LanHttp.writeJson(out, status, if (status == 200) "OK" else "Bad Request", res)
-            }
-            req.method == "POST" && req.path == "/api/secrets/delete" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val name = json.optString("name", "")
-                if (name.isBlank()) return badRequest(out)
-                writeActionResult(out, bridge.deleteSecret(name))
-            }
-            req.method == "GET" && req.path == "/api/system/info" -> {
-                LanHttp.writeJson(out, 200, "OK", bridge.systemInfo())
-            }
-            req.method == "GET" && req.path == "/api/system/storage" -> {
-                LanHttp.writeJson(out, 200, "OK", bridge.systemStorage())
-            }
-            req.method == "POST" && req.path == "/api/system/clean-caches" -> {
-                LanHttp.writeJson(out, 200, "OK", bridge.cleanCaches())
-            }
-            req.method == "GET" && req.path == "/api/backup/export" -> {
-                val everything = when (req.query["scope"] ?: "projects") {
-                    "projects", "" -> false
-                    "everything" -> true
-                    else -> return badRequest(out)
-                }
-                // Posse do slot antes de qualquer cabeçalho: um segundo export recebe 409, não um 200 quebrado.
-                if (!bridge.backupReady() || !bridge.beginBackup()) {
-                    LanHttp.writeJson(out, 409, "Conflict", JSONObject().put("error", "backup_busy"))
-                    return false
-                }
-                var watcher: Thread? = null
-                try {
-                    val watched = LastWriteOutputStream(out)
-                    watcher = thread(isDaemon = true, name = "jangada-backup-watch") {
-                        watchBackupStall(socket, watched)
-                    }
-                    val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
-                    LanHttp.writeChunkedHeaders(watched, "application/gzip", "jangada-backup-$stamp.tar.gz")
-                    val chunked = LanHttp.ChunkedOutputStream(watched)
-                    bridge.exportBackup(chunked, everything)
-                    chunked.close()
-                } catch (_: Exception) {
-                    // Sem o chunk final o navegador vê o download truncado; o socket fecha no finally.
-                } finally {
-                    watcher?.interrupt()
-                    bridge.endBackup()
-                }
-            }
-            req.method == "POST" && req.path == RESTORE_PATH -> {
-                if (req.bodyLength <= 0) return badRequest(out)
-                if (!bridge.beginBackup()) {
-                    LanHttp.writeJson(out, 409, "Conflict", JSONObject().put("error", "backup_busy"))
-                    return false
-                }
-                // Upload de ~1 MB/s, com piso de 10 min e prazo total (evita gotejamento infinito).
-                val result = try {
-                    val totalTimeoutMs = restoreTimeoutMs(req.bodyLength)
-                    socket.soTimeout = minOf(60_000, totalTimeoutMs)
-                    val deadlineMs = System.currentTimeMillis() + totalTimeoutMs
-                    // O LimitedInputStream é aplicado aqui; o bridge repassa direto ao tar.
-                    val limited = LanHttp.LimitedInputStream(input, req.bodyLength.toLong(), deadlineMs = deadlineMs)
-                    bridge.restoreBackup(limited, req.bodyLength)
-                } finally {
-                    // Libera o slot antes de responder; se o restore estourar, a exceção sobe daqui.
-                    bridge.endBackup()
-                }
-                val ok = result.optBoolean("ok", false)
-                LanHttp.writeJson(out, if (ok) 200 else 400, if (ok) "OK" else "Bad Request", result)
-            }
-            req.method == "POST" && req.path == "/api/linux/repair" -> {
-                // O bridge responde com o resultado real; a preparação abre no celular.
-                LanHttp.writeJson(out, 200, "OK", bridge.repairLinux())
-            }
-            req.method == "POST" && req.path == "/api/linux/reinstall" -> {
-                // O bridge agenda o teardown (~800 ms), então a resposta chega antes de o servidor cair.
-                LanHttp.writeJson(out, 200, "OK", bridge.reinstallLinux())
-            }
-            req.method == "POST" && req.path == "/api/projects/rename" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val oldName = json.optString("oldName", "")
-                val newName = json.optString("newName", "")
-                if (oldName.isBlank() || newName.isBlank()) return badRequest(out)
-                LanHttp.writeJson(out, 200, "OK", bridge.renameProject(oldName, newName))
-            }
-            req.method == "POST" && req.path == "/api/projects/delete" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val name = json.optString("name", "")
-                if (name.isBlank()) return badRequest(out)
-                LanHttp.writeJson(out, 200, "OK", bridge.deleteProject(name))
-            }
-            req.method == "GET" && req.path == "/api/chats/export" -> {
-                val key = req.query["key"].orEmpty()
-                val exported = if (key.isNotEmpty()) bridge.exportChat(key) else null
-                if (exported == null) {
-                    LanHttp.writeJson(out, 404, "Not Found", JSONObject().put("error", "chat_not_found"))
-                } else {
-                    val (filename, md) = exported
-                    val safeFile = filename.replace(Regex("[^A-Za-z0-9._-]"), "_")
-                    LanHttp.writeResponse(
-                        out,
-                        200,
-                        "OK",
-                        "text/markdown; charset=utf-8",
-                        md.toByteArray(Charsets.UTF_8),
-                        mapOf("Content-Disposition" to "attachment; filename=\"$safeFile\""),
-                    )
-                }
-            }
-            req.method == "POST" && req.path == "/api/history/delete" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val agentId = json.optString("agentId", "")
-                val folder = json.optString("folder", "")
-                val id = json.optString("id", "")
-                if (agentId.isEmpty() || id.isEmpty()) return badRequest(out)
-                writeActionResult(out, bridge.deleteHistory(agentId, folder, id))
-            }
-            req.method == "POST" && req.path == "/api/projects/worktree" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val repo = json.optString("repo", "")
-                val name = json.optString("name", "")
-                if (repo.isBlank() || name.isBlank()) return badRequest(out)
-                LanHttp.writeJson(out, 200, "OK", bridge.createWorktree(repo, name))
-            }
-            req.method == "POST" && req.path == "/api/projects/copy" -> {
-                val json = parseBodyJson(req) ?: return badRequest(out)
-                val source = json.optString("source", "")
-                val target = json.optString("target", "")
-                if (source.isBlank() || target.isBlank()) return badRequest(out)
-                LanHttp.writeJson(out, 200, "OK", bridge.copyProject(source, target))
-            }
-            req.method == "GET" && req.path == "/api/chats/handoff" -> {
-                val key = req.query["key"].orEmpty()
-                if (key.isEmpty()) return badRequest(out)
-                LanHttp.writeJson(out, 200, "OK", bridge.handoffSummary(key))
+                true
             }
             else -> {
-                LanHttp.writeJson(out, 404, "Not Found", JSONObject().put("error", "not_found"))
+                LanChatRoutes.handle(req.method, req.path, req, socket, input, out, routeContext) ||
+                    LanProjectRoutes.handle(req.method, req.path, req, socket, input, out, routeContext) ||
+                    LanTerminalRoutes.handle(req.method, req.path, req, socket, input, out, routeContext) ||
+                    LanSystemRoutes.handle(req.method, req.path, req, socket, input, out, routeContext)
             }
+        }
+        if (!handled) {
+            LanHttp.writeJson(out, 404, "Not Found", JSONObject().put("error", "not_found"))
         }
         return false
     }
@@ -1272,26 +863,6 @@ class LanServer(
             LanHttp.writeResponse(out, 200, "OK", contentType, bytes, ASSET_HEADERS)
         }
         return false
-    }
-
-    private fun parseBodyJson(req: LanHttp.HttpRequest): JSONObject? = parseBodyJson(req.body)
-
-    private fun parseBodyJson(body: ByteArray): JSONObject? {
-        if (body.isEmpty()) return null
-        return runCatching { JSONObject(String(body, Charsets.UTF_8)) }.getOrNull()
-    }
-
-    private fun badRequest(out: OutputStream): Boolean {
-        LanHttp.writeJson(out, 400, "Bad Request", JSONObject().put("error", "bad_request"))
-        return false
-    }
-
-    private fun writeActionResult(out: OutputStream, ok: Boolean) {
-        if (ok) {
-            LanHttp.writeJson(out, 200, "OK", JSONObject().put("ok", true))
-        } else {
-            LanHttp.writeJson(out, 404, "Not Found", JSONObject().put("error", "chat_or_item_not_found"))
-        }
     }
 
     /**
@@ -1330,8 +901,8 @@ class LanServer(
         private const val BROADCAST_DEBOUNCE_MS = 100L
         private const val SNAPSHOT_FAILURES = 3
         private const val PING_SEC = 15L
-        private const val RESTORE_PATH = "/api/backup/restore"
-        private const val ATTACHMENTS_PATH = "/api/attachments"
+        internal const val RESTORE_PATH = "/api/backup/restore"
+        internal const val ATTACHMENTS_PATH = "/api/attachments"
         private val DEFERRED_BODY_PATHS = setOf(RESTORE_PATH, ATTACHMENTS_PATH, LanHttp.PROJECT_FILES_PATH)
         private const val BACKUP_STALL_NS = 120_000L * 1_000_000
         private const val BACKUP_WATCH_TICK_MS = 5_000L
