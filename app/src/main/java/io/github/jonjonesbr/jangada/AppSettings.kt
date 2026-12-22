@@ -219,6 +219,11 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(KEY_COMPOSE_VISIBLE, simpleMode)
         set(value) = prefs.edit().putBoolean(KEY_COMPOSE_VISIBLE, value).apply()
 
+    /** Guarda os arquivos do projeto antes de cada mensagem do chat (ver Checkpoints). */
+    var savePoints: Boolean
+        get() = prefs.getBoolean(KEY_SAVE_POINTS, true)
+        set(value) = prefs.edit().putBoolean(KEY_SAVE_POINTS, value).apply()
+
     /** Vibra quando a resposta do chat fica pronta (só com o chat aberto; ver ChatActivity). */
     var hapticOnFinish: Boolean
         get() = prefs.getBoolean(KEY_HAPTIC_FINISH, false)
@@ -580,6 +585,7 @@ class AppSettings(context: Context) {
         private const val KEY_SLEEP_AFTER = "sleep_after_minutes"
         private const val KEY_AUTO_COMPACT = "auto_compact"
         private const val KEY_CODE_MODE = "code_mode"
+        private const val KEY_SAVE_POINTS = "save_points"
         private const val KEY_MCP_SERVERS = "mcp_servers"
         private const val KEY_CONCISENESS = "conciseness"
         private const val KEY_OPEN_CODE_ECONOMY = "open_code_economy"

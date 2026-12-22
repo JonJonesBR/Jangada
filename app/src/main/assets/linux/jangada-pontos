@@ -1,0 +1,93 @@
+#!/bin/bash
+# Pontos do chat: guarda como estavam os arquivos de um projeto antes de cada mensagem e os devolve depois.
+# Nada muda no repositório do usuário: nem commit, nem referência, nem o índice. Num projeto com git, o ponto
+# é uma árvore solta no próprio repositório, que o git guarda por 14 dias; sem git, fica num repositório à parte.
+# Arquivos ignorados pelo .gitignore e os maiores que 20 MB ficam de fora: não são guardados nem tocados.
+#
+# jangada-pontos salvar PASTA TEXTO                   guarda um ponto (3 = pasta grande demais)
+# jangada-pontos ver    PASTA TIPO ARVORE             "agora <árvore>" e o que muda, separado por NUL (5 = expirou)
+# jangada-pontos voltar PASTA TIPO ARVORE AGORA TEXTO volta os arquivos (4 = mudaram desde "ver")
+set -u
+export LC_ALL=C.UTF-8 GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0
+action=$1
+cd "$2" || exit 2
+folder=$(pwd -P)
+name=${folder##*/}
+store=$HOME/.local/share/jangada/pontos
+mkdir -p "$store" || exit 2
+git() { command git -c core.hooksPath=/dev/null -c core.safecrlf=false -c gc.auto=0 -c core.quotepath=false "$@"; }
+
+case $action in
+  salvar) kind=apart; [ "$(git rev-parse --show-toplevel 2>/dev/null)" = "$folder" ] && kind=git ;;
+  *) kind=$3 ;;
+esac
+if [ "$kind" = apart ]; then
+  export GIT_DIR="$store/$name.git" GIT_WORK_TREE="$folder"
+  if [ ! -d "$GIT_DIR" ]; then
+    [ "$action" = salvar ] || exit 5
+    git init -q >/dev/null 2>&1 || exit 2
+    printf '%s\n' node_modules .venv venv __pycache__ .gradle .cache target > "$GIT_DIR/info/exclude"
+    files=$(git ls-files -oz --exclude-standard | tr -cd '\0' | wc -c)
+    size=$(git ls-files -oz --exclude-standard | du -kc --files0-from=- 2>/dev/null | tail -n 1 | cut -f 1)
+    if [ "$files" -gt 8000 ] || [ "${size:-0}" -gt 307200 ]; then rm -rf -- "$GIT_DIR"; exit 3; fi
+  fi
+fi
+index=$(git rev-parse --git-path index) || exit 2
+export GIT_INDEX_FILE
+GIT_INDEX_FILE=$(mktemp "${TMPDIR:-/tmp}/jangada-ponto.XXXXXX") || exit 2
+trap 'rm -f -- "$GIT_INDEX_FILE" "$GIT_INDEX_FILE.lock"' EXIT
+if [ -s "$index" ]; then cp -- "$index" "$GIT_INDEX_FILE"; else rm -f -- "$GIT_INDEX_FILE"; fi
+
+# A árvore dos arquivos como estão agora, sem mexer no índice do usuário.
+now() {
+  local skip=() big
+  while IFS= read -r -d '' big; do skip+=(":(exclude,literal)${big#./}"); done < <(
+    git ls-files -omz --exclude-standard | sed -z 's|^|./|' |
+      xargs -0 -r sh -c 'find "$@" -maxdepth 0 -type f -size +20480k -print0' sh 2>/dev/null)
+  git add -A --ignore-errors -- . ${skip[@]+"${skip[@]}"} >/dev/null 2>&1
+  git write-tree 2>/dev/null
+}
+
+# Acrescenta o ponto à lista que o app lê e deixa só os 50 últimos.
+record() {
+  exec 9> "$store/$name.lock"
+  command -v flock >/dev/null && flock -w 5 9
+  printf '%s\t%s\t%s\t%s\n' "$(date +%s%3N)" "$kind" "$1" "$(printf %s "$2" | tr '\t\r\n' '   ')" >> "$store/$name.tsv"
+  tail -n 50 "$store/$name.tsv" > "$store/$name.tsv.new" && mv -f -- "$store/$name.tsv.new" "$store/$name.tsv"
+  exec 9>&-
+  [ "$kind" = apart ] || return 0
+  # Aqui não há commits: o índice guarda o último ponto e acelera o próximo; o resto vence em 14 dias.
+  cp -- "$GIT_INDEX_FILE" "$GIT_DIR/index"
+  if [ -z "$(find "$GIT_DIR/limpo" -mtime -1 2>/dev/null)" ]; then
+    git prune --expire=14.days.ago >/dev/null 2>&1
+    : > "$GIT_DIR/limpo"
+  fi
+}
+
+current=$(now)
+[ -n "$current" ] || exit 2
+
+if [ "$action" = salvar ]; then
+  record "$current" "$3"
+  exit 0
+fi
+
+target=$4
+git cat-file -e "$target^{tree}" 2>/dev/null || exit 5
+# Tudo o que vai voltar precisa existir antes de o primeiro arquivo mudar.
+missing=$(git diff-tree -r --no-renames --diff-filter=d "$current" "$target" | awk '$2 != "160000" { print $4 }' |
+  git cat-file --batch-check 2>&1 | grep -c ' missing$')
+[ "$missing" = 0 ] || exit 5
+
+if [ "$action" = ver ]; then
+  printf 'agora %s\0' "$current"
+  git diff-tree -r --no-renames --name-status -z "$current" "$target"
+  exit
+fi
+
+[ "$current" = "$5" ] || exit 4
+record "$current" "$6"
+# Só mexe no que é diferente, e o git recusa tudo se algum arquivo mudou neste meio-tempo.
+git read-tree -m -u "$current" "$target" || exit 1
+if [ "$kind" = apart ]; then cp -- "$GIT_INDEX_FILE" "$GIT_DIR/index"; fi
+exit 0

@@ -27,6 +27,7 @@ import io.github.jonjonesbr.jangada.chat.AcpChat
 import io.github.jonjonesbr.jangada.chat.AgentChat
 import io.github.jonjonesbr.jangada.chat.ChatEngine
 import io.github.jonjonesbr.jangada.chat.McpServers
+import io.github.jonjonesbr.jangada.chat.ProcessChat
 import io.github.jonjonesbr.jangada.chat.ChatHistory
 import io.github.jonjonesbr.jangada.chat.ChatNotices
 import io.github.jonjonesbr.jangada.chat.CheapLimits
@@ -38,6 +39,7 @@ import io.github.jonjonesbr.jangada.lan.LanNetwork
 import io.github.jonjonesbr.jangada.linux.DataRetention
 import io.github.jonjonesbr.jangada.linux.HeadlessAgent
 import io.github.jonjonesbr.jangada.linux.LinkWatcher
+import io.github.jonjonesbr.jangada.linux.Checkpoints
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.Projects
 import io.github.jonjonesbr.jangada.linux.Setup
@@ -509,6 +511,9 @@ class TerminalService : Service() {
         // de permissão escolhidos nesta pasta não podem se perder nessa troca.
         if (current?.autoApprove == true || settings.approveAllFor(agentId)) chat.setAutoApprove(true)
         if (chat is ChatEngine) current?.currentMode?.let { chat.setMode(it) }
+        if (folder.isNotEmpty() && chat is ProcessChat) {
+            chat.beforeMessage = { message -> if (settings.savePoints) Checkpoints.save(linux, folder, message) }
+        }
         // Para o chat anterior deste par (se havia) antes de o novo começar.
         current?.stop()
         chats[key] = ChatSlot(agentId, folder, chat, callToken)

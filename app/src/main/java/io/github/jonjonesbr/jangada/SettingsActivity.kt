@@ -320,6 +320,7 @@ class SettingsActivity : JangadaActivity() {
         }
 
         // Vibração ao fim da resposta (só com o chat aberto; ver ChatActivity).
+        bindSwitch(R.id.settings_save_points, settings.savePoints) { settings.savePoints = it }
         bindSwitch(R.id.settings_haptic, settings.hapticOnFinish) { settings.hapticOnFinish = it }
 
         // Orientação sobre a memória nas instruções globais dos agentes (ver AgentInstructions).

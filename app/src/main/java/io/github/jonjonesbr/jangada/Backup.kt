@@ -29,6 +29,7 @@ object Backup {
     private val EXCLUDED = setOf(
         ".cache", ".npm", ".bun", ".local/share/claude", ".local/bin", ".opencode/bin",
         ".local/share/uv", "celular", ".config/jangada/call.conf",
+        ".local/share/jangada/pontos",
     )
 
     /** [bytes]: tamanho gravado. [unreadable]: arquivos que não deu para ler e ficaram de fora. */

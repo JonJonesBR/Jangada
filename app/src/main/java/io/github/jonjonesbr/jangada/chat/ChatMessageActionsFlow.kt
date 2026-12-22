@@ -69,7 +69,8 @@ internal class ChatMessageActionsFlow(
         val text = LocalMessageEdits.textOf(item) ?: return
         // Compartilhar e copiar não dependem de edição: a mensagem pode estar em recarga ou sem sessão local.
         if (!canManageMessage(item)) {
-            Sheet(activity).title(activity.getString(R.string.chat_message_actions)).rows(listOf(
+            Sheet(activity).title(activity.getString(R.string.chat_message_actions)).rows(listOfNotNull(
+                pointRow(item),
                 Sheet.Row(activity.getString(R.string.chat_copy_answer)) { activity.copy(text) },
                 Sheet.Row(activity.getString(R.string.chat_share_answer)) { shareText(text) },
                 voiceRow(text),
@@ -85,7 +86,8 @@ internal class ChatMessageActionsFlow(
                 activity.refresh()
             }
         }
-        Sheet(activity).title(activity.getString(R.string.chat_message_actions)).rows(listOf(
+        Sheet(activity).title(activity.getString(R.string.chat_message_actions)).rows(listOfNotNull(
+            pointRow(item),
             Sheet.Row(activity.getString(R.string.chat_copy_answer)) { activity.copy(text) },
             Sheet.Row(activity.getString(R.string.chat_share_answer)) { shareText(text) },
             voiceRow(text),
@@ -172,6 +174,13 @@ internal class ChatMessageActionsFlow(
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    /** Só nas mensagens do usuário já enviadas, e num projeto: na raiz ficam todos juntos. */
+    private fun pointRow(item: ChatItem): Sheet.Row? {
+        val message = (messageSources[item] ?: item) as? ChatItem.User ?: return null
+        if (activity.folder.isEmpty() || message.queued || message.dropped) return null
+        return Sheet.Row(activity.getString(R.string.points_from_message)) { activity.points.showFor(message) }
     }
 
     private fun voiceRow(text: String): Sheet.Row = if (voice.speaking) {

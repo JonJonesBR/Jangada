@@ -68,6 +68,11 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
             description = getString(R.string.tools_menu_desc),
             icon = "🧩",
         ) { activity.startActivity(AgentToolsActivity.intent(activity, activity.folder)) }
+        if (activity.folder.isNotEmpty()) rows += Sheet.Row(
+            title = getString(R.string.points_title),
+            description = getString(R.string.points_menu_desc),
+            icon = "↶",
+        ) { activity.points.show() }
         rows += Sheet.Row(
             title = getString(R.string.preview_title),
             description = getString(R.string.preview_menu_desc),

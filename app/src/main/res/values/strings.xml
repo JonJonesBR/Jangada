@@ -1535,4 +1535,30 @@
     <string name="skills_error_save">That didn’t work: %1$s</string>
     <string name="skills_delete_title">Delete skill %1$s?</string>
     <string name="skills_delete_message">This deletes %1$s. It can’t be undone.</string>
+
+    <!-- Voltar a um ponto -->
+    <string name="settings_save_points">Save the project’s files before each message, so you can go back</string>
+    <string name="points_title">Go back to a point</string>
+    <string name="points_menu_desc">Files as they were before a message</string>
+    <string name="points_from_message">Files back to before this message</string>
+    <string name="points_intro">Choose the message: the project’s files go back to how they were before it. The conversation stays. Points last up to 13 days.</string>
+    <string name="points_none">No points yet. Jangada saves the project’s files before each message you send from now on.</string>
+    <string name="points_too_big">This folder is too big for Jangada to save before each message. Use git’s commits to go back.</string>
+    <string name="points_missing">There’s no saved point for this message</string>
+    <string name="points_working">Checking the files…</string>
+    <string name="points_same">The files are already as they were at this point</string>
+    <string name="points_confirm_title">Go back to this point?</string>
+    <string name="points_confirm_intro">Files back to before “%1$s”.</string>
+    <string name="points_changed">Go back to how they were: %1$d</string>
+    <string name="points_restored">Come back: %1$d</string>
+    <string name="points_removed">Are deleted: %1$d</string>
+    <string name="points_confirm_note">Files ignored by .gitignore and those over 20 MB don’t change. Commits stay in the history. How the files are now becomes a point too, so you can undo this.</string>
+    <string name="points_confirm">Go back</string>
+    <string name="points_undo_label">Before going back to “%1$s”</string>
+    <string name="points_done">The files are back</string>
+    <string name="points_tell_agent">I put the project’s files back to how they were before my message “%1$s”. Read the files again before you continue.</string>
+    <string name="points_busy">Wait for the agents in this folder to finish</string>
+    <string name="points_expired">This point has expired</string>
+    <string name="points_changed_meanwhile">The files changed in the meantime. Try again.</string>
+    <string name="points_failed">Couldn’t go back to this point</string>
 </resources>
