@@ -14,6 +14,7 @@ import { renderStoredAttachments } from "./stored-attachments.mjs";
 
 export function openModal(ctx, title, renderFn) {
   const { modalTitle, modalBody, modalBackdrop } = ctx.dom;
+  if (ctx.state) ctx.state.modalSeq = (ctx.state.modalSeq || 0) + 1;
   modalTitle.textContent = title;
   modalBody.innerHTML = "";
   renderFn(modalBody);
@@ -22,6 +23,7 @@ export function openModal(ctx, title, renderFn) {
 
 export function closeModal(ctx) {
   const { state, dom } = ctx;
+  if (state) state.modalSeq = (state.modalSeq || 0) + 1;
   if (state.catalogTimer) {
     clearTimeout(state.catalogTimer);
     state.catalogTimer = null;
@@ -674,16 +676,19 @@ export function renderSettingsBody(ctx, cfg) {
 }
 
 export async function showSettingsModal(ctx) {
-  const { dom, i18n, client } = ctx;
+  const { dom, state, i18n, client } = ctx;
   const { tr } = i18n;
   openModal(ctx, tr("Configurações do App", "App Settings"), (body) => {
     body.innerHTML = `<div class="muted">${tr("Carregando configurações…", "Loading settings…")}</div>`;
   });
+  const seq = state?.modalSeq;
   try {
     const res = await client.api("/api/settings");
     const cfg = await res.json();
+    if (state && state.modalSeq !== seq) return;
     renderSettingsBody(ctx, cfg);
   } catch {
+    if (state && state.modalSeq !== seq) return;
     dom.modalBody.innerHTML = `<div class="muted">${tr("Erro ao carregar configurações.", "Error loading settings.")}</div>`;
   }
 }
@@ -913,16 +918,19 @@ export function showAttachmentsModal(ctx) {
 }
 
 export async function showSystemModal(ctx) {
-  const { dom, i18n, client } = ctx;
+  const { dom, state, i18n, client } = ctx;
   const { tr } = i18n;
   openModal(ctx, tr("Sistema & Armazenamento", "System & Storage"), (body) => {
     body.innerHTML = `<div class="muted">${tr("Carregando informações do sistema…", "Loading system information…")}</div>`;
   });
+  const seq = state?.modalSeq;
   try {
     const res = await client.api("/api/system/info");
     const info = await res.json();
+    if (state && state.modalSeq !== seq) return;
     renderSystemBody(ctx, info);
   } catch {
+    if (state && state.modalSeq !== seq) return;
     dom.modalBody.innerHTML = `<div class="muted">${tr("Erro ao carregar informações do sistema.", "Error loading system information.")}</div>`;
   }
 }

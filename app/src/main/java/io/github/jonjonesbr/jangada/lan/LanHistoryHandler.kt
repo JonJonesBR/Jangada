@@ -283,7 +283,7 @@ internal class LanHistoryHandler(
     fun handoffSummary(key: String): JSONObject {
         val (agentId, folder, items) = mainDispatcher.run {
             val slot = service.chats[key] ?: return@run null
-            Triple(slot.agentId, slot.folder, slot.chat.items.toList())
+            Triple(slot.agentId, slot.folder, slot.chat.items.map { it.readOnlyCopy() })
         } ?: return JSONObject().put("ok", false).put("error", "not_found")
         if (!ChatHandoff.hasConversation(items)) {
             return JSONObject().put("ok", false).put("error", "empty_conversation")

@@ -191,4 +191,21 @@ class LanHttpTest {
         assertNotNull(req)
         assertEquals(valor, req!!.headers["x"])
     }
+
+    @Test(expected = LanHttp.HeaderTooLargeException::class)
+    fun recusaMaisCabecalhosQueOLimite() {
+        val headers = (1..65).joinToString("") { "X-H$it: v\r\n" }
+        val raw = "GET / HTTP/1.1\r\n$headers\r\n".toByteArray(Charsets.ISO_8859_1)
+        LanHttp.parseRequest(ByteArrayInputStream(raw))
+    }
+
+    @Test(expected = java.net.SocketTimeoutException::class)
+    fun leituraLimitadaEstouraPrazoTotal() {
+        var agora = 1_000L
+        val origem = ByteArrayInputStream(ByteArray(16) { it.toByte() })
+        val limitado = LanHttp.LimitedInputStream(origem, 16, deadlineMs = 1_500L, now = { agora })
+        assertEquals(0, limitado.read())
+        agora = 2_000L
+        limitado.read()
+    }
 }

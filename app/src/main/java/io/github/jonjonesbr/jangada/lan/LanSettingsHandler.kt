@@ -128,9 +128,10 @@ internal class LanSettingsHandler(
             val v = patch.optDouble("chatTextScale", 1.0).toFloat()
             if (v in AppSettings.CHAT_TEXT_SCALES) settings.chatTextScale = v
         }
+        var needsIntegrationRefresh = false
         if (patch.has("conciseness")) {
             settings.conciseness = Conciseness.normalizeGeneral(patch.optString("conciseness", Conciseness.NORMAL))
-            refreshAgentIntegration()
+            needsIntegrationRefresh = true
         }
         if (patch.has("openCodeEconomy")) {
             settings.openCodeEconomy =
@@ -138,12 +139,13 @@ internal class LanSettingsHandler(
         }
         if (patch.has("agyEconomy")) {
             settings.agyEconomy = AgyEconomy.normalizeGeneral(patch.optString("agyEconomy", AgyEconomy.OFF))
-            refreshAgentIntegration()
+            needsIntegrationRefresh = true
         }
         if (patch.has("agentCalls")) {
             settings.agentCalls = patch.optBoolean("agentCalls", settings.agentCalls)
-            refreshAgentIntegration()
+            needsIntegrationRefresh = true
         }
+        if (needsIntegrationRefresh) refreshAgentIntegration()
         if (patch.has("callRoles")) {
             val roles = patch.optJSONObject("callRoles")
             if (roles != null) {
@@ -177,12 +179,34 @@ internal class LanSettingsHandler(
         return getSettings().put("ok", true)
     }
 
+    private val integrationLock = Any()
+    private var integrationRunning = false
+    private var integrationPending = false
+
     /**
-     * Refaz a integração do Linux em segundo plano: a concisão, a economia do agy e as chamadas
-     * entre agentes entram no bloco de instruções, como na SettingsActivity.
+     * Refaz a integração do Linux em segundo plano de forma serializada: a concisão, a economia
+     * do agy e as chamadas entre agentes entram no bloco de instruções, como na SettingsActivity.
      */
     private fun refreshAgentIntegration() {
-        thread(name = "lan-agent-settings") { runCatching { LinuxEnv(service).refreshIntegration() } }
+        synchronized(integrationLock) {
+            if (integrationRunning) {
+                integrationPending = true
+                return
+            }
+            integrationRunning = true
+        }
+        thread(name = "lan-agent-settings") {
+            while (true) {
+                runCatching { LinuxEnv(service).refreshIntegration() }
+                synchronized(integrationLock) {
+                    if (!integrationPending) {
+                        integrationRunning = false
+                        return@thread
+                    }
+                    integrationPending = false
+                }
+            }
+        }
     }
 
     fun clearAcpDefaults(agentId: String): Boolean {
