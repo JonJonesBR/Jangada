@@ -238,15 +238,16 @@ export function createClient({
     onChunk: onChunkArg,
     onClosed: onClosedArg,
     isActive,
+    staleMs = 45000,
   } = {}) {
     const chunkCb = onChunkArg || onTermChunk;
     const closedCb = onClosedArg || onTermClosed;
     const es = new EventSourceImpl(`/api/terminals/stream?handle=${encodeURIComponent(handle)}`);
-    es.addEventListener("screen", (ev) => {
-      chunkCb(JSON.parse(ev.data));
-    });
-    es.onerror = () => {
-      if (isActive && !isActive()) return;
+    let timer = null;
+    let closed = false;
+
+    const pollScreen = () => {
+      if (closed || (isActive && !isActive())) return;
       api(`/api/terminals/screen?handle=${encodeURIComponent(handle)}`)
         .then(async (r) => {
           if (r.status === 404) {
@@ -256,10 +257,37 @@ export function createClient({
           return r.ok ? r.json() : null;
         })
         .then((d) => {
-          if (d) chunkCb(d);
+          if (d && !closed) chunkCb(d);
         })
         .catch(() => {});
     };
+
+    const watch = () => {
+      clearTimeout(timer);
+      if (closed || staleMs <= 0) return;
+      timer = setTimeout(() => {
+        pollScreen();
+        watch();
+      }, staleMs);
+      if (timer && typeof timer.unref === "function") timer.unref();
+    };
+
+    es.addEventListener("screen", (ev) => {
+      watch();
+      chunkCb(JSON.parse(ev.data));
+    });
+    es.addEventListener("ping", () => watch());
+    es.onerror = () => {
+      watch();
+      pollScreen();
+    };
+    const origClose = es.close.bind(es);
+    es.close = () => {
+      closed = true;
+      clearTimeout(timer);
+      origClose();
+    };
+    watch();
     return es;
   }
 

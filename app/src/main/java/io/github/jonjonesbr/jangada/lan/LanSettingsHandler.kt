@@ -108,9 +108,18 @@ internal class LanSettingsHandler(
         if (patch.has("enterSends")) settings.enterSends = patch.optBoolean("enterSends", settings.enterSends)
         if (patch.has("askPermissions")) settings.askPermissions = patch.optBoolean("askPermissions", settings.askPermissions)
         if (patch.has("rememberApproveAll")) settings.rememberApproveAll = patch.optBoolean("rememberApproveAll", settings.rememberApproveAll)
-        if (patch.has("chatModel")) settings.chatModel = patch.optString("chatModel", "")
-        if (patch.has("chatEffort")) settings.chatEffort = patch.optString("chatEffort", "")
-        if (patch.has("chatView")) settings.chatView = patch.optString("chatView", settings.chatView)
+        if (patch.has("chatModel")) {
+            val v = patch.optString("chatModel", "").trim()
+            if (CHAT_MODEL_RE.matches(v)) settings.chatModel = v
+        }
+        if (patch.has("chatEffort")) {
+            val v = patch.optString("chatEffort", "").trim().lowercase()
+            if (v in CHAT_EFFORTS) settings.chatEffort = v
+        }
+        if (patch.has("chatView")) {
+            val v = patch.optString("chatView", settings.chatView)
+            if (v in CHAT_VIEWS) settings.chatView = v
+        }
         if (patch.has("autoCompact")) settings.autoCompact = AutoCompact.normalizeGeneral(patch.optString("autoCompact", AutoCompact.DEFAULT))
         if (patch.has("codeMode")) settings.codeMode = CodeMode.normalizeGeneral(patch.optString("codeMode", CodeMode.OFF))
         if (patch.has("maxAgents")) {
@@ -312,5 +321,8 @@ internal class LanSettingsHandler(
 
     companion object {
         private const val STORAGE_CACHE_MS = 30_000L
+        private val CHAT_MODEL_RE = Regex("""^[A-Za-z0-9._:/\-\[\]]{0,120}$""")
+        private val CHAT_EFFORTS = setOf("", "low", "medium", "high", "max")
+        private val CHAT_VIEWS = setOf(AppSettings.VIEW_DETAILED, AppSettings.VIEW_NORMAL, AppSettings.VIEW_SUMMARY)
     }
 }

@@ -193,9 +193,9 @@ class TarExtractor(root: File, private val log: (String) -> Unit = {}) {
 
     /** Lê um registro de metadados (x, g, L, K); os maiores que o teto são pulados. */
     private fun readMetadata(input: InputStream, size: Long, type: Char): String? {
-        if (size > MAX_METADATA) {
-            log("registro '$type' grande demais ignorado ($size bytes)")
-            skip(input, size)
+        if (size < 0 || size > MAX_METADATA) {
+            log("registro '$type' inválido ou grande demais ignorado ($size bytes)")
+            if (size > 0) skip(input, size)
             return null
         }
         return readString(input, size)
@@ -262,9 +262,12 @@ class TarExtractor(root: File, private val log: (String) -> Unit = {}) {
                 if (space >= bytes.size) break
                 val length = String(bytes, pos, space - pos).toIntOrNull() ?: break
                 if (length <= 0 || pos + length > bytes.size) break
-                val record = String(bytes, space + 1, pos + length - space - 2, Charsets.UTF_8)
-                val eq = record.indexOf('=')
-                if (eq > 0) result[record.substring(0, eq)] = record.substring(eq + 1)
+                val recLen = pos + length - space - 2
+                if (recLen > 0) {
+                    val record = String(bytes, space + 1, recLen, Charsets.UTF_8)
+                    val eq = record.indexOf('=')
+                    if (eq > 0) result[record.substring(0, eq)] = record.substring(eq + 1)
+                }
                 pos += length
             }
             return result

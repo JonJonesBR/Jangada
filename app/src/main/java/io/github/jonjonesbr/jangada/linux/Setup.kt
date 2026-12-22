@@ -128,15 +128,17 @@ object Setup {
         var before = 0L
         var lastPercent = -1
         for (archive in archives) {
-            val counting = CountingInputStream(archive.inputStream().buffered(BUFFER)) { read ->
-                val percent = ((before + read) * 100 / total).toInt()
-                if (percent != lastPercent) {
-                    lastPercent = percent
-                    publish(State.Running(Step.EXTRACT, percent / 100f, "$percent%"))
-                }
-            }
             val extractor = TarExtractor(env.rootfs) { log(it) }
-            GZIPInputStream(counting, BUFFER).use { extractor.extract(it) }
+            archive.inputStream().buffered(BUFFER).use { raw ->
+                val counting = CountingInputStream(raw) { read ->
+                    val percent = ((before + read) * 100 / total).toInt()
+                    if (percent != lastPercent) {
+                        lastPercent = percent
+                        publish(State.Running(Step.EXTRACT, percent / 100f, "$percent%"))
+                    }
+                }
+                GZIPInputStream(counting, BUFFER).use { extractor.extract(it) }
+            }
             log("Extraídos ${extractor.entries} itens de ${archive.name}")
             before += archive.length()
         }

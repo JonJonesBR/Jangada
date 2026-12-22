@@ -408,7 +408,7 @@ function openLog() {
   const logs = fs.readdirSync(dir).filter(name => /^\d+-\d+\.log$/.test(name)).sort();
   for (const [index, name] of logs.entries()) {
     if (logs.length - index <= 7 && Date.now() - Number(name.split("-")[0]) < 3600000) break;
-    fs.unlinkSync(path.join(dir, name));
+    fs.rmSync(path.join(dir, name), { force: true });
   }
   const file = path.join(dir, Date.now() + "-" + process.pid + ".log");
   return { file, fd: fs.openSync(file, "wx", 0o600) };
@@ -447,7 +447,7 @@ function summarize(key, data) {
   const now = Date.now();
   for (const [index, entry] of entries.entries()) {
     const file = path.join(dir, entry.name);
-    if (index >= 23 || now - entry.time > 600000 || entry.time > now) fs.unlinkSync(file);
+    if (index >= 23 || now - entry.time > 600000 || entry.time > now) fs.rmSync(file, { force: true });
     else if (!previous && entry.name.startsWith(key + "-")) previous = file;
   }
   if (!data || data.includes(0) || !Buffer.from(data.toString()).equals(data)) {

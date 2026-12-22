@@ -136,7 +136,7 @@ class DockerHub(private val repository: String, private val registryBase: String
 
     /** Pedido por digest: confere se o conteúdo recebido é mesmo aquele. */
     private fun manifest(reference: String): JSONObject {
-        val connection = request("$REGISTRY/v2/$repository/manifests/$reference", MANIFEST_TYPES)
+        val connection = request("$registryBase/v2/$repository/manifests/$reference", MANIFEST_TYPES)
         val bytes = try {
             connection.inputStream.use { it.readBytes() }
         } finally {
