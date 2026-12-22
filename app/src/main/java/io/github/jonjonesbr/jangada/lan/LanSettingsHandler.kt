@@ -33,7 +33,7 @@ internal class LanSettingsHandler(
     private val listProjects: () -> JSONArray,
 ) {
 
-    private var storageCache: Pair<Long, JSONObject>? = null
+    @Volatile private var storageCache: Pair<Long, JSONObject>? = null
 
     private fun totalMemBytes(): Long = runCatching {
         val info = ActivityManager.MemoryInfo()

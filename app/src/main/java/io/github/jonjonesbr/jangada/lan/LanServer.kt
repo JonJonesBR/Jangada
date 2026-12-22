@@ -495,6 +495,7 @@ class LanServer(
             // O ping segue detectando socket morto; o snapshot pode falhar por alguns ciclos sob carga.
             snapshotFailures++
             if (snapshotFailures < SNAPSHOT_FAILURES) return
+            snapshotFailures = 0
         } else {
             snapshotFailures = 0
         }
@@ -563,7 +564,8 @@ class LanServer(
                 return
             }
 
-            if (req.method == "POST" && !auth.isOriginAllowed(req.headers["origin"], hostHeader, expectedHost, expectedPort)) {
+            val expectedScheme = if (sslContext != null) "https" else "http"
+            if (req.method == "POST" && !auth.isOriginAllowed(req.headers["origin"], hostHeader, expectedHost, expectedPort, expectedScheme)) {
                 LanHttp.writeJson(out, 403, "Forbidden", JSONObject().put("error", "invalid_origin"))
                 return
             }
@@ -667,6 +669,10 @@ class LanServer(
         }
 
         if (req.method == "POST" && req.path == "/api/logout") {
+            if (authed && !auth.isValidCsrf(token, req.headers[LanAuth.CSRF_HEADER])) {
+                LanHttp.writeJson(out, 403, "Forbidden", JSONObject().put("error", "invalid_csrf"))
+                return false
+            }
             auth.removeSession(token)
             closeSseForToken(token)
             LanHttp.writeJson(
@@ -894,7 +900,12 @@ class LanServer(
                 val json = parseBodyJson(req) ?: return badRequest(out)
                 if (!json.has("attachments")) {
                     val file = StoredAttachment.parse(json) ?: return badRequest(out)
-                    writeActionResult(out, bridge.deleteAttachments(listOf(file)) == 1L)
+                    val deleted = bridge.deleteAttachments(listOf(file))
+                    if (deleted == null) {
+                        LanHttp.writeJson(out, 409, "Conflict", JSONObject().put("error", "attachments_busy"))
+                    } else {
+                        writeActionResult(out, deleted == 1L)
+                    }
                 } else {
                     val items = json.optJSONArray("attachments") ?: return badRequest(out)
                     if (items.length() == 0) return badRequest(out)

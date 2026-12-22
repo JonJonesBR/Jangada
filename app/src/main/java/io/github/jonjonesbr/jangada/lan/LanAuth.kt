@@ -228,6 +228,7 @@ class LanAuth(
         host: String?,
         expectedHost: String? = null,
         expectedPort: Int? = null,
+        expectedScheme: String? = null,
     ): Boolean {
         if (!host.isNullOrBlank() && !isHostAllowed(host, expectedHost, expectedPort)) return false
         if (origin.isNullOrBlank()) return true
@@ -235,6 +236,7 @@ class LanAuth(
         val uri = runCatching { URI(origin.trim()) }.getOrNull() ?: return false
         val scheme = uri.scheme?.lowercase() ?: return false
         if (scheme != "http" && scheme != "https") return false
+        if (expectedScheme != null && scheme != expectedScheme.lowercase()) return false
         val originHost = uri.host ?: return false
         val originAuthority = if (uri.port > 0) "$originHost:${uri.port}" else originHost
         return originAuthority.equals(host.trim(), ignoreCase = true) &&
@@ -295,7 +297,7 @@ class LanAuth(
         const val CSRF_HEADER = "x-jangada-csrf"
         const val CSRF_HEADER_OUT = "X-Jangada-CSRF"
         private val IPV4 = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
-        private val IPV6 = Regex("""^[0-9a-f:]+$""")
+        private val IPV6 = Regex("""^[0-9a-f:]*:[0-9a-f:]*$""")
         const val MAX_FAILURES = 5
         const val LOCKOUT_MS = 30_000L
 

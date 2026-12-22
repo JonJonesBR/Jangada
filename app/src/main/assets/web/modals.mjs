@@ -662,14 +662,21 @@ export function renderSettingsBody(ctx, cfg) {
   secForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const [nameInp, valInp] = secForm.querySelectorAll("input");
-    const r = await client.api("/api/secrets", {
-      method: "POST",
-      body: JSON.stringify({ name: nameInp.value.trim(), value: valInp.value }),
-    });
-    if (r.ok) {
-      showSettingsModal(ctx);
-    } else {
-      statusLine.textContent = tr("Nome de chave inválido (use MAIÚSCULAS e _).", "Invalid key name (use UPPERCASE and _).");
+    try {
+      const r = await client.api("/api/secrets", {
+        method: "POST",
+        body: JSON.stringify({ name: nameInp.value.trim(), value: valInp.value }),
+      });
+      if (r.ok) {
+        showSettingsModal(ctx);
+      } else {
+        const err = await r.json().catch(() => ({}));
+        statusLine.textContent = err.error === "keystore_error"
+          ? tr("Não foi possível salvar no cofre do aparelho.", "Could not save to device keystore.")
+          : tr("Nome de chave inválido (use MAIÚSCULAS e _).", "Invalid key name (use UPPERCASE and _).");
+      }
+    } catch {
+      statusLine.textContent = tr("Erro ao salvar chave.", "Error saving key.");
     }
   });
   gSecrets.appendChild(secForm);
@@ -974,18 +981,26 @@ export async function showHandoffModal(ctx, chat) {
       b.className = "btn primary";
       b.textContent = a.name;
       b.onclick = async () => {
-        closeModal(ctx);
-        const openRes = await client.api("/api/chats/open", {
-          method: "POST",
-          body: JSON.stringify({ agentId: a.id, folder: chat.folder }),
-        });
-        const opened = await openRes.json();
-        if (opened.key) {
+        b.disabled = true;
+        try {
+          const openRes = await client.api("/api/chats/open", {
+            method: "POST",
+            body: JSON.stringify({ agentId: a.id, folder: chat.folder }),
+          });
+          const opened = await openRes.json().catch(() => ({}));
+          if (!openRes.ok || !opened.key) {
+            b.disabled = false;
+            return;
+          }
+          closeModal(ctx);
           state.selectedKey = opened.key;
           localStorage.setItem("jangada_selected_key", state.selectedKey);
           localStorage.setItem(`jangada_draft_${opened.key}`, sumData.prompt);
           dom.messageInput.value = sumData.prompt;
+          dom.messageInput.dispatchEvent(new Event("input", { bubbles: true }));
           dom.messageInput.focus();
+        } catch {
+          b.disabled = false;
         }
       };
       body.appendChild(b);

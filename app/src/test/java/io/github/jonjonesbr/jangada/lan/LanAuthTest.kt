@@ -179,4 +179,12 @@ class LanAuthTest {
         assertNull(auth.csrfTokenFor(ok.token))
         assertFalse(auth.isValidCsrf(ok.token, ok.csrfToken))
     }
+
+    @Test
+    fun ipv6ExigeDoisPontosEOriginConfereEsquema() {
+        val auth = LanAuth()
+        assertFalse(auth.isHostAllowed("deadbeef:8765", "192.168.1.10", 8765))
+        assertTrue(auth.isOriginAllowed("https://192.168.1.10:8765", "192.168.1.10:8765", "192.168.1.10", 8765, "https"))
+        assertFalse(auth.isOriginAllowed("http://192.168.1.10:8765", "192.168.1.10:8765", "192.168.1.10", 8765, "https"))
+    }
 }

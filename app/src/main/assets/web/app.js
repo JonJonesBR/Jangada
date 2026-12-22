@@ -435,13 +435,25 @@ dom.openTermBtn.addEventListener("click", async () => {
 
 dom.exportChatBtn.addEventListener("click", () => {
   const chat = currentChat(state.snapshot, state.selectedKey);
-  if (chat) window.location.href = `/api/chats/export?key=${encodeURIComponent(chat.key)}`;
+  if (!chat) return;
+  const link = document.createElement("a");
+  link.href = `/api/chats/export?key=${encodeURIComponent(chat.key)}`;
+  link.download = "";
+  link.style.display = "none";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
 });
 
-dom.handoffBtn.addEventListener("click", async () => {
+dom.handoffBtn.addEventListener("click", () => {
   const chat = currentChat(state.snapshot, state.selectedKey);
-  if (chat) await showHandoffModal(ctx, chat);
+  if (chat) showHandoffModal(ctx, chat).catch(() => {});
 });
+
+const authInsecureEl = document.getElementById("auth-insecure");
+if (authInsecureEl && window.location.protocol === "https:") {
+  authInsecureEl.classList.add("hidden");
+}
 
 dom.chipModel.addEventListener("click", () => {
   const chat = currentChat(state.snapshot, state.selectedKey);
