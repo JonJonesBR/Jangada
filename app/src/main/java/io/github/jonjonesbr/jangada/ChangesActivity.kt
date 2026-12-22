@@ -11,6 +11,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextUtils
 import android.text.TextWatcher
+import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
 import android.util.Patterns
 import android.util.TypedValue
@@ -29,6 +30,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.widget.doAfterTextChanged
+import io.github.jonjonesbr.jangada.chat.CodeHighlight
+import io.github.jonjonesbr.jangada.chat.CodeSpans
 import io.github.jonjonesbr.jangada.linux.Cancellation
 import io.github.jonjonesbr.jangada.linux.Fs
 import io.github.jonjonesbr.jangada.linux.Git
@@ -1028,10 +1031,31 @@ class ChangesActivity : JangadaActivity() {
         val path = change.path
         val lines = output.lines().dropLastWhile { it.isEmpty() }
         val spanned = SpannableStringBuilder()
+        val painter = CodeSpans(this)
+        val syntax = CodeHighlight.forFile(path)
+        var tokensLeft = CodeSpans.MAX_TOKENS
         for (line in lines.take(MAX_DIFF_LINES)) {
             val start = spanned.length
             spanned.append(line).append('\n')
-            spanned.setSpan(ForegroundColorSpan(getColor(diffColor(line))), start, spanned.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            val code = isDiffCode(line)
+            val background = if (!code) null else when (line[0]) {
+                '+' -> R.color.diff_added_bg
+                '-' -> R.color.diff_removed_bg
+                else -> null
+            }
+            background?.let {
+                spanned.setSpan(BackgroundColorSpan(getColor(it)), start, spanned.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            if (code && syntax != null && tokensLeft > 0) {
+                // O sinal continua com a cor da mudança; o código ganha as cores da linguagem.
+                spanned.setSpan(ForegroundColorSpan(getColor(diffColor(line))), start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                spanned.setSpan(ForegroundColorSpan(getColor(R.color.setup_text)), start + 1, spanned.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val tokens = CodeHighlight.tokens(line.substring(1), syntax, tokensLeft)
+                painter.add(spanned, start + 1, tokens)
+                tokensLeft -= tokens.size
+            } else {
+                spanned.setSpan(ForegroundColorSpan(getColor(diffColor(line))), start, spanned.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }
         if (lines.size > MAX_DIFF_LINES || cut) spanned.append(getString(R.string.changes_diff_cut)).append('\n')
         if (lines.isEmpty()) spanned.append(getString(R.string.changes_diff_empty))
@@ -1132,6 +1156,10 @@ class ChangesActivity : JangadaActivity() {
         val ok = deleteWorktreeFileOnHost(Workspace.hostPath(linux.rootfs, cwd), path)
         return Git.Result(if (ok) 0 else 1, if (ok) "" else getString(R.string.changes_discard_failed))
     }
+
+    /** Linha de código do diff (nova, tirada ou igual), e não um cabeçalho dele. */
+    private fun isDiffCode(line: String): Boolean =
+        line.isNotEmpty() && line[0] in "+- " && !line.startsWith("+++") && !line.startsWith("---")
 
     /** Cor de uma linha do diff. Os cabeçalhos "+++" e "---" ficam cinza, como o resto. */
     private fun diffColor(line: String): Int = when {

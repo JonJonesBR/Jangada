@@ -31,6 +31,14 @@
     <!-- Âmbar para TEXTO nas telas do app (no tema claro, com contraste suficiente). key_active fica para fundos e para o terminal. -->
     <color name="accent_text">#8F5200</color>
     <color name="input_bg">#FFFFFF</color>
+    <!-- Cores do código no chat, no diff e no editor. Seguem o tema pelas cores que apontam (>= 4,5:1). -->
+    <color name="code_keyword">@color/storage_conversations</color>
+    <color name="code_string">@color/setup_done_text</color>
+    <color name="code_number">@color/storage_projects</color>
+    <color name="code_comment">@color/setup_muted_text</color>
+    <!-- Fundo das linhas novas e tiradas do diff. -->
+    <color name="diff_added_bg">#121C8576</color>
+    <color name="diff_removed_bg">#12C2412B</color>
     <!-- Partes da barra de espaço (painel Espaço no Linux): projetos em azul e conversas em roxo. -->
     <color name="storage_projects">#2F6D9A</color>
     <color name="storage_conversations">#6A4C93</color>
