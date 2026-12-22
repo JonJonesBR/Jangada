@@ -1,11 +1,15 @@
 package io.github.jonjonesbr.jangada
 
 import io.github.jonjonesbr.jangada.chat.ChatCommandBar
+import io.github.jonjonesbr.jangada.chat.ChatMessageActionsFlow
+import io.github.jonjonesbr.jangada.chat.ChatQuickbarController
+import io.github.jonjonesbr.jangada.chat.ChatSearchFlow
+import io.github.jonjonesbr.jangada.chat.ChatStatusController
+import io.github.jonjonesbr.jangada.chat.ChatTerminalFlow
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
-import android.graphics.Rect
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
@@ -15,19 +19,13 @@ import android.os.Looper
 import android.os.SystemClock
 import android.text.Editable
 import android.text.TextWatcher
-import android.text.format.DateUtils
 import android.util.TypedValue
-import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
-import android.view.ViewGroup
-import android.view.WindowManager
 import android.widget.AbsListView
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ListPopupWindow
 import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.TextView
@@ -45,10 +43,8 @@ import io.github.jonjonesbr.jangada.chat.AcpChat
 import io.github.jonjonesbr.jangada.chat.AcpOpenRequestGate
 import io.github.jonjonesbr.jangada.chat.AgentChat
 import io.github.jonjonesbr.jangada.chat.AgentStatus
-import io.github.jonjonesbr.jangada.chat.ModeText
 import io.github.jonjonesbr.jangada.chat.Attachment
 import io.github.jonjonesbr.jangada.chat.AttachmentTooLargeException
-import io.github.jonjonesbr.jangada.chat.AutoCompact
 import io.github.jonjonesbr.jangada.chat.AppCommand
 import io.github.jonjonesbr.jangada.chat.ChatScreenPresenter
 import io.github.jonjonesbr.jangada.chat.ChatSettingsFlow
@@ -57,41 +53,20 @@ import io.github.jonjonesbr.jangada.chat.ConversationAttachmentsFlow
 import io.github.jonjonesbr.jangada.chat.JobSwitcherFlow
 import io.github.jonjonesbr.jangada.chat.SlashSendAction
 import io.github.jonjonesbr.jangada.chat.classifySlashSend
-import io.github.jonjonesbr.jangada.chat.claudeLaunchScript as wrapClaudeLaunchScript
-import io.github.jonjonesbr.jangada.chat.commandLabel
 import io.github.jonjonesbr.jangada.chat.planAnnouncements
-import io.github.jonjonesbr.jangada.chat.resolveClaudeCodeMode
-import io.github.jonjonesbr.jangada.chat.resolveModelChip
 import io.github.jonjonesbr.jangada.chat.shouldConfirmHighRisk
-import io.github.jonjonesbr.jangada.chat.suggestionsFor as computeCommandSuggestions
 import io.github.jonjonesbr.jangada.chat.toolMark
-import io.github.jonjonesbr.jangada.chat.Conciseness
-import io.github.jonjonesbr.jangada.chat.ContextUsage
-import io.github.jonjonesbr.jangada.chat.PlanLimits
-import io.github.jonjonesbr.jangada.chat.PlanLimitsParser
-import io.github.jonjonesbr.jangada.chat.PlanLimitsStore
-import io.github.jonjonesbr.jangada.chat.formatLimitReset
-import io.github.jonjonesbr.jangada.chat.freeAmount
-import io.github.jonjonesbr.jangada.chat.limitName
-import io.github.jonjonesbr.jangada.chat.limitsSummary
 import io.github.jonjonesbr.jangada.chat.AuthOption
 import io.github.jonjonesbr.jangada.chat.Attachments
-import io.github.jonjonesbr.jangada.chat.BackgroundTask
 import io.github.jonjonesbr.jangada.chat.ChatAdapter
 import io.github.jonjonesbr.jangada.chat.ChatDrafts
-import io.github.jonjonesbr.jangada.chat.ChatExport
-import io.github.jonjonesbr.jangada.chat.ChatHandoff
 import io.github.jonjonesbr.jangada.chat.ChatEngine
 import io.github.jonjonesbr.jangada.chat.ChatItem
-import io.github.jonjonesbr.jangada.chat.readOnlyCopy
-import io.github.jonjonesbr.jangada.chat.ChatSearch
 import io.github.jonjonesbr.jangada.chat.ChatSummary
 import io.github.jonjonesbr.jangada.chat.LocalMessageEdits
-import io.github.jonjonesbr.jangada.chat.ChildSummary
 import io.github.jonjonesbr.jangada.chat.HandoffFlow
 import io.github.jonjonesbr.jangada.chat.HistoryFlow
 import io.github.jonjonesbr.jangada.chat.OpenCodeDialogs
-import io.github.jonjonesbr.jangada.chat.OpenCodeStats
 import io.github.jonjonesbr.jangada.chat.WorktreeFlow
 import io.github.jonjonesbr.jangada.chat.ChatView
 import io.github.jonjonesbr.jangada.chat.Markdown
@@ -99,20 +74,13 @@ import io.github.jonjonesbr.jangada.chat.PermissionOption
 import io.github.jonjonesbr.jangada.chat.PermissionRisk
 import io.github.jonjonesbr.jangada.chat.SlashCommand
 import io.github.jonjonesbr.jangada.chat.ToolText
-import io.github.jonjonesbr.jangada.linux.Git
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
-import io.github.jonjonesbr.jangada.linux.OpenCodeAuth
 import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.ui.ServiceBind
 import io.github.jonjonesbr.jangada.ui.EnterSends
 import io.github.jonjonesbr.jangada.ui.Sheet
-import java.io.File
-import io.github.jonjonesbr.jangada.ui.showBatchSelection
-import java.text.SimpleDateFormat
 import java.util.Collections
-import java.util.Date
 import java.util.IdentityHashMap
-import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
@@ -129,10 +97,6 @@ class ChatActivity : JangadaActivity() {
     private lateinit var jumpEnd: View
     private lateinit var empty: TextView
     private lateinit var status: View
-    private lateinit var statusText: TextView
-    private var lastSpokenStatus: List<Any>? = null
-    /** Só gira enquanto o agente trabalha: em pedido de permissão ou travamento a faixa não pode parecer ativa. */
-    private lateinit var statusSpinner: View
     private lateinit var stopButton: View
     internal lateinit var input: EditText
     /** Nome do agente acima do subtítulo; some no modo compacto (ver [applyCompact]). */
@@ -140,21 +104,6 @@ class ChatActivity : JangadaActivity() {
     private lateinit var subtitle: TextView
     private lateinit var titleBlock: View
     private lateinit var continueChip: TextView
-    /** Atalhos acima da caixa (ver [updateQuickbar]): a barra e os cinco chips, criados no layout. */
-    private lateinit var quickbar: View
-    private lateinit var chipFolder: TextView
-    private lateinit var chipModel: TextView
-    private lateinit var chipMode: TextView
-    private lateinit var chipCodeMode: TextView
-    private lateinit var chipView: TextView
-    private lateinit var chipContext: TextView
-    private lateinit var chipLimits: TextView
-    private lateinit var chipChanges: TextView
-    /** Faixa fixa do pedido de permissão pendente (acima dos atalhos; ver [updatePermissionBar]). */
-    private lateinit var permissionBar: View
-    private lateinit var permissionTitle: TextView
-    private lateinit var permissionText: TextView
-    private lateinit var permissionDetails: Button
     private lateinit var attachmentsRow: LinearLayout
     private lateinit var prepareActions: LinearLayout
     private lateinit var sendButton: View
@@ -168,6 +117,19 @@ class ChatActivity : JangadaActivity() {
     private val messageEdits by lazy { LocalMessageEdits(this) }
     private val messageSources = java.util.IdentityHashMap<ChatItem, ChatItem>()
     private val handler = Handler(Looper.getMainLooper())
+    private val searchFlow by lazy { ChatSearchFlow(this, { list }, adapter) }
+    private val messageActions by lazy {
+        ChatMessageActionsFlow(this, { messageEdits }, messageSources) { filename, text ->
+            pendingExport = text
+            runCatching { exportPicker.launch(filename) }.onFailure {
+                pendingExport = null
+                Toast.makeText(this, R.string.chat_export_failed, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    private val statusController by lazy { ChatStatusController(this, adapter, ::startStatusClock, ::stopStatusClock) }
+    private val quickbarController by lazy { ChatQuickbarController(this) }
+    private val terminalFlow by lazy { ChatTerminalFlow(this) }
 
     /**
      * Relógio da faixa de status (ver [updateStatus]): a cada segundo reescreve só o texto dela, para o
@@ -204,7 +166,8 @@ class ChatActivity : JangadaActivity() {
     internal var started = false
         private set
     /** A tela está em primeiro plano (entre onResume e onPause). */
-    private var resumed = false
+    internal var resumed = false
+        private set
     /** Turno em andamento na última leitura da conversa (para ver o fim do turno). */
     private var lastBusy = false
     /** Primeira leitura depois de [attach]: só guarda o estado, sem anunciar nada. */
@@ -240,24 +203,14 @@ class ChatActivity : JangadaActivity() {
     /** Repositório de origem, se a pasta é um trabalho isolado (worktree). */
     internal var folderWorktreeOf: String? = null
         private set
-    /** Arquivos alterados da pasta (git status); null = não lido ou sem git. */
-    private var changedFiles: Int? = null
-    /** Número da leitura de mudanças mais nova: resultado de uma leitura anterior é descartado. */
-    private var changesGeneration = 0
-    /** Última contagem e a "impressão" do índice do git: voltar ao chat não sobe o proot sem mudança. */
-    private data class ChangesCache(val folder: String, val stamp: String, val count: Int?)
-    @Volatile private var changesCache: ChangesCache? = null
     private var folderInfoGeneration = 0
     private var readingFolderInfo = false
     private var menuPending = false
     /** busy do último redesenho (a contagem de mudanças é relida quando o turno acaba). */
     private var changesBusy = false
     /** Tela baixa (teclado aberto ou paisagem): os atalhos saem e a faixa de permissão encolhe. */
-    private var compactLayout = false
-    /** Pedido de permissão que a faixa fixa mostra agora (o primeiro pendente); null = faixa escondida. */
-    private var barPermission: ChatItem.Permission? = null
-    /** Posição do cartão do [barPermission] na última montagem do snapshot (-1 se não está na tela). */
-    private var permissionCardIndex = -1
+    internal var compactLayout = false
+        private set
     internal var engine: AgentChat? = null
         private set
     private val enterSends = EnterSends(enabled = { settings.enterSends }, onSend = { send() })
@@ -318,7 +271,6 @@ class ChatActivity : JangadaActivity() {
     internal val chatKey: String get() = TerminalService.chatKey(agentId, folder)
     /** Rascunhos da caixa de texto, um por trabalho (o texto não enviado sobrevive a sair da tela). */
     private val drafts by lazy { ChatDrafts(this) }
-    private val limitsStore by lazy { PlanLimitsStore(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -338,27 +290,52 @@ class ChatActivity : JangadaActivity() {
         jumpEnd = findViewById(R.id.chat_jump_end)
         empty = findViewById(R.id.chat_empty)
         status = findViewById(R.id.chat_status)
-        statusText = findViewById(R.id.chat_status_text)
-        statusSpinner = findViewById(R.id.chat_status_spinner)
+        val statusText: TextView = findViewById(R.id.chat_status_text)
+        val statusSpinner: View = findViewById(R.id.chat_status_spinner)
         stopButton = findViewById(R.id.chat_stop)
         input = findViewById(R.id.chat_input)
         titleView = findViewById(R.id.chat_title)
         subtitle = findViewById(R.id.chat_subtitle)
         titleBlock = findViewById(R.id.chat_title_block)
         continueChip = findViewById(R.id.chat_continue)
-        quickbar = findViewById(R.id.chat_quickbar)
-        chipFolder = findViewById(R.id.chat_chip_folder)
-        chipModel = findViewById(R.id.chat_chip_model)
-        chipMode = findViewById(R.id.chat_chip_mode)
-        chipCodeMode = findViewById(R.id.chat_chip_code_mode)
-        chipView = findViewById(R.id.chat_chip_view)
-        chipContext = findViewById(R.id.chat_chip_context)
-        chipLimits = findViewById(R.id.chat_chip_limits)
-        chipChanges = findViewById(R.id.chat_chip_changes)
-        permissionBar = findViewById(R.id.chat_permission_bar)
-        permissionTitle = findViewById(R.id.chat_permission_title)
-        permissionText = findViewById(R.id.chat_permission_text)
-        permissionDetails = findViewById(R.id.chat_permission_details)
+        val quickbar: View = findViewById(R.id.chat_quickbar)
+        val chipFolder: TextView = findViewById(R.id.chat_chip_folder)
+        val chipModel: TextView = findViewById(R.id.chat_chip_model)
+        val chipMode: TextView = findViewById(R.id.chat_chip_mode)
+        val chipCodeMode: TextView = findViewById(R.id.chat_chip_code_mode)
+        val chipView: TextView = findViewById(R.id.chat_chip_view)
+        val chipContext: TextView = findViewById(R.id.chat_chip_context)
+        val chipLimits: TextView = findViewById(R.id.chat_chip_limits)
+        val chipChanges: TextView = findViewById(R.id.chat_chip_changes)
+        val permissionBar: View = findViewById(R.id.chat_permission_bar)
+        val permissionTitle: TextView = findViewById(R.id.chat_permission_title)
+        val permissionText: TextView = findViewById(R.id.chat_permission_text)
+        val permissionDetails: Button = findViewById(R.id.chat_permission_details)
+        statusController.bind(
+            ChatStatusController.Views(
+                list = list,
+                status = status,
+                statusText = statusText,
+                statusSpinner = statusSpinner,
+                stopButton = stopButton,
+                permissionBar = permissionBar,
+                permissionTitle = permissionTitle,
+                permissionText = permissionText,
+            ),
+        )
+        quickbarController.bind(
+            ChatQuickbarController.Views(
+                quickbar = quickbar,
+                chipFolder = chipFolder,
+                chipModel = chipModel,
+                chipMode = chipMode,
+                chipCodeMode = chipCodeMode,
+                chipView = chipView,
+                chipContext = chipContext,
+                chipLimits = chipLimits,
+                chipChanges = chipChanges,
+            ),
+        )
         attachmentsRow = findViewById(R.id.chat_attachments)
         prepareActions = findViewById(R.id.chat_prepare_actions)
         sendButton = findViewById(R.id.chat_send)
@@ -406,16 +383,16 @@ class ChatActivity : JangadaActivity() {
             override fun onScrollStateChanged(view: AbsListView, scrollState: Int) = Unit
             override fun onScroll(view: AbsListView, firstVisibleItem: Int, visibleItemCount: Int, totalItemCount: Int) {
                 updateJumpButton()
-                barPermission?.let { permissionBar.visibility = if (permissionCardVisible(permissionCardIndex)) View.GONE else View.VISIBLE }
+                statusController.onListScroll()
             }
         })
         // Tocar na faixa com tarefas em segundo plano abre o painel para pará-las (isClickable em updateStatus).
-        status.setOnClickListener { engine?.let { showBackgroundSheet(it) } }
+        status.setOnClickListener { engine?.let { statusController.showBackgroundSheet(it) } }
         findViewById<View>(R.id.chat_lan_access).setOnClickListener {
             val svc = service ?: return@setOnClickListener
             io.github.jonjonesbr.jangada.ui.LanAccessSheet.show(this, svc, chatKey = chatKey) { updateLanButton() }
         }
-        findViewById<View>(R.id.chat_terminal).setOnClickListener { switchToTerminal() }
+        findViewById<View>(R.id.chat_terminal).setOnClickListener { terminalFlow.switchToTerminal() }
         findViewById<View>(R.id.chat_menu).setOnClickListener {
             // Toques durante a leitura de onResume abrem um único menu quando a pasta estiver pronta.
             if (readingFolderInfo) menuPending = true else chatSettings.showMenu()
@@ -428,12 +405,12 @@ class ChatActivity : JangadaActivity() {
         chipMode.setOnClickListener { chatSettings.showModeSheet() }
         chipCodeMode.setOnClickListener { chatSettings.chooseCodeMode() }
         chipView.setOnClickListener { chatSettings.chooseView() }
-        chipContext.setOnClickListener { engine?.let { showContextSheet(it) } }
-        chipLimits.setOnClickListener { showLimitsSheet() }
+        chipContext.setOnClickListener { engine?.let { quickbarController.showContextSheet(it) } }
+        chipLimits.setOnClickListener { quickbarController.showLimitsSheet() }
         chipChanges.setOnClickListener { openChanges() }
-        permissionDetails.setOnClickListener { showBarPermission() }
+        permissionDetails.setOnClickListener { statusController.showBarPermission() }
         // A faixa inteira também leva ao cartão (o botão Detalhes é só o convite).
-        permissionBar.setOnClickListener { showBarPermission() }
+        permissionBar.setOnClickListener { statusController.showBarPermission() }
         // Teclado aberto (adjustResize) ou janela baixa (paisagem): a conversa tem prioridade.
         // Só a altura não bastava: com o teclado aberto a janela ainda passa de 420dp em muitos celulares,
         // e com fonte grande a caixa come a tela. Não depende do que está dentro da janela, então não há vai e volta.
@@ -1065,7 +1042,7 @@ class ChatActivity : JangadaActivity() {
     private fun applyTextScale() {
         val scale = settings.chatTextScale
         input.textSize = INPUT_TEXT_SP * scale
-        for (chip in listOf(chipFolder, chipModel, chipMode, chipCodeMode, chipView, chipContext, chipLimits, chipChanges)) chip.textSize = CHIP_TEXT_SP * scale
+        quickbarController.applyTextScale(scale)
         if (adapter.chatScale != scale) {
             adapter.chatScale = scale
             adapter.notifyDataSetChanged()
@@ -1073,7 +1050,7 @@ class ChatActivity : JangadaActivity() {
     }
 
     /** Caminho para mostrar ao usuário: "~/projetos/jangada" em vez de "/root/projetos/jangada". */
-    private fun displayPath(cwd: String) = cwd.replaceFirst("/root/", "~/")
+    internal fun displayPath(cwd: String) = cwd.replaceFirst("/root/", "~/")
 
     internal fun refresh() {
         val chat = engine ?: return
@@ -1223,364 +1200,18 @@ class ChatActivity : JangadaActivity() {
      * O relógio gira só quando o agente trabalha de fato, e Parar some quando ele sumiu.
      * No modo compacto (ver [applyCompact]) a faixa tem uma linha só: as partes vão separadas por " · ".
      */
-    private fun updateStatus(chat: AgentChat, summary: ChatSummary? = null) {
-        val summary = summary ?: ChatSummary.of(chat.items.toList())
-        val background = chat.background
-        val children = chat.childAgents
-        val runningChildren = children?.running ?: 0
-        val watching = chat.watching && chat.running
-        val state = AgentStatus.of(
-            summary = summary,
-            busy = chat.busy,
-            reloading = chat.reloading,
-            running = chat.running,
-            lastEventAtMs = chat.lastEventAtMs,
-            turnStartedAtMs = chat.turnStartedAtMs,
-            lastExitCode = chat.lastExitCode,
-            now = SystemClock.elapsedRealtime(),
-            stallMs = settings.chatStallSeconds * 1000L,
-        )
-        status.visibility = if (state != AgentStatus.State.Idle || background.isNotEmpty() || runningChildren > 0 || watching) View.VISIBLE else View.GONE
-        // Tocar na faixa só faz algo com tarefas em segundo plano (ver showBackgroundSheet).
-        status.isClickable = background.isNotEmpty()
-        // O relógio só gira se o agente está mesmo trabalhando: pedido de permissão, travamento ou queda
-        // não podem dar a impressão de que algo anda (nem uma ação em andamento sem eventos, que é o travamento).
-        val working = state is AgentStatus.State.Thinking || state is AgentStatus.State.Reloading ||
-            (state is AgentStatus.State.Running && !state.stalled)
-        statusSpinner.visibility = if (working || watching) View.VISIBLE else View.GONE
-        // O relógio só corre enquanto o tempo anda: ocioso ou com o agente perdido, ele para — mas
-        // com subagente rodando ele segue, para o tempo dos cartões deles andar.
-        val clock = (state != AgentStatus.State.Idle && state !is AgentStatus.State.Lost) || runningChildren > 0
-        if (clock && resumed) startStatusClock() else stopStatusClock()
-        // Parar interrompe o turno; com o agente perdido não há o que parar.
-        stopButton.visibility = if (chat.busy && state !is AgentStatus.State.Lost) View.VISIBLE else View.GONE
-        val lines = statusLines(state, background, children).toMutableList()
-        // Turno acabou, mas o agente segue com algo em segundo plano: sem isso o chat parece parado.
-        if (watching && background.isEmpty()) lines += getString(R.string.chat_watching)
-        // O cronômetro muda a cada segundo. Anunciar só mudanças de estado.
-        val stalled = when (state) {
-            is AgentStatus.State.Thinking -> state.stalled
-            is AgentStatus.State.Running -> state.stalled
-            else -> false
-        }
-        val action = (state as? AgentStatus.State.Running)?.label.orEmpty()
-        val spokenStatus = listOf(state.javaClass, action, stalled, background.size, runningChildren, watching)
-        statusText.accessibilityLiveRegion = if (spokenStatus != lastSpokenStatus) {
-            View.ACCESSIBILITY_LIVE_REGION_POLITE
-        } else {
-            View.ACCESSIBILITY_LIVE_REGION_NONE
-        }
-        lastSpokenStatus = spokenStatus
-        statusText.maxLines = if (compactLayout) 1 else 3
-        statusText.text = lines.joinToString(if (compactLayout) " · " else "\n")
-    }
+    private fun updateStatus(chat: AgentChat, summary: ChatSummary? = null) =
+        statusController.updateStatus(chat, summary)
 
-    /** Texto da faixa para o [state], as tarefas em [background] e os [children]; vazio quando não há o que dizer. */
-    private fun statusLines(state: AgentStatus.State, background: List<BackgroundTask>, children: ChildSummary?): List<String> {
-        val lines = mutableListOf<String>()
-        when (state) {
-            AgentStatus.State.Idle -> Unit
-            AgentStatus.State.Reloading -> lines += getString(R.string.chat_reloading)
-            is AgentStatus.State.Thinking ->
-                lines += getString(R.string.chat_status_thinking, AgentStatus.elapsed(state.sinceMs))
-            is AgentStatus.State.Running -> {
-                val time = AgentStatus.elapsed(state.sinceMs)
-                var line = if (state.others > 0) {
-                    getString(R.string.chat_status_running_many, state.label, state.others, time)
-                } else {
-                    getString(R.string.chat_status_running, state.label, time)
-                }
-                // Sem mensagem do agente há um tempo: o tempo da ação pode esconder que ela parou.
-                if (state.silentMs >= SILENT_HINT_MS) {
-                    line += " · " + getString(R.string.chat_status_silent_suffix, AgentStatus.elapsed(state.silentMs))
-                }
-                if (state.stalled) line += " · " + getString(R.string.chat_status_stalled_suffix)
-                lines += line
-            }
-            is AgentStatus.State.Waiting ->
-                lines += getString(R.string.chat_status_waiting, state.count, AgentStatus.elapsed(state.sinceMs))
-            is AgentStatus.State.Stalled -> {
-                lines += getString(R.string.chat_status_stalled, AgentStatus.elapsed(state.silentMs))
-                // A dica não cabe na linha única do modo compacto.
-                if (!compactLayout) lines += getString(R.string.chat_status_stalled_tip)
-            }
-            is AgentStatus.State.Lost -> lines += getString(R.string.chat_status_lost, state.code)
-        }
-        if (background.size == 1) {
-            val task = background[0]
-            // Sem descrição nenhuma, o rótulo genérico: a faixa nunca fica "Em segundo plano: " vazio.
-            val what = listOfNotNull(task.description.ifBlank { null }, task.activity?.ifBlank { null })
-                .distinct().joinToString(" · ").ifEmpty { getString(R.string.chat_background_task) }
-            lines += getString(R.string.chat_background_one, what)
-        } else if (background.size > 1) {
-            // Descrições em branco não entram na lista (nada de ", ,"); se nenhuma tem texto, o rótulo genérico.
-            val names = background.map { it.description.trim() }.filter { it.isNotEmpty() }
-            val what = names.joinToString(", ").ifEmpty { getString(R.string.chat_background_tasks) }
-            lines += getString(R.string.chat_background_many, background.size, what)
-        }
-        // Subagentes: quantos e quantos ainda rodam (a faixa aparece mesmo com o agente ocioso).
-        if (children != null) {
-            lines += resources.getQuantityString(R.plurals.chat_child_summary, children.total, children.total, children.running)
-        }
-        // Com o agente ocioso, avisa que dá para tocar e parar. No compacto não cabe a dica.
-        if (background.isNotEmpty() && state == AgentStatus.State.Idle && !compactLayout) {
-            lines += getString(R.string.chat_background_tap)
-        }
-        return lines
-    }
+    private fun updatePermissionBar(chat: AgentChat, summary: ChatSummary? = null) =
+        statusController.updatePermissionBar(chat, summary)
 
-    /** Painel das tarefas em segundo plano: parar uma (a descrição é o que ela faz agora) ou todas. */
-    private fun showBackgroundSheet(chat: AgentChat) {
-        val tasks = chat.background
-        if (tasks.isEmpty()) return
-        val rows = tasks.map { task ->
-            Sheet.Row(
-                title = getString(R.string.chat_background_stop_one, task.description.ifBlank { task.activity ?: task.id }),
-                description = task.activity,
-                destructive = true,
-            ) { chat.stopBackground(task.id) }
-        }.toMutableList()
-        if (tasks.size > 1) {
-            rows += Sheet.Row(title = getString(R.string.chat_background_stop_all), destructive = true) {
-                tasks.forEach { chat.stopBackground(it.id) }
-            }
-        }
-        Sheet(this)
-            .title(getString(R.string.chat_background_title))
-            .message(getString(R.string.chat_background_message))
-            .rows(rows)
-            .show()
-    }
+    private fun updateQuickbar(chat: AgentChat? = null, summary: ChatSummary? = null) =
+        quickbarController.update(chat, summary)
 
-    /**
-     * Faixa fixa com o primeiro pedido de permissão pendente (o cartão completo continua na conversa
-     * e é o único lugar com Permitir/Recusar). Some quando não há pedido.
-     */
-    private fun updatePermissionBar(chat: AgentChat, summary: ChatSummary? = null) {
-        // O resumo já veio numa passada só (ver [refresh]): não depende da conversa mudar.
-        val pending = (summary ?: ChatSummary.of(chat.items.toList())).pendingPermissions
-        val first = pending.firstOrNull()
-        barPermission = first
-        permissionCardIndex = first?.let { item -> adapter.snapshot.indexOfFirst { it === item } } ?: -1
-        permissionBar.visibility = if (first == null || permissionCardVisible(permissionCardIndex)) View.GONE else View.VISIBLE
-        if (first == null) return
-        permissionTitle.text = getString(R.string.chat_permission_bar_count, 1, pending.size)
-        // Tela baixa: sem a linha do título, e o comando em até duas linhas (a faixa não empurra a conversa para fora).
-        permissionTitle.visibility = if (compactLayout) View.GONE else View.VISIBLE
-        permissionText.maxLines = 2
-        // O comando inteiro fica no cartão; aqui cabe só o começo, para a faixa não crescer.
-        permissionText.text = first.summary.ifBlank { first.title }
-    }
+    private fun readChanges(force: Boolean = false) =
+        quickbarController.readChanges(force)
 
-    /** O cartão do pedido está inteiro na tela: a faixa seria só repetição. */
-    private fun permissionCardVisible(index: Int): Boolean {
-        if (index < 0) return false
-        val child = list.getChildAt(index - list.firstVisiblePosition) ?: return false
-        return child.top >= 0 && child.bottom <= list.height
-    }
-
-    /**
-     * Detalhes da faixa: rola a lista até o cartão do pedido. Se o cartão não está na lista
-     * (a visualização não o mostra), abre o pedido inteiro numa caixa.
-     */
-    private fun showBarPermission() {
-        val item = barPermission ?: return
-        // Posição no que a lista mostra (no Resumo os itens são reagrupados), não na conversa.
-        val index = adapter.snapshot.indexOfFirst { it === item }
-        if (index >= 0) {
-            // O começo do cartão no topo da lista (um cartão alto, com o diff, não fica cortado em cima).
-            list.smoothScrollToPositionFromTop(index, 0)
-        } else {
-            val body = listOf(item.title, item.summary, item.detail, item.diff.orEmpty())
-                .filter { it.isNotBlank() }
-                .joinToString("\n\n")
-            showDetails(R.string.chat_permission_full, body)
-        }
-    }
-
-    /**
-     * Atalhos acima da caixa: pasta, limites, modo, mudanças, modelo, visualização e contexto. As
-     * views são criadas no layout; aqui só mudam texto, descrição e visibilidade (sem recriar nada
-     * a cada redesenho). No compacto (teclado aberto) só o modo de permissão e os limites ficam na barra.
-     */
-    private fun updateQuickbar(chat: AgentChat? = null, summary: ChatSummary? = null) {
-        val chat = chat ?: engine ?: return
-        val summary = summary ?: ChatSummary.of(chat.items.toList())
-        val branch = folderBranch
-
-        // Pasta (e branch): a raiz mostra ~/projetos.
-        val name = if (folder.isEmpty()) displayPath(Workspace.ROOT) else folder
-        val label = if (branch == null) name else "$name · $branch"
-        chipFolder.text = "📁 $label"
-        chipFolder.contentDescription = when {
-            folder.isEmpty() -> getString(R.string.chat_chip_folder_plain, getString(R.string.chat_folder_root))
-            branch != null -> getString(R.string.chat_chip_folder_description, folder, branch)
-            else -> getString(R.string.chat_chip_folder_plain, folder)
-        }
-        chipFolder.visibility = View.VISIBLE
-
-        // Modelo e esforço: no Claude sempre; no ACP, só quando o agente oferece opções.
-        val acp = chat as? AcpChat
-        val options = acp?.configOptions.orEmpty()
-        val modelChip = resolveModelChip(
-            isClaude = isClaude,
-            claudeModel = if (isClaude) chat.model else null,
-            claudeEffortLabel = if (isClaude) settings.chatEffort.takeIf { it.isNotEmpty() }?.let { chatSettings.effortLabel(it) } else null,
-            acpModel = acp?.model,
-            acpConfigOptions = options,
-            defaultModelLabel = getString(R.string.chat_chip_model_default),
-        )
-        chipModel.visibility = if (modelChip.visible) View.VISIBLE else View.GONE
-        if (modelChip.visible) {
-            chipModel.text = modelChip.text
-            chipModel.contentDescription = if (isClaude) {
-                getString(R.string.chat_chip_model_description, modelChip.modelLabel, modelChip.effortLabel ?: getString(R.string.chat_effort_default))
-            } else if (modelChip.effortLabel == null) {
-                getString(R.string.chat_chip_model_plain, modelChip.modelLabel)
-            } else {
-                getString(R.string.chat_chip_model_description, modelChip.modelLabel, modelChip.effortLabel)
-            }
-        }
-
-        // Modo de permissão: o do agente, ou "Aprovar tudo" (vermelho) quando ligado. Sem modos,
-        // aparece depois do primeiro pedido de permissão, para dar para ligar o "Aprovar tudo".
-        val modeId = chat.currentMode
-        val modeName = modeId?.let { id -> ModeText.label(this, id, chat.modeChoices.firstOrNull { it.first == id }?.second.orEmpty()) }
-        val approveAll = chat.autoApprove
-        val askedPermission = summary.hasPermission
-        val showMode = modeName != null || approveAll || askedPermission
-        chipMode.visibility = if (showMode) View.VISIBLE else View.GONE
-        if (showMode) {
-            val name = when {
-                approveAll -> getString(R.string.chat_auto_approve)
-                modeName != null -> modeName
-                else -> getString(R.string.chat_mode_ask)
-            }
-            chipMode.text = "🛡 $name"
-            val risky = approveAll || (modeId != null && ModeText.isRisky(modeId))
-            chipMode.setTextColor(getColor(if (risky) R.color.setup_error_text else R.color.setup_text))
-            chipMode.contentDescription = getString(R.string.chat_chip_mode_description, name)
-        }
-
-        // Code Mode (só no Claude): aparece quando a conversa usa o modo. "Code Mode ✓" depois que o Claude
-        // chamou uma ferramenta do modo. Atualizado no mesmo ponto dos outros chips (a cada changed() do engine).
-        val codeModeChat = if (isClaude) engine as? ChatEngine else null
-        val codeModeOn = codeModeChat?.codeModeActive == true
-        val codeModeUsed = codeModeOn && codeModeChat?.codeModeConfirmed == true
-        chipCodeMode.visibility = if (codeModeOn) View.VISIBLE else View.GONE
-        if (codeModeOn) {
-            chipCodeMode.text = getString(if (codeModeUsed) R.string.code_mode_chip_confirmed else R.string.code_mode_chip)
-            chipCodeMode.contentDescription = getString(
-                if (codeModeUsed) R.string.code_mode_chip_confirmed_description else R.string.code_mode_chip_description,
-            )
-        }
-
-        // Visualização: o modo atual, como nos ajustes.
-        val viewLabel = getString(chatSettings.viewLabelRes(settings.chatView))
-        chipView.text = "👁 $viewLabel"
-        chipView.contentDescription = getString(R.string.chat_chip_view_description, viewLabel)
-        chipView.visibility = View.VISIBLE
-
-        // Contexto: só quando o agente informa. Com 80% ou mais (ou >=180K tokens), o chip fica em destaque.
-        val usage = chat.contextUsage
-        chipContext.visibility = if (usage == null) View.GONE else View.VISIBLE
-        if (usage != null) {
-            val percent = usage.percent
-            val high = usage.isHigh(COMPACT_PERCENT, ContextUsage.HIGH_TOKENS)
-            chipContext.text = getString(if (high) R.string.chat_chip_context_high else R.string.chat_chip_context, percent)
-            chipContext.setTextColor(getColor(if (high) R.color.setup_error_text else R.color.setup_text))
-            chipContext.contentDescription = getString(R.string.chat_chip_context_description, percent)
-        }
-
-        // Limites do plano: o último valor conhecido do agente (vale para a conta), só para os que informam.
-        val limits = limitsStore.load(agentId)?.let { PlanLimitsParser.current(it, System.currentTimeMillis()) }
-        updateLimitsChip(limits)
-
-        // Mudanças: só numa pasta git com arquivos alterados (a contagem vem de readChanges).
-        val changes = changedFiles ?: 0
-        val showChanges = branch != null && changes > 0
-        chipChanges.visibility = if (showChanges) View.VISIBLE else View.GONE
-        if (showChanges) {
-            chipChanges.text = resources.getQuantityString(R.plurals.chat_quick_changes, changes, changes)
-            chipChanges.contentDescription = resources.getQuantityString(R.plurals.chat_quick_changes_description, changes, changes)
-        }
-
-        // Compacto (teclado aberto): a barra fica só com o modo de permissão (o mais sensível) e os
-        // limites do plano, que precisam continuar à vista. Com a tela normal voltam todos os chips.
-        if (compactLayout) {
-            chipFolder.visibility = View.GONE
-            chipModel.visibility = View.GONE
-            chipCodeMode.visibility = View.GONE
-            chipView.visibility = View.GONE
-            chipContext.visibility = View.GONE
-            chipChanges.visibility = View.GONE
-            // Sem o chip de modo (ainda sem pedido de permissão) nem o de limites a barra vazia não aparece.
-            val any = chipMode.visibility == View.VISIBLE || chipLimits.visibility == View.VISIBLE
-            quickbar.visibility = if (any) View.VISIBLE else View.GONE
-        } else {
-            quickbar.visibility = View.VISIBLE
-        }
-    }
-
-    /**
-     * Conta os arquivos alterados da pasta (git status) fora da thread principal. Só a leitura mais
-     * nova vale: uma anterior que termina depois é descartada pelo contador de geração.
-     */
-    private fun readChanges(force: Boolean = false) {
-        val generation = ++changesGeneration
-        // Sem branch conhecido a pasta não é repositório git: não há o que contar (e o git nem roda).
-        if (folderBranch == null) {
-            changesCache = null
-            if (changedFiles != null) {
-                changedFiles = null
-                updateQuickbar()
-            }
-            return
-        }
-        val folder = folder
-        thread(name = "chat-changes") {
-            val stamp = changesStamp(folder)
-            val cached = changesCache
-            if (!force && cached != null && cached.folder == folder && cached.stamp == stamp) {
-                runOnUiThread {
-                    if (isDestroyed || isFinishing || generation != changesGeneration) return@runOnUiThread
-                    changedFiles = cached.count
-                    updateQuickbar()
-                }
-                return@thread
-            }
-            val result = Git.status(linux, Workspace.path(folder))
-            val count = if (result.code != 0) {
-                null
-            } else {
-                val entries = Git.parseStatus(result.output)
-                // Com a saída cortada, a última entrada pode estar pela metade: não entra na conta.
-                (if (result.cut) entries.size - 1 else entries.size).coerceAtLeast(0)
-            }
-            runOnUiThread {
-                if (isDestroyed || isFinishing || generation != changesGeneration) return@runOnUiThread
-                changesCache = ChangesCache(folder, stamp, count)
-                changedFiles = count
-                updateQuickbar()
-            }
-        }
-    }
-
-    /** Índice, HEAD e a ponta do branch: se nada disso mudou, o `git status` seria o mesmo. */
-    private fun changesStamp(folder: String): String {
-        // Leitura na thread `chat-changes`: falha de I/O não pode derrubar o app.
-        val stamp = runCatching {
-            val dir = Workspace.hostPath(linux.rootfs, Workspace.path(folder))
-            // Worktree tem o .git em arquivo: a pasta de verdade é a que ele aponta (ver Workspace).
-            val git = Workspace.gitDirOf(linux.rootfs, dir) ?: return@runCatching null
-            listOf("index", "HEAD", "packed-refs", "refs/heads/${folderBranch.orEmpty()}")
-                .joinToString("/") { File(git, it).lastModified().toString() }
-        }.getOrNull()
-        // Sem saber onde está o git, nenhuma "impressão" vale: o `git status` roda em toda leitura.
-        return stamp ?: System.nanoTime().toString()
-    }
-
-    /** Toque no chip de modelo: no Claude, as linhas Modelo e Esforço; no ACP, as opções que o agente oferece. */
     /** Link "Continuar" do aviso de ação esperando aprovação (agy fora de turno). */
     internal fun continueAgent() {
         engine?.continueStuck()
@@ -1617,96 +1248,6 @@ class ChatActivity : JangadaActivity() {
      * Toque no chip de contexto: quanto da memória da conversa já está em uso, e compactar (quando o
      * agente aceita). Compactar fica indisponível enquanto há um turno rodando.
      */
-    private fun showContextSheet(chat: AgentChat) {
-        val usage = chat.contextUsage ?: return
-        val canCompact = isClaude || (chat as? AcpChat)?.commands?.any { it.name == "compact" } == true
-        val canFresh = !chat.busy && ChatHandoff.hasConversation(chat.items.toList())
-        val rows = mutableListOf<Sheet.Row>()
-        if (canCompact) rows += Sheet.Row(title = getString(R.string.chat_compact_now), enabled = !chat.busy) { sendAwake("/compact") }
-        rows += Sheet.Row(
-            title = getString(R.string.chat_handoff_fresh),
-            description = getString(R.string.chat_handoff_fresh_desc),
-            enabled = canFresh,
-        ) { handoff.startFresh() }
-        rows += chatSettings.autoCompactRow()
-        rows += chatSettings.concisenessRow()
-        if (recipe?.id == OpenCodeAuth.AGENT_ID) rows += chatSettings.openCodeEconomyRow()
-        if (recipe?.id == AcpChat.AGY_ID) rows += chatSettings.agyEconomyRow()
-        if (isClaude) rows += chatSettings.codeModeRow()
-        Sheet(this)
-            .title(getString(R.string.chat_context_title))
-            .message(getString(R.string.chat_context_explain_tokens, usage.percent, usage.usedK))
-            .rows(rows)
-            .show()
-    }
-
-    /**
-     * Chip de limites: uso das janelas de 5 horas, semanal e mensal (as que existirem); sem nenhuma,
-     * o consumo local (quando houver). Com 80% ou mais, em destaque. Sem nada para mostrar, o chip
-     * some (janelas "outras" só aparecem no painel).
-     */
-    private fun updateLimitsChip(limits: PlanLimits?) {
-        val summary = limitsSummary(this, limits)
-        if (summary == null) {
-            chipLimits.visibility = View.GONE
-            return
-        }
-        chipLimits.visibility = View.VISIBLE
-        chipLimits.text = summary.text
-        chipLimits.setTextColor(getColor(if (summary.high) R.color.setup_error_text else R.color.setup_text))
-        chipLimits.contentDescription = getString(
-            if (summary.usage) R.string.chat_chip_usage_description else R.string.chat_chip_limits_description,
-            summary.names,
-        )
-    }
-
-    /**
-     * Toque no chip de limites: uma linha por janela, com quando renova; o consumo local quando houver;
-     * e quando foi atualizado.
-     */
-    private fun showLimitsSheet() {
-        val now = System.currentTimeMillis()
-        val limits = limitsStore.load(agentId)?.let { PlanLimitsParser.current(it, now) } ?: return
-        val lines = limits.windows.joinToString("\n") { w ->
-            listOfNotNull(limitName(this, w), w.resetsAtMs?.let { getString(R.string.chat_limit_resets, formatLimitReset(this, it)) })
-                .joinToString(" · ")
-        }
-        val locale = Locale.getDefault()
-        val usage = limits.usage
-        val usageLines = listOfNotNull(
-            usage?.takeIf { it.zenCost > 0 }?.let { getString(R.string.chat_usage_zen, OpenCodeStats.dollars(it.zenCost, locale), it.days) },
-            usage?.takeIf { it.freeTokens > 0 }?.let { getString(R.string.chat_usage_free, freeAmount(this, it.freeTokens, locale), it.days) },
-        ).joinToString("\n")
-        // O texto relativo vem com maiúscula ("Há 2 minutos"); no meio da frase fica com minúscula.
-        val updated = DateUtils.getRelativeTimeSpanString(limits.updatedAtMs, now, DateUtils.SECOND_IN_MILLIS)
-            .toString().let { it.take(1).lowercase(Locale.getDefault()) + it.drop(1) }
-        val text = listOfNotNull(
-            lines.takeIf { it.isNotEmpty() },
-            usageLines.takeIf { it.isNotEmpty() },
-            getString(R.string.chat_limits_usage_note).takeIf { usageLines.isNotEmpty() },
-            getString(R.string.chat_limits_updated, updated),
-            getString(R.string.chat_limits_explain),
-        ).joinToString("\n\n")
-        val sheet = Sheet(this).title(getString(R.string.chat_limits_title)).message(text)
-        // Pedido explícito: só nos agentes que sabem reler sem esperar uma resposta (ver CheapLimits).
-        val chat = engine
-        if (chat?.canRefreshLimits == true) {
-            sheet.row(
-                Sheet.Row(
-                    title = getString(R.string.chat_limits_refresh_now),
-                    description = getString(R.string.chat_limits_refresh_now_desc),
-                ) {
-                    if (chat.refreshLimitsNow()) {
-                        Toast.makeText(this, R.string.chat_limits_refreshing, Toast.LENGTH_SHORT).show()
-                    } else {
-                        Toast.makeText(this, R.string.chat_limits_refresh_unsupported, Toast.LENGTH_LONG).show()
-                    }
-                },
-            )
-        }
-        sheet.show()
-    }
-
     // ---- Sugestões de comandos "/" (do app e do agente) ----
 
     /**
@@ -1815,7 +1356,7 @@ class ChatActivity : JangadaActivity() {
      * Manda um texto que não vem da caixa (chip de continuar, Compactar agora). Se o agente dorme
      * ou parou, confere a vaga e o acorda como no envio, para não passar do limite de agentes.
      */
-    private fun sendAwake(text: String) {
+    internal fun sendAwake(text: String) {
         val svc = service ?: return
         val chat = engine ?: return
         if (chat.running) {
@@ -1975,182 +1516,9 @@ class ChatActivity : JangadaActivity() {
      * Busca dentro da conversa mostrada (menu ⋮): conta os acertos, marca o trecho e salta entre eles.
      * A busca usa a mesma leitura do adaptador, então a posição do item é a da lista na tela.
      */
-    internal fun searchConversation() {
-        val field = EditText(this).apply {
-            hint = getString(R.string.chat_search_hint)
-            setSingleLine()
-        }
-        val count = TextView(this).apply {
-            setTextColor(getColor(R.color.setup_muted_text))
-            textSize = 13f
-            setPadding(0, dp(6), 0, 0)
-            // "N de M" e "nada encontrado" são a única resposta da busca para quem usa leitor de tela.
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        }
-        val snippet = TextView(this).apply {
-            setTextColor(getColor(R.color.setup_muted_text))
-            textSize = 13f
-            setPadding(0, dp(2), 0, 0)
-        }
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(4), dp(20), 0)
-            addView(field)
-            addView(count)
-            addView(snippet)
-        }
-        var hits = emptyList<ChatSearch.Hit>()
-        var stableCount = -1
-        var stableFirst: ChatItem? = null
-        var stableLast: ChatItem? = null
-        var at = -1
-        fun clearMark() {
-            if (adapter.highlight == null) return
-            adapter.highlight = null
-            adapter.notifyDataSetChanged()
-        }
-        // O snapshot ganha uma lista nova a cada redesenho; comparar tamanho e pontas evita refazer a
-        // busca a cada token do streaming (o que voltaria sempre para o primeiro acerto).
-        fun snapshotChanged(): Boolean =
-            adapter.snapshot.size != stableCount ||
-                adapter.snapshot.firstOrNull() !== stableFirst ||
-                adapter.snapshot.lastOrNull() !== stableLast
-        fun remember() {
-            stableCount = adapter.snapshot.size
-            stableFirst = adapter.snapshot.firstOrNull()
-            stableLast = adapter.snapshot.lastOrNull()
-            hits = ChatSearch.find(adapter.snapshot, field.text.toString())
-            at = -1
-        }
-        fun jump(step: Int) {
-            // Mensagem nova (ou item removido): a posição antiga não vale mais.
-            if (snapshotChanged()) remember()
-            if (hits.isEmpty()) return
-            at = (at + step + hits.size) % hits.size
-            val hit = hits[at]
-            val needle = field.text.toString().trim()
-            adapter.highlight = needle.ifEmpty { null }
-            adapter.notifyDataSetChanged()
-            val ordinal = hits.subList(0, at).count { it.position == hit.position }
-            revealSearchHit(hit.position, needle, ordinal)
-            count.text = getString(R.string.chat_search_count, at + 1, hits.size)
-            snippet.text = hit.snippet
-        }
-        fun update() {
-            remember()
-            if (hits.isEmpty()) {
-                clearMark()
-                snippet.text = ""
-                if (field.text.isNullOrBlank()) count.text = "" else count.setText(R.string.chat_search_none)
-            } else {
-                jump(1)
-            }
-        }
-        field.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) = update()
-        })
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.chat_search_title)
-            .setView(box)
-            .setPositiveButton(R.string.chat_search_next, null)
-            .setNegativeButton(R.string.chat_search_previous, null)
-            .setNeutralButton(android.R.string.cancel, null)
-            .create()
-        // Os botões não fecham o diálogo: dá para pular entre os acertos com ele aberto.
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { jump(1) }
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener { jump(-1) }
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { dialog.dismiss() }
-        }
-        dialog.setOnDismissListener { clearMark() }
-        dialog.show()
-        field.requestFocus()
-        // O teclado abre junto: o campo é o motivo do diálogo.
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
-        update()
-    }
+    internal fun searchConversation() = searchFlow.open()
 
-    /**
-     * Mostra a mensagem do acerto e, depois do redesenho, rola até a linha do trecho dentro dela:
-     * uma resposta longa é uma linha só da lista, então selecionar a mensagem não basta.
-     * [ordinal] escolhe qual ocorrência da mensagem deve aparecer.
-     */
-    private fun revealSearchHit(position: Int, needle: String, ordinal: Int) {
-        list.setSelection(position)
-        if (needle.isEmpty()) return
-        list.post {
-            val child = list.getChildAt(position - list.firstVisiblePosition) ?: return@post
-            val (view, offset) = findOccurrence(child, needle, ordinal) ?: return@post
-            val layout = view.layout ?: return@post
-            if (offset >= layout.text.length) return@post
-            val line = layout.getLineForOffset(offset)
-            // getLocationInWindow compara posições de fato: view.top é relativo ao pai, não à linha.
-            val childAt = IntArray(2).also { child.getLocationInWindow(it) }
-            val viewAt = IntArray(2).also { view.getLocationInWindow(it) }
-            val top = viewAt[1] - childAt[1] + layout.getLineTop(line)
-            val bottom = viewAt[1] - childAt[1] + layout.getLineBottom(line)
-            child.requestRectangleOnScreen(Rect(0, top, child.width, bottom), true)
-        }
-    }
-
-    /** Ocorrência [ordinal] do trecho na linha, na ordem de leitura das views de texto. */
-    private fun findOccurrence(root: View, needle: String, ordinal: Int): Pair<TextView, Int>? {
-        var remaining = ordinal
-        fun walk(view: View): Pair<TextView, Int>? {
-            if (view is TextView) {
-                val text = view.text ?: return null
-                var from = 0
-                var found = 0
-                while (from <= text.length - needle.length) {
-                    val at = text.indexOf(needle, from, ignoreCase = true)
-                    if (at < 0) break
-                    if (found == remaining) return view to at
-                    found++
-                    from = at + needle.length
-                }
-                remaining -= found
-                return null
-            }
-            if (view is ViewGroup) {
-                for (index in 0 until view.childCount) walk(view.getChildAt(index))?.let { return it }
-            }
-            return null
-        }
-        return walk(root)
-    }
-
-    /**
-     * Salva a conversa deste trabalho como Markdown, no arquivo que o usuário escolher. O texto é
-     * montado fora da thread principal e vai para [pendingExport] antes de abrir o seletor (ver [exportPicker]).
-     */
-    internal fun exportConversation() {
-        val items = engine?.items?.toList().orEmpty().map { it.readOnlyCopy() }
-        val session = messageSession()
-        val place = if (folder.isEmpty()) displayPath(Workspace.ROOT) else folder
-        val title = "$agentName · $place"
-        val you = getString(R.string.chat_export_you)
-        val agent = agentName
-        val stamp = SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date())
-        thread(name = "chat-export-text") {
-            val edited = messageEdits.apply(session, items)
-            val text = if (edited.isEmpty()) null else ChatExport.markdown(title, edited, you, agent)
-            runOnUiThread {
-                if (isDestroyed || isFinishing) return@runOnUiThread
-                if (text == null) {
-                    Toast.makeText(this, R.string.chat_export_empty, Toast.LENGTH_SHORT).show()
-                    return@runOnUiThread
-                }
-                pendingExport = text
-                runCatching { exportPicker.launch("conversa-$stamp.md") }.onFailure {
-                    // Sem app de arquivos para escolher o destino: nada foi salvo.
-                    pendingExport = null
-                    Toast.makeText(this, R.string.chat_export_failed, Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
+    internal fun exportConversation() = messageActions.exportConversation()
 
     /** Mudanças (git) da pasta do trabalho: arquivos alterados, diff e commit. */
     internal fun openChanges(openReview: Boolean = false, reviewBase: String? = null) {
@@ -2186,94 +1554,11 @@ class ChatActivity : JangadaActivity() {
      * ACP, o terminal abre a tela do próprio agente. Espera o chat fechar
      * antes, para os dois não gravarem as configurações ao mesmo tempo.
      */
-    private fun switchToTerminal() {
-        val svc = service ?: return
-        val recipe = recipe
-        val id = engine?.sessionId
-        val wasBusy = engine?.busy == true
-        val script: String
-        if (isClaude) {
-            // Sem id (conversa nova, ainda sem mensagens), abre o Claude numa conversa nova.
-            // Se ele estava no meio de uma resposta, o terminal já pede para continuar.
-            val resume = when {
-                id == null -> ""
-                wasBusy -> " --resume ${AgentRecipe.q(id)} " + AgentRecipe.q(getString(R.string.chat_continue_prompt))
-                else -> " --resume ${AgentRecipe.q(id)}"
-            }
-            val model = settings.chatModel.takeIf { it.isNotEmpty() }?.let { " --model $it" } ?: ""
-            val effort = settings.chatEffort.takeIf { it.isNotEmpty() }?.let { " --effort $it" } ?: ""
-            script = claudeLaunchScript(model + effort + resume)
-        } else {
-            script = recipe?.launchScript(Workspace.path(folder)) ?: return
-            Toast.makeText(this, getString(R.string.chat_terminal_note, agentName), Toast.LENGTH_LONG).show()
-        }
-        openTerminal(svc, script, conversation = if (isClaude) id else null)
-    }
+    internal fun openTerminal(svc: TerminalService, script: String, conversation: String? = null, login: Boolean = false) =
+        terminalFlow.openTerminal(svc, script, conversation, login)
 
-    /**
-     * Comando que abre o Claude Code na pasta de trabalho do chat; [args] vai depois do comando.
-     * Sem [withCodeMode] (login), o Claude abre sem o Code Mode: a confirmação dele não fica na frente do login.
-     */
-    private fun claudeLaunchScript(args: String, withCodeMode: Boolean = true): String {
-        // Compactação automática do trabalho: vale só para este Claude (o shell da aba segue aberto depois).
-        val autoCompact = settings.autoCompactFor(chatKey)
-        // Code Mode: a conversa com sessão decide (é fixo nela); sem sessão, vale o ajuste do trabalho.
-        val chat = engine as? ChatEngine
-        val codeMode = resolveClaudeCodeMode(
-            withCodeMode = withCodeMode,
-            hasSession = chat?.sessionId != null,
-            codeModeKnown = chat?.codeModeKnown == true,
-            codeModeActive = chat?.codeModeActive == true,
-            settingCodeMode = settings.codeModeFor(chatKey),
-        )
-        val baseScript = AutoCompact.claudeEnvPrefix(autoCompact) +
-            AgentRecipe.claudeIn(Workspace.path(folder), exec = false) + args +
-            // A conversa aberta no terminal mantém o nível de concisão deste chat.
-            Conciseness.chatArg(settings.conciseness, settings.concisenessOfJob(chatKey)) +
-            AutoCompact.claudeEnvSuffix(autoCompact)
-        return wrapClaudeLaunchScript(baseScript, codeMode)
-    }
-
-    /**
-     * Fecha o chat e abre a tela de terminal com o [script], na pasta do chat;
-     * esta tela termina em seguida.
-     */
-    internal fun openTerminal(svc: TerminalService, script: String, conversation: String? = null, login: Boolean = false) {
-        svc.closeChat(agentId, folder) {
-            startActivity(
-                Intent(this, MainActivity::class.java)
-                    .putExtra(MainActivity.EXTRA_TITLE, agentName)
-                    .putExtra(MainActivity.EXTRA_AGENT, agentId)
-                    .putExtra(MainActivity.EXTRA_SCRIPT, script)
-                    .putExtra(MainActivity.EXTRA_FOLDER, folder)
-                    .apply {
-                        if (conversation != null) putExtra(MainActivity.EXTRA_CONVERSATION, conversation)
-                        if (login) putExtra(MainActivity.EXTRA_LOGIN, true)
-                    },
-            )
-            finish()
-        }
-    }
-
-    /**
-     * Login: pelo navegador (o agente faz e o app só espera) ou pela tela
-     * do agente no terminal. Neste caso, o chat fecha; depois do login, o
-     * botão Chat no topo do terminal traz de volta para cá.
-     */
-    internal fun startLogin(card: ChatItem.Login, option: AuthOption) {
-        if (option.kind == AuthOption.Kind.AGENT) {
-            (engine as? AcpChat)?.login(card, option)
-            return
-        }
-        val svc = service ?: return
-        val script = when {
-            option.kind == AuthOption.Kind.TERMINAL -> (engine as? AcpChat)?.terminalLoginScript(option)
-            isClaude -> claudeLaunchScript("", withCodeMode = false)
-            else -> recipe?.launchScript(Workspace.path(folder))
-        } ?: return
-        Toast.makeText(this, getString(R.string.login_come_back), Toast.LENGTH_LONG).show()
-        openTerminal(svc, script, login = true)
-    }
+    internal fun startLogin(card: ChatItem.Login, option: AuthOption) =
+        terminalFlow.startLogin(card, option)
 
     private fun goHome() {
         startActivity(Intent(this, HomeActivity::class.java))
@@ -2288,129 +1573,21 @@ class ChatActivity : JangadaActivity() {
         Toast.makeText(this, if (copied) R.string.chat_copied else R.string.chat_copy_failed, Toast.LENGTH_SHORT).show()
     }
 
-    private fun messageSession(): String? =
-        engine?.sessionId?.takeIf { it.isNotBlank() }?.let { LocalMessageEdits.sessionKey(agentId, it) }
+    private fun messageSession(): String? = messageActions.messageSession()
 
-    internal fun canManageMessage(item: ChatItem): Boolean =
-        messageSession() != null && engine?.reloading != true && LocalMessageEdits.textOf(item) != null
+    internal fun canManageMessage(item: ChatItem): Boolean = messageActions.canManageMessage(item)
 
-    internal fun canShowMessageActions(item: ChatItem): Boolean =
-        LocalMessageEdits.textOf(item) != null
+    internal fun canShowMessageActions(item: ChatItem): Boolean = messageActions.canShowMessageActions(item)
 
-    private fun shareText(text: String) {
-        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-        val shared = runCatching {
-            startActivity(Intent.createChooser(send, getString(R.string.chat_share_answer)))
-        }.isSuccess
-        if (!shared) Toast.makeText(this, R.string.chat_share_failed, Toast.LENGTH_SHORT).show()
-    }
+    internal fun showMessageActions(item: ChatItem) = messageActions.showMessageActions(item)
 
-    internal fun showMessageActions(item: ChatItem) {
-        val text = LocalMessageEdits.textOf(item) ?: return
-        // Compartilhar e copiar não dependem de edição: a mensagem pode estar em recarga ou sem sessão local.
-        if (!canManageMessage(item)) {
-            Sheet(this).title(getString(R.string.chat_message_actions)).rows(listOf(
-                Sheet.Row(getString(R.string.chat_copy_answer)) { copy(text) },
-                Sheet.Row(getString(R.string.chat_share_answer)) { shareText(text) },
-            )).show()
-            return
-        }
-        val session = messageSession() ?: return
-        val source = messageSources[item] ?: item
-        val key = messageEdits.keyOf(engine?.items?.toList().orEmpty(), source) ?: return
-        val save = { replacement: String? ->
-            if (messageSession() == session && messageEdits.keyOf(engine?.items?.toList().orEmpty(), source) == key) {
-                messageEdits.save(session, key, replacement)
-                refresh()
-            }
-        }
-        Sheet(this).title(getString(R.string.chat_message_actions)).rows(listOf(
-            Sheet.Row(getString(R.string.chat_copy_answer)) { copy(text) },
-            Sheet.Row(getString(R.string.chat_share_answer)) { shareText(text) },
-            Sheet.Row(getString(R.string.chat_message_edit)) {
-                val input = android.widget.EditText(this).apply {
-                    inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
-                    gravity = android.view.Gravity.TOP or android.view.Gravity.START
-                    minLines = 4
-                    maxLines = 12
-                    setText(text)
-                    setSelection(length())
-                }
-                val dialog = AlertDialog.Builder(this)
-                    .setTitle(R.string.chat_message_edit)
-                    .setMessage(R.string.chat_message_local_note)
-                    .setView(input)
-                    .setPositiveButton(R.string.chat_message_save, null)
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show()
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                    val replacement = input.text.toString()
-                    if (replacement.isNotBlank()) {
-                        save(replacement)
-                        dialog.dismiss()
-                    } else {
-                        input.error = getString(R.string.chat_message_empty)
-                    }
-                }
-            },
-            Sheet.Row(getString(R.string.chat_message_delete), destructive = true) {
-                AlertDialog.Builder(this)
-                    .setTitle(R.string.chat_message_delete_confirm)
-                    .setMessage(R.string.chat_message_local_note)
-                    .setPositiveButton(R.string.chat_delete) { _, _ -> save(null) }
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show()
-            },
-        )).show()
-    }
+    internal fun hasDeletableMessages(): Boolean = messageActions.hasDeletableMessages()
 
-    internal fun hasDeletableMessages(): Boolean {
-        val session = messageSession() ?: return false
-        val chat = engine ?: return false
-        return !chat.reloading && messageEdits.visibleMessages(session, chat.items.toList()).any()
-    }
+    internal fun showDeleteMessages() = messageActions.showDeleteMessages()
 
-    internal fun showDeleteMessages() {
-        val session = messageSession() ?: return
-        val chat = engine ?: return
-        if (chat.reloading) return
-        val messages = messageEdits.visibleMessages(session, chat.items.toList()).toList().asReversed()
-        showBatchSelection(
-            this, R.string.chat_messages_select_title, R.string.batch_delete_selection, messages,
-            label = { message ->
-                val author = if (message.fromUser) getString(R.string.chat_message_preview_you) else agentName
-                val preview = message.text.trim().take(120).replace('\n', ' ')
-                getString(R.string.chat_message_preview, author, preview)
-            },
-        ) { selected ->
-            AlertDialog.Builder(this)
-                .setTitle(resources.getQuantityString(R.plurals.chat_messages_delete_selected, selected.size, selected.size))
-                .setMessage(R.string.chat_message_local_note)
-                .setPositiveButton(R.string.chat_delete) { _, _ ->
-                    if (engine !== chat || messageSession() != session || chat.reloading) return@setPositiveButton
-                    val currentKeys = messageEdits.visibleMessages(session, chat.items.toList()).map { it.key }.toSet()
-                    messageEdits.save(session, selected.map { it.key }.filter { it in currentKeys }, null)
-                    refresh()
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-        }
-    }
+    internal fun hasLocalMessageEdits(): Boolean = messageActions.hasLocalMessageEdits()
 
-    internal fun hasLocalMessageEdits(): Boolean = messageEdits.hasChanges(messageSession())
-
-    internal fun restoreLocalMessages() {
-        val session = messageSession() ?: return
-        AlertDialog.Builder(this)
-            .setTitle(R.string.chat_message_restore)
-            .setMessage(R.string.chat_message_restore_confirm)
-            .setPositiveButton(R.string.chat_message_restore) { _, _ ->
-                messageEdits.restore(session)
-                refresh()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
+    internal fun restoreLocalMessages() = messageActions.restoreLocalMessages()
 
     internal fun dp(value: Int) =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
