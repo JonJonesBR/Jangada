@@ -8,22 +8,29 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Pool compartilhado para leituras de disco, git e consultas curtas fora da thread principal.
- * Evita criar dezenas de `thread {}` crus em rotações, polling e requisições rápidas.
+ * Pools compartilhados fora da thread principal, segregando I/O local de chamadas HTTP/downloads.
+ * Evita criar dezenas de `thread {}` crus e impede que saturação de rede bloqueie leituras locais
+ * ou execute tarefas na Main Thread via `CallerRunsPolicy`.
  */
 object AppExecutors {
 
-    private val ioCount = AtomicInteger(0)
+    /** Pool para leituras rápidas de disco, SharedPreferences, Keystore e git local. */
+    val io: ExecutorService = newPool(size = 4, prefix = "jangada-io")
 
-    val io: ExecutorService = ThreadPoolExecutor(
-        2,
-        6,
-        30L,
-        TimeUnit.SECONDS,
-        LinkedBlockingQueue(64),
-        ThreadFactory { r ->
-            Thread(r, "jangada-io-${ioCount.incrementAndGet()}").apply { isDaemon = true }
-        },
-        ThreadPoolExecutor.CallerRunsPolicy(),
-    ).apply { allowCoreThreadTimeOut(true) }
+    /** Pool isolado para chamadas HTTP e downloads (GitHub Releases, etc.). */
+    val network: ExecutorService = newPool(size = 3, prefix = "jangada-net")
+
+    private fun newPool(size: Int, prefix: String): ExecutorService {
+        val count = AtomicInteger(0)
+        return ThreadPoolExecutor(
+            size,
+            size,
+            30L,
+            TimeUnit.SECONDS,
+            LinkedBlockingQueue(),
+            ThreadFactory { r ->
+                Thread(r, "$prefix-${count.incrementAndGet()}").apply { isDaemon = true }
+            },
+        ).apply { allowCoreThreadTimeOut(true) }
+    }
 }

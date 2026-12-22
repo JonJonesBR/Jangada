@@ -551,7 +551,7 @@ class SettingsActivity : JangadaActivity() {
             }
             val cachedEtag = settings.updateCheckEtag(channel)
             val cachedJson = settings.updateCachedJson(channel)
-            AppExecutors.io.execute {
+            AppExecutors.network.execute {
                 if (promoted) AppUpdater.clearCachedApk(this)
                 val result = AppUpdater.check(
                     channel = channel,
