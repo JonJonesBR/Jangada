@@ -1,5 +1,6 @@
 package io.github.jonjonesbr.jangada.lan
 
+import io.github.jonjonesbr.jangada.linux.FileContent
 import io.github.jonjonesbr.jangada.linux.ProjectFiles
 import org.json.JSONArray
 import org.json.JSONObject
@@ -61,7 +62,7 @@ class LanServerTest {
         var files: ProjectFiles? = null
         override fun projectFiles(request: JSONObject): JSONObject =
             runProjectFileOperation(checkNotNull(files), request) { it() }
-        override fun openProjectFile(project: String, folder: List<String>, name: String): ProjectFiles.Content? =
+        override fun openProjectFile(project: String, folder: List<String>, name: String): FileContent? =
             runCatching { checkNotNull(files).open(folder, name) }.getOrNull()
         override fun listProjects(): JSONArray = JSONArray().put(JSONObject().put("name", "demo"))
         override fun listAgents(): JSONArray = JSONArray().put(JSONObject().put("id", "claude-code").put("name", "Claude Code"))

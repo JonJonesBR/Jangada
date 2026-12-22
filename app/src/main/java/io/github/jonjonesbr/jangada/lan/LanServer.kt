@@ -1,7 +1,7 @@
 package io.github.jonjonesbr.jangada.lan
 
 import android.util.Log
-import io.github.jonjonesbr.jangada.linux.ProjectFiles
+import io.github.jonjonesbr.jangada.linux.FileContent
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -35,7 +35,7 @@ interface LanBridge {
     fun listProjects(): JSONArray
     fun projectFiles(request: JSONObject): JSONObject
     /** Arquivo do projeto para baixar; null se não existe ou não pode ser lido. */
-    fun openProjectFile(project: String, folder: List<String>, name: String): ProjectFiles.Content? = null
+    fun openProjectFile(project: String, folder: List<String>, name: String): FileContent? = null
     fun listAgents(): JSONArray
     fun listHistory(agentId: String, folder: String, query: String? = null): JSONArray
     fun exportHistory(agentId: String, folder: String, id: String, title: String): Pair<String, String>?
