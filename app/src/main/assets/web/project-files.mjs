@@ -98,6 +98,16 @@ export function renderProjectFiles(ctx, view, project, goBack) {
         run(() => entry.directory ? list([...folder, entry.name]) : openEditor(entry.name));
       }, "ghost project-file-name");
       const commands = actions(row);
+      if (!entry.directory) {
+        const download = document.createElement("a");
+        download.className = "btn small";
+        download.textContent = tr("Baixar", "Download");
+        download.href = `/api/projects/files/download?${new URLSearchParams({
+          project, path: JSON.stringify(folder), name: entry.name,
+        })}`;
+        download.download = entry.name;
+        commands.appendChild(download);
+      }
       button(commands, tr("Renomear", "Rename"), () => askName(entry.directory, entry.name));
       button(commands, tr("Excluir", "Delete"), () => {
         const confirmation = entry.directory
