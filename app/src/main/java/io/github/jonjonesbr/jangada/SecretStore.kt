@@ -25,6 +25,9 @@ class SecretStore(context: Context) {
 
     fun has(name: String) = prefs.contains(name)
 
+    /** Nomes salvos nas preferências que não puderam ser decifrados (ex.: Keystore reiniciado). */
+    fun unreadableNames(): List<String> = names().filter { prefs.contains(it) && get(it) == null }
+
     fun put(name: String, value: String) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key())

@@ -101,19 +101,33 @@ class ApiKeysActivity : JangadaActivity() {
         val customLabel = getString(R.string.keys_custom)
         AppExecutors.io.execute {
             val custom = store.names().filter { name -> presets.none { it.first == name } }
+            val unreadable = store.unreadableNames()
             val rows = (presets + custom.map { it to customLabel }).map { (name, description) ->
                 // "Salva" só quando dá para ler: um blob que não decifra (ex.: Keystore apagado) não conta.
                 KeyRowState(name, description, stored = store.has(name), readable = store.get(name) != null)
             }
             runOnUiThread {
                 if (isDestroyed || isFinishing || renderSeq != seq) return@runOnUiThread
-                renderRows(rows)
+                renderRows(rows, unreadable)
             }
         }
     }
 
-    private fun renderRows(rows: List<KeyRowState>) {
+    private fun renderRows(rows: List<KeyRowState>, unreadable: List<String>) {
         list.removeAllViews()
+        if (unreadable.isNotEmpty()) {
+            list.addView(TextView(this).apply {
+                text = getString(R.string.api_keys_unreadable_warning, unreadable.joinToString(", "))
+                setTextColor(getColor(R.color.setup_error_text))
+                setBackgroundResource(R.drawable.card_bg)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                textSize = 13f
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { bottomMargin = dp(12) }
+            })
+        }
         list.addView(TextView(this).apply {
             setText(R.string.keys_intro)
             setTextColor(getColor(R.color.setup_muted_text))
