@@ -151,7 +151,7 @@ internal class HomeUpdateFlow(
         val (lastStamp, _) = promotePendingUpdate(settings, installedAtMs)
         val cachedEtag = settings.updateCheckEtag(channel)
         val cachedJson = settings.updateCachedJson(channel)
-        AppExecutors.io.execute {
+        AppExecutors.network.execute {
             val result = AppUpdater.check(
                 channel = channel,
                 currentVersion = currentVersion,
@@ -219,7 +219,7 @@ internal class HomeUpdateFlow(
         views.progress.isIndeterminate = release.apkSize <= 0
         views.progress.progress = 0
         render()
-        AppExecutors.io.execute {
+        AppExecutors.network.execute {
             val result = AppUpdater.download(activity, release, cancel) { done, total ->
                 activity.runOnUiThread {
                     if (activity.isDestroyed || activity.isFinishing || gen != downloadGeneration || !downloading) {
