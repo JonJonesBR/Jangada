@@ -1,5 +1,22 @@
 # Novidades
 
+## 1.54.0
+
+- Segurança: mais proteção para pedidos que chegam de fora do app, que agora sempre pedem a sua confirmação.
+- Voltar a um ponto da conversa: o app guarda como estavam os arquivos do projeto antes de cada mensagem e os devolve quando você pedir. Dá para desfazer a volta.
+- Tarefas agendadas: um pedido vai para o agente na hora e nos dias que você escolher.
+- Prévia do site do projeto no navegador do celular, a partir do chat.
+- Voz: dite mensagens e ouça as respostas do agente.
+- Cores no código, no chat, no diff e no editor.
+- MCP e skills numa tela só, para o Claude Code e os agentes que falam ACP.
+- Backup completo num arquivo com senha: projetos, logins, ajustes e chaves. Reinstalar o Linux mantém os projetos, a não ser que você peça para apagar tudo.
+- Arquivos dos projetos podem ser abertos, salvos no celular e compartilhados.
+- Mudanças: escolha quais arquivos entram no commit. Cancelar a abertura de um pull request agora interrompe mesmo a operação.
+- O código 137 explica o limite de processos do Android e como resolver.
+- Modo Simples com menos opções no chat e nos Ajustes.
+- Antigravity e plugins: os complementos instalados junto com os agentes têm versão fixa e aparecem no app.
+- O canal nightly também oferece as versões estáveis. O APK passa a ser publicado só nas versões, não mais a cada mudança na main.
+
 ## 1.53.0
 
 - Atualização interna do app: cartão na Home com checagem automática configurável nos Ajustes, verificação obrigatória de integridade SHA-256 (fail-closed), cache condicional via ETag e limpeza automática de APKs antigos.
