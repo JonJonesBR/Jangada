@@ -68,7 +68,7 @@ class UserDataTest {
     private fun conferirProjetos() {
         val out = sh(
             """
-            for r in $REPO $CLONE; do git -C ${'$'}r fsck --full --strict 2>&1; git -C ${'$'}r log --oneline | wc -l; done
+            for r in $REPO $CLONE; do git -C ${'$'}r fsck --full --strict --no-dangling 2>&1; git -C ${'$'}r log --oneline | wc -l; done
             tail -n 1 $REPO/"arquivo ação.txt"; tail -n 1 $REPO/duro.txt; cat $REPO/atalho $REPO/local.log $LOOSE/a.txt
             git -C $REPO status --porcelain
             """.trimIndent(),
