@@ -106,9 +106,9 @@ class Sheet(private val activity: Activity) {
         // Com confirmação de fechamento, o toque fora não pode descartar o que está sendo editado.
         dialog.setCanceledOnTouchOutside(beforeDismissAction == null)
         // Fecha de fato, depois de perguntar (quando há beforeDismiss).
-        fun requestClose() {
+        fun requestClose(checked: Boolean = false) {
             if (closing) return
-            if (beforeDismissAction?.invoke() == false) return
+            if (!checked && beforeDismissAction?.invoke() == false) return
             closing = true
             dialog.cancel()
         }
@@ -193,7 +193,7 @@ class Sheet(private val activity: Activity) {
                             } else {
                                 // Sem animação: a trava de fechamento não pode ficar presa se o
                                 // animador for cancelado por outro toque.
-                                requestClose()
+                                requestClose(checked = true)
                             }
                         } else {
                             root.animate().translationY(0f).setDuration(150)

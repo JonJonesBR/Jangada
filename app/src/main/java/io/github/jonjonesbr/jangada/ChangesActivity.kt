@@ -1135,31 +1135,38 @@ class ChangesActivity : JangadaActivity() {
         override fun getItem(position: Int): Any = changes[position]
         override fun getItemId(position: Int) = position.toLong()
 
+        private class RowHolder(val badge: TextView, val path: TextView)
+
         override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
             val change = changes[position]
-            return LinearLayout(this@ChangesActivity).apply {
+            val view = convertView ?: LinearLayout(this@ChangesActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = dp(48)
                 setPadding(dp(16), dp(6), dp(16), dp(6))
                 setBackgroundResource(selectableBackground)
-                addView(TextView(this@ChangesActivity).apply {
-                    text = getString(labelOf(change.code))
+                val badge = TextView(this@ChangesActivity).apply {
                     textSize = 12f
                     typeface = Typeface.DEFAULT_BOLD
                     setTextColor(getColor(R.color.accent_text))
                     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                         .apply { marginEnd = dp(12) }
-                })
-                addView(TextView(this@ChangesActivity).apply {
-                    text = change.from?.let { "$it → ${change.path}" } ?: change.path
+                }
+                val path = TextView(this@ChangesActivity).apply {
                     textSize = 14f
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.MIDDLE
                     setTextColor(getColor(R.color.setup_text))
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                })
+                }
+                addView(badge)
+                addView(path)
+                tag = RowHolder(badge, path)
             }
+            val holder = view.tag as RowHolder
+            holder.badge.text = getString(labelOf(change.code))
+            holder.path.text = change.from?.let { "$it → ${change.path}" } ?: change.path
+            return view
         }
     }
 

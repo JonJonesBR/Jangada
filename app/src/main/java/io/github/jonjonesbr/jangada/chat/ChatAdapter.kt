@@ -323,12 +323,22 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
 
     /** Resposta: texto com Markdown, blocos de código com botão Copiar e hora discreta ao terminar. */
     private fun assistantView(item: ChatItem.Assistant, old: LinearLayout?): View {
+        val answer = answerOf(item)
+        // Durante streaming de texto comum, atualiza só o último TextView in-place para não perder seleção nem piscar.
+        if (item.streaming && old != null && old.tag === item && old.childCount == answer.parts.size && answer.parts.isNotEmpty()) {
+            val lastBody = answer.bodies.last()
+            val lastChild = old.getChildAt(old.childCount - 1)
+            if (lastBody != null && lastChild is TextView) {
+                lastChild.text = lastBody
+                return old
+            }
+        }
         val box = (old ?: LinearLayout(activity)).apply {
             removeAllViews()
             orientation = LinearLayout.VERTICAL
+            tag = if (item.streaming) item else null
             setOnLongClickListener { activity.copy(item.text); true }
         }
-        val answer = answerOf(item)
         for ((index, part) in answer.parts.withIndex()) {
             val body = answer.bodies[index]
             val last = index == answer.parts.size - 1

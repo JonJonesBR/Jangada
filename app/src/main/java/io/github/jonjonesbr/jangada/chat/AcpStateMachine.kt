@@ -171,6 +171,8 @@ internal class AcpStateMachine(
     private val savedOptionDefault: (agentId: String, category: String) -> String? = { _, _ -> null },
     /** Item novo na conversa (a tela usa para persistir avisos efêmeros; ver [ChatNotices]). */
     private val onItemAdded: ((ChatItem) -> Unit)? = null,
+    /** Adia materialização de texto em streaming até [flushPendingText] (evita O(N²) em rajadas). */
+    private val deferDraftFlush: Boolean = false,
 ) {
     private val timers = AcpTimerTracker()
     private var currentEffects: MutableList<AcpEffect>? = null
@@ -493,9 +495,13 @@ internal class AcpStateMachine(
         loadingHistory = false
         pendingChildUpdates.clear()
         catchUp.resetForStop()
+        flushPendingText()
         draft = null
         userDraft = null
         thoughtDraft = null
+        draftText.setLength(0)
+        thoughtText.setLength(0)
+        userDraftText.setLength(0)
         timers.cancelAll()
         emit(AcpEffect.CancelAllTimers)
         for (callback in waiting) callback(null, stoppedError())
@@ -1133,11 +1139,40 @@ internal class AcpStateMachine(
         }
     }
 
+    private val draftText = StringBuilder()
+    private val thoughtText = StringBuilder()
+    private val userDraftText = StringBuilder()
+
+    /** Materializa os buffers acumulados em streaming nos itens visíveis da conversa. */
+    fun flushPendingText() {
+        draft?.let { if (draftText.isNotEmpty() && it.text.length != draftText.length) it.text = draftText.toString() }
+        thoughtDraft?.let { if (thoughtText.isNotEmpty() && it.text.length != thoughtText.length) it.text = thoughtText.toString() }
+        userDraft?.let { current ->
+            if (userDraftText.isNotEmpty() && current.text.length != userDraftText.length) {
+                val at = items.lastIndexOf(current)
+                if (at >= 0) {
+                    val accumulated = userDraftText.toString()
+                    val merged = ChatItem.User(accumulated, timestampMs = current.timestampMs).also {
+                        it.auto = DanglingIntent.isReplayContinuation(
+                            accumulated,
+                            isCommandCodeReplay = loadingHistory && agentId == COMMAND_CODE_ID,
+                        )
+                    }
+                    items[at] = merged
+                    userDraft = merged
+                }
+            }
+        }
+    }
+
     private fun handleAgentMessageChunk(update: JSONObject, nowEpochMs: Long) {
         val text = AcpParse.contentText(update.optJSONObject("content")) ?: return
         if (isCommandCodeTasteNoise(text)) return
+        if (userDraft != null || thoughtDraft != null) flushPendingText()
         userDraft = null
+        userDraftText.setLength(0)
         thoughtDraft = null
+        thoughtText.setLength(0)
         if (!busy && !loadingHistory && catchUp.watchUntilMs != 0L && text.isNotBlank()) catchUp.liveNews = true
         val messageId = update.optText("messageId").ifEmpty { null }
         val current = draft
@@ -1146,13 +1181,16 @@ internal class AcpStateMachine(
         if (current == null || (messageId != null && messageId != draftMessageId) || !continues) {
             finishAssistantDraft(nowEpochMs)
             val ts = if (loadingHistory) 0L else nowEpochMs
-            draft = ChatItem.Assistant(text, streaming = busy && !loadingHistory, timestampMs = ts).also {
+            draftText.setLength(0)
+            draftText.append(text)
+            draft = ChatItem.Assistant(if (deferDraftFlush) "" else text, streaming = busy && !loadingHistory, timestampMs = ts).also {
                 items += it
                 trimActiveIfNeeded()
             }
             draftMessageId = messageId
         } else {
-            current.text += text
+            draftText.append(text)
+            if (!deferDraftFlush) current.text = draftText.toString()
         }
         emit(AcpEffect.NotifyChanged(throttle = true))
     }
@@ -1174,9 +1212,13 @@ internal class AcpStateMachine(
         val text = AcpParse.contentText(update.optJSONObject("content")) ?: return
         val current = thoughtDraft
         if (current != null && items.lastOrNull() === current) {
-            current.text += text
+            thoughtText.append(text)
+            if (!deferDraftFlush) current.text = thoughtText.toString()
         } else {
-            thoughtDraft = ChatItem.Thinking(text).also {
+            if (current != null) flushPendingText()
+            thoughtText.setLength(0)
+            thoughtText.append(text)
+            thoughtDraft = ChatItem.Thinking(if (deferDraftFlush) "" else text).also {
                 items += it
                 trimActiveIfNeeded()
             }
@@ -1186,29 +1228,33 @@ internal class AcpStateMachine(
 
     private fun handleUserMessageChunk(update: JSONObject, nowEpochMs: Long) {
         finishAssistantDraft(nowEpochMs)
+        if (thoughtDraft != null) flushPendingText()
         thoughtDraft = null
+        thoughtText.setLength(0)
         val text = AcpParse.contentText(update.optJSONObject("content")) ?: return
         if (!loadingHistory && userDraft == null && items.lastOrNull { it is ChatItem.User }.let { it is ChatItem.User && it.text == text }) {
             return
         }
         val previous = userDraft?.takeIf { items.lastOrNull() === it }
-        val accumulated = previous?.text.orEmpty() + text
-        val merged = ChatItem.User(
-            accumulated,
-            timestampMs = previous?.timestampMs ?: if (loadingHistory) 0L else nowEpochMs,
-        ).also {
-            it.auto = DanglingIntent.isReplayContinuation(
-                accumulated,
-                isCommandCodeReplay = loadingHistory && agentId == COMMAND_CODE_ID,
-            )
-        }
         if (previous != null) {
-            items[items.lastIndex] = merged
+            userDraftText.append(text)
+            if (!deferDraftFlush) flushPendingText()
         } else {
+            userDraftText.setLength(0)
+            userDraftText.append(text)
+            val merged = ChatItem.User(
+                text,
+                timestampMs = if (loadingHistory) 0L else nowEpochMs,
+            ).also {
+                it.auto = DanglingIntent.isReplayContinuation(
+                    text,
+                    isCommandCodeReplay = loadingHistory && agentId == COMMAND_CODE_ID,
+                )
+            }
             items += merged
             trimActiveIfNeeded()
+            userDraft = merged
         }
-        userDraft = merged
         emit(AcpEffect.NotifyChanged(throttle = true))
     }
 
@@ -1300,18 +1346,23 @@ internal class AcpStateMachine(
 
     private fun finishAssistantDraft(nowEpochMs: Long) {
         draft?.let {
+            if (draftText.isNotEmpty() && it.text.length != draftText.length) it.text = draftText.toString()
             if (it.streaming) {
                 it.streaming = false
                 it.timestampMs = nowEpochMs
             }
         }
         draft = null
+        draftText.setLength(0)
     }
 
     private fun finishDrafts(nowEpochMs: Long) {
+        flushPendingText()
         finishAssistantDraft(nowEpochMs)
         userDraft = null
+        userDraftText.setLength(0)
         thoughtDraft = null
+        thoughtText.setLength(0)
     }
 
     private fun markRunningToolsCancelled(nowElapsedMs: Long) {

@@ -275,13 +275,18 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
         }
         c.writer.shutdown()
         thread(name = "$tag-stop") {
-            if (proc != null) runCatching {
-                // Fechar a entrada já faz o agente sair; se demorar, força.
-                proc.outputStream.close()
-                if (!proc.waitFor(2, TimeUnit.SECONDS)) {
-                    proc.destroy()
-                    proc.waitFor(2, TimeUnit.SECONDS)
+            if (proc != null) {
+                runCatching {
+                    // Fechar a entrada já faz o agente sair; se demorar, força.
+                    proc.outputStream.close()
+                    if (!proc.waitFor(2, TimeUnit.SECONDS)) {
+                        proc.destroy()
+                        proc.waitFor(2, TimeUnit.SECONDS)
+                    }
                 }
+            } else {
+                // Se stop() veio durante launch(), espera o writer terminar e encerrar o processo recém-criado.
+                runCatching { c.writer.awaitTermination(5, TimeUnit.SECONDS) }
             }
             then?.let { main.post(it) }
         }

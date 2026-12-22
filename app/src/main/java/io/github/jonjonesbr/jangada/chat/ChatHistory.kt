@@ -121,16 +121,19 @@ object ChatHistory {
 
     /** Primeiro trecho de uma mensagem (do usuário ou do agente) que contém [query]; null se não achar. */
     internal fun findSnippet(lines: Sequence<String>, query: String, cancelled: () -> Boolean): String? {
-        if (query.trim().isEmpty()) return null
+        val needle = query.trim()
+        if (needle.isEmpty()) return null
         for (line in lines) {
             if (cancelled()) return null
+            // Pré-filtro barato antes de alocar JSONObject (mantém linhas com escape unicode \u).
+            if (!line.contains(needle, ignoreCase = true) && !line.contains("\\u")) continue
             for (item in parse(sequenceOf(line), Int.MAX_VALUE)) {
                 val text = when (item) {
                     is ChatItem.User -> item.text
                     is ChatItem.Assistant -> item.text
                     else -> null
                 } ?: continue
-                snippet(text, query)?.let { return it }
+                snippet(text, needle)?.let { return it }
             }
         }
         return null
