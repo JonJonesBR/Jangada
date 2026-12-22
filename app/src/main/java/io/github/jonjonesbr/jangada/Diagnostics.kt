@@ -59,10 +59,14 @@ internal fun SettingsActivity.showDiagnostics(): AlertDialog {
     val add = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
     add.setOnClickListener {
         val logs = buildString {
-            JangadaApp.lastCrashPreview?.let { append("\n\n", getString(R.string.diag_crash), "\n", it) }
+            JangadaApp.lastCrashPreview?.let {
+                append("\n\n", getString(R.string.diag_crash), "\n", DiagnosticSanitizer.redact(it))
+            }
             for (slot in TerminalService.diagnosticJobs()) {
                 val error = (slot.chat as? ProcessChat)?.diagnosticStderr() ?: continue
-                if (error.isNotBlank()) append("\n\n", slot.agentId, " · stderr\n", error)
+                if (error.isNotBlank()) {
+                    append("\n\n", slot.agentId, " · stderr\n", DiagnosticSanitizer.redact(error))
+                }
                 if (length >= 18_000) break
             }
         }

@@ -1436,4 +1436,5 @@
     <string name="settings_update_wifi_only">Baixar automaticamente só no Wi-Fi</string>
     <string name="settings_update_check_now">Verificar atualização agora</string>
     <string name="settings_update_found_opening_home">Atualização %1$s disponível. Abrindo a tela inicial…</string>
+    <string name="api_keys_unreadable_warning">Algumas chaves salvas não puderam ser decifradas (%1$s). O Android Keystore pode ter sido reiniciado; salve-as novamente.</string>
 </resources>

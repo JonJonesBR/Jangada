@@ -1440,4 +1440,5 @@
     <string name="settings_update_wifi_only">Auto-download on Wi-Fi only</string>
     <string name="settings_update_check_now">Check for update now</string>
     <string name="settings_update_found_opening_home">Update %1$s available. Opening Home to update…</string>
+    <string name="api_keys_unreadable_warning">Some saved keys could not be decrypted (%1$s). The Android Keystore may have been reset; please save them again.</string>
 </resources>
