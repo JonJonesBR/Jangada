@@ -88,6 +88,7 @@ class ProjectsActivity : JangadaActivity() {
     @Volatile private var measuring = 0
 
     private val projectHistory = ProjectHistoryFlow(this, { linux }, { service })
+    private val fileExport = ProjectFileExport(this) { linux.rootfs }
 
     /** Pasta do clone ou cópia que falhou (extra do aviso), esperando o serviço para mostrar o log. */
     private var pendingCloneFailure: String? = null
@@ -95,6 +96,7 @@ class ProjectsActivity : JangadaActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         projectHistory.restoreState(savedInstanceState)
+        fileExport.restoreState(savedInstanceState)
         // Atalhos do topo: criar um projeto e clonar um repositório sem passar pela tela inicial
         // (é para cá que o estado vazio aponta).
         val newProject = Button(this).apply {
@@ -231,6 +233,7 @@ class ProjectsActivity : JangadaActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         projectHistory.saveState(outState)
+        fileExport.saveState(outState)
     }
 
     override fun onStop() {
@@ -446,6 +449,7 @@ class ProjectsActivity : JangadaActivity() {
                     activity = this,
                     files = ProjectFiles(linux.rootfs, name),
                     project = name,
+                    export = fileExport,
                     service = { service },
                     onModified = { reload() },
                 ).browse()
