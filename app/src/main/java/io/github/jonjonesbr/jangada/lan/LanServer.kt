@@ -1,6 +1,7 @@
 package io.github.jonjonesbr.jangada.lan
 
 import android.util.Log
+import io.github.jonjonesbr.jangada.linux.FileContent
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -33,6 +34,8 @@ interface LanBridge {
     fun snapshot(): JSONObject
     fun listProjects(): JSONArray
     fun projectFiles(request: JSONObject): JSONObject
+    /** Arquivo do projeto para baixar; null se não existe ou não pode ser lido. */
+    fun openProjectFile(project: String, folder: List<String>, name: String): FileContent? = null
     fun listAgents(): JSONArray
     fun listHistory(agentId: String, folder: String, query: String? = null): JSONArray
     fun exportHistory(agentId: String, folder: String, id: String, title: String): Pair<String, String>?
@@ -57,7 +60,8 @@ interface LanBridge {
     fun runAgentTask(agentId: String, action: String): JSONObject
     fun gitStatus(folder: String): JSONObject
     fun gitDiff(folder: String, path: String?): JSONObject
-    fun gitCommit(folder: String, message: String): JSONObject
+    /** [paths] null: todas as mudanças. */
+    fun gitCommit(folder: String, message: String, paths: Set<String>?): JSONObject
     fun gitSync(folder: String, action: String): JSONObject
     fun createTerminal(folder: String): JSONObject
     fun closeTerminal(handle: String): Boolean

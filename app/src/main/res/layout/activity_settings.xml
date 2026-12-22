@@ -512,6 +512,55 @@
                     android:textColor="@color/accent_text" />
             </LinearLayout>
 
+            <!-- Android 12+: o sistema encerra processos dos agentes acima do limite (ver ProcessLimitCard). -->
+            <LinearLayout
+                android:id="@+id/settings_process_card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="4dp"
+                android:background="@drawable/card_bg"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_process_title"
+                    android:textColor="@color/setup_text"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:lineSpacingMultiplier="1.15"
+                    android:text="@string/settings_process_desc"
+                    android:textColor="@color/setup_muted_text"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/settings_process_state"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:textColor="@color/setup_text"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/settings_process_open"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:minHeight="48dp"
+                    android:text="@string/settings_process_open"
+                    android:textAllCaps="false"
+                    android:textColor="@color/accent_text" />
+            </LinearLayout>
+
             <Switch
                 android:id="@+id/settings_screen_on"
                 style="@style/SettingsOption"
