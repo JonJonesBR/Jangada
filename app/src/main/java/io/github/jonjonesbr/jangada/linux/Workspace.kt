@@ -48,6 +48,14 @@ object Workspace {
     /** Caminho absoluto dentro do Debian da pasta [folder] ("" = a raiz). */
     fun path(folder: String): String = if (folder.isEmpty()) ROOT else "$ROOT/$folder"
 
+    /** True se [guestCwd] é a própria pasta [folder] ou subpasta dela, sem sair por `..` nem prefixo parcial. */
+    fun isInsideFolder(folder: String, guestCwd: String): Boolean {
+        val normalized = guestCwd.trimEnd('/').ifEmpty { "/" }
+        if (normalized.split('/').any { it == ".." }) return false
+        val base = path(folder).trimEnd('/')
+        return normalized == base || normalized.startsWith("$base/")
+    }
+
     /** O contrário de [path]: o nome da subpasta do caminho [cwd] ("" = a raiz ou outro caminho). */
     fun folderOf(cwd: String): String = cwd.removePrefix("$ROOT/").takeIf { it != cwd && isListable(it) }.orEmpty()
 
