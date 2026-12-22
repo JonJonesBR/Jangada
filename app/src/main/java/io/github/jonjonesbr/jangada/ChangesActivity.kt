@@ -1077,13 +1077,7 @@ class ChangesActivity : JangadaActivity() {
 
     /** Apaga um arquivo (ou link) sem sair da pasta do projeto, sem seguir links. */
     private fun deleteWorktreeFile(path: String): Git.Result {
-        val root = File(cwd).canonicalFile
-        val file = File(root, path)
-        val parent = file.parentFile?.canonicalFile
-        if (parent == null || (parent.path != root.path && !parent.path.startsWith(root.path + File.separator))) {
-            return Git.Result(1, getString(R.string.changes_discard_failed))
-        }
-        val ok = runCatching { Fs.deleteTree(file.toPath()) }.isSuccess
+        val ok = deleteWorktreeFileOnHost(Workspace.hostPath(linux.rootfs, cwd), path)
         return Git.Result(if (ok) 0 else 1, if (ok) "" else getString(R.string.changes_discard_failed))
     }
 
@@ -1168,5 +1162,15 @@ class ChangesActivity : JangadaActivity() {
         private const val MAX_DIFF_LINES = 3000
         /** Arquivos mostrados de uma pasta não rastreada. */
         private const val MAX_FOLDER_FILES = 500
+
+        /** Apaga um arquivo (ou link) dentro de [hostRoot], sem sair da pasta nem seguir links. */
+        internal fun deleteWorktreeFileOnHost(hostRoot: File, path: String): Boolean {
+            if (path.isEmpty() || File(path).isAbsolute) return false
+            val root = hostRoot.canonicalFile
+            val file = File(root, path)
+            val parent = file.parentFile?.canonicalFile ?: return false
+            if (parent.path != root.path && !parent.path.startsWith(root.path + File.separator)) return false
+            return runCatching { Fs.deleteTree(file.toPath()) }.isSuccess
+        }
     }
 }

@@ -60,7 +60,7 @@ object Worktrees {
     /** Herança do trabalho novo (arquivos locais e MCP do Claude): nunca lança para quem chama. */
     private fun inherit(linux: LinuxEnv, from: String, to: String) {
         runCatching {
-            val code = linux.run(copyLocalScript(from, to)) { _ -> }
+            val code = linux.runBash(copyLocalScript(from, to)) { _ -> }
             if (code != 0) Log.w(TAG, "cópia de arquivos locais terminou com código $code")
         }.onFailure { Log.w(TAG, "cópia de arquivos locais falhou", it) }
         runCatching { linux.inheritClaudeProject(from, to) }

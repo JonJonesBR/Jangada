@@ -428,7 +428,12 @@ class TerminalService : Service() {
     @Volatile private var lastTaskPost = 0L
 
     /** Um trabalho de chat aberto: o agente, a pasta (nome dentro de ~/projetos; "" = a raiz) e o chat. */
-    class ChatSlot(val agentId: String, val folder: String, val chat: AgentChat)
+    class ChatSlot(
+        val agentId: String,
+        val folder: String,
+        val chat: AgentChat,
+        val callToken: String = newCallToken(),
+    )
 
     /** Trabalhos de chat abertos, por [chatKey] (um por par agente + pasta). Só a thread principal mexe. */
     val chats = LinkedHashMap<String, ChatSlot>()
@@ -565,6 +570,7 @@ class TerminalService : Service() {
         startLinkWatcher(linux)
         val settings = AppSettings(this)
         thread(name = "jangada-calls") { ensureCallServer() }
+        val callToken = newCallToken()
         val chat: AgentChat = if (agentId == CLAUDE) {
             // O Claude lê a compactação ao iniciar: trocar o ajuste reabre a conversa (ver ChatActivity).
             ChatEngine(
@@ -578,7 +584,7 @@ class TerminalService : Service() {
                 codeMode = settings.codeModeFor(key),
                 // A concisão do trabalho vai na linha de comando; "segue o geral" manda vazio.
                 concisionArg = Conciseness.chatArg(settings.conciseness, settings.concisenessOfJob(key)),
-                callerKey = key,
+                callerKey = callToken,
             )
         } else {
             // O catálogo já é guardado pelo AgentCatalog (uma leitura por processo).
@@ -602,7 +608,7 @@ class TerminalService : Service() {
                 economy = { settings.openCodeEconomyFor(key) },
                 // Preset de economia do agy deste trabalho, lido quando o agente inicia.
                 agyEconomy = { settings.agyEconomyFor(key) },
-                callerKey = key,
+                callerKey = callToken,
             )
         }
         // O agente que dormiu (ou foi reiniciado) volta num chat novo: Aprovar tudo e, no Claude, o modo
@@ -611,7 +617,7 @@ class TerminalService : Service() {
         if (chat is ChatEngine) current?.currentMode?.let { chat.setMode(it) }
         // Para o chat anterior deste par (se havia) antes de o novo começar.
         current?.stop()
-        chats[key] = ChatSlot(agentId, folder, chat)
+        chats[key] = ChatSlot(agentId, folder, chat, callToken)
         // Só avisa enquanto for o chat deste par (um substituído ou fechado fica calado).
         chat.onAttention = { attention -> if (chats[key]?.chat === chat) onChatAttention(agentId, folder, attention) }
         // Aviso efêmero: guarda para o painel da LAN mesmo que o chat saia da memória depois.
@@ -708,27 +714,44 @@ class TerminalService : Service() {
         if (!inside || !Workspace.hostDirNoLinks(linux.rootfs, cwd)) {
             return CallServer.Reply(400, "pasta inválida: $cwd")
         }
-        // A lista de chats é da thread principal: lê o chamador lá e espera a resposta.
-        var found: AgentChat? = null
+        // A lista de chats é da thread principal: identifica o chamador pelo token aleatório da sessão.
+        var foundKey: String? = null
+        var foundSlot: ChatSlot? = null
         val ready = CountDownLatch(1)
         main.post {
-            found = chats[call.chat]?.chat
+            if (call.chat.isNotEmpty()) {
+                val match = chats.entries.firstOrNull {
+                    java.security.MessageDigest.isEqual(
+                        it.value.callToken.toByteArray(Charsets.UTF_8),
+                        call.chat.toByteArray(Charsets.UTF_8),
+                    )
+                }
+                foundKey = match?.key
+                foundSlot = match?.value
+            }
             ready.countDown()
         }
         ready.await(5, TimeUnit.SECONDS)
-        val caller = found
-        if (role.scope == AgentRoles.Scope.WRITE && caller?.autoApprove != true) {
-            return CallServer.Reply(403, "para escrever, chame pelo chat com o Aprovar tudo ligado")
+        val callerKey = foundKey
+        val callerSlot = foundSlot
+        val caller = callerSlot?.chat
+        if (role.scope == AgentRoles.Scope.WRITE) {
+            if (callerSlot == null || caller?.autoApprove != true) {
+                return CallServer.Reply(403, "para escrever, chame pelo chat com o Aprovar tudo ligado")
+            }
+            if (!Workspace.isInsideFolder(callerSlot.folder, cwd)) {
+                return CallServer.Reply(403, "pasta fora do trabalho chamador: $cwd")
+            }
         }
         val who = "${call.agent} (${role.id})"
         fun tell(text: String, isError: Boolean) {
-            if (caller == null) return
-            main.post { if (chats[call.chat]?.chat === caller) caller.addInfo(text, isError) }
+            if (caller == null || callerKey == null) return
+            main.post { if (chats[callerKey]?.chat === caller) caller.addInfo(text, isError) }
         }
         tell(getString(R.string.call_started, who), false)
         // Economia do agy no turno chamado: o ajuste do trabalho chamador ou, vindo do terminal, o geral.
-        val agyEconomy = if (call.chat.isEmpty()) settings.agyEconomy == AgyEconomy.ON
-        else settings.agyEconomyFor(call.chat)
+        val agyEconomy = if (callerKey == null) settings.agyEconomy == AgyEconomy.ON
+        else settings.agyEconomyFor(callerKey)
         val openCodeModel = if (call.agent == AcpChat.OPENCODE_ID) {
             OpenCodeEconomy.callModel(
                 OpenCodeEconomy.isGoExhausted(PlanLimitsStore(this).load(AcpChat.OPENCODE_ID)),
@@ -884,7 +907,10 @@ class TerminalService : Service() {
             return START_NOT_STICKY
         }
         if (intent != null && intent.action == ACTION_TOGGLE_LAN) {
+            // O Tile chama startForegroundService: cumpre o contrato do Android 8+ antes de sair se ficar ocioso.
+            goForeground()
             if (isLanRunning) stopLanServer() else startLanServer()
+            leaveForegroundIfIdle()
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_SETUP) {
@@ -1744,7 +1770,16 @@ class TerminalService : Service() {
 
     /** Estado dos trabalhos mudou: atualiza o aviso e as telas. Também acorda o vigia de memória, se há chat rodando. */
     internal fun sessionsChanged() {
+        val wasLanActive = lanActive
         lanActive = isLanRunning
+        if (wasLanActive != lanActive) {
+            runCatching {
+                android.service.quicksettings.TileService.requestListeningState(
+                    this,
+                    android.content.ComponentName(this, LanTileService::class.java),
+                )
+            }
+        }
         dropStalePermissionNotices()
         updateNotification()
         // Sessão/tarefa começou ou terminou: o WakeLock acompanha o trabalho real.
@@ -2428,6 +2463,13 @@ class TerminalService : Service() {
 
         /** Chave do trabalho do par (agente, pasta): um chat por par. */
         fun chatKey(agentId: String, folder: String) = "$agentId|$folder"
+
+        /** Token aleatório por sessão de chat para autenticar o chamador em `jangada-call`. */
+        internal fun newCallToken(): String {
+            val bytes = ByteArray(16)
+            java.security.SecureRandom().nextBytes(bytes)
+            return bytes.joinToString("") { "%02x".format(it) }
+        }
 
         private val ANSI = Regex("""\u001B(\[[0-9;?]*[ -/]*[@-~]|\][^\u0007]*\u0007|[()][A-Z0-9])""")
     }
