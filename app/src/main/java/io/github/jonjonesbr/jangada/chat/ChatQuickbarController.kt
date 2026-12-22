@@ -148,11 +148,14 @@ internal class ChatQuickbarController(private val activity: ChatActivity) {
         val viewLabel = activity.getString(activity.chatSettings.viewLabelRes(activity.settings.chatView))
         views.chipView.text = "👁 $viewLabel"
         views.chipView.contentDescription = activity.getString(R.string.chat_chip_view_description, viewLabel)
-        views.chipView.visibility = View.VISIBLE
+        // No Modo Simples, a visualização fica só no menu ⋮: menos atalhos disputando a barra.
+        views.chipView.visibility = if (activity.settings.simpleMode) View.GONE else View.VISIBLE
 
         // Contexto: só quando o agente informa. Com 80% ou mais (ou >=180K tokens), o chip fica em destaque.
         val usage = currentChat.contextUsage
-        views.chipContext.visibility = if (usage == null) View.GONE else View.VISIBLE
+        // No Modo Simples, ele só aparece quando pede uma atitude (compactar a conversa).
+        val quietContext = activity.settings.simpleMode && usage?.isHigh(ChatActivity.COMPACT_PERCENT, ContextUsage.HIGH_TOKENS) == false
+        views.chipContext.visibility = if (usage == null || quietContext) View.GONE else View.VISIBLE
         if (usage != null) {
             val percent = usage.percent
             val high = usage.isHigh(ChatActivity.COMPACT_PERCENT, ContextUsage.HIGH_TOKENS)

@@ -57,3 +57,19 @@ O Linux é a imagem oficial `debian:trixie-slim` do Docker Hub. Ela é baixada
 pelo próprio celular na instalação, direto do registro, e conferida pelo
 SHA-256. A imagem não faz parte do APK. O Debian é composto por software livre
 sob diversas licenças: https://www.debian.org/legal/licenses/
+
+## Complementos dos agentes
+
+O app instala estes programas de terceiros dentro do Debian, junto com os agentes. Eles não
+fazem parte do APK, rodam com o mesmo acesso do agente e são baixados do repositório de cada
+projeto, em versões fixas.
+
+| Programa | Instalado com | Para que serve | Versão | Licença |
+| --- | --- | --- | --- | --- |
+| [chop](https://github.com/AgusRdz/chop) | Claude Code, Codex e Antigravity | Resume a saída de comandos antes de o agente ler (gasta menos tokens) | 1.39.6, conferida por SHA-256 | MIT |
+| [context-mode](https://github.com/Domush/antigravity-plugin-context-mode) | Antigravity | Guarda saídas longas fora do contexto e permite buscar nelas | 2.1.1 (commit fixo) | MIT |
+| [context](https://github.com/ahmetdotsh/agy-context) | Antigravity | Mostra o uso do contexto | 1.3.1 (commit fixo) | MIT |
+| [usage](https://github.com/ahmetdotsh/agy-usage) | Antigravity | Mostra o uso de tokens | 1.2.0 (commit fixo) | MIT |
+
+Para tirar, no terminal do app: `rm ~/.local/bin/chop` ou `agy plugin uninstall NOME`. Eles voltam
+quando o agente é instalado ou atualizado de novo.

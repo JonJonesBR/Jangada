@@ -638,6 +638,7 @@ details > summary { cursor: pointer; font-weight: 600; }
   flex-direction: column;
   gap: 6px;
 }
+.git-file-row { display: flex; align-items: center; gap: 8px; }
 .git-file-btn {
   width: 100%;
   text-align: left;

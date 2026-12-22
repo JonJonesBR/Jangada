@@ -491,6 +491,8 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
         }
     }
 
+    private val codeSpans by lazy { CodeSpans(activity) }
+
     private fun codeBlock(part: ChatRender.Part): View {
         val block = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -521,7 +523,9 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
         block.addView(header)
         block.addView(HorizontalScrollView(activity).apply {
             addView(TextView(activity).apply {
-                text = marked(SpannableStringBuilder(part.text.trimEnd('\n')))
+                val code = SpannableStringBuilder(part.text.trimEnd('\n'))
+                codeSpans.paint(code, CodeHighlight.forLanguage(part.language))
+                text = marked(code)
                 typeface = Typeface.MONOSPACE
                 textSize = 13f * chatScale
                 setTextColor(getColor(R.color.setup_text))

@@ -459,6 +459,10 @@ class LinuxEnv(context: Context) {
             if (ensureChop != null) {
                 writeReplacing(File(jangadaLib, "ensure-chop.sh"), ensureChop, "755".toInt(8))
             }
+            val agyPlugins = agyPluginsCache ?: linuxAsset("agy-plugins.sh")?.also { agyPluginsCache = it }
+            if (agyPlugins != null) {
+                writeReplacing(File(jangadaLib, "agy-plugins.sh"), agyPlugins, "755".toInt(8))
+            }
             // Instalador do Codex com download retomável (o pacote tem ~200 MB).
             val codexInstall = codexInstallCache ?: linuxAsset("codex-install.sh")?.also { codexInstallCache = it }
             if (codexInstall != null) {
@@ -807,6 +811,9 @@ class LinuxEnv(context: Context) {
 
         /** Texto do asset linux/ensure-chop.sh, lido uma vez (nulo até a primeira leitura bem-sucedida). */
         @Volatile private var ensureChopCache: String? = null
+
+        /** Texto do asset linux/agy-plugins.sh, lido uma vez (nulo até a primeira leitura bem-sucedida). */
+        @Volatile private var agyPluginsCache: String? = null
 
         /** Texto do asset linux/codex-install.sh, lido uma vez (nulo até a primeira leitura bem-sucedida). */
         @Volatile private var codexInstallCache: String? = null

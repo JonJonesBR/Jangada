@@ -104,19 +104,23 @@ internal class LanGitHandler(private val service: TerminalService) {
             .put("cut", res.cut)
     }
 
-    fun gitCommit(folder: String, message: String): JSONObject {
+    /** Commit das mudanças em [paths] (null = todas). Os caminhos são conferidos no status de agora. */
+    fun gitCommit(folder: String, message: String, paths: Set<String>?): JSONObject {
         val (linux, cwd) = gitCwd(folder) ?: return JSONObject()
             .put("ok", false)
             .put("output", service.getString(R.string.lan_error_linux_not_ready))
             .put("identityMissing", false)
-        val addRes = Git.run(linux, cwd, "add", "-A")
-        if (addRes.code != 0) {
-            return JSONObject()
-                .put("ok", false)
-                .put("output", addRes.shown)
-                .put("identityMissing", false)
+        val selected = paths?.let { chosen ->
+            val status = Git.status(linux, cwd)
+            if (status.code != 0) {
+                return JSONObject().put("ok", false).put("output", status.shown).put("identityMissing", false)
+            }
+            Git.parseStatus(status.output).filter { it.path in chosen }
         }
-        val commitRes = Git.run(linux, cwd, "commit", "-m", message.trim())
+        if (paths != null && selected?.size != paths.size) {
+            return JSONObject().put("ok", false).put("error", "changes_moved").put("output", "").put("identityMissing", false)
+        }
+        val commitRes = Git.commit(linux, cwd, message.trim(), selected)
         return JSONObject()
             .put("ok", commitRes.code == 0)
             .put("output", commitRes.shown)

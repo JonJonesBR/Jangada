@@ -47,16 +47,39 @@ class AgentRecipeTest {
         assertEquals("agy acp", agy.acp?.command)
         assertNull(agy.acp?.loginCommand)
         assertNull(agy.acp?.install)
-        assertTrue(agy.install.contains("antigravity-plugin-context-mode"))
-        assertTrue(agy.install.contains("agy-context"))
-        assertTrue(agy.install.contains("agy-usage"))
-        assertTrue(agy.install.contains("agy plugin uninstall antigravity-plugin-context-mode"))
+        assertTrue(agy.install.contains("/usr/local/lib/jangada/agy-plugins.sh"))
         assertTrue(agy.install.contains("ensure-chop.sh"))
         assertTrue(agy.install.contains("agy-chop-hook.mjs --register"))
         val ensureChop = File("src/main/assets/linux/ensure-chop.sh").readText()
         assertTrue(ensureChop.contains("chop-linux-"))
         assertTrue(ensureChop.contains("a36beb2c1965fdec189fd0d740c789922d2ef0dff5295102390bbf612d0f7454"))
         assertTrue(ensureChop.contains("db9fbd51faa4b5ba614e0fb43b2243ba682421319a55b46f4089f1201b29fab7"))
+    }
+
+    @Test
+    fun pluginsDoAntigravityTemCommitFixoEFalhaNaoDerrubaAInstalacao() {
+        val file = File("src/main/assets/linux/agy-plugins.sh")
+        val script = file.readText()
+        checkSyntax("agy-plugins.sh", script)
+        val pinned = Regex("^\\S+ (\\S+/\\S+) [0-9a-f]{40}$", RegexOption.MULTILINE).findAll(script).map { it.groupValues[1] }.toList()
+        assertEquals(
+            listOf("Domush/antigravity-plugin-context-mode", "ahmetdotsh/agy-context", "ahmetdotsh/agy-usage"),
+            pinned,
+        )
+
+        // Sem rede e sem agy: cada plugin vira um aviso, e o script termina bem.
+        val home = Files.createTempDirectory("agy-plugins").toFile()
+        try {
+            val bin = File(home, ".local/bin").apply { mkdirs() }
+            for (tool in listOf("git", "agy")) {
+                File(bin, tool).apply { writeText("#!/bin/sh\nexit 1\n"); setExecutable(true) }
+            }
+            val (code, output) = runProcess(listOf("env", "HOME=${home.path}", "bash", file.path))
+            assertEquals(output, 0, code)
+            assertEquals(output, 3, output.lines().count { it.startsWith("Plugin extra não instalado") })
+        } finally {
+            home.deleteRecursively()
+        }
     }
 
     @Test

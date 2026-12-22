@@ -74,9 +74,9 @@
     <string name="home_system_alert_memory">Low memory: Android may close agents.</string>
     <string name="home_system_alert_storage">Little space on the phone or no access to phone files.</string>
     <string name="home_welcome_title">Welcome to Jangada</string>
-    <string name="home_welcome_body">Install an agent below. Each one uses its own account or API key. In Simple mode the agent opens in the chat; in Pro mode, in the terminal (change it in Settings).</string>
+    <string name="home_welcome_body">Pick an agent below and tap Install. Then sign in with your account for that agent and start chatting. Want more control? Switch to Pro mode in Settings.</string>
     <string name="home_welcome_title_2">Projects and isolated copies</string>
-    <string name="home_welcome_body_2">Your projects live in ~/projetos. You can create a new folder, clone from GitHub or open an isolated copy (worktree) so two agents work on the same repository without colliding.</string>
+    <string name="home_welcome_body_2">Each project is a folder. Create a new one or bring a project you already have on GitHub. To have two agents on the same project without colliding, open an isolated copy.</string>
     <string name="home_welcome_title_3">Approve permissions and PC access</string>
     <string name="home_welcome_body_3">In the chat, agents ask before running commands or editing files (or turn on Approve all for that conversation). Tap the computer icon at the top to use Jangada from your PC on the local Wi-Fi.</string>
     <string name="home_welcome_step">%1$d/%2$d</string>
@@ -265,8 +265,10 @@
     <string name="settings_mode">Mode</string>
     <string name="settings_search_hint">Find a setting</string>
     <string name="settings_search_none">Nothing found</string>
-    <string name="settings_mode_simple">Simple — agents open as a chat when possible, with the text box on</string>
-    <string name="settings_mode_pro">Pro — agents open in the terminal first</string>
+    <string name="settings_mode_simple">Simple — agents open as a chat, with the text box on, fewer buttons and only everyday settings</string>
+    <string name="settings_mode_pro">Pro — agents open in the terminal first, with every setting in view</string>
+    <string name="settings_show_all">Show all settings</string>
+    <string name="settings_show_less">Show only the essentials</string>
     <string name="settings_remember_approve_all">Remember \"Approve all\" between chats</string>
     <string name="settings_remember_approve_all_desc">When on, each agent (Claude, agy, OpenCode and the others) starts new chats with \"Approve all\" as you last left it. It lets the agent run actions without asking, so use with care. Turning this off forgets what was saved.</string>
     <string name="settings_enter_sends">Keyboard Enter sends the message (instead of a new line)</string>
@@ -317,6 +319,14 @@
     <string name="chat_copy_code">Copy</string>
     <string name="chat_copy_answer">Copy</string>
     <string name="chat_share_answer">Share</string>
+    <string name="chat_voice_dictate">Dictate the message</string>
+    <string name="chat_voice_prompt">Speak your message</string>
+    <string name="chat_voice_read">Read aloud</string>
+    <string name="chat_voice_stop">Stop reading</string>
+    <string name="chat_voice_code">Code block.</string>
+    <string name="chat_voice_nothing">There is no text to read in this message</string>
+    <string name="chat_voice_unavailable">This phone has no speech recognition</string>
+    <string name="chat_voice_no_speech">Couldn’t read aloud. Check the text-to-speech voice in the Android settings.</string>
     <string name="chat_share_failed">Could not share.</string>
     <string name="chat_message_actions">Message options</string>
     <string name="chat_message_edit">Edit in Jangada</string>
@@ -357,6 +367,18 @@
     <string name="chat_menu">More options</string>
     <string name="chat_menu_history">History</string>
     <string name="chat_menu_changes">Changes</string>
+    <string name="preview_title">Site preview</string>
+    <string name="preview_menu_desc">Opens the project’s page in the browser</string>
+    <string name="preview_searching">Looking for the site…</string>
+    <string name="preview_none">No site is running now. Ask the agent to start the project’s server, then come back here.</string>
+    <string name="preview_page_desc">Ready page in this folder</string>
+    <string name="preview_ask">Ask the agent to start the server</string>
+    <string name="preview_ask_desc">The request goes to the box for you to check</string>
+    <string name="preview_ask_prompt">Start this project’s development server in the background, listening on localhost, and tell me the port.</string>
+    <string name="preview_port">Enter the port</string>
+    <string name="preview_port_invalid">Use a number from 1 to 65535</string>
+    <string name="preview_open">Open</string>
+    <string name="preview_failed">Couldn’t open the site in the browser</string>
     <string name="chat_menu_settings">Chat settings</string>
     <string name="chat_menu_new_desc">Starts from scratch; this conversation stays in the history</string>
     <string name="chat_menu_history_desc">Resume or delete earlier conversations</string>
@@ -539,6 +561,14 @@
     <string name="settings_battery_open">Open battery settings</string>
     <string name="settings_battery_state_exempt">Battery use is unrestricted for Jangada.</string>
     <string name="settings_battery_state_restricted">Jangada is still subject to battery optimization.</string>
+    <string name="settings_process_title">Android process limit</string>
+    <string name="settings_process_desc">Android 12 and newer stop agents when apps have more than 32 child processes open in total. It is common with several jobs, servers or browsers running.</string>
+    <string name="settings_process_open">How to lift the limit</string>
+    <string name="settings_process_state">Jangada has %1$d processes open now (limit of %2$d for all apps).</string>
+    <string name="settings_process_state_near">Jangada has %1$d processes open now, close to the limit of %2$d. Closing jobs helps.</string>
+    <string name="settings_process_open_options">Open settings</string>
+    <string name="settings_process_steps_option">1. If Developer options are off, open About phone and tap Build number 7 times.\n2. In Developer options, turn on “Disable child process restrictions”.\n3. Restart the phone.\n\nAndroid will no longer stop agents because of the number of processes. They may use more battery.</string>
+    <string name="settings_process_steps_adb">This Android version only lets you change it from a computer:\n\n1. Turn on USB debugging in Developer options and connect the cable.\n2. On the computer, run:\n\n%1$s\n\nAndroid will no longer stop agents because of the number of processes. They may use more battery.</string>
     <string name="settings_screen_on">Keep the screen on in the terminal</string>
     <string name="settings_extra_keys">Show the extra keys bar in the terminal</string>
     <string name="settings_linux">Linux</string>
@@ -676,6 +706,7 @@
     <string name="chat_exit_no_permission">The agent couldn’t start: no permission to run it (code 126).</string>
     <string name="chat_exit_code">The agent closed (code %1$d).</string>
     <string name="chat_exit_killed">Android stopped the agent, probably to free memory (code 137). Closing other jobs and apps helps.</string>
+    <string name="chat_exit_killed_limit">Android stopped the agent (code 137). It may be low memory or, on this Android version, the limit of %1$d child processes for all apps. Closing other jobs helps; to lift the limit, see Settings › Advanced.</string>
     <string name="chat_exit_midturn">The agent closed before finishing the reply. Send a message to continue.</string>
 
     <!-- Chat: mensagens e nomes das ferramentas -->
@@ -721,7 +752,7 @@
     <string name="install_heading_update">Updating %1$s</string>
     <string name="install_ready">✓ %1$s is ready. Opening…</string>
     <string name="install_failed">✕ Didn’t finish (code %1$s). See the messages above.</string>
-    <string name="about_credits">Jangada — GPL-3.0\nTerminal: Termux terminal-emulator and terminal-view (Apache 2.0)\nLinux: Debian, via proot (GPL-2.0), talloc (LGPL/GPL v3) and libandroid-shmem (BSD 3-Clause), from Termux\nFonts: JetBrains Mono, Noto Sans Symbols and Noto Sans Symbols 2 (SIL OFL 1.1)\nChat with agents: Agent Client Protocol (ACP)</string>
+    <string name="about_credits">Jangada — GPL-3.0\nTerminal: Termux terminal-emulator and terminal-view (Apache 2.0)\nLinux: Debian, via proot (GPL-2.0), talloc (LGPL/GPL v3) and libandroid-shmem (BSD 3-Clause), from Termux\nFonts: JetBrains Mono, Noto Sans Symbols and Noto Sans Symbols 2 (SIL OFL 1.1)\nChat with agents: Agent Client Protocol (ACP)\nAgent add-ons: chop, context-mode, context and usage (MIT)</string>
 
     <!-- Auditoria 1.0.2: segurança, chat, telas e terminal -->
     <string name="backup_error_target">Could not open the destination file</string>
@@ -850,6 +881,9 @@
     <string name="changes_status_timeout">Git took more than 2 minutes to read this folder. Tap ↻ to try again, or check it in the terminal.</string>
     <string name="changes_message_hint">Commit message</string>
     <string name="changes_commit">Commit</string>
+    <string name="changes_commit_some">Commit (%1$d)</string>
+    <string name="changes_select_all">Include all files in the commit</string>
+    <string name="changes_include">Include %1$s in the commit</string>
     <string name="changes_committed">Committed %1$s</string>
     <string name="changes_identity">Git needs a name and an e-mail to commit. In the terminal, set them with git config --global user.name and git config --global user.email.</string>
     <string name="changes_identity_title">Set up Git</string>
@@ -1160,6 +1194,12 @@
     <string name="project_files_new_file">Create file</string>
     <string name="project_files_new_folder">Create folder</string>
     <string name="project_files_open_folder">Open folder</string>
+    <string name="project_files_open">Open</string>
+    <string name="project_files_share">Share</string>
+    <string name="project_files_save_phone">Save to phone</string>
+    <string name="project_files_saved">File saved</string>
+    <string name="project_files_no_app">No app on this phone opens this file. Try sharing or saving it.</string>
+    <string name="project_files_no_space">Not enough free space to copy the file</string>
     <string name="project_files_edit">Edit text</string>
     <string name="project_files_save">Save</string>
     <string name="project_files_invalid_name">Enter a valid file or folder name</string>
@@ -1450,7 +1490,7 @@
     <string name="settings_update_check_on_open">Check for updates when opening the app</string>
     <string name="settings_update_channel_title">Update channel</string>
     <string name="settings_update_channel_stable">Stable (official releases)</string>
-    <string name="settings_update_channel_nightly">Nightly (latest main build)</string>
+    <string name="settings_update_channel_nightly">Nightly (test builds, plus official releases)</string>
     <string name="settings_update_auto_download">Download updates automatically</string>
     <string name="settings_update_wifi_only">Auto-download on Wi-Fi only</string>
     <string name="settings_update_check_now">Check for update now</string>
