@@ -57,7 +57,8 @@ interface LanBridge {
     fun runAgentTask(agentId: String, action: String): JSONObject
     fun gitStatus(folder: String): JSONObject
     fun gitDiff(folder: String, path: String?): JSONObject
-    fun gitCommit(folder: String, message: String): JSONObject
+    /** [paths] null: todas as mudanças. */
+    fun gitCommit(folder: String, message: String, paths: Set<String>?): JSONObject
     fun gitSync(folder: String, action: String): JSONObject
     fun createTerminal(folder: String): JSONObject
     fun closeTerminal(handle: String): Boolean

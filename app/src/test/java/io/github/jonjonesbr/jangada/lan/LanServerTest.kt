@@ -145,7 +145,7 @@ class LanServerTest {
             .put("diff", "+linha nova")
             .put("cut", false)
 
-        override fun gitCommit(folder: String, message: String): JSONObject = JSONObject()
+        override fun gitCommit(folder: String, message: String, paths: Set<String>?): JSONObject = JSONObject()
             .put("ok", true)
             .put("output", "[main abc] $message")
             .put("identityMissing", false)

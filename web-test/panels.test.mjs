@@ -4,6 +4,7 @@ import {
   TERM_KEYS,
   closeTerminalPanel,
   currentGitFolder,
+  gitCommitPaths,
   loadGitDiff,
   loadHistory,
   loadMetadata,
@@ -58,6 +59,8 @@ function makePanelsCtx(overrides = {}) {
     state: {
       selectedKey: "claude-code|app",
       gitOpen: false,
+      gitChanges: [],
+      gitExcluded: new Set(),
       selectedGitPath: "",
       activeTermHandle: null,
       termEventSource: null,
@@ -213,20 +216,38 @@ test("refreshGitStatus trata árvore limpa, pasta sem Git e lista de alteraçõe
         { code: "??", path: "src/b.kt" },
       ],
     };
-    ctx.dom.gitFiles.querySelectorAll = () => ctx.dom.gitFiles.children;
+    ctx.dom.gitFiles.querySelectorAll = () => {
+      const [all, ...rows] = ctx.dom.gitFiles.children;
+      return [all, ...rows.map((row) => row.children[1])].filter(Boolean);
+    };
     await refreshGitStatus(ctx);
     assert.equal(ctx.dom.gitBranch.textContent, "feat/ui");
     assert.equal(ctx.dom.gitFiles.children.length, 3);
     assert.match(ctx.dom.gitFiles.children[0].innerHTML, /Todas as alterações \(2\)/);
 
     diffPayload = { diff: "@@ -1 +1 @@\n-old\n+new\n" };
-    await ctx.dom.gitFiles.children[1].onclick();
+    const [include, file] = ctx.dom.gitFiles.children[1].children;
+    await file.onclick();
     assert.equal(ctx.state.selectedGitPath, "src/a.kt");
-    assert.equal(ctx.dom.gitFiles.children[1].classList.contains("active"), true);
+    assert.equal(file.classList.contains("active"), true);
     const diffCall = apiCalls.at(-1);
     assert.equal(diffCall.path, "/api/git/diff?folder=app&path=src%2Fa.kt");
     await new Promise((r) => setTimeout(r, 0));
     assert.match(ctx.dom.gitDiffView.innerHTML, /diff-add/);
+
+    // Tudo marcado não manda caminhos; desmarcar um manda só os outros, e a escolha resiste a atualizar.
+    assert.deepEqual(gitCommitPaths(ctx), {});
+    assert.equal(ctx.dom.gitCommitBtn.textContent, "Commitar tudo");
+    include.checked = false;
+    include.onchange();
+    assert.deepEqual(gitCommitPaths(ctx), { paths: ["src/b.kt"] });
+    assert.equal(ctx.dom.gitCommitBtn.textContent, "Commitar 1");
+    statusPayload = { ...statusPayload, changes: [...statusPayload.changes, { code: "??", path: "c.txt" }] };
+    await refreshGitStatus(ctx);
+    assert.deepEqual(gitCommitPaths(ctx), { paths: ["src/b.kt", "c.txt"] });
+    statusPayload = { ...statusPayload, changes: [{ code: "??", path: "c.txt" }] };
+    await refreshGitStatus(ctx);
+    assert.deepEqual(gitCommitPaths(ctx), {});
   } finally {
     env.restore();
   }

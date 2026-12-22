@@ -835,6 +835,9 @@
     <string name="changes_status_timeout">Git took more than 2 minutes to read this folder. Tap ↻ to try again, or check it in the terminal.</string>
     <string name="changes_message_hint">Commit message</string>
     <string name="changes_commit">Commit</string>
+    <string name="changes_commit_some">Commit (%1$d)</string>
+    <string name="changes_select_all">Include all files in the commit</string>
+    <string name="changes_include">Include %1$s in the commit</string>
     <string name="changes_committed">Committed %1$s</string>
     <string name="changes_identity">Git needs a name and an e-mail to commit. In the terminal, set them with git config --global user.name and git config --global user.email.</string>
     <string name="changes_identity_title">Set up Git</string>
