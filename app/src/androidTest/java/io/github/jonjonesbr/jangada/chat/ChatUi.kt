@@ -17,6 +17,7 @@ import io.github.jonjonesbr.jangada.linux.LinuxFixture
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -101,7 +102,7 @@ object ChatUi {
 
     /** Tira uma captura da tela agora, para o relatório (só dados dos falsos aparecem nela). */
     private fun screenshot(what: String) = runCatching {
-        val name = "%02d-%s.png".format(++shots, what.replace(Regex("[^A-Za-z0-9]+"), "-").take(40))
+        val name = "%02d-%s.png".format(Locale.US, ++shots, what.replace(Regex("[^A-Za-z0-9]+"), "-").take(40))
         // Pelo shell: o app não escreve em /data/local/tmp. O comando não passa por um sh (sem aspas nem &&):
         // um por vez; ler a saída até o fim espera cada um acabar.
         for (cmd in listOf("mkdir -p $SHOTS", "screencap -p $SHOTS/$name")) {

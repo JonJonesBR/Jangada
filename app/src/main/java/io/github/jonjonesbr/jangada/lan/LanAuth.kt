@@ -3,6 +3,7 @@ package io.github.jonjonesbr.jangada.lan
 import java.net.URI
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Locale
 
 /**
  * Autenticação por PIN de 6 dígitos e tokens de sessão em memória para o servidor LAN.
@@ -276,13 +277,13 @@ class LanAuth(
 
     private fun generatePin(): String {
         val code = random.nextInt(1_000_000)
-        return String.format("%06d", code)
+        return String.format(Locale.US, "%06d", code)
     }
 
     private fun generateToken(): String {
         val bytes = ByteArray(32)
         random.nextBytes(bytes)
-        return bytes.joinToString("") { "%02x".format(it) }
+        return bytes.joinToString("") { "%02x".format(Locale.US, it) }
     }
 
     private fun constantTimeEquals(a: String, b: String): Boolean {

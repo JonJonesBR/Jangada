@@ -15,7 +15,7 @@ complexity:
   active: true
   LargeClass:
     active: true
-    threshold: 2500
+    threshold: 1850
     excludes: ['**/test/**', '**/androidTest/**']
   NestedBlockDepth:
     active: true
@@ -40,6 +40,8 @@ potential-bugs:
   EqualsAlwaysReturnsTrueOrFalse:
     active: true
   EqualsWithHashCodeExist:
+    active: true
+  ImplicitDefaultLocale:
     active: true
   InvalidRange:
     active: true

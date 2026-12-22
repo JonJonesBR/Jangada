@@ -9,6 +9,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.nio.file.Path
 import java.security.SecureRandom
+import java.util.Locale
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.Semaphore
@@ -90,7 +91,7 @@ class CallServer(private val handle: (Call) -> Reply) {
         val ipv4 = runCatching { ServerSocket(0, 8, InetAddress.getByName(HOST_IPV4)) }.getOrNull()
         val server = ipv4 ?: runCatching { ServerSocket(0, 8, InetAddress.getByName(HOST_IPV6)) }.getOrNull() ?: return false
         val boundHost = if (ipv4 != null) HOST_IPV4 else HOST_IPV6
-        val secret = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val secret = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(Locale.US, it.toInt() and 0xff) }
         val content = "port=${server.localPort}\nhost=$boundHost\ntoken=$secret\n"
         val file = root.resolve("root/.config/jangada/call.conf")
         synchronized(confLock) {

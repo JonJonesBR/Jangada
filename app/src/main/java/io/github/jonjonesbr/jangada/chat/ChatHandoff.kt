@@ -1,5 +1,7 @@
 package io.github.jonjonesbr.jangada.chat
 
+import java.util.Locale
+
 /**
  * Resumo para continuar a conversa com outro agente (função pura, sem Android e sem IA). Quando a
  * cota de um agente acaba, o trabalho passa a outro agente na mesma pasta: a sessão não migra, então
@@ -99,11 +101,11 @@ object ChatHandoff {
             append(labels.filesTitle)
             for (path in changedFiles.take(MAX_FILES)) append("\n- ").append(limit(path, FILE_PATH_CHARS))
             val more = changedFiles.size - MAX_FILES
-            if (more > 0) append("\n").append(labels.moreFiles.format(more))
+            if (more > 0) append("\n").append(labels.moreFiles.format(Locale.US, more))
         }
 
         val branchSection = if (branch == null && !isolated) null else buildString {
-            if (branch != null) append(labels.branchLine.format(branch))
+            if (branch != null) append(labels.branchLine.format(Locale.US, branch))
             if (isolated) {
                 if (branch != null) append("\n")
                 append(labels.isolatedNote)
