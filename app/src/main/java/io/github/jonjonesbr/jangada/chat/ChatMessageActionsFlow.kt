@@ -24,6 +24,7 @@ internal class ChatMessageActionsFlow(
     private val activity: ChatActivity,
     private val messageEditsProvider: () -> LocalMessageEdits,
     private val messageSources: IdentityHashMap<ChatItem, ChatItem>,
+    private val voice: ChatVoiceFlow,
     private val launchExport: (filename: String, text: String) -> Unit,
 ) {
     private val messageEdits: LocalMessageEdits get() = messageEditsProvider()
@@ -71,6 +72,7 @@ internal class ChatMessageActionsFlow(
             Sheet(activity).title(activity.getString(R.string.chat_message_actions)).rows(listOf(
                 Sheet.Row(activity.getString(R.string.chat_copy_answer)) { activity.copy(text) },
                 Sheet.Row(activity.getString(R.string.chat_share_answer)) { shareText(text) },
+                voiceRow(text),
             )).show()
             return
         }
@@ -86,6 +88,7 @@ internal class ChatMessageActionsFlow(
         Sheet(activity).title(activity.getString(R.string.chat_message_actions)).rows(listOf(
             Sheet.Row(activity.getString(R.string.chat_copy_answer)) { activity.copy(text) },
             Sheet.Row(activity.getString(R.string.chat_share_answer)) { shareText(text) },
+            voiceRow(text),
             Sheet.Row(activity.getString(R.string.chat_message_edit)) {
                 val input = EditText(activity).apply {
                     inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -169,6 +172,12 @@ internal class ChatMessageActionsFlow(
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    private fun voiceRow(text: String): Sheet.Row = if (voice.speaking) {
+        Sheet.Row(activity.getString(R.string.chat_voice_stop)) { voice.stopSpeaking() }
+    } else {
+        Sheet.Row(activity.getString(R.string.chat_voice_read)) { voice.speak(text) }
     }
 
     private fun shareText(text: String) {

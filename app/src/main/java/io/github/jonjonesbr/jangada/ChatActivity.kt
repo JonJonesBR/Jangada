@@ -2,6 +2,7 @@ package io.github.jonjonesbr.jangada
 
 import io.github.jonjonesbr.jangada.chat.ChatCommandBar
 import io.github.jonjonesbr.jangada.chat.ChatMessageActionsFlow
+import io.github.jonjonesbr.jangada.chat.ChatVoiceFlow
 import io.github.jonjonesbr.jangada.chat.ChatQuickbarController
 import io.github.jonjonesbr.jangada.chat.ChatSearchFlow
 import io.github.jonjonesbr.jangada.chat.ChatStatusController
@@ -119,7 +120,7 @@ class ChatActivity : JangadaActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private val searchFlow by lazy { ChatSearchFlow(this, { list }, adapter) }
     private val messageActions by lazy {
-        ChatMessageActionsFlow(this, { messageEdits }, messageSources) { filename, text ->
+        ChatMessageActionsFlow(this, { messageEdits }, messageSources, voice) { filename, text ->
             pendingExport = text
             runCatching { exportPicker.launch(filename) }.onFailure {
                 pendingExport = null
@@ -233,6 +234,8 @@ class ChatActivity : JangadaActivity() {
     }
     /** Texto da conversa à espera de o usuário escolher onde salvar (ver [exportConversation]). */
     private var pendingExport: String? = null
+    /** Ditar a mensagem e ouvir as respostas. */
+    private val voice = ChatVoiceFlow(this) { input }
     /** Onde salvar a conversa exportada (arquivo Markdown escolhido pelo usuário). */
     private val exportPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
         val text = pendingExport
@@ -376,6 +379,7 @@ class ChatActivity : JangadaActivity() {
         findViewById<View>(R.id.chat_home).setOnClickListener { goHome() }
         sendButton.setOnClickListener { send() }
         findViewById<View>(R.id.chat_attach).setOnClickListener { pickAttachment() }
+        voice.bind(findViewById(R.id.chat_voice))
         stopButton.setOnClickListener { engine?.interrupt() }
         jumpEnd.setOnClickListener { scrollToEnd() }
         // O botão de ir ao fim acompanha a rolagem.
@@ -538,6 +542,7 @@ class ChatActivity : JangadaActivity() {
 
     override fun onStop() {
         started = false
+        voice.release()
         lifecycleEpoch++
         opening = false
         jobSwitcher.onStop()
