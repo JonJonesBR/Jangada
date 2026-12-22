@@ -9,9 +9,11 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
@@ -36,6 +38,7 @@ internal object AppUpdater {
     private const val DOWNLOAD_READ_TIMEOUT_MS = 30_000
     private const val MAX_REDIRECTS = 5
     private const val NIGHTLY_TOLERANCE_MS = 2 * 60_000L
+    internal const val MAX_TEXT_BYTES = 512 * 1024
 
     private val ALLOWED_HOSTS = setOf(
         "github.com",
@@ -69,19 +72,80 @@ internal object AppUpdater {
         data class Failed(val reason: String) : InstallLaunch()
     }
 
+    internal data class HttpTextResponse(
+        val statusCode: Int,
+        val body: String?,
+        val etag: String?,
+    )
+
     /** Verifica se há atualização disponível no canal escolhido. Deve rodar fora da thread principal. */
     fun check(
         channel: String,
         currentVersion: String,
         installedAtMs: Long,
         lastInstalledStamp: String,
+        cachedEtag: String = "",
+        cachedJson: String = "",
+        onHttpCacheUpdate: ((etag: String, json: String) -> Unit)? = null,
     ): CheckResult {
         val url = if (channel == AppSettings.UPDATE_CHANNEL_NIGHTLY) API_NIGHTLY else API_LATEST
+        return checkWithFetcher(
+            channel = channel,
+            currentVersion = currentVersion,
+            installedAtMs = installedAtMs,
+            lastInstalledStamp = lastInstalledStamp,
+            cachedEtag = cachedEtag,
+            cachedJson = cachedJson,
+            onHttpCacheUpdate = onHttpCacheUpdate,
+        ) { ifNoneMatch ->
+            httpGetConditional(url, accept = "application/vnd.github+json", ifNoneMatch = ifNoneMatch)
+        }
+    }
+
+    /** Núcleo testável de [check] com suporte a ETag / `304 Not Modified`. */
+    internal fun checkWithFetcher(
+        channel: String,
+        currentVersion: String,
+        installedAtMs: Long,
+        lastInstalledStamp: String,
+        cachedEtag: String = "",
+        cachedJson: String = "",
+        onHttpCacheUpdate: ((etag: String, json: String) -> Unit)? = null,
+        fetch: (ifNoneMatch: String?) -> HttpTextResponse,
+    ): CheckResult {
         return try {
-            val body = httpGetText(url, accept = "application/vnd.github+json")
-                ?: return CheckResult.Error("HTTP error")
-            val release = parseReleaseJson(body, channel)
-                ?: return CheckResult.Error("Release asset missing")
+            val sendEtag = cachedEtag.takeIf { it.isNotBlank() && cachedJson.isNotBlank() }
+            val response = fetch(sendEtag)
+            val body = when (response.statusCode) {
+                HttpURLConnection.HTTP_NOT_MODIFIED -> {
+                    if (cachedJson.isBlank()) {
+                        onHttpCacheUpdate?.invoke("", "")
+                        return CheckResult.Error("HTTP 304")
+                    }
+                    val nextEtag = response.etag?.trim().orEmpty().ifEmpty { cachedEtag }
+                    if (nextEtag != cachedEtag) {
+                        onHttpCacheUpdate?.invoke(nextEtag, cachedJson)
+                    }
+                    cachedJson
+                }
+                in 200..299 -> {
+                    val freshBody = response.body ?: return CheckResult.Error("HTTP error")
+                    val nextEtag = response.etag?.trim().orEmpty()
+                    if (nextEtag.isNotEmpty()) {
+                        onHttpCacheUpdate?.invoke(nextEtag, freshBody)
+                    } else if (cachedEtag.isNotEmpty() || cachedJson.isNotEmpty()) {
+                        onHttpCacheUpdate?.invoke("", "")
+                    }
+                    freshBody
+                }
+                else -> return CheckResult.Error("HTTP error")
+            }
+            val release = parseReleaseJson(body, channel) ?: run {
+                if (response.statusCode == HttpURLConnection.HTTP_NOT_MODIFIED) {
+                    onHttpCacheUpdate?.invoke("", "")
+                }
+                return CheckResult.Error("Release asset missing")
+            }
             if (isNewer(release, currentVersion, installedAtMs, lastInstalledStamp)) {
                 CheckResult.Available(release)
             } else {
@@ -187,6 +251,39 @@ internal object AppUpdater {
         return runCatching { fmt.parse(iso.trim())?.time }.getOrNull()
     }
 
+    /**
+     * Promove [pendingStamp] para `lastInstalledUpdateStamp` somente quando o pacote instalado no
+     * aparelho foi atualizado após a abertura do instalador ([currentInstalledAtMs] > [pendingBaseTimeMs]).
+     */
+    internal fun resolveInstalledStamp(
+        currentInstalledAtMs: Long,
+        lastInstalledStamp: String,
+        pendingStamp: String,
+        pendingBaseTimeMs: Long,
+    ): Pair<String, Boolean> {
+        return if (pendingStamp.isNotEmpty() && pendingBaseTimeMs > 0L && currentInstalledAtMs > pendingBaseTimeMs) {
+            pendingStamp to true
+        } else {
+            lastInstalledStamp to false
+        }
+    }
+
+    /**
+     * Obtém e valida o SHA-256 esperado em modo fail-closed: se [sha256Url] existir e o download
+     * ou o parse do hash falhar, devolve falha `sha256_fetch_failed` em vez de ignorar a checagem.
+     */
+    internal fun resolveExpectedSha256(
+        sha256Url: String?,
+        fetchText: (String) -> String?,
+    ): Result<String?> {
+        if (sha256Url == null) return Result.success(null)
+        val text = runCatching { fetchText(sha256Url) }.getOrNull()
+            ?: return Result.failure(IOException("sha256_fetch_failed"))
+        val hash = parseSha256Text(text)
+            ?: return Result.failure(IOException("sha256_fetch_failed"))
+        return Result.success(hash)
+    }
+
     /** Devolve o APK já baixado no cache se ele corresponde exatamente a [release]. */
     fun cachedApkFor(context: Context, release: ReleaseInfo): File? {
         val dir = File(context.cacheDir, "updates")
@@ -199,9 +296,26 @@ internal object AppUpdater {
         return apk
     }
 
+    /** Remove APK em cache, arquivos `.part` (inclusive temporários) e `.stamp`. */
+    fun clearCachedApk(context: Context) {
+        clearUpdatesDir(File(context.cacheDir, "updates"))
+    }
+
+    internal fun clearUpdatesDir(dir: File) {
+        if (!dir.isDirectory) return
+        runCatching { File(dir, APK_NAME).delete() }
+        runCatching { File(dir, "$APK_NAME.part").delete() }
+        runCatching { File(dir, "$APK_NAME.stamp").delete() }
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile && file.name.startsWith("Jangada-") && file.name.endsWith(".apk.part")) {
+                runCatching { file.delete() }
+            }
+        }
+    }
+
     /**
-     * Baixa o APK para `cacheDir/updates/Jangada.apk`, valida o SHA-256 (se publicado) e grava
-     * o marcador de cache. Deve rodar fora da thread principal.
+     * Baixa o APK para `cacheDir/updates/Jangada.apk`, valida o SHA-256 (fail-closed quando publicado)
+     * e grava o marcador de cache. Deve rodar fora da thread principal.
      */
     fun download(
         context: Context,
@@ -210,15 +324,15 @@ internal object AppUpdater {
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit,
     ): Result<File> {
         cachedApkFor(context, release)?.let { return Result.success(it) }
-        val expectedSha = release.sha256Url?.let { url ->
-            runCatching { httpGetText(url)?.let(::parseSha256Text) }.getOrNull()
-        }
-        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val part = File(dir, "$APK_NAME.part")
-        val dest = File(dir, APK_NAME)
-        val stamp = File(dir, "$APK_NAME.stamp")
-        runCatching { part.delete() }
+        val expectedSha = resolveExpectedSha256(release.sha256Url) { httpGetText(it) }
+            .getOrElse { return Result.failure(it) }
+        var part: File? = null
         return try {
+            val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+            val tempPart = File.createTempFile("Jangada-", ".apk.part", dir)
+            part = tempPart
+            val dest = File(dir, APK_NAME)
+            val stamp = File(dir, "$APK_NAME.stamp")
             val conn = openFollowingAllowedRedirects(release.apkUrl, DOWNLOAD_READ_TIMEOUT_MS)
             try {
                 val code = conn.responseCode
@@ -230,7 +344,7 @@ internal object AppUpdater {
                 var readTotal = 0L
                 var lastReportAt = 0L
                 conn.inputStream.use { input ->
-                    FileOutputStream(part).use { out ->
+                    FileOutputStream(tempPart).use { out ->
                         val buf = ByteArray(16 * 1024)
                         while (true) {
                             if (cancelled.get()) throw IOException("cancelled")
@@ -249,20 +363,18 @@ internal object AppUpdater {
                     }
                 }
                 if (cancelled.get()) {
-                    runCatching { part.delete() }
                     return Result.failure(IOException("cancelled"))
                 }
                 if (expectedSha != null) {
-                    val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
+                    val actualSha = digest.digest().joinToString("") { "%02x".format(Locale.US, it) }
                     if (!actualSha.equals(expectedSha, ignoreCase = true)) {
-                        runCatching { part.delete() }
                         return Result.failure(IOException("sha256_mismatch"))
                     }
                 }
                 if (dest.exists()) dest.delete()
-                if (!part.renameTo(dest)) {
-                    part.copyTo(dest, overwrite = true)
-                    part.delete()
+                if (!tempPart.renameTo(dest)) {
+                    tempPart.copyTo(dest, overwrite = true)
+                    tempPart.delete()
                 }
                 stamp.writeText(release.stamp)
                 Result.success(dest)
@@ -270,8 +382,11 @@ internal object AppUpdater {
                 conn.disconnect()
             }
         } catch (e: Exception) {
-            runCatching { part.delete() }
             Result.failure(e)
+        } finally {
+            if (part != null && part.exists()) {
+                runCatching { part.delete() }
+            }
         }
     }
 
@@ -321,11 +436,47 @@ internal object AppUpdater {
         return version to updatedAt
     }
 
+    /** Lê texto UTF-8 respeitando o limite [maxBytes] para evitar OOM em respostas anômalas. */
+    internal fun readTextLimited(input: InputStream, maxBytes: Int = MAX_TEXT_BYTES): String {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(4 * 1024)
+        var total = 0
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            if (n == 0) continue
+            total += n
+            if (total > maxBytes) throw IOException("Response too large")
+            out.write(buf, 0, n)
+        }
+        return String(out.toByteArray(), Charsets.UTF_8)
+    }
+
     private fun httpGetText(url: String, accept: String? = null): String? {
-        val conn = openFollowingAllowedRedirects(url, READ_TIMEOUT_MS, accept = accept)
+        val resp = httpGetConditional(url, accept = accept)
+        return if (resp.statusCode in 200..299) resp.body else null
+    }
+
+    private fun httpGetConditional(
+        url: String,
+        accept: String? = null,
+        ifNoneMatch: String? = null,
+    ): HttpTextResponse {
+        val conn = openFollowingAllowedRedirects(
+            initialUrl = url,
+            readTimeoutMs = READ_TIMEOUT_MS,
+            accept = accept,
+            ifNoneMatch = ifNoneMatch,
+        )
         return try {
-            if (conn.responseCode !in 200..299) null
-            else conn.inputStream.bufferedReader().use { it.readText() }
+            val code = conn.responseCode
+            val etag = conn.getHeaderField("ETag")?.trim()
+            val body = if (code in 200..299) {
+                conn.inputStream.use { readTextLimited(it) }
+            } else {
+                null
+            }
+            HttpTextResponse(statusCode = code, body = body, etag = etag)
         } finally {
             conn.disconnect()
         }
@@ -335,6 +486,7 @@ internal object AppUpdater {
         initialUrl: String,
         readTimeoutMs: Int,
         accept: String? = null,
+        ifNoneMatch: String? = null,
     ): HttpURLConnection {
         var current = initialUrl
         for (attempt in 0..MAX_REDIRECTS) {
@@ -345,9 +497,10 @@ internal object AppUpdater {
                 instanceFollowRedirects = false
                 setRequestProperty("User-Agent", "Jangada-Android")
                 if (accept != null) setRequestProperty("Accept", accept)
+                if (!ifNoneMatch.isNullOrBlank()) setRequestProperty("If-None-Match", ifNoneMatch)
             }
             val code = conn.responseCode
-            if (code in 300..399) {
+            if (code in 300..399 && code != HttpURLConnection.HTTP_NOT_MODIFIED) {
                 val location = conn.getHeaderField("Location")
                 conn.disconnect()
                 if (location.isNullOrBlank()) throw IOException("Empty redirect")

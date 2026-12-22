@@ -31,6 +31,7 @@ internal class HomeUpdateFlow(
     private lateinit var views: Views
     private var checking = false
     private var downloading = false
+    private var downloadGeneration = 0L
     private var downloadCancel: AtomicBoolean? = null
     private var availableRelease: AppUpdater.ReleaseInfo? = null
     private var downloadedApk: File? = null
@@ -53,6 +54,11 @@ internal class HomeUpdateFlow(
      */
     fun onAppOpened() {
         val settings = AppSettings(activity)
+        if (promotePendingUpdate(settings).second) {
+            availableRelease = null
+            downloadedApk = null
+            render()
+        }
         val channel = settings.updateChannel
         if (lastChannel != null && lastChannel != channel) {
             availableRelease = null
@@ -87,8 +93,10 @@ internal class HomeUpdateFlow(
     }
 
     fun onDestroy() {
+        downloadGeneration++
         downloadCancel?.set(true)
         downloadCancel = null
+        downloading = false
     }
 
     private fun onHomeButtonClick() {
@@ -122,7 +130,9 @@ internal class HomeUpdateFlow(
 
     private fun onCardSecondaryClick() {
         if (downloading) {
+            downloadGeneration++
             downloadCancel?.set(true)
+            downloadCancel = null
             downloading = false
             render()
             return
@@ -138,9 +148,22 @@ internal class HomeUpdateFlow(
         val settings = AppSettings(activity)
         val channel = settings.updateChannel
         val (currentVersion, installedAtMs) = AppUpdater.installedInfo(activity)
-        val lastStamp = settings.lastInstalledUpdateStamp
+        val (lastStamp, _) = promotePendingUpdate(settings, installedAtMs)
+        val cachedEtag = settings.updateCheckEtag(channel)
+        val cachedJson = settings.updateCachedJson(channel)
         AppExecutors.io.execute {
-            val result = AppUpdater.check(channel, currentVersion, installedAtMs, lastStamp)
+            val result = AppUpdater.check(
+                channel = channel,
+                currentVersion = currentVersion,
+                installedAtMs = installedAtMs,
+                lastInstalledStamp = lastStamp,
+                cachedEtag = cachedEtag,
+                cachedJson = cachedJson,
+                onHttpCacheUpdate = { etag, json -> settings.setUpdateHttpCache(channel, etag, json) },
+            )
+            if (result is AppUpdater.CheckResult.UpToDate) {
+                AppUpdater.clearCachedApk(activity)
+            }
             activity.runOnUiThread {
                 checking = false
                 if (activity.isDestroyed || activity.isFinishing) return@runOnUiThread
@@ -189,6 +212,7 @@ internal class HomeUpdateFlow(
     private fun startDownload(release: AppUpdater.ReleaseInfo, autoPromptInstall: Boolean) {
         if (downloading) return
         downloading = true
+        val gen = ++downloadGeneration
         val cancel = AtomicBoolean(false)
         downloadCancel = cancel
         dismissedStamp = null
@@ -198,7 +222,9 @@ internal class HomeUpdateFlow(
         AppExecutors.io.execute {
             val result = AppUpdater.download(activity, release, cancel) { done, total ->
                 activity.runOnUiThread {
-                    if (activity.isDestroyed || activity.isFinishing || !downloading) return@runOnUiThread
+                    if (activity.isDestroyed || activity.isFinishing || gen != downloadGeneration || !downloading) {
+                        return@runOnUiThread
+                    }
                     if (total > 0) {
                         views.progress.isIndeterminate = false
                         views.progress.max = 100
@@ -215,6 +241,7 @@ internal class HomeUpdateFlow(
                 }
             }
             activity.runOnUiThread {
+                if (gen != downloadGeneration) return@runOnUiThread
                 downloading = false
                 if (downloadCancel === cancel) downloadCancel = null
                 if (activity.isDestroyed || activity.isFinishing) return@runOnUiThread
@@ -227,7 +254,7 @@ internal class HomeUpdateFlow(
                 }.onFailure { err ->
                     render()
                     if (cancel.get()) return@onFailure
-                    val msg = if (err.message == "sha256_mismatch") {
+                    val msg = if (err.message == "sha256_mismatch" || err.message == "sha256_fetch_failed") {
                         R.string.app_update_checksum_failed
                     } else {
                         R.string.app_update_download_failed
@@ -253,10 +280,31 @@ internal class HomeUpdateFlow(
         }
     }
 
+    private fun promotePendingUpdate(
+        settings: AppSettings,
+        installedAtMs: Long = AppUpdater.installedInfo(activity).second,
+    ): Pair<String, Boolean> {
+        val (resolvedStamp, promoted) = AppUpdater.resolveInstalledStamp(
+            currentInstalledAtMs = installedAtMs,
+            lastInstalledStamp = settings.lastInstalledUpdateStamp,
+            pendingStamp = settings.pendingUpdateStamp,
+            pendingBaseTimeMs = settings.pendingUpdateBaseTimeMs,
+        )
+        if (promoted) {
+            settings.lastInstalledUpdateStamp = resolvedStamp
+            settings.pendingUpdateStamp = ""
+            settings.pendingUpdateBaseTimeMs = 0L
+            AppExecutors.io.execute { AppUpdater.clearCachedApk(activity) }
+        }
+        return resolvedStamp to promoted
+    }
+
     private fun launchInstall(release: AppUpdater.ReleaseInfo, apk: File) {
         when (AppUpdater.installApk(activity, apk)) {
             AppUpdater.InstallLaunch.Launched -> {
-                AppSettings(activity).lastInstalledUpdateStamp = release.stamp
+                val settings = AppSettings(activity)
+                settings.pendingUpdateStamp = release.stamp
+                settings.pendingUpdateBaseTimeMs = AppUpdater.installedInfo(activity).second
             }
             AppUpdater.InstallLaunch.NeedsPermission -> {
                 pendingInstallAfterPermission = true

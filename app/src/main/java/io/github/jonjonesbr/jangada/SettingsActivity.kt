@@ -538,9 +538,33 @@ class SettingsActivity : JangadaActivity() {
             checkNowButton.setText(R.string.app_update_checking)
             val channel = settings.updateChannel
             val (currentVersion, installedAtMs) = AppUpdater.installedInfo(this)
-            val lastStamp = settings.lastInstalledUpdateStamp
+            val (resolvedStamp, promoted) = AppUpdater.resolveInstalledStamp(
+                currentInstalledAtMs = installedAtMs,
+                lastInstalledStamp = settings.lastInstalledUpdateStamp,
+                pendingStamp = settings.pendingUpdateStamp,
+                pendingBaseTimeMs = settings.pendingUpdateBaseTimeMs,
+            )
+            if (promoted) {
+                settings.lastInstalledUpdateStamp = resolvedStamp
+                settings.pendingUpdateStamp = ""
+                settings.pendingUpdateBaseTimeMs = 0L
+            }
+            val cachedEtag = settings.updateCheckEtag(channel)
+            val cachedJson = settings.updateCachedJson(channel)
             AppExecutors.io.execute {
-                val result = AppUpdater.check(channel, currentVersion, installedAtMs, lastStamp)
+                if (promoted) AppUpdater.clearCachedApk(this)
+                val result = AppUpdater.check(
+                    channel = channel,
+                    currentVersion = currentVersion,
+                    installedAtMs = installedAtMs,
+                    lastInstalledStamp = resolvedStamp,
+                    cachedEtag = cachedEtag,
+                    cachedJson = cachedJson,
+                    onHttpCacheUpdate = { etag, json -> settings.setUpdateHttpCache(channel, etag, json) },
+                )
+                if (!promoted && result is AppUpdater.CheckResult.UpToDate) {
+                    AppUpdater.clearCachedApk(this)
+                }
                 runOnUiThread {
                     if (isDestroyed || isFinishing) return@runOnUiThread
                     checkNowButton.isEnabled = true
