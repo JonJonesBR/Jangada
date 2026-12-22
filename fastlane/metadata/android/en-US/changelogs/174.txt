@@ -1,0 +1,4 @@
+- In-app updates on Home with configurable checks, mandatory SHA-256 verification, ETag caching, and old APK cleanup.
+- Automatic secret redaction in support diagnostics and a warning banner for unreadable Keystore API keys.
+- Separate I/O and network thread pools plus stability fixes across ACP streaming, worktrees, LAN, backup, service, and Web UI.
+- Modularization of core screens and services, stricter Detekt rules, and expanded Web UI test coverage.

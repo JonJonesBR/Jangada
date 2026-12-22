@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.53.0
+
+- Atualização interna do app: cartão na Home com checagem automática configurável nos Ajustes, verificação obrigatória de integridade SHA-256 (fail-closed), cache condicional via ETag e limpeza automática de APKs antigos.
+- Segurança e diagnóstico: sanitização automática de chaves, tokens e segredos no relatório de diagnóstico, aviso na tela de Chaves de API quando há entradas ilegíveis no Keystore e endurecimento do servidor LAN e backup.
+- Estabilidade e desempenho: segregação de pools de threads de I/O e rede (`AppExecutors`), validação de alinhamento 16 KB do proot e correções em streaming ACP/subagentes, drenagem final do chat, worktrees, serviço em segundo plano e Web UI.
+- Arquitetura e qualidade: modularização de `HomeActivity`, `ChatActivity`, `SettingsActivity` (com Activity Result API), `TerminalService`, `LanServer` e `ChatAdapter`; regras mais rígidas no Detekt e ampliação dos testes automatizados da Web UI.
+
 ## 1.52.1
 
 - Painel LAN: ao ativar o HTTPS (TLS), o app exibe um aviso explicando que o alerta "Sua conexão não é particular" no navegador é esperado e seguro para certificados locais, com o passo a passo para avançar, e mantém o lembrete em destaque no cartão de status.

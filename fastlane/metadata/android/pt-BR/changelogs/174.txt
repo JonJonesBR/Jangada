@@ -1,0 +1,4 @@
+- Atualização interna na Home com checagem configurável, validação SHA-256 obrigatória, cache ETag e limpeza de APKs antigos.
+- Diagnóstico com redação automática de segredos e aviso quando há chaves ilegíveis no Keystore.
+- Pools separados de I/O e rede, correções no streaming ACP, worktrees, LAN, backup, serviço e Web UI.
+- Modularização das telas e serviços principais, regras mais rígidas no Detekt e mais testes na Web UI.
