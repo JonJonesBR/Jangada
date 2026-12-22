@@ -97,6 +97,13 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
             android:theme="@style/Theme.Jangada.Setup" />
 
+        <!-- Tarefas agendadas: lista e edição. -->
+        <activity
+            android:name=".ScheduledTasksActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:theme="@style/Theme.Jangada.Setup" />
+
         <!-- MCP e skills dos agentes. -->
         <activity
             android:name=".AgentToolsActivity"
@@ -184,6 +191,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/jobs_widget_info" />
+        </receiver>
+
+        <!-- Alarme das tarefas agendadas, e os avisos do Android que apagam ou mudam alarmes. -->
+        <receiver
+            android:name=".service.ScheduleReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
         </receiver>
 
         <receiver

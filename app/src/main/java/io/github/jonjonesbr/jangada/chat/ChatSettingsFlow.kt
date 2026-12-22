@@ -8,6 +8,8 @@ import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.OpenCodeAuth
 import io.github.jonjonesbr.jangada.linux.Workspace
+import io.github.jonjonesbr.jangada.service.ScheduledTask
+import io.github.jonjonesbr.jangada.ui.ScheduleForm
 import io.github.jonjonesbr.jangada.ui.Sheet
 import kotlin.concurrent.thread
 
@@ -63,6 +65,11 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
             description = getString(R.string.sheet_desc_changes),
             icon = "⎇",
         ) { activity.openChanges() }
+        rows += Sheet.Row(
+            title = getString(R.string.schedule_menu),
+            description = getString(R.string.schedule_menu_desc),
+            icon = "⏰",
+        ) { newSchedule() }
         rows += Sheet.Row(
             title = getString(R.string.tools_title),
             description = getString(R.string.tools_menu_desc),
@@ -120,6 +127,21 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
             icon = "⚙",
         ) { showChatSettings() }
         Sheet(activity).title(agentName).rows(rows).show()
+    }
+
+    /** Agenda um pedido para este agente nesta pasta; o que já foi digitado na caixa vira o pedido. */
+    private fun newSchedule() {
+        val inAnHour = java.time.LocalTime.now().plusHours(1)
+        ScheduleForm(activity).show(
+            ScheduledTask(
+                id = java.util.UUID.randomUUID().toString(),
+                agentId = activity.agentId,
+                agentName = agentName,
+                folder = activity.folder,
+                text = activity.input.text.toString().trim(),
+                minuteOfDay = inAnHour.hour * 60,
+            ),
+        )
     }
 
     /**

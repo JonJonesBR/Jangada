@@ -55,6 +55,7 @@ import io.github.jonjonesbr.jangada.service.AgentCallHost
 import io.github.jonjonesbr.jangada.service.LanHost
 import io.github.jonjonesbr.jangada.service.ServiceAttentionHost
 import io.github.jonjonesbr.jangada.service.ServiceMaintenance
+import io.github.jonjonesbr.jangada.service.ScheduleHost
 import io.github.jonjonesbr.jangada.service.ServiceNotifications
 import kotlin.concurrent.thread
 
@@ -105,6 +106,7 @@ class TerminalService : Service() {
             onLeaveForegroundIfIdle = { leaveForegroundIfIdle() },
         )
     }
+    private val scheduleHost by lazy { ScheduleHost(this, serviceNotifications) }
     private val attentionHost by lazy {
         ServiceAttentionHost(
             service = this,
@@ -682,6 +684,13 @@ class TerminalService : Service() {
             // O Tile chama startForegroundService: cumpre o contrato do Android 8+ antes de sair se ficar ocioso.
             goForeground()
             if (isLanRunning) stopLanServer() else startLanServer()
+            leaveForegroundIfIdle()
+            return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_RUN_SCHEDULED) {
+            // Primeiro o primeiro plano, que o alarme exige; sem nada para rodar, o serviço se encerra.
+            goForeground()
+            scheduleHost.runDue()
             leaveForegroundIfIdle()
             return START_NOT_STICKY
         }
@@ -1763,6 +1772,7 @@ class TerminalService : Service() {
         const val EXTRA_CLONE_FAILED = "clone_failed"
         /** Permitir ou recusar um pedido pelo aviso (extras: chave do trabalho, id do pedido e se permite). */
         /** Alterna o servidor LAN a partir do tile das Configurações rápidas. */
+        const val ACTION_RUN_SCHEDULED = "io.github.jonjonesbr.jangada.RUN_SCHEDULED"
         const val ACTION_TOGGLE_LAN = "io.github.jonjonesbr.jangada.TOGGLE_LAN"
         @Volatile
         var lanActive: Boolean = false

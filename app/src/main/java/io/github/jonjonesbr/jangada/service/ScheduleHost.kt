@@ -1,0 +1,117 @@
+package io.github.jonjonesbr.jangada.service
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+import io.github.jonjonesbr.jangada.AppSettings
+import io.github.jonjonesbr.jangada.R
+import io.github.jonjonesbr.jangada.ScheduledTasksActivity
+import io.github.jonjonesbr.jangada.TerminalService
+import io.github.jonjonesbr.jangada.agents.AgentCatalog
+import io.github.jonjonesbr.jangada.linux.LinuxEnv
+import io.github.jonjonesbr.jangada.linux.Workspace
+import java.time.ZoneId
+
+/**
+ * Manda aos agentes os pedidos agendados. Cada vez abre uma conversa nova naquele agente e naquela pasta;
+ * a anterior continua no histórico. Só na thread principal.
+ */
+internal class ScheduleHost(private val service: TerminalService, private val notifications: ServiceNotifications) {
+
+    fun runDue() {
+        val settings = AppSettings(service)
+        val zone = ZoneId.systemDefault()
+        for (task in settings.scheduledTasks) {
+            val now = System.currentTimeMillis()
+            if (!Schedules.isDue(task, now)) continue
+            val result = if (Schedules.isMissed(task, now)) ScheduleResult.MISSED else start(task)
+            val after = Schedules.after(task, result, now, zone)
+            // A lista é relida: a tarefa pode ter sido mudada ou apagada pela tela.
+            settings.scheduledTasks = settings.scheduledTasks.map { if (it.id == task.id) after else it }
+            // Adiada ainda não é notícia; iniciada avisa pelo próprio chat, quando o agente termina.
+            if (result != ScheduleResult.STARTED && after.lastRunMs == now) warn(task, result)
+        }
+        arm(service)
+    }
+
+    private fun start(task: ScheduledTask): ScheduleResult {
+        val linux = LinuxEnv(service)
+        if (!linux.isReady || Workspace.existing(linux.rootfs, task.folder) != task.folder) return ScheduleResult.NOT_READY
+        if (AgentCatalog.load(service).none { it.id == task.agentId && it.hasChat }) return ScheduleResult.NOT_READY
+        if (service.chat(task.agentId, task.folder)?.busy == true || service.folderBusy(task.folder)) return ScheduleResult.BUSY
+        // Com o chat aberto na tela, uma conversa nova tiraria a que a pessoa está lendo ou escrevendo.
+        if (service.visibleChat == TerminalService.chatKey(task.agentId, task.folder)) return ScheduleResult.BUSY
+        if (!service.makeRoomFor(task.agentId, task.folder)) return ScheduleResult.BUSY
+        service.openChat(task.agentId, task.folder, restart = true).sendMessage(task.text)
+        return ScheduleResult.STARTED
+    }
+
+    private fun warn(task: ScheduledTask, result: ScheduleResult) {
+        val open = Intent(service, ScheduledTasksActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        notifications.notifyAttention(
+            NOTIFICATION, NOTIFICATION, service.getString(R.string.schedule_notify_title), message(service, result), open,
+            big = message(service, result) + "\n" + task.text.take(200),
+        )
+    }
+
+    companion object {
+        private const val TAG = "JangadaSchedule"
+        private const val NOTIFICATION = 9002
+
+        fun message(context: Context, result: ScheduleResult): String = context.getString(
+            when (result) {
+                ScheduleResult.STARTED -> R.string.schedule_result_started
+                ScheduleResult.MISSED -> R.string.schedule_result_missed
+                ScheduleResult.BUSY -> R.string.schedule_result_busy
+                ScheduleResult.NOT_READY -> R.string.schedule_result_not_ready
+            },
+        )
+
+        /** Marca no Android o alarme da próxima tarefa, ou desmarca se não há nenhuma. */
+        fun arm(context: Context, notBeforeMs: Long = 0L) {
+            val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+            val intent = Intent(context, ScheduleReceiver::class.java).setAction(ScheduleReceiver.ACTION_DUE)
+            val pending = PendingIntent.getBroadcast(
+                context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val next = Schedules.nextAlarm(AppSettings(context).scheduledTasks) ?: return alarms.cancel(pending)
+            val at = maxOf(next, notBeforeMs)
+            // Exato e mesmo em repouso: é também o que deixa o serviço ir ao primeiro plano no Android 12+.
+            runCatching { alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending) }.onFailure {
+                Log.w(TAG, "alarme exato recusado", it)
+                alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+            }
+        }
+
+        /** Refaz as horas e o alarme: celular ligado de novo, app atualizado, hora ou fuso trocado, backup restaurado. */
+        fun refresh(context: Context) {
+            val settings = AppSettings(context)
+            val tasks = settings.scheduledTasks
+            if (tasks.isNotEmpty()) settings.scheduledTasks = Schedules.refresh(tasks, System.currentTimeMillis(), ZoneId.systemDefault())
+            arm(context)
+        }
+    }
+}
+
+/** Recebe o alarme das tarefas agendadas e os avisos do Android que apagam ou mudam alarmes. */
+class ScheduleReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action != ACTION_DUE) {
+            ScheduleHost.refresh(context)
+            return
+        }
+        val run = Intent(context, TerminalService::class.java).setAction(TerminalService.ACTION_RUN_SCHEDULED)
+        runCatching { context.startForegroundService(run) }.onFailure {
+            Log.w("JangadaSchedule", "serviço não iniciou", it)
+            // O alarme já foi gasto: marca outro para daqui a pouco, senão as tarefas parariam até o app abrir.
+            ScheduleHost.arm(context, notBeforeMs = System.currentTimeMillis() + Schedules.RETRY_MS)
+        }
+    }
+
+    companion object {
+        const val ACTION_DUE = "io.github.jonjonesbr.jangada.SCHEDULE_DUE"
+    }
+}

@@ -10,6 +10,8 @@ import io.github.jonjonesbr.jangada.chat.Conciseness
 import io.github.jonjonesbr.jangada.chat.McpServer
 import io.github.jonjonesbr.jangada.chat.McpServers
 import io.github.jonjonesbr.jangada.chat.OpenCodeEconomy
+import io.github.jonjonesbr.jangada.service.ScheduledTask
+import io.github.jonjonesbr.jangada.service.Schedules
 import io.github.jonjonesbr.jangada.linux.ProjectOps
 
 /** Preferências do usuário (tela de configurações). */
@@ -161,6 +163,11 @@ class AppSettings(context: Context) {
     var appLanguage: String
         get() = prefs.getString(KEY_APP_LANGUAGE, "") ?: ""
         set(value) = prefs.edit().putString(KEY_APP_LANGUAGE, value).apply()
+
+    /** Pedidos com hora marcada (ver [Schedules]). Quem muda chama ScheduleHost.arm. */
+    var scheduledTasks: List<ScheduledTask>
+        get() = Schedules.fromJson(prefs.getString(KEY_SCHEDULED_TASKS, "") ?: "")
+        set(value) = prefs.edit().putString(KEY_SCHEDULED_TASKS, Schedules.toJson(value)).apply()
 
     /** Servidores MCP ligados aos chats (ver [McpServers]); os segredos ficam no [SecretStore], citados pelo nome. */
     var mcpServers: List<McpServer>
@@ -586,6 +593,7 @@ class AppSettings(context: Context) {
         private const val KEY_AUTO_COMPACT = "auto_compact"
         private const val KEY_CODE_MODE = "code_mode"
         private const val KEY_SAVE_POINTS = "save_points"
+        private const val KEY_SCHEDULED_TASKS = "scheduled_tasks"
         private const val KEY_MCP_SERVERS = "mcp_servers"
         private const val KEY_CONCISENESS = "conciseness"
         private const val KEY_OPEN_CODE_ECONOMY = "open_code_economy"
