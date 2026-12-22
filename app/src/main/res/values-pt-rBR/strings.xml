@@ -1437,4 +1437,43 @@
     <string name="settings_update_check_now">Verificar atualização agora</string>
     <string name="settings_update_found_opening_home">Atualização %1$s disponível. Abrindo a tela inicial…</string>
     <string name="api_keys_unreadable_warning">Algumas chaves salvas não puderam ser decifradas (%1$s). O Android Keystore pode ter sido reiniciado; salve-as novamente.</string>
+
+    <!-- MCP e skills -->
+    <string name="tools_title">MCP e skills</string>
+    <string name="tools_menu_desc">Ferramentas e instruções extras para os agentes</string>
+    <string name="mcp_title">Servidores MCP</string>
+    <string name="mcp_intro">Dão ferramentas extras aos agentes, como um banco de dados ou um navegador. Os ligados aqui valem em todos os chats, a partir da próxima conversa. Cada um ocupa parte do contexto.</string>
+    <string name="mcp_add">Adicionar servidor</string>
+    <string name="mcp_paste">Colar configuração (JSON)</string>
+    <string name="mcp_edit">Editar</string>
+    <string name="mcp_name_hint">Nome (letras, números e hífen)</string>
+    <string name="mcp_target_hint">Comando (npx -y …) ou endereço (https://…)</string>
+    <string name="mcp_values_hint">Variáveis ou cabeçalhos, um por linha (opcional)</string>
+    <string name="mcp_paste_hint">{\"mcpServers\": { … }}</string>
+    <string name="mcp_warning">Um servidor roda com acesso aos seus projetos: adicione só os que você confia. Para usar uma chave de API salva, escreva ${NOME} no lugar do valor.</string>
+    <string name="mcp_missing_keys">Chave de API não salva: %1$s</string>
+    <string name="mcp_saved">Salvo. Vale a partir da próxima conversa.</string>
+    <string name="mcp_delete_title">Remover %1$s?</string>
+    <string name="mcp_error_name">Use letras, números, hífen e sublinhado</string>
+    <string name="mcp_error_target">Confira o comando ou o endereço</string>
+    <string name="mcp_error_insecure">Use um endereço https:// (http só para localhost)</string>
+    <string name="mcp_error_values">Uma por linha, como NOME=valor</string>
+    <string name="mcp_error_json">Não consegui ler esta configuração</string>
+    <string name="mcp_error_exists">Este nome já está em uso</string>
+    <string name="skills_title">Skills</string>
+    <string name="skills_intro">Instruções que o agente carrega quando a tarefa pede. Claude Code, OpenCode e Codex usam.</string>
+    <string name="skills_none">Instruções que o agente carrega quando a tarefa pede. Você ainda não tem nenhuma.</string>
+    <string name="skills_from_project">Do projeto %1$s</string>
+    <string name="skills_open">Ver</string>
+    <string name="skills_add">Nova skill</string>
+    <string name="skills_add_note">Vale em todos os projetos. O agente decide quando usar pela descrição.</string>
+    <string name="skills_name_hint">Nome (ex.: revisar-codigo)</string>
+    <string name="skills_description_hint">Quando usar, numa frase</string>
+    <string name="skills_instructions_hint">Instruções para o agente</string>
+    <string name="skills_error_name">Use letras minúsculas, números e hífen</string>
+    <string name="skills_error_description">Escreva uma descrição de até 1024 caracteres</string>
+    <string name="skills_error_instructions">Escreva as instruções</string>
+    <string name="skills_error_save">Não deu certo: %1$s</string>
+    <string name="skills_delete_title">Apagar a skill %1$s?</string>
+    <string name="skills_delete_message">Isso apaga %1$s. Não dá para desfazer.</string>
 </resources>

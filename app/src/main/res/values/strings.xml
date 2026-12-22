@@ -1441,4 +1441,43 @@
     <string name="settings_update_check_now">Check for update now</string>
     <string name="settings_update_found_opening_home">Update %1$s available. Opening Home to update…</string>
     <string name="api_keys_unreadable_warning">Some saved keys could not be decrypted (%1$s). The Android Keystore may have been reset; please save them again.</string>
+
+    <!-- MCP e skills -->
+    <string name="tools_title">MCP and skills</string>
+    <string name="tools_menu_desc">Extra tools and instructions for the agents</string>
+    <string name="mcp_title">MCP servers</string>
+    <string name="mcp_intro">They give the agents extra tools, such as a database or a browser. The ones turned on here work in every chat, from the next conversation on. Each one uses part of the context.</string>
+    <string name="mcp_add">Add a server</string>
+    <string name="mcp_paste">Paste configuration (JSON)</string>
+    <string name="mcp_edit">Edit</string>
+    <string name="mcp_name_hint">Name (letters, numbers and hyphens)</string>
+    <string name="mcp_target_hint">Command (npx -y …) or address (https://…)</string>
+    <string name="mcp_values_hint">Variables or headers, one per line (optional)</string>
+    <string name="mcp_paste_hint">{\"mcpServers\": { … }}</string>
+    <string name="mcp_warning">A server runs with access to your projects: add only the ones you trust. To use a saved API key, write ${NAME} in place of the value.</string>
+    <string name="mcp_missing_keys">API key not saved: %1$s</string>
+    <string name="mcp_saved">Saved. It applies from the next conversation on.</string>
+    <string name="mcp_delete_title">Remove %1$s?</string>
+    <string name="mcp_error_name">Use letters, numbers, hyphens and underscores</string>
+    <string name="mcp_error_target">Check the command or the address</string>
+    <string name="mcp_error_insecure">Use an https:// address (http only for localhost)</string>
+    <string name="mcp_error_values">One per line, like NAME=value</string>
+    <string name="mcp_error_json">I couldn’t read this configuration</string>
+    <string name="mcp_error_exists">This name is already in use</string>
+    <string name="skills_title">Skills</string>
+    <string name="skills_intro">Instructions that the agent loads when the task calls for them. Claude Code, OpenCode and Codex use them.</string>
+    <string name="skills_none">Instructions that the agent loads when the task calls for them. You don’t have any yet.</string>
+    <string name="skills_from_project">From project %1$s</string>
+    <string name="skills_open">View</string>
+    <string name="skills_add">New skill</string>
+    <string name="skills_add_note">It works in all projects. The agent decides when to use it by the description.</string>
+    <string name="skills_name_hint">Name (e.g. code-review)</string>
+    <string name="skills_description_hint">When to use it, in one sentence</string>
+    <string name="skills_instructions_hint">Instructions for the agent</string>
+    <string name="skills_error_name">Use lowercase letters, numbers and hyphens</string>
+    <string name="skills_error_description">Write a description of up to 1024 characters</string>
+    <string name="skills_error_instructions">Write the instructions</string>
+    <string name="skills_error_save">That didn’t work: %1$s</string>
+    <string name="skills_delete_title">Delete skill %1$s?</string>
+    <string name="skills_delete_message">This deletes %1$s. It can’t be undone.</string>
 </resources>

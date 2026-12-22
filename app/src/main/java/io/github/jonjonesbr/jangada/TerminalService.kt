@@ -26,6 +26,7 @@ import io.github.jonjonesbr.jangada.agents.AgentRecipe
 import io.github.jonjonesbr.jangada.chat.AcpChat
 import io.github.jonjonesbr.jangada.chat.AgentChat
 import io.github.jonjonesbr.jangada.chat.ChatEngine
+import io.github.jonjonesbr.jangada.chat.McpServers
 import io.github.jonjonesbr.jangada.chat.ChatHistory
 import io.github.jonjonesbr.jangada.chat.ChatNotices
 import io.github.jonjonesbr.jangada.chat.CheapLimits
@@ -476,6 +477,7 @@ class TerminalService : Service() {
                 // A concisão do trabalho vai na linha de comando; "segue o geral" manda vazio.
                 concisionArg = Conciseness.chatArg(settings.conciseness, settings.concisenessOfJob(key)),
                 callerKey = callToken,
+                mcpConfig = { linux.writeMcpConfig(McpServers.claudeConfig(settings.mcpServers, SecretStore(this)::get)) },
             )
         } else {
             // O catálogo já é guardado pelo AgentCatalog (uma leitura por processo).
@@ -500,6 +502,7 @@ class TerminalService : Service() {
                 // Preset de economia do agy deste trabalho, lido quando o agente inicia.
                 agyEconomy = { settings.agyEconomyFor(key) },
                 callerKey = callToken,
+                mcpServers = { http, sse -> McpServers.acpServers(settings.mcpServers, http, sse, SecretStore(this)::get) },
             )
         }
         // O agente que dormiu (ou foi reiniciado) volta num chat novo: Aprovar tudo e, no Claude, o modo
