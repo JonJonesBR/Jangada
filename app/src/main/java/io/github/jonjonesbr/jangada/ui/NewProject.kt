@@ -130,12 +130,12 @@ fun Activity.askNewProject(
                 runOnUiThread {
                     // A tela está fechando: só fecha o diálogo, sem mexer em mais nada.
                     if (isDestroyed || isFinishing) {
-                        dialog.dismiss()
+                        runCatching { dialog.dismiss() }
                         return@runOnUiThread
                     }
                     when (result) {
                         is Projects.Result.Created -> {
-                            dialog.dismiss()
+                            runCatching { dialog.dismiss() }
                             onCreated(result.folder, result.gitOutput, result.hostOutput)
                         }
                         Projects.Result.Exists -> {
@@ -157,6 +157,7 @@ fun Activity.askNewProject(
             }
         }
     }
+    if (isDestroyed || isFinishing) return
     dialog.show()
     // Estado dos hosts fora da thread principal. Só mostra os prontos; sem nenhum, a seção não aparece.
     thread(name = "jangada-host-detect") {

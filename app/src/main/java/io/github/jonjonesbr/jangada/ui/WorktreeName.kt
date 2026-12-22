@@ -54,14 +54,19 @@ fun Activity.askWorktreeName(repo: String, onName: (name: String, done: (Boolean
             }
             ok.isEnabled = false
             onName(name) { made ->
+                if (isDestroyed || isFinishing) {
+                    runCatching { dialog.dismiss() }
+                    return@onName
+                }
                 if (made) {
-                    dialog.dismiss()
+                    runCatching { dialog.dismiss() }
                 } else {
                     ok.isEnabled = true
                 }
             }
         }
     }
+    if (isDestroyed || isFinishing) return
     dialog.show()
 }
 

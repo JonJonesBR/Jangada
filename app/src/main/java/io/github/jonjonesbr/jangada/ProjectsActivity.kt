@@ -253,9 +253,13 @@ class ProjectsActivity : JangadaActivity() {
             // Com o serviço na mão, a lista mostra quais projetos têm trabalho aberto.
             render()
             showPendingCloneFailure()
-            // Cópia que seguia com a tela fora: o progresso volta.
-            resumeCloneProgress(svc, { it.source != null }) { done ->
-                if (done.state == TerminalService.CloneTask.State.OK) toast(R.string.projects_copied) else showCloneFailure(done)
+            // Cópia ou clone (sem agente) que seguia com a tela fora: o progresso volta.
+            resumeCloneProgress(svc, { it.source != null || it.agentId.isEmpty() }) { done ->
+                if (done.state == TerminalService.CloneTask.State.OK) {
+                    if (done.source != null) toast(R.string.projects_copied)
+                } else {
+                    showCloneFailure(done)
+                }
                 reload()
             }
         },

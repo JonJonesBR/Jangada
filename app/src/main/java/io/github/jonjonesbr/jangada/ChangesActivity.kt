@@ -150,6 +150,16 @@ class ChangesActivity : JangadaActivity() {
         })
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        folder = Workspace.existing(linux.rootfs, intent.getStringExtra(EXTRA_FOLDER).orEmpty())
+        cwd = Workspace.path(folder)
+        agentId = intent.getStringExtra(ChatActivity.EXTRA_AGENT_ID)
+        openReviewOnLoad = intent.getBooleanExtra(EXTRA_OPEN_REVIEW, false)
+        load()
+    }
+
     override fun onResume() {
         super.onResume()
         load()

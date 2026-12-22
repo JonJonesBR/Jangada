@@ -877,6 +877,24 @@ class TerminalService : Service() {
         thread(name = "jangada-calls") { ensureCallServer() }
         // Trocar o ajuste nas configurações acorda ou solta o processador na hora.
         cpuAwakeListener = AppSettings(this).watchCpuAwake { main.post { applyCpuAwake() } }
+        registerDismissNoticeReceiver()
+    }
+
+    private var dismissNoticeReceiver: android.content.BroadcastReceiver? = null
+
+    private fun registerDismissNoticeReceiver() {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context?, intent: Intent?) {
+                intent?.getStringExtra(EXTRA_CHAT_KEY)?.let { permissionNotices -= it }
+            }
+        }
+        val filter = android.content.IntentFilter(ACTION_DISMISS_NOTICE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(receiver, filter, RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(receiver, filter)
+        }
+        dismissNoticeReceiver = receiver
     }
 
     override fun onBind(intent: Intent): IBinder = binder
@@ -897,6 +915,8 @@ class TerminalService : Service() {
             return START_NOT_STICKY
         }
         if (intent != null && intent.action == ACTION_RETRY_CHAT) {
+            // A ação usa getForegroundService no Android 8+: entra em primeiro plano antes de sair se ocioso.
+            goForeground()
             retryChatFromNotice(intent)
             leaveForegroundIfIdle()
             return START_NOT_STICKY
@@ -965,6 +985,8 @@ class TerminalService : Service() {
         }
         networkCallback = null
         Setup.removeListener(setupListener)
+        dismissNoticeReceiver?.let { runCatching { unregisterReceiver(it) } }
+        dismissNoticeReceiver = null
         super.onDestroy()
     }
 

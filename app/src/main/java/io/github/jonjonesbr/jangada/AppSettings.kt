@@ -163,7 +163,10 @@ class AppSettings(context: Context) {
     /** Exporta ajustes simples para o backup cifrado "novo aparelho". */
     fun exportPreferences(): Map<String, Any?> = LinkedHashMap<String, Any?>().apply {
         for ((k, v) in prefs.all) {
-            if (v is Boolean || v is Int || v is Long || v is Float || v is String) put(k, v)
+            when (v) {
+                is Boolean, is Int, is Long, is Float, is String -> put(k, v)
+                is Set<*> -> put(k, v.filterIsInstance<String>().toSet())
+            }
         }
     }
 
@@ -178,6 +181,7 @@ class AppSettings(context: Context) {
                 is Float -> editor.putFloat(k, v)
                 is Double -> editor.putFloat(k, v.toFloat())
                 is String -> editor.putString(k, v)
+                is Collection<*> -> editor.putStringSet(k, v.filterIsInstance<String>().toSet())
             }
         }
         editor.apply()
