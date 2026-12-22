@@ -1051,7 +1051,7 @@ class TerminalService : Service() {
     private val finishingTerminals = mutableSetOf<String>()
 
     // O servidor LAN mantém o serviço em primeiro plano e precisa ficar ativo para responder à exclusão web.
-    private fun canCleanStoredData(allowLan: Boolean = false) =
+    private fun canCleanStoredData(allowLan: Boolean = false): Boolean =
         (allowLan || !isLanRunning) && !hasLocalWork() && busyFolders.isEmpty() &&
             !maintenance.hasActiveRetention && closingChatCount == 0 && finishingTerminals.isEmpty() &&
             !agentCallHost.hasActiveCall
@@ -1500,7 +1500,7 @@ class TerminalService : Service() {
         sessionFolder.clear()
         val gone = chats.values.map { it.chat }
         gone.forEach { it.onAttention = null }
-        chats.keys.forEach { notifications().cancel(it, NOTIFICATION_CHAT) }
+        chats.keys.forEach { attentionHost.cancelChatNotice(it) }
         chats.clear()
         return gone
     }
@@ -1583,9 +1583,9 @@ class TerminalService : Service() {
     private fun applyCpuAwake() {
         val wanted = foreground && AppSettings(this).keepCpuAwake && hasAwakeWork()
         val wifiWanted = wanted && (
-            lanServer?.isRunning == true ||
+            lanHost.isRunning ||
                 chats.values.any { it.chat.needsCpu } ||
-                callServer?.hasActiveCall == true
+                agentCallHost.hasActiveCall
             )
         val held = wakeLock
         if (wanted) {
