@@ -295,9 +295,12 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
             return JSONObject().put("ok", false).put("error", "invalid_agent")
         }
         val limits = limitsStore.load(agentId)
-        val (chat, opts) = onMain {
+        val key = TerminalService.chatKey(agentId, cleanFolder)
+        val name = agentNames[agentId] ?: agentId
+        // Serializa o chat dentro da thread principal para não ler `chat.items` concorrendo com o streaming.
+        val chatJson = onMain {
             if (!service.makeRoomFor(agentId, cleanFolder)) {
-                return@onMain null to emptyList()
+                return@onMain null
             }
             val opened = service.openChat(
                 agentId = agentId,
@@ -305,30 +308,25 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
                 resume = resume,
                 restart = restart,
             )
-            opened to configOptionsFor(opened)
+            LanJson.chatToJson(
+                key = key,
+                agentId = agentId,
+                agentName = name,
+                folder = cleanFolder,
+                chat = opened,
+                includeItems = true,
+                configOptions = configOptionsFor(opened),
+                limits = limits,
+                nowElapsedMs = SystemClock.elapsedRealtime(),
+            )
         }
-        if (chat == null) {
+        if (chatJson == null) {
             return JSONObject().put("ok", false).put("error", "max_chats_reached")
         }
-        val key = TerminalService.chatKey(agentId, cleanFolder)
-        val name = agentNames[agentId] ?: agentId
         return JSONObject()
             .put("ok", true)
             .put("key", key)
-            .put(
-                "chat",
-                LanJson.chatToJson(
-                    key = key,
-                    agentId = agentId,
-                    agentName = name,
-                    folder = cleanFolder,
-                    chat = chat,
-                    includeItems = true,
-                    configOptions = opts,
-                    limits = limits,
-                    nowElapsedMs = SystemClock.elapsedRealtime(),
-                ),
-            )
+            .put("chat", chatJson)
     }
 
     override fun uploadAttachment(name: String, mimeType: String, bytes: ByteArray): JSONObject {

@@ -72,6 +72,7 @@ internal interface AcpStrings {
     val interrupted: String
     val refused: String
     val danglingRetry: String
+    val chatTrimmed: String get() = ""
     fun autoCompacting(usedPercent: Int): String
     val permissionAgentStopped: String
     fun optionFailed(optionName: String, message: String): String
@@ -1116,7 +1117,10 @@ internal class AcpStateMachine(
         if (current == null || (messageId != null && messageId != draftMessageId) || !continues) {
             finishAssistantDraft(nowEpochMs)
             val ts = if (loadingHistory) 0L else nowEpochMs
-            draft = ChatItem.Assistant(text, streaming = busy && !loadingHistory, timestampMs = ts).also { items += it }
+            draft = ChatItem.Assistant(text, streaming = busy && !loadingHistory, timestampMs = ts).also {
+                items += it
+                trimActiveIfNeeded()
+            }
             draftMessageId = messageId
         } else {
             current.text += text
@@ -1143,7 +1147,10 @@ internal class AcpStateMachine(
         if (current != null && items.lastOrNull() === current) {
             current.text += text
         } else {
-            thoughtDraft = ChatItem.Thinking(text).also { items += it }
+            thoughtDraft = ChatItem.Thinking(text).also {
+                items += it
+                trimActiveIfNeeded()
+            }
         }
         emit(AcpEffect.NotifyChanged(throttle = true))
     }
@@ -1166,7 +1173,12 @@ internal class AcpStateMachine(
                 isCommandCodeReplay = loadingHistory && agentId == COMMAND_CODE_ID,
             )
         }
-        if (previous != null) items[items.lastIndex] = merged else items += merged
+        if (previous != null) {
+            items[items.lastIndex] = merged
+        } else {
+            items += merged
+            trimActiveIfNeeded()
+        }
         userDraft = merged
         emit(AcpEffect.NotifyChanged(throttle = true))
     }
@@ -1184,6 +1196,7 @@ internal class AcpStateMachine(
             tools[id] = it
             pruneTools()
             items += it
+            trimActiveIfNeeded()
             catchUp.turnTools += it
         }
         applyToolEffects(tool, update, nowElapsedMs)
@@ -1275,8 +1288,18 @@ internal class AcpStateMachine(
 
     // ---- Helpers internos ----
 
+    private fun trimActiveIfNeeded() {
+        if (items.size > ChatMemory.TRIM_ABOVE_ACTIVE) {
+            val removed = ChatMemory.trim(items, ChatMemory.KEEP_ACTIVE)
+            if (removed > 0 && strings.chatTrimmed.isNotEmpty()) {
+                items.add(0, ChatItem.Info(strings.chatTrimmed))
+            }
+        }
+    }
+
     private fun addItem(item: ChatItem) {
         items += item
+        trimActiveIfNeeded()
         onItemAdded?.invoke(item)
         emit(AcpEffect.NotifyChanged())
         when (item) {

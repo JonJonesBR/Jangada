@@ -352,6 +352,10 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
             val code = runCatching { proc.waitFor() }.getOrDefault(-1)
             main.post {
                 if (connection !== c) return@post
+                // Drena todo o restante da fila antes de fechar a conexão: um burst > MAX_JSON_PER_POST
+                // não pode perder as mensagens finais (como o `result`) nem gerar falso midTurn.
+                drainAll(c)
+                if (connection !== c) return@post
                 // Antes de qualquer aviso da saída entrar. Com o cartão de login já na conversa, o agente espera
                 // o usuário (não está no meio da resposta) e o erro de saída não repete.
                 val loginBefore = items.lastOrNull() is ChatItem.Login
@@ -379,6 +383,15 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
         }
     }
 
+    /** Drena toda a fila restante de [c] de uma vez (usado no encerramento do processo). */
+    private fun drainAll(c: Connection) {
+        while (true) {
+            val batch = c.pending.drain(MAX_JSON_PER_POST)
+            if (batch.isEmpty()) return
+            if (!processBatch(c, batch)) return
+        }
+    }
+
     /**
      * Entrega na thread principal as mensagens que chegaram do agente, em lotes: um streaming
      * rápido não enfileira um runnable por linha. A ordem de chegada é mantida.
@@ -387,31 +400,36 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
         while (true) {
             val batch = c.pending.drain(MAX_JSON_PER_POST)
             if (batch.isEmpty()) return
-            for (json in batch) {
-                // Parar (ou uma execução nova) no meio do lote descarta o que sobrou.
-                if (connection !== c) {
-                    c.pending.clear()
-                    return
-                }
-                // O agente falou (até sem turno nosso, como o fim de um comando em segundo plano):
-                // o tempo parado recomeça, para não dormir no meio do que ele faz.
-                val now = SystemClock.elapsedRealtime()
-                idleSinceMs = now
-                // Base do "sem sinal há X": a tela distingue pensar de travar por este instante.
-                lastEventAtMs = now
-                // Mensagem fora do esperado (agente de terceiros) não derruba o app; no log só o tipo do erro.
-                runCatching { handle(json) }.onFailure {
-                    Log.w("JangadaChat", "mensagem ignorada: ${it.javaClass.simpleName}")
-                    // O que a mensagem deveria fechar (fim do turno, resposta a um pedido) não fica pendurado.
-                    runCatching { onHandleFailure(json) }
-                }
-            }
+            if (!processBatch(c, batch)) return
             // Lote cheio: um post novo entrega o resto, sem segurar a thread principal por muito tempo.
             if (batch.size == MAX_JSON_PER_POST) {
                 main.post { drain(c) }
                 return
             }
         }
+    }
+
+    private fun processBatch(c: Connection, batch: List<JSONObject>): Boolean {
+        for (json in batch) {
+            // Parar (ou uma execução nova) no meio do lote descarta o que sobrou.
+            if (connection !== c) {
+                c.pending.clear()
+                return false
+            }
+            // O agente falou (até sem turno nosso, como o fim de um comando em segundo plano):
+            // o tempo parado recomeça, para não dormir no meio do que ele faz.
+            val now = SystemClock.elapsedRealtime()
+            idleSinceMs = now
+            // Base do "sem sinal há X": a tela distingue pensar de travar por este instante.
+            lastEventAtMs = now
+            // Mensagem fora do esperado (agente de terceiros) não derruba o app; no log só o tipo do erro.
+            runCatching { handle(json) }.onFailure {
+                Log.w("JangadaChat", "mensagem ignorada: ${it.javaClass.simpleName}")
+                // O que a mensagem deveria fechar (fim do turno, resposta a um pedido) não fica pendurado.
+                runCatching { onHandleFailure(json) }
+            }
+        }
+        return true
     }
 
     /** A execução [c] acabou: solta a fila e volta ao estado parado. */

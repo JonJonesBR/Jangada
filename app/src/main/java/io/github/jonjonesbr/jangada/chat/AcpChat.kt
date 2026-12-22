@@ -53,6 +53,7 @@ class AcpChat(
 
     private val strings = object : AcpStrings {
         override val initTimeout get() = context.getString(R.string.chat_acp_init_timeout)
+        override val chatTrimmed get() = context.getString(R.string.chat_trimmed)
         override fun initFailed(message: String) = context.getString(R.string.chat_acp_no_init, message)
         override val loginTimeout get() = context.getString(R.string.chat_login_timeout)
         override val sessionTimeout get() = context.getString(R.string.chat_acp_session_timeout)
