@@ -6,7 +6,6 @@ import io.github.jonjonesbr.jangada.Backup
 import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.SetupActivity
 import io.github.jonjonesbr.jangada.TerminalService
-import io.github.jonjonesbr.jangada.linux.Fs
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.Setup
 import org.json.JSONObject
@@ -40,7 +39,9 @@ internal class LanBackupHandler(
 
     fun exportBackup(out: OutputStream, everything: Boolean) {
         // A posse do slot já foi tomada por beginBackup (LanServer).
-        Backup.writeArchive(service, out, everything)
+        val unreadable = Backup.writeArchive(service, out, everything).unreadable
+        // O navegador não tem como avisar depois: um download interrompido é melhor que um backup incompleto calado.
+        if (unreadable.isNotEmpty()) throw IOException("${unreadable.size}: ${unreadable.first()}")
     }
 
     fun restoreBackup(input: InputStream, length: Int): JSONObject {
@@ -130,15 +131,16 @@ internal class LanBackupHandler(
             service.holdForeground()
             service.closeEverything { resetToken ->
                 thread(name = "linux-erase") {
+                    var erased = false
                     try {
-                        val linux = LinuxEnv(service)
-                        linux.clearMarkers()
-                        runCatching { Fs.deleteTree(linux.linuxDir.toPath()) }
+                        // Pelo navegador os projetos sempre ficam; apagar tudo só na tela do celular.
+                        erased = runCatching { LinuxEnv(service).erase(keepProjects = true) }.isSuccess
                     } finally {
                         main.post {
-                            Setup.reset()
+                            if (erased) Setup.reset()
                             service.resumeCallServerAfterReset(resetToken)
-                            runCatching {
+                            // Sem apagar, o Linux continua inteiro e não há o que preparar.
+                            if (erased) runCatching {
                                 service.startActivity(
                                     Intent(service, SetupActivity::class.java)
                                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK),

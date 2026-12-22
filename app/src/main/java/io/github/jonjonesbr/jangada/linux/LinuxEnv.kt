@@ -100,6 +100,23 @@ class LinuxEnv(context: Context) {
     }
 
     /**
+     * Apaga o Debian para reinstalar. Com [keepProjects], ~/projetos é guardado antes e a preparação o põe
+     * de volta. Lança IOException, sem apagar nada, se não der para guardar.
+     */
+    @Throws(IOException::class)
+    fun erase(keepProjects: Boolean) {
+        val kept = KeptProjects(files)
+        if (keepProjects) kept.stash(rootfs)
+        clearMarkers()
+        runCatching { Fs.deleteTree(linuxDir.toPath()) }
+        if (!keepProjects) runCatching { kept.discard() }
+    }
+
+    /** Devolve os projetos guardados por [erase]; chamado pela preparação com o Debian novo já extraído. */
+    @Throws(IOException::class)
+    fun restoreKeptProjects() = KeptProjects(files).restore(rootfs)
+
+    /**
      * Como [installBootstrap], mas só quando o app foi instalado ou atualizado
      * desde a última cópia. Abrir o terminal não copia tudo de novo.
      */
