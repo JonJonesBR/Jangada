@@ -713,7 +713,7 @@
     <string name="install_heading_update">Atualizando %1$s</string>
     <string name="install_ready">✓ %1$s pronto. Abrindo…</string>
     <string name="install_failed">✕ Não terminou (código %1$s). Veja as mensagens acima.</string>
-    <string name="about_credits">Jangada — GPL-3.0\nTerminal: Termux terminal-emulator e terminal-view (Apache 2.0)\nLinux: Debian, via proot (GPL-2.0), talloc (LGPL/GPL v3) e libandroid-shmem (BSD 3-Clause), do Termux\nFontes: JetBrains Mono, Noto Sans Symbols e Noto Sans Symbols 2 (SIL OFL 1.1)\nChat com agentes: Agent Client Protocol (ACP)</string>
+    <string name="about_credits">Jangada — GPL-3.0\nTerminal: Termux terminal-emulator e terminal-view (Apache 2.0)\nLinux: Debian, via proot (GPL-2.0), talloc (LGPL/GPL v3) e libandroid-shmem (BSD 3-Clause), do Termux\nFontes: JetBrains Mono, Noto Sans Symbols e Noto Sans Symbols 2 (SIL OFL 1.1)\nChat com agentes: Agent Client Protocol (ACP)\nComplementos dos agentes: chop, context-mode, context e usage (MIT)</string>
 
     <!-- Auditoria 1.0.2: segurança, chat, telas e terminal -->
     <string name="backup_error_target">Não consegui abrir o arquivo de destino</string>
@@ -1440,7 +1440,7 @@
     <string name="settings_update_check_on_open">Verificar atualizações ao abrir o app</string>
     <string name="settings_update_channel_title">Canal de atualização</string>
     <string name="settings_update_channel_stable">Estável (versões oficiais)</string>
-    <string name="settings_update_channel_nightly">Nightly (último build da main)</string>
+    <string name="settings_update_channel_nightly">Nightly (versões de teste, além das oficiais)</string>
     <string name="settings_update_auto_download">Baixar atualizações automaticamente</string>
     <string name="settings_update_wifi_only">Baixar automaticamente só no Wi-Fi</string>
     <string name="settings_update_check_now">Verificar atualização agora</string>

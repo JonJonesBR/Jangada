@@ -88,8 +88,9 @@ internal object AppUpdater {
         cachedJson: String = "",
         onHttpCacheUpdate: ((etag: String, json: String) -> Unit)? = null,
     ): CheckResult {
-        val url = if (channel == AppSettings.UPDATE_CHANNEL_NIGHTLY) API_NIGHTLY else API_LATEST
-        return checkWithFetcher(
+        val nightly = channel == AppSettings.UPDATE_CHANNEL_NIGHTLY
+        val url = if (nightly) API_NIGHTLY else API_LATEST
+        val result = checkWithFetcher(
             channel = channel,
             currentVersion = currentVersion,
             installedAtMs = installedAtMs,
@@ -100,6 +101,24 @@ internal object AppUpdater {
         ) { ifNoneMatch ->
             httpGetConditional(url, accept = "application/vnd.github+json", ifNoneMatch = ifNoneMatch)
         }
+        if (!nightly) return result
+        // A versão de teste pode ficar parada por muito tempo: quem a escolheu também recebe as oficiais.
+        val official = checkWithFetcher(AppSettings.UPDATE_CHANNEL_STABLE, currentVersion, installedAtMs, lastInstalledStamp) {
+            httpGetConditional(API_LATEST, accept = "application/vnd.github+json", ifNoneMatch = it)
+        }
+        return newest(result, official)
+    }
+
+    /**
+     * No canal de teste, entre a versão de teste e a oficial, a publicada por último. Uma falha só aparece
+     * quando nenhuma das duas consultas trouxe novidade.
+     */
+    internal fun newest(nightly: CheckResult, official: CheckResult): CheckResult {
+        if (official !is CheckResult.Available) return nightly
+        if (nightly !is CheckResult.Available) return official
+        val nightlyMs = parseIsoUtc(nightly.release.updatedAt) ?: return official
+        val officialMs = parseIsoUtc(official.release.updatedAt) ?: return nightly
+        return if (officialMs >= nightlyMs) official else nightly
     }
 
     /** Núcleo testável de [check] com suporte a ETag / `304 Not Modified`. */
