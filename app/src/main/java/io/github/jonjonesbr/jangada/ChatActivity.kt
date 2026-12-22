@@ -3,6 +3,7 @@ package io.github.jonjonesbr.jangada
 import io.github.jonjonesbr.jangada.chat.ChatCommandBar
 import io.github.jonjonesbr.jangada.chat.ChatMessageActionsFlow
 import io.github.jonjonesbr.jangada.chat.ChatPreviewFlow
+import io.github.jonjonesbr.jangada.chat.ChatVoiceFlow
 import io.github.jonjonesbr.jangada.chat.ChatQuickbarController
 import io.github.jonjonesbr.jangada.chat.ChatSearchFlow
 import io.github.jonjonesbr.jangada.chat.ChatStatusController
@@ -120,7 +121,7 @@ class ChatActivity : JangadaActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private val searchFlow by lazy { ChatSearchFlow(this, { list }, adapter) }
     private val messageActions by lazy {
-        ChatMessageActionsFlow(this, { messageEdits }, messageSources) { filename, text ->
+        ChatMessageActionsFlow(this, { messageEdits }, messageSources, voice) { filename, text ->
             pendingExport = text
             runCatching { exportPicker.launch(filename) }.onFailure {
                 pendingExport = null
@@ -236,6 +237,8 @@ class ChatActivity : JangadaActivity() {
     }
     /** Texto da conversa à espera de o usuário escolher onde salvar (ver [exportConversation]). */
     private var pendingExport: String? = null
+    /** Ditar a mensagem e ouvir as respostas. */
+    private val voice = ChatVoiceFlow(this) { input }
     /** Onde salvar a conversa exportada (arquivo Markdown escolhido pelo usuário). */
     private val exportPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
         val text = pendingExport
@@ -280,11 +283,6 @@ class ChatActivity : JangadaActivity() {
         setContentView(R.layout.activity_chat)
         settings = AppSettings(this)
         linux = LinuxEnv(this)
-        val deepLink = JobDeepLink.parse(intent.dataString)
-        if (deepLink != null) {
-            intent.putExtra(EXTRA_AGENT_ID, deepLink.agentId)
-            intent.putExtra(EXTRA_FOLDER, deepLink.folder)
-        }
         agentId = intent.getStringExtra(EXTRA_AGENT_ID) ?: TerminalService.CLAUDE
         recipe = AgentCatalog.load(this).firstOrNull { it.id == agentId }
 
@@ -379,6 +377,7 @@ class ChatActivity : JangadaActivity() {
         findViewById<View>(R.id.chat_home).setOnClickListener { goHome() }
         sendButton.setOnClickListener { send() }
         findViewById<View>(R.id.chat_attach).setOnClickListener { pickAttachment() }
+        voice.bind(findViewById(R.id.chat_voice))
         stopButton.setOnClickListener { engine?.interrupt() }
         jumpEnd.setOnClickListener { scrollToEnd() }
         // O botão de ir ao fim acompanha a rolagem.
@@ -451,9 +450,8 @@ class ChatActivity : JangadaActivity() {
         super.onNewIntent(intent)
         // Pedido (aviso, por exemplo) de outro trabalho com esta tela no topo: como no ⇄, abre a
         // tela dele e sai desta, para não empilhar telas de chat. Os extras vão junto.
-        val deepLink = JobDeepLink.parse(intent.dataString)
-        val otherAgent = deepLink?.agentId ?: intent.getStringExtra(EXTRA_AGENT_ID) ?: agentId
-        val otherFolder = (deepLink?.folder ?: intent.getStringExtra(EXTRA_FOLDER))?.let { Workspace.existing(linux.rootfs, it) } ?: folder
+        val otherAgent = intent.getStringExtra(EXTRA_AGENT_ID) ?: agentId
+        val otherFolder = intent.getStringExtra(EXTRA_FOLDER)?.let { Workspace.existing(linux.rootfs, it) } ?: folder
         if (otherAgent != agentId || otherFolder != folder) {
             if (isFinishing) return
             startActivity(
@@ -541,6 +539,7 @@ class ChatActivity : JangadaActivity() {
 
     override fun onStop() {
         started = false
+        voice.release()
         lifecycleEpoch++
         opening = false
         jobSwitcher.onStop()

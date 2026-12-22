@@ -33,4 +33,12 @@ class SettingsSearchTest {
         assertTrue(SettingsSearch.matches(listOf("Aparência do chat"), "aparência"))
         assertFalse(SettingsSearch.matches(listOf("Modo simples", "Tema"), "backup"))
     }
+
+    @Test
+    fun modoSimplesEscondeOAvancadoMasABuscaAcha() {
+        assertTrue(SettingsSearch.hidesAdvanced(simpleMode = true, showAll = false, needle = ""))
+        assertFalse(SettingsSearch.hidesAdvanced(simpleMode = true, showAll = true, needle = ""))
+        assertFalse(SettingsSearch.hidesAdvanced(simpleMode = true, showAll = false, needle = "code mode"))
+        assertFalse(SettingsSearch.hidesAdvanced(simpleMode = false, showAll = false, needle = ""))
+    }
 }

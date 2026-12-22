@@ -2,4 +2,6 @@
 <paths>
     <!-- APKs baixados pelo atualizador interno (ver AppUpdater). -->
     <cache-path name="updates" path="updates/" />
+    <!-- Cópias de arquivos do projeto para abrir ou compartilhar (ver ProjectFileExport). -->
+    <cache-path name="shared" path="shared/" />
 </paths>

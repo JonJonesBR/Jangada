@@ -9,6 +9,8 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Toast
+import io.github.jonjonesbr.jangada.chat.CodeHighlight
+import io.github.jonjonesbr.jangada.chat.CodeSpans
 import io.github.jonjonesbr.jangada.linux.ProjectFiles
 import io.github.jonjonesbr.jangada.ui.Sheet
 import java.nio.file.FileAlreadyExistsException
@@ -18,6 +20,7 @@ internal class ProjectFilesFlow(
     private val activity: ProjectsActivity,
     private val files: ProjectFiles,
     private val project: String,
+    private val export: ProjectFileExport,
     private val service: () -> TerminalService?,
     private val onModified: () -> Unit,
 ) {
@@ -57,7 +60,10 @@ internal class ProjectFilesFlow(
         if (entry.directory) {
             sheet.row(Sheet.Row(activity.getString(R.string.project_files_open_folder)) { browse(folder + entry.name) })
         } else {
+            sheet.row(Sheet.Row(activity.getString(R.string.project_files_open)) { export.open(project, folder, entry.name) })
             sheet.row(Sheet.Row(activity.getString(R.string.project_files_edit)) { openEditor(folder, entry.name) })
+            sheet.row(Sheet.Row(activity.getString(R.string.project_files_share)) { export.share(project, folder, entry.name) })
+            sheet.row(Sheet.Row(activity.getString(R.string.project_files_save_phone)) { export.save(project, folder, entry.name) })
         }
         sheet.row(Sheet.Row(activity.getString(R.string.projects_rename)) {
             askName(R.string.projects_rename, folder, entry.name) { files.rename(folder, entry.name, it) }
@@ -125,12 +131,21 @@ internal class ProjectFilesFlow(
                 setTextColor(activity.getColor(R.color.setup_on_accent))
             }
             save.isEnabled = false
+            val syntax = CodeHighlight.forFile(name)
+            val painter = CodeSpans(activity)
+            val repaint = Runnable { painter.paint(input.text, syntax) }
+            repaint.run()
             input.addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
                 override fun afterTextChanged(s: android.text.Editable?) {
                     dirty = s?.toString() != original
                     save.isEnabled = dirty
+                    // Colore quando a digitação para: refazer a cada tecla pesaria num arquivo grande.
+                    if (syntax != null) {
+                        input.removeCallbacks(repaint)
+                        input.postDelayed(repaint, REPAINT_MS)
+                    }
                 }
             })
             val footer = LinearLayout(activity).apply {
@@ -243,5 +258,6 @@ internal class ProjectFilesFlow(
 
     private companion object {
         const val PAGE_SIZE = 50
+        const val REPAINT_MS = 300L
     }
 }
