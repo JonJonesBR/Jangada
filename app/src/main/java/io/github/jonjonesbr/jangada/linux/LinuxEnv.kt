@@ -122,20 +122,22 @@ class LinuxEnv(context: Context) {
 
     /** Copia proot e bibliotecas dos assets para uma pasta de onde podem ser executados. */
     fun installBootstrap() {
-        val names = app.assets.list(assetDir) ?: return
-        libDir.mkdirs()
-        for (name in names) {
-            val target = if (name.startsWith("lib")) File(libDir, name) else File(bootstrapDir, name)
-            val temp = File(target.parentFile, ".$name.tmp")
-            app.assets.open("$assetDir/$name").use { input ->
-                temp.outputStream().use { input.copyTo(it) }
+        synchronized(bootstrapLock) {
+            val names = app.assets.list(assetDir) ?: return
+            libDir.mkdirs()
+            for (name in names) {
+                val target = if (name.startsWith("lib")) File(libDir, name) else File(bootstrapDir, name)
+                val temp = File(target.parentFile, ".$name.tmp")
+                app.assets.open("$assetDir/$name").use { input ->
+                    temp.outputStream().use { input.copyTo(it) }
+                }
+                temp.setReadable(true, true)
+                temp.setExecutable(true, true)
+                // rename por cima funciona mesmo com o proot antigo em execução.
+                if (!temp.renameTo(target)) throw java.io.IOException("não consegui instalar $name")
             }
-            temp.setReadable(true, true)
-            temp.setExecutable(true, true)
-            // rename por cima funciona mesmo com o proot antigo em execução.
-            if (!temp.renameTo(target)) throw java.io.IOException("não consegui instalar $name")
+            appInstalledAt().takeIf { it.isNotEmpty() }?.let { bootstrapStamp.writeText(it) }
         }
-        appInstalledAt().takeIf { it.isNotEmpty() }?.let { bootstrapStamp.writeText(it) }
     }
 
     /** Variáveis de ambiente do lado Android, para o próprio proot. */
@@ -399,8 +401,7 @@ class LinuxEnv(context: Context) {
         val bin = File(rootfs, "usr/local/bin")
         if (ensureRealDir(bin)) {
             val opener = File(bin, "jangada-open")
-            writeReplacing(opener, OPEN_SCRIPT)
-            Fs.setMode(opener.toPath(), "755".toInt(8))
+            writeReplacing(opener, OPEN_SCRIPT, "755".toInt(8))
             for (alias in listOf("xdg-open", "sensible-browser", "x-www-browser", "www-browser")) {
                 val link = File(bin, alias).toPath()
                 // Já é o link certo: não mexe (cada sessão passa aqui).
@@ -417,16 +418,12 @@ class LinuxEnv(context: Context) {
             // jangada-agent: o wrapper que inicia os agentes (ver AgentRecipe.wrap). Lido dos assets uma vez.
             val wrapper = jobWrapperCache ?: linuxAsset("jangada-agent")?.also { jobWrapperCache = it }
             if (wrapper != null) {
-                val agent = File(bin, "jangada-agent")
-                writeReplacing(agent, wrapper)
-                Fs.setMode(agent.toPath(), "755".toInt(8))
+                writeReplacing(File(bin, "jangada-agent"), wrapper, "755".toInt(8))
             }
             // jangada-call: um agente chama outro (a ponte roda no app, ver CallServer).
             val callScript = callScriptCache ?: linuxAsset("jangada-call")?.also { callScriptCache = it }
             if (callScript != null) {
-                val call = File(bin, "jangada-call")
-                writeReplacing(call, callScript)
-                Fs.setMode(call.toPath(), "755".toInt(8))
+                writeReplacing(File(bin, "jangada-call"), callScript, "755".toInt(8))
             }
         }
         // tool-env.sh: lido pelo bash não interativo dos agentes (BASH_ENV), dá prioridade aos comandos deles.
@@ -435,28 +432,20 @@ class LinuxEnv(context: Context) {
         if (ensureRealDir(lib) && ensureRealDir(jangadaLib)) {
             val toolEnv = toolEnvCache ?: linuxAsset("tool-env.sh")?.also { toolEnvCache = it }
             if (toolEnv != null) {
-                val file = File(jangadaLib, "tool-env.sh")
-                writeReplacing(file, toolEnv)
-                Fs.setMode(file.toPath(), "644".toInt(8))
+                writeReplacing(File(jangadaLib, "tool-env.sh"), toolEnv, "644".toInt(8))
             }
             val chopHook = agyChopHookCache ?: linuxAsset("agy-chop-hook.mjs")?.also { agyChopHookCache = it }
             if (chopHook != null) {
-                val file = File(jangadaLib, "agy-chop-hook.mjs")
-                writeReplacing(file, chopHook)
-                Fs.setMode(file.toPath(), "755".toInt(8))
+                writeReplacing(File(jangadaLib, "agy-chop-hook.mjs"), chopHook, "755".toInt(8))
             }
             val ensureChop = ensureChopCache ?: linuxAsset("ensure-chop.sh")?.also { ensureChopCache = it }
             if (ensureChop != null) {
-                val file = File(jangadaLib, "ensure-chop.sh")
-                writeReplacing(file, ensureChop)
-                Fs.setMode(file.toPath(), "755".toInt(8))
+                writeReplacing(File(jangadaLib, "ensure-chop.sh"), ensureChop, "755".toInt(8))
             }
             // Instalador do Codex com download retomável (o pacote tem ~200 MB).
             val codexInstall = codexInstallCache ?: linuxAsset("codex-install.sh")?.also { codexInstallCache = it }
             if (codexInstall != null) {
-                val file = File(jangadaLib, "codex-install.sh")
-                writeReplacing(file, codexInstall)
-                Fs.setMode(file.toPath(), "755".toInt(8))
+                writeReplacing(File(jangadaLib, "codex-install.sh"), codexInstall, "755".toInt(8))
             }
         }
         ensureRealDir(linkInbox)
@@ -697,7 +686,7 @@ class LinuxEnv(context: Context) {
          * o destino é substituído como entrada de diretório, sem escrever "através"
          * de um link que o agente tenha criado no meio do caminho.
          */
-        internal fun writeReplacing(file: File, content: String) {
+        internal fun writeReplacing(file: File, content: String, mode: Int? = null) {
             val path = file.toPath()
             val bytes = content.toByteArray()
             // Confere o tamanho antes de ler: um arquivo grande no lugar nunca é o esperado.
@@ -706,21 +695,29 @@ class LinuxEnv(context: Context) {
                     Files.size(path) == bytes.size.toLong() &&
                         Files.readAllBytes(path).contentEquals(bytes)
                 }.getOrDefault(false)
-            ) return
+            ) {
+                if (mode != null) Fs.setMode(path, mode)
+                return
+            }
             val dir = path.parent
             if (dir == null) {
                 Fs.deleteTree(path)
                 file.writeText(content)
+                if (mode != null) Fs.setMode(path, mode)
                 return
             }
             val tmp = Files.createTempFile(dir, ".jangada-", ".tmp")
             try {
                 Files.write(tmp, bytes)
-                runCatching {
-                    Files.setPosixFilePermissions(
-                        tmp,
-                        java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"),
-                    )
+                if (mode != null) {
+                    Fs.setMode(tmp, mode)
+                } else {
+                    runCatching {
+                        Files.setPosixFilePermissions(
+                            tmp,
+                            java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"),
+                        )
+                    }
                 }
                 if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) Fs.deleteTree(path)
                 Files.move(

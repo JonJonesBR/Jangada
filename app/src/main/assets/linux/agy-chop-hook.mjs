@@ -372,7 +372,12 @@ function limited(command, payload, agent) {
 function nativeHook() {
   const input = fs.readFileSync(0);
   const args = ["hook", ...process.argv.slice(3)];
-  const raw = execFileSync(CHOP_BIN, args, { input, encoding: "utf8" });
+  let raw;
+  try {
+    raw = execFileSync(CHOP_BIN, args, { input, encoding: "utf8", timeout: 10000 });
+  } catch {
+    return;
+  }
   let output = raw;
   try {
     const result = JSON.parse(raw);

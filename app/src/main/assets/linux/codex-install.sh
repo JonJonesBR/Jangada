@@ -82,7 +82,14 @@ if [ ! -f "$guardado" ]; then
     case "$codigo" in
       0) mv -f "$parcial" "$guardado" || exit 1; break ;;
       33) rm -f "$parcial" ;;   # o servidor não aceitou retomar: recomeça do zero
-      22) exit 22 ;;            # HTTP 4xx (o arquivo não existe): repetir não resolve
+      22)
+        if [ -s "$parcial" ]; then
+          rm -f "$parcial"       # HTTP 416 com parcial antigo/maior: limpa e tenta do zero uma vez
+        else
+          rm -f "$parcial"
+          exit 22                # HTTP 4xx sem parcial (ex.: 404): repetir não resolve
+        fi
+        ;;
       *) sleep 5 ;;
     esac
   done

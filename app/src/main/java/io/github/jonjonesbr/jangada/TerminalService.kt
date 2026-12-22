@@ -952,6 +952,7 @@ class TerminalService : Service() {
         main.removeCallbacks(retentionCheck)
         main.removeCallbacks(applyDns)
         pendingDns = null
+        cancelRunningTasks()
         tearDownSessions().forEach { it.stop() }
         linkWatcher?.stopWatching()
         cpuAwakeListener?.let { AppSettings(this).unwatchCpuAwake(it) }
@@ -1721,7 +1722,8 @@ class TerminalService : Service() {
 
     private fun hasLocalWork() =
         liveSessions() > 0 || chats.isNotEmpty() || hasRunningTasks() || taskQueue.isNotEmpty() ||
-            cleaningCaches() || Setup.state is Setup.State.Running || foregroundHolds > 0
+            cleaningCaches() || Setup.state is Setup.State.Running || foregroundHolds > 0 ||
+            callServer?.hasActiveCall == true
 
     /**
      * Há trabalho de verdade para segurar o processador e o Wi-Fi: turno de agente, tarefa em
@@ -1732,7 +1734,8 @@ class TerminalService : Service() {
         (lanServer?.connectedClients ?: 0) > 0 || activeSessions() > 0 ||
             chats.values.any { it.chat.needsCpu } ||
             hasRunningTasks() || taskQueue.isNotEmpty() || cleaningCaches() ||
-            Setup.state is Setup.State.Running || foregroundHolds > 0
+            Setup.state is Setup.State.Running || foregroundHolds > 0 ||
+            callServer?.hasActiveCall == true
 
     /** Tarefas das telas que pediram o primeiro plano (backup, restauração). Só a thread principal mexe. */
     private var foregroundHolds = 0
@@ -1996,7 +1999,11 @@ class TerminalService : Service() {
      */
     private fun applyCpuAwake() {
         val wanted = foreground && AppSettings(this).keepCpuAwake && hasAwakeWork()
-        val wifiWanted = wanted && (lanServer?.isRunning == true || chats.values.any { it.chat.needsCpu })
+        val wifiWanted = wanted && (
+            lanServer?.isRunning == true ||
+                chats.values.any { it.chat.needsCpu } ||
+                callServer?.hasActiveCall == true
+            )
         val held = wakeLock
         if (wanted) {
             if (held == null) {
