@@ -22,6 +22,13 @@ internal object SettingsSearch {
         return out
     }
 
+    /**
+     * No Modo Simples, seções e controles avançados ficam escondidos. A busca encontra tudo: quem
+     * procura um ajuste pelo nome não precisa saber em que modo está.
+     */
+    fun hidesAdvanced(simpleMode: Boolean, showAll: Boolean, needle: String): Boolean =
+        simpleMode && !showAll && needle.isEmpty()
+
     /** A seção aparece se algum texto dela contém [needle] (sem diferenciar maiúsculas); vazio mostra tudo. */
     fun matches(texts: List<CharSequence?>, needle: String): Boolean {
         if (needle.isEmpty()) return true

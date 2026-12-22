@@ -20,6 +20,7 @@ import io.github.jonjonesbr.jangada.chat.ChatItem
 import io.github.jonjonesbr.jangada.chat.noticeId
 import io.github.jonjonesbr.jangada.chat.readOnlyCopy
 import io.github.jonjonesbr.jangada.chat.PlanLimitsStore
+import io.github.jonjonesbr.jangada.linux.FileContent
 import io.github.jonjonesbr.jangada.linux.Fs
 import io.github.jonjonesbr.jangada.linux.DataRetention
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
@@ -208,6 +209,13 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
                 onMain { service.releaseFolder(project) }
             }
         }
+    }
+
+    override fun openProjectFile(project: String, folder: List<String>, name: String): FileContent? {
+        if (!Workspace.isListable(project)) return null
+        val linux = LinuxEnv(service)
+        if (!linux.isReady) return null
+        return runCatching { ProjectFiles(linux.rootfs, project).open(folder, name) }.getOrNull()
     }
 
     override fun listAgents(): JSONArray {
@@ -601,7 +609,8 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
 
     override fun gitDiff(folder: String, path: String?): JSONObject = gitHandler.gitDiff(folder, path)
 
-    override fun gitCommit(folder: String, message: String): JSONObject = gitHandler.gitCommit(folder, message)
+    override fun gitCommit(folder: String, message: String, paths: Set<String>?): JSONObject =
+        gitHandler.gitCommit(folder, message, paths)
 
     override fun gitSync(folder: String, action: String): JSONObject = gitHandler.gitSync(folder, action)
 

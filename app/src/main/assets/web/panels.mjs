@@ -531,6 +531,20 @@ export async function loadGitDiff(ctx, path) {
   }
 }
 
+/** Arquivos do commit: sem nada desmarcado, o celular inclui tudo (até o que não coube na lista). */
+export function gitCommitPaths({ state }) {
+  if (state.gitExcluded.size === 0) return {};
+  return { paths: state.gitChanges.filter((path) => !state.gitExcluded.has(path)) };
+}
+
+function updateCommitButton({ dom, state, i18n: { tr } }) {
+  const selected = state.gitChanges.length - state.gitExcluded.size;
+  dom.gitCommitBtn.textContent = state.gitExcluded.size === 0
+    ? tr("Commitar tudo", "Commit all")
+    : tr(`Commitar ${selected}`, `Commit ${selected}`);
+  dom.gitCommitBtn.disabled = state.gitChanges.length > 0 && selected === 0;
+}
+
 export async function refreshGitStatus(ctx) {
   const { dom, state, i18n, client } = ctx;
   const { tr } = i18n;
@@ -552,6 +566,9 @@ export async function refreshGitStatus(ctx) {
     }
     dom.gitBranch.textContent = data.branch || tr("HEAD solto", "detached HEAD");
     const changes = data.changes || [];
+    state.gitChanges = changes.map((ch) => ch.path);
+    state.gitExcluded = new Set(state.gitChanges.filter((path) => state.gitExcluded.has(path)));
+    updateCommitButton(ctx);
     dom.gitFiles.innerHTML = "";
     if (changes.length === 0) {
       dom.gitFiles.innerHTML = `<div class="muted">${tr("Árvore limpa.", "Clean working tree.")}</div>`;
@@ -580,7 +597,20 @@ export async function refreshGitStatus(ctx) {
         refreshGitFilesActive(ctx);
         loadGitDiff(ctx, ch.path);
       };
-      dom.gitFiles.appendChild(btn);
+      const include = document.createElement("input");
+      include.type = "checkbox";
+      include.checked = !state.gitExcluded.has(ch.path);
+      include.setAttribute("aria-label", tr(`Incluir ${ch.path} no commit`, `Include ${ch.path} in the commit`));
+      include.onchange = () => {
+        if (include.checked) state.gitExcluded.delete(ch.path);
+        else state.gitExcluded.add(ch.path);
+        updateCommitButton(ctx);
+      };
+      const row = document.createElement("div");
+      row.className = "git-file-row";
+      row.appendChild(include);
+      row.appendChild(btn);
+      dom.gitFiles.appendChild(row);
     }
     loadGitDiff(ctx, state.selectedGitPath);
   } catch {
@@ -593,6 +623,7 @@ export function openGitPanel(ctx) {
   closeTerminalPanel(ctx, false);
   state.gitOpen = true;
   state.selectedGitPath = "";
+  state.gitExcluded = new Set();
   showGitOutput(ctx, "");
   dom.messagesEl.classList.add("hidden");
   dom.statusStrip.classList.add("hidden");

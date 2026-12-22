@@ -5,7 +5,7 @@
   "vendor": "Google",
   "command": "agy",
   "requires": ["ca-certificates", "curl", "git", "gnupg", "sqlite3"],
-  "install": "curl -fsSL --connect-timeout 20 --retry 3 --speed-limit 1000 --speed-time 60 https://antigravity.google/cli/install.sh | bash && if ! command -v node >/dev/null 2>&1 || [ \"$(node -v | cut -d. -f1 | tr -d v)\" -lt 22 ]; then curl -fsSL --connect-timeout 20 --retry 3 --speed-limit 1000 --speed-time 60 https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y --no-install-recommends nodejs; fi && PATH=\"$HOME/.local/bin:$PATH\" agy plugin install https://github.com/Domush/antigravity-plugin-context-mode && PATH=\"$HOME/.local/bin:$PATH\" agy plugin install https://github.com/ahmetdotsh/agy-context && PATH=\"$HOME/.local/bin:$PATH\" agy plugin install https://github.com/ahmetdotsh/agy-usage && if [ -d \"$HOME/.gemini/config/plugins/context-mode\" ] && [ -d \"$HOME/.gemini/config/plugins/antigravity-plugin-context-mode\" ]; then PATH=\"$HOME/.local/bin:$PATH\" agy plugin uninstall antigravity-plugin-context-mode || true; rm -rf \"$HOME/.gemini/antigravity-cli/mcp/antigravity-plugin-context-mode_context-mode\"; fi && { ( [ -x /usr/local/lib/jangada/ensure-chop.sh ] && /usr/local/lib/jangada/ensure-chop.sh; [ -x \"$HOME/.local/bin/chop\" ] && [ -f /usr/local/lib/jangada/agy-chop-hook.mjs ] && node /usr/local/lib/jangada/agy-chop-hook.mjs --register ) || true; }",
+  "install": "curl -fsSL --connect-timeout 20 --retry 3 --speed-limit 1000 --speed-time 60 https://antigravity.google/cli/install.sh | bash && if ! command -v node >/dev/null 2>&1 || [ \"$(node -v | cut -d. -f1 | tr -d v)\" -lt 22 ]; then curl -fsSL --connect-timeout 20 --retry 3 --speed-limit 1000 --speed-time 60 https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y --no-install-recommends nodejs; fi && { [ ! -x /usr/local/lib/jangada/agy-plugins.sh ] || /usr/local/lib/jangada/agy-plugins.sh; } && { ( [ -x /usr/local/lib/jangada/ensure-chop.sh ] && /usr/local/lib/jangada/ensure-chop.sh; [ -x \"$HOME/.local/bin/chop\" ] && [ -f /usr/local/lib/jangada/agy-chop-hook.mjs ] && node /usr/local/lib/jangada/agy-chop-hook.mjs --register ) || true; }",
   "homepage": "https://antigravity.google/docs/cli/overview",
   "instructions": {
     "files": ["~/.gemini/AGENTS.md"],
@@ -19,8 +19,8 @@
     "command": "agy acp"
   },
   "note": {
-    "pt": "Entre com a conta Google; na primeira vez, o chat abre o terminal para colar o código.",
-    "en": "Sign in with your Google account; the first time, the chat opens the terminal for you to paste the code."
+    "pt": "Entre com a conta Google; na primeira vez, o chat abre o terminal para colar o código. O app também instala três plugins de terceiros (context-mode, context e usage).",
+    "en": "Sign in with your Google account; the first time, the chat opens the terminal for you to paste the code. The app also installs three third-party plugins (context-mode, context and usage)."
   },
   "uninstall": "rm -rf ~/.local/share/agy-acp ~/.cache/antigravity"
 }

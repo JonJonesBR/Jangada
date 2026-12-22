@@ -2,10 +2,17 @@ package io.github.jonjonesbr.jangada
 
 import android.content.Context
 import android.net.Uri
+import io.github.jonjonesbr.jangada.linux.Fs
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
+import io.github.jonjonesbr.jangada.linux.TarWriter
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.zip.GZIPOutputStream
 import kotlin.concurrent.thread
 
 /**
@@ -16,55 +23,149 @@ import kotlin.concurrent.thread
  */
 object Backup {
 
-    private const val PROJECTS = "cd /root && tar -czf - ${LinuxEnv.WORKSPACE}"
+    private const val MAX_PAYLOAD = 16 * 1024 * 1024
 
-    /** Tudo da pasta pessoal, menos programas, caches e o token efêmero da ponte (call.conf). */
-    private val EVERYTHING = "cd /root && tar -czf - " + listOf(
-        "./.cache", "./.npm", "./.bun", "./.local/share/claude", "./.local/bin", "./.opencode/bin",
-        "./.local/share/uv", "./celular", "./.config/jangada/call.conf", "*/node_modules",
-    ).joinToString(" ") { "--exclude='$it'" } + " ."
+    /** Pastas que ficam fora do backup completo: programas, caches, o celular e o token efêmero da ponte. */
+    private val EXCLUDED = setOf(
+        ".cache", ".npm", ".bun", ".local/share/claude", ".local/bin", ".opencode/bin",
+        ".local/share/uv", "celular", ".config/jangada/call.conf",
+    )
 
-    /** Grava o backup em [uri] (escolhido pelo usuário). Devolve o tamanho em bytes. */
-    fun export(context: Context, uri: Uri, everything: Boolean): Long {
-        // O destino é aberto antes do processo: se não abrir, nada foi iniciado.
+    /** [bytes]: tamanho gravado. [unreadable]: arquivos que não deu para ler e ficaram de fora. */
+    data class Result(val bytes: Long, val unreadable: List<String>)
+
+    /** Grava o backup em [uri] (escolhido pelo usuário). */
+    fun export(context: Context, uri: Uri, everything: Boolean): Result {
         val target = context.contentResolver.openOutputStream(uri)
             ?: throw IOException(context.getString(R.string.backup_error_target))
         return target.use { writeArchive(context, it, everything) }
     }
 
+    /** Backup completo num arquivo só, cifrado com [password]: projetos, logins, ajustes e chaves de API. */
+    fun exportSealed(context: Context, uri: Uri, password: String): Result {
+        val store = SecretStore(context)
+        val payload = EncryptedBackup.toJson(
+            EncryptedBackup.Payload(
+                AppSettings(context).exportPreferences(),
+                store.names().mapNotNull { name -> store.get(name)?.let { name to it } }.toMap(),
+            ),
+        )
+        val target = context.contentResolver.openOutputStream(uri)
+            ?: throw IOException(context.getString(R.string.backup_error_target))
+        return target.use { file ->
+            // Sem "use": se algo falhar no meio, o fluxo não pode receber o selo de arquivo completo.
+            val sealed = SealedStream.seal(file.buffered(), password)
+            DataOutputStream(sealed).run {
+                writeInt(payload.size)
+                write(payload)
+            }
+            val result = writeArchive(context, sealed, everything = true)
+            sealed.close()
+            result
+        }
+    }
+
     /**
-     * Grava o backup em [out] e devolve o tamanho em bytes. Não fecha [out]: quem chamou
-     * decide quando fechar (o arquivo pelo seletor do Android, o socket pela web).
+     * Grava o .tar.gz em [out]. Não fecha [out]: quem chamou decide quando fechar (o arquivo pelo
+     * seletor do Android, o socket pela web). Lê os arquivos direto pelo Android, então funciona
+     * mesmo com o Debian quebrado.
      */
-    fun writeArchive(context: Context, out: OutputStream, everything: Boolean): Long {
-        val linux = LinuxEnv(context)
-        val process = linux.startProcess(if (everything) EVERYTHING else PROJECTS, login = false, secrets = false)
-        try {
-            val errors = StringBuilder()
-            val stderr = thread { runCatching { errors.append(process.errorStream.bufferedReader().readText()) } }
-            var total = 0L
-            process.inputStream.use { input ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    out.write(buffer, 0, n)
-                    total += n
-                }
+    fun writeArchive(context: Context, out: OutputStream, everything: Boolean): Result {
+        val rootfs = LinuxEnv(context).rootfs
+        if (!Fs.isDir(File(rootfs, if (everything) "root" else "root/${LinuxEnv.WORKSPACE}").toPath())) {
+            throw IOException(context.getString(R.string.backup_error_nothing))
+        }
+        return writeArchive(rootfs, out, everything)
+    }
+
+    internal fun writeArchive(rootfs: File, out: OutputStream, everything: Boolean): Result {
+        val counting = CountingOutputStream(out)
+        val gzip = GZIPOutputStream(counting, 64 * 1024)
+        val tar = TarWriter(gzip, rootfs)
+        val home = File(rootfs, "root").toPath()
+        if (everything) {
+            tar.add(home, "") { relative, name -> relative in EXCLUDED || name == "node_modules" }
+        } else {
+            tar.add(home, LinuxEnv.WORKSPACE) { _, _ -> false }
+        }
+        tar.finish()
+        gzip.finish()
+        counting.flush()
+        return Result(counting.count, tar.unreadable)
+    }
+
+    private class CountingOutputStream(out: OutputStream) : FilterOutputStream(out) {
+        var count = 0L
+            private set
+
+        override fun write(b: Int) {
+            out.write(b)
+            count++
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            out.write(b, off, len)
+            count += len
+        }
+    }
+
+    /** O tipo do backup em [uri]. */
+    fun kindOf(context: Context, uri: Uri): EncryptedBackup.Kind {
+        val source = context.contentResolver.openInputStream(uri)
+            ?: throw IOException(context.getString(R.string.backup_error_open_backup))
+        val header = ByteArray(8)
+        val size = source.use { input ->
+            var read = 0
+            while (read < header.size) {
+                val n = input.read(header, read, header.size - read)
+                if (n < 0) break
+                read += n
             }
-            val code = process.waitFor()
-            stderr.join(2000)
-            // tar sai com 1 quando um arquivo mudou durante a leitura: o backup ainda vale.
-            if (code > 1) {
-                throw IOException(
-                    errors.lines().lastOrNull { it.isNotBlank() }
-                        ?: context.getString(R.string.backup_error_tar_exit, code),
-                )
+            read
+        }
+        return EncryptedBackup.kindOf(header.copyOf(size))
+    }
+
+    /** Confere o backup completo inteiro (senha, integridade e caminhos) sem extrair nada. */
+    fun validateSealed(context: Context, uri: Uri, password: String) =
+        withSealed(context, uri, password) { _, archive -> validate(context, archive) }
+
+    /** Restaura os arquivos e, só depois que tudo voltou, os ajustes e as chaves. */
+    fun restoreSealed(context: Context, uri: Uri, password: String) {
+        val payload = withSealed(context, uri, password) { payload, archive ->
+            readArchive(context, archive)
+            payload
+        }
+        AppSettings(context).importPreferences(payload.settings)
+        val store = SecretStore(context)
+        for ((name, value) in payload.secrets) store.put(name, value)
+    }
+
+    private fun <T> withSealed(
+        context: Context,
+        uri: Uri,
+        password: String,
+        block: (EncryptedBackup.Payload, InputStream) -> T,
+    ): T {
+        val source = context.contentResolver.openInputStream(uri)
+            ?: throw IOException(context.getString(R.string.backup_error_open_backup))
+        return source.buffered().use { file ->
+            val sealed = SealedStream.open(file, password)
+            try {
+                val data = DataInputStream(sealed)
+                val size = data.readInt()
+                if (size !in 0..MAX_PAYLOAD) throw IOException(context.getString(R.string.backup_error_invalid))
+                val payload = EncryptedBackup.fromJson(ByteArray(size).also { data.readFully(it) })
+                val result = block(payload, sealed)
+                // O tar para no fim dele: lê o resto para o último pedaço ser conferido também.
+                val rest = ByteArray(8 * 1024)
+                while (sealed.read(rest) >= 0) Unit
+                result
+            } catch (e: IOException) {
+                // O tar só vê um arquivo cortado; a causa de verdade está no fluxo.
+                val cause = sealed.failure ?: e
+                throw if (cause is SealedStream.WrongPassword) IOException(context.getString(R.string.backup_wrong_password)) else cause
             }
-            return total
-        } finally {
-            // Se algo falhou no meio, não deixa o tar rodando; se já terminou, não faz nada.
-            process.destroy()
         }
     }
 

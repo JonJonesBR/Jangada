@@ -5,10 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.widget.TextView
 import android.widget.Toast
-import io.github.jonjonesbr.jangada.linux.Fs
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.Setup
 import io.github.jonjonesbr.jangada.ui.ServiceBind
+import io.github.jonjonesbr.jangada.ui.Sheet
 import java.io.IOException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
@@ -68,26 +68,53 @@ internal class SettingsStorageFlow(private val activity: SettingsActivity) {
     }
 
     fun confirmReinstall() {
+        Sheet(activity)
+            .title(activity.getString(R.string.settings_reinstall_title))
+            .message(activity.getString(R.string.settings_reinstall_choose))
+            .row(Sheet.Row(
+                title = activity.getString(R.string.settings_reinstall_keep),
+                description = activity.getString(R.string.settings_reinstall_keep_desc),
+            ) { reinstallLinux(keepProjects = true) })
+            .row(Sheet.Row(
+                title = activity.getString(R.string.settings_reinstall_everything),
+                description = activity.getString(R.string.settings_reinstall_everything_desc),
+                destructive = true,
+            ) { confirmEraseEverything() })
+            .show()
+    }
+
+    private fun confirmEraseEverything() {
         AlertDialog.Builder(activity)
             .setTitle(R.string.settings_reinstall_title)
             .setMessage(R.string.settings_reinstall_message)
-            .setPositiveButton(R.string.settings_reinstall_confirm) { _, _ -> reinstallLinux() }
+            .setPositiveButton(R.string.settings_reinstall_confirm) { _, _ -> reinstallLinux(keepProjects = false) }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
-    /** Fecha tudo, apaga o Linux e volta para a tela de preparação. */
-    private fun reinstallLinux() {
+    /**
+     * Fecha tudo, apaga o Linux e volta para a tela de preparação. Com [keepProjects], ~/projetos sai antes
+     * e volta na preparação ([KeptProjects]); se não der para tirar, nada é apagado.
+     */
+    private fun reinstallLinux(keepProjects: Boolean) {
         val progress = AlertDialog.Builder(activity).setMessage(R.string.settings_erasing).setCancelable(false).show()
         ServiceCloser(activity) { resetService, resetToken ->
             val linux = LinuxEnv(activity)
             thread(name = "linux-erase") {
-                linux.clearMarkers()
-                runCatching { Fs.deleteTree(linux.linuxDir.toPath()) }
+                val error = runCatching { linux.erase(keepProjects) }.exceptionOrNull()
                 activity.runOnUiThread {
                     runCatching { progress.dismiss() }
-                    Setup.reset()
+                    if (error == null) Setup.reset()
                     if (resetService != null) resetService.resumeCallServerAfterReset(resetToken)
+                    if (error != null) {
+                        if (!activity.isDestroyed && !activity.isFinishing) {
+                            AlertDialog.Builder(activity)
+                                .setMessage(activity.getString(R.string.settings_reinstall_kept_failed, error.message.orEmpty()))
+                                .setPositiveButton(android.R.string.ok, null)
+                                .show()
+                        }
+                        return@runOnUiThread
+                    }
                     if (!activity.isDestroyed) {
                         activity.startActivity(
                             Intent(activity, SetupActivity::class.java)

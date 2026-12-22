@@ -130,7 +130,7 @@ class LanTlsTest {
         override fun reinstallLinux(): JSONObject = JSONObject()
         override fun gitStatus(folder: String): JSONObject = JSONObject()
         override fun gitDiff(folder: String, path: String?): JSONObject = JSONObject()
-        override fun gitCommit(folder: String, message: String): JSONObject = JSONObject()
+        override fun gitCommit(folder: String, message: String, paths: Set<String>?): JSONObject = JSONObject()
         override fun gitSync(folder: String, action: String): JSONObject = JSONObject()
         override fun createTerminal(folder: String): JSONObject = JSONObject()
         override fun closeTerminal(handle: String): Boolean = false

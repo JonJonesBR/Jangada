@@ -72,9 +72,9 @@
     <string name="home_system_alert_memory">Pouca memória: o Android pode fechar agentes.</string>
     <string name="home_system_alert_storage">Pouco espaço no celular ou sem acesso aos arquivos.</string>
     <string name="home_welcome_title">Bem-vindo ao Jangada</string>
-    <string name="home_welcome_body">Instale um agente abaixo. Cada um usa a sua própria conta ou chave de API. No modo Simples o agente abre no chat; no Pro, no terminal (troque em Ajustes).</string>
+    <string name="home_welcome_body">Escolha um agente abaixo e toque em Instalar. Depois, entre com a sua conta dele e comece a conversar. Quer mais controle? Troque para o modo Pro em Ajustes.</string>
     <string name="home_welcome_title_2">Projetos e cópias isoladas</string>
-    <string name="home_welcome_body_2">Seus projetos ficam em ~/projetos. Você pode criar uma pasta nova, clonar do GitHub ou abrir uma cópia isolada (worktree) para dois agentes trabalharem no mesmo repositório sem conflito.</string>
+    <string name="home_welcome_body_2">Cada projeto é uma pasta. Crie uma nova ou traga um projeto que você já tem no GitHub. Para dois agentes no mesmo projeto sem conflito, abra uma cópia isolada.</string>
     <string name="home_welcome_title_3">Permissões e acesso pelo PC</string>
     <string name="home_welcome_body_3">No chat, o agente pede permissão antes de rodar comandos ou editar arquivos (ou ligue Aprovar tudo naquela conversa). Toque no ícone de computador no topo para usar o Jangada pelo PC no Wi-Fi local.</string>
     <string name="home_welcome_step">%1$d/%2$d</string>
@@ -263,8 +263,10 @@
     <string name="settings_mode">Modo</string>
     <string name="settings_search_hint">Achar um ajuste</string>
     <string name="settings_search_none">Nada encontrado</string>
-    <string name="settings_mode_simple">Simples — os agentes abrem como chat quando possível, com a caixa de texto ligada</string>
-    <string name="settings_mode_pro">Pro — os agentes abrem primeiro no terminal</string>
+    <string name="settings_mode_simple">Simples — os agentes abrem como chat, com a caixa de texto ligada, menos botões e só os ajustes do dia a dia</string>
+    <string name="settings_mode_pro">Pro — os agentes abrem primeiro no terminal, com todos os ajustes à vista</string>
+    <string name="settings_show_all">Mostrar todos os ajustes</string>
+    <string name="settings_show_less">Mostrar só o essencial</string>
     <string name="settings_remember_approve_all">Lembrar o \"Aprovar tudo\" entre chats</string>
     <string name="settings_remember_approve_all_desc">Ligado, cada agente (Claude, agy, OpenCode e os outros) começa os chats novos com o \"Aprovar tudo\" como você o deixou. Ele deixa o agente rodar ações sem perguntar, então use com cuidado. Desligar esquece o que estava salvo.</string>
     <string name="settings_enter_sends">Enter do teclado envia a mensagem (em vez de pular linha)</string>
@@ -315,6 +317,14 @@
     <string name="chat_copy_code">Copiar</string>
     <string name="chat_copy_answer">Copiar</string>
     <string name="chat_share_answer">Compartilhar</string>
+    <string name="chat_voice_dictate">Ditar a mensagem</string>
+    <string name="chat_voice_prompt">Fale a sua mensagem</string>
+    <string name="chat_voice_read">Ler em voz alta</string>
+    <string name="chat_voice_stop">Parar a leitura</string>
+    <string name="chat_voice_code">Bloco de código.</string>
+    <string name="chat_voice_nothing">Não há texto para ler nesta mensagem</string>
+    <string name="chat_voice_unavailable">Este celular não tem reconhecimento de voz</string>
+    <string name="chat_voice_no_speech">Não deu para ler em voz alta. Confira a voz de leitura nas configurações do Android.</string>
     <string name="chat_share_failed">Não consegui compartilhar.</string>
     <string name="chat_message_actions">Opções da mensagem</string>
     <string name="chat_message_edit">Editar no Jangada</string>
@@ -355,6 +365,18 @@
     <string name="chat_menu">Mais opções</string>
     <string name="chat_menu_history">Histórico</string>
     <string name="chat_menu_changes">Mudanças</string>
+    <string name="preview_title">Prévia do site</string>
+    <string name="preview_menu_desc">Abre a página do projeto no navegador</string>
+    <string name="preview_searching">Procurando o site…</string>
+    <string name="preview_none">Nenhum site está rodando agora. Peça ao agente para iniciar o servidor do projeto e volte aqui.</string>
+    <string name="preview_page_desc">Página pronta nesta pasta</string>
+    <string name="preview_ask">Pedir ao agente para iniciar o servidor</string>
+    <string name="preview_ask_desc">O pedido vai para a caixa, para você conferir</string>
+    <string name="preview_ask_prompt">Inicie o servidor de desenvolvimento deste projeto em segundo plano, escutando em localhost, e me diga a porta.</string>
+    <string name="preview_port">Digitar a porta</string>
+    <string name="preview_port_invalid">Use um número de 1 a 65535</string>
+    <string name="preview_open">Abrir</string>
+    <string name="preview_failed">Não deu para abrir o site no navegador</string>
     <string name="chat_menu_settings">Ajustes do chat</string>
     <string name="chat_menu_new_desc">Começa do zero; a conversa atual fica no histórico</string>
     <string name="chat_menu_history_desc">Retoma ou apaga conversas anteriores</string>
@@ -537,6 +559,14 @@
     <string name="settings_battery_open">Abrir configurações de bateria</string>
     <string name="settings_battery_state_exempt">O uso de bateria está sem restrições para o Jangada.</string>
     <string name="settings_battery_state_restricted">O Jangada ainda está sujeito à economia de bateria.</string>
+    <string name="settings_process_title">Limite de processos do Android</string>
+    <string name="settings_process_desc">O Android 12 ou mais novo encerra os agentes quando os apps somam mais de 32 processos abertos. É comum com vários trabalhos, servidores ou navegadores rodando.</string>
+    <string name="settings_process_open">Como tirar o limite</string>
+    <string name="settings_process_state">O Jangada tem %1$d processos abertos agora (limite de %2$d para todos os apps).</string>
+    <string name="settings_process_state_near">O Jangada tem %1$d processos abertos agora, perto do limite de %2$d. Fechar trabalhos ajuda.</string>
+    <string name="settings_process_open_options">Abrir configurações</string>
+    <string name="settings_process_steps_option">1. Se as Opções do desenvolvedor estiverem desligadas, abra Sobre o telefone e toque 7 vezes em Número da versão.\n2. Nas Opções do desenvolvedor, ligue “Desativar restrições de processos filhos”.\n3. Reinicie o celular.\n\nO Android deixa de encerrar os agentes pela quantidade de processos. Eles podem gastar mais bateria.</string>
+    <string name="settings_process_steps_adb">Nesta versão do Android, só dá para mudar por um computador:\n\n1. Ligue a Depuração USB nas Opções do desenvolvedor e conecte o cabo.\n2. No computador, rode:\n\n%1$s\n\nO Android deixa de encerrar os agentes pela quantidade de processos. Eles podem gastar mais bateria.</string>
     <string name="settings_screen_on">Manter a tela ligada no terminal</string>
     <string name="settings_extra_keys">Mostrar a barra de teclas extras no terminal</string>
     <string name="settings_linux">Linux</string>
@@ -546,6 +576,12 @@
     <string name="settings_reinstall_title">Reinstalar o Linux do zero?</string>
     <string name="settings_reinstall_message">Isso apaga tudo dentro do Linux do Jangada: agentes instalados, logins, conversas e ~/projetos. Os arquivos do celular (~/celular) não são tocados.</string>
     <string name="settings_reinstall_confirm">Apagar e reinstalar</string>
+    <string name="settings_reinstall_choose">Reinstalar apaga os agentes instalados, os logins e as conversas. Os arquivos do celular (~/celular) não são tocados.</string>
+    <string name="settings_reinstall_keep">Reinstalar e manter os projetos</string>
+    <string name="settings_reinstall_keep_desc">A pasta ~/projetos é guardada e volta no fim da preparação</string>
+    <string name="settings_reinstall_everything">Apagar tudo, inclusive os projetos</string>
+    <string name="settings_reinstall_everything_desc">Começa do zero; não dá para desfazer</string>
+    <string name="settings_reinstall_kept_failed">Não deu para guardar os projetos, então nada foi apagado. %1$s</string>
     <string name="settings_erasing">Apagando o Linux…</string>
     <string name="keys_title">Chaves de API</string>
     <string name="keys_intro">Para quem usa os agentes com chave de API em vez de assinatura. As chaves ficam guardadas com criptografia (Android Keystore) e viram variáveis de ambiente nas sessões e chats abertos depois.</string>
@@ -629,12 +665,21 @@
     <string name="settings_max_agents_auto_device">Automático (%1$d neste aparelho)</string>
     <string name="settings_nothing_to_clean">Não havia nada para limpar: os caches já estão vazios.</string>
     <string name="settings_backup">Backup</string>
-    <string name="backup_intro">Guarde seus projetos (e, se quiser, as configurações e logins dos agentes) num arquivo no celular, para restaurar depois de reinstalar o Linux ou trocar de aparelho. Os agentes em si são reinstalados pelo catálogo.</string>
+    <string name="backup_intro">Guarde num arquivo o que é seu, para restaurar depois de reinstalar o Linux ou trocar de aparelho. O backup completo leva tudo de uma vez, protegido por senha. Os agentes em si são reinstalados pelo catálogo.</string>
     <string name="backup_export">Fazer backup</string>
     <string name="backup_import">Restaurar backup</string>
     <string name="backup_choose_title">O que vai no backup?</string>
-    <string name="backup_projects">Só os projetos (~/projetos)</string>
-    <string name="backup_everything">Projetos + configurações e logins dos agentes</string>
+    <string name="backup_projects">Só os projetos (~/projetos), sem senha</string>
+    <string name="backup_everything">Projetos + logins dos agentes, sem senha</string>
+    <string name="backup_complete">Backup completo, com senha</string>
+    <string name="backup_complete_desc">Projetos, logins, conversas, ajustes e chaves de API num arquivo cifrado</string>
+    <string name="backup_password_warning">Guarde bem a senha: sem ela, não há como abrir este arquivo.</string>
+    <string name="backup_wrong_password">A senha não abre este backup.</string>
+    <string name="backup_password_repeat">Repita a senha</string>
+    <string name="backup_password_mismatch">As senhas não são iguais.</string>
+    <string name="backup_unreadable">%1$d arquivos não puderam ser lidos e ficaram de fora. Os primeiros:\n%2$s</string>
+    <string name="backup_error_nothing">Não encontrei a pasta dos projetos para guardar.</string>
+    <string name="backup_restore_complete_message">Os arquivos do backup substituem os de mesmo nome dentro do Linux, e os ajustes e as chaves de API voltam como estavam nele. As sessões abertas são fechadas antes.</string>
     <string name="backup_logins_warning">Este backup contém os logins dos seus agentes. Guarde num lugar seguro e não compartilhe.</string>
     <string name="backup_working">Fazendo o backup…</string>
     <string name="backup_restoring">Restaurando…</string>
@@ -659,6 +704,7 @@
     <string name="chat_exit_no_permission">O agente não pôde ser iniciado: sem permissão para executar (código 126).</string>
     <string name="chat_exit_code">O agente fechou (código %1$d).</string>
     <string name="chat_exit_killed">O Android encerrou o agente, provavelmente para liberar memória (código 137). Fechar outros trabalhos e apps ajuda.</string>
+    <string name="chat_exit_killed_limit">O Android encerrou o agente (código 137). Pode ser pouca memória ou, nesta versão do Android, o limite de %1$d processos somando todos os apps. Fechar outros trabalhos ajuda; para tirar o limite, veja Ajustes › Avançado.</string>
     <string name="chat_exit_midturn">O agente fechou antes de terminar a resposta. Envie uma mensagem para continuar.</string>
 
     <!-- Chat: mensagens e nomes das ferramentas -->
@@ -704,7 +750,7 @@
     <string name="install_heading_update">Atualizando %1$s</string>
     <string name="install_ready">✓ %1$s pronto. Abrindo…</string>
     <string name="install_failed">✕ Não terminou (código %1$s). Veja as mensagens acima.</string>
-    <string name="about_credits">Jangada — GPL-3.0\nTerminal: Termux terminal-emulator e terminal-view (Apache 2.0)\nLinux: Debian, via proot (GPL-2.0), talloc (LGPL/GPL v3) e libandroid-shmem (BSD 3-Clause), do Termux\nFontes: JetBrains Mono, Noto Sans Symbols e Noto Sans Symbols 2 (SIL OFL 1.1)\nChat com agentes: Agent Client Protocol (ACP)</string>
+    <string name="about_credits">Jangada — GPL-3.0\nTerminal: Termux terminal-emulator e terminal-view (Apache 2.0)\nLinux: Debian, via proot (GPL-2.0), talloc (LGPL/GPL v3) e libandroid-shmem (BSD 3-Clause), do Termux\nFontes: JetBrains Mono, Noto Sans Symbols e Noto Sans Symbols 2 (SIL OFL 1.1)\nChat com agentes: Agent Client Protocol (ACP)\nComplementos dos agentes: chop, context-mode, context e usage (MIT)</string>
 
     <!-- Auditoria 1.0.2: segurança, chat, telas e terminal -->
     <string name="backup_error_target">Não consegui abrir o arquivo de destino</string>
@@ -833,6 +879,9 @@
     <string name="changes_status_timeout">O git levou mais de 2 minutos para ler esta pasta. Toque em ↻ para tentar de novo, ou confira no terminal.</string>
     <string name="changes_message_hint">Mensagem do commit</string>
     <string name="changes_commit">Fazer commit</string>
+    <string name="changes_commit_some">Fazer commit (%1$d)</string>
+    <string name="changes_select_all">Incluir todos os arquivos no commit</string>
+    <string name="changes_include">Incluir %1$s no commit</string>
     <string name="changes_committed">Commit feito: %1$s</string>
     <string name="changes_identity">O git precisa de nome e e-mail para fazer commit. No terminal, configure com git config --global user.name e git config --global user.email.</string>
     <string name="changes_identity_title">Configurar o Git</string>
@@ -1141,6 +1190,12 @@
     <string name="project_files_new_file">Criar arquivo</string>
     <string name="project_files_new_folder">Criar pasta</string>
     <string name="project_files_open_folder">Abrir pasta</string>
+    <string name="project_files_open">Abrir</string>
+    <string name="project_files_share">Compartilhar</string>
+    <string name="project_files_save_phone">Salvar no celular</string>
+    <string name="project_files_saved">Arquivo salvo</string>
+    <string name="project_files_no_app">Nenhum app deste celular abre esse arquivo. Tente compartilhar ou salvar.</string>
+    <string name="project_files_no_space">Falta espaço livre para copiar o arquivo</string>
     <string name="project_files_edit">Editar texto</string>
     <string name="project_files_save">Salvar</string>
     <string name="project_files_invalid_name">Informe um nome de arquivo ou pasta válido</string>
@@ -1431,7 +1486,7 @@
     <string name="settings_update_check_on_open">Verificar atualizações ao abrir o app</string>
     <string name="settings_update_channel_title">Canal de atualização</string>
     <string name="settings_update_channel_stable">Estável (versões oficiais)</string>
-    <string name="settings_update_channel_nightly">Nightly (último build da main)</string>
+    <string name="settings_update_channel_nightly">Nightly (versões de teste, além das oficiais)</string>
     <string name="settings_update_auto_download">Baixar atualizações automaticamente</string>
     <string name="settings_update_wifi_only">Baixar automaticamente só no Wi-Fi</string>
     <string name="settings_update_check_now">Verificar atualização agora</string>

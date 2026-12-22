@@ -119,6 +119,23 @@ class LinuxEnv(context: Context) {
     }
 
     /**
+     * Apaga o Debian para reinstalar. Com [keepProjects], ~/projetos é guardado antes e a preparação o põe
+     * de volta. Lança IOException, sem apagar nada, se não der para guardar.
+     */
+    @Throws(IOException::class)
+    fun erase(keepProjects: Boolean) {
+        val kept = KeptProjects(files)
+        if (keepProjects) kept.stash(rootfs)
+        clearMarkers()
+        runCatching { Fs.deleteTree(linuxDir.toPath()) }
+        if (!keepProjects) runCatching { kept.discard() }
+    }
+
+    /** Devolve os projetos guardados por [erase]; chamado pela preparação com o Debian novo já extraído. */
+    @Throws(IOException::class)
+    fun restoreKeptProjects() = KeptProjects(files).restore(rootfs)
+
+    /**
      * Como [installBootstrap], mas só quando o app foi instalado ou atualizado
      * desde a última cópia. Abrir o terminal não copia tudo de novo.
      */
@@ -460,6 +477,10 @@ class LinuxEnv(context: Context) {
             val ensureChop = ensureChopCache ?: linuxAsset("ensure-chop.sh")?.also { ensureChopCache = it }
             if (ensureChop != null) {
                 writeReplacing(File(jangadaLib, "ensure-chop.sh"), ensureChop, "755".toInt(8))
+            }
+            val agyPlugins = agyPluginsCache ?: linuxAsset("agy-plugins.sh")?.also { agyPluginsCache = it }
+            if (agyPlugins != null) {
+                writeReplacing(File(jangadaLib, "agy-plugins.sh"), agyPlugins, "755".toInt(8))
             }
             // Instalador do Codex com download retomável (o pacote tem ~200 MB).
             val codexInstall = codexInstallCache ?: linuxAsset("codex-install.sh")?.also { codexInstallCache = it }
@@ -809,6 +830,9 @@ class LinuxEnv(context: Context) {
 
         /** Texto do asset linux/ensure-chop.sh, lido uma vez (nulo até a primeira leitura bem-sucedida). */
         @Volatile private var ensureChopCache: String? = null
+
+        /** Texto do asset linux/agy-plugins.sh, lido uma vez (nulo até a primeira leitura bem-sucedida). */
+        @Volatile private var agyPluginsCache: String? = null
 
         /** Texto do asset linux/codex-install.sh, lido uma vez (nulo até a primeira leitura bem-sucedida). */
         @Volatile private var codexInstallCache: String? = null

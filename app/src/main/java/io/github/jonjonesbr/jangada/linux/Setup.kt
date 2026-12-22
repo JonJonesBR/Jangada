@@ -78,6 +78,7 @@ object Setup {
                 extract(env, archives)
                 archives.forEach { it.delete() }
             }
+            env.restoreKeptProjects()
             step = Step.PACKAGES
             installBasePackages(env)
             publish(State.Done)

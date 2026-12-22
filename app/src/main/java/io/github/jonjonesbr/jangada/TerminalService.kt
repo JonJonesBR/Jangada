@@ -627,7 +627,11 @@ class TerminalService : Service() {
         legacyCleanup = thread(name = "jangada-legacy") {
             runCatching {
                 val linux = LinuxEnv(this)
-                if (linux.isReady) linux.cleanupLegacy()
+                if (linux.isReady) {
+                    // Só há o que devolver se o app fechou no meio de uma reinstalação.
+                    linux.restoreKeptProjects()
+                    linux.cleanupLegacy()
+                }
             }
         }
         maintenance.reattachRunningCleanupIfNeeded()

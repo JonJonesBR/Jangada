@@ -551,7 +551,7 @@ export function renderSettingsBody(ctx, cfg) {
     const fileInp = restoreRow.querySelector("#web-backup-file");
     const file = fileInp.files && fileInp.files[0];
     if (!file) {
-      restoreMsg.textContent = tr("Escolha o arquivo .tar.gz do backup.", "Choose the backup .tar.gz file.");
+      restoreMsg.textContent = tr("Escolha o arquivo .tar.gz do backup. O backup com senha (.jgbk) é restaurado no celular.", "Choose the backup .tar.gz file. A password-protected backup (.jgbk) is restored on the phone.");
       return;
     }
     if (!confirm(tr("Restaurar este backup? Arquivos do backup substituem os arquivos de mesmo nome dentro do Linux. As sessões abertas serão fechadas primeiro.", "Restore this backup? Files in the backup replace files with the same name inside Linux. Open sessions will be closed first."))) {
@@ -611,8 +611,8 @@ export function renderSettingsBody(ctx, cfg) {
 
   linuxActions.querySelector("#web-linux-reinstall").onclick = async () => {
     const aviso = tr(
-      "Reinstalar o Linux do zero?\n\nIsso apaga TUDO dentro do Linux do Jangada: agentes instalados, logins, conversas e ~/projetos. A conexão com o PC vai cair.\n\nDepois, toque na preparação no celular e reabra o acesso pelo PC. Os arquivos do celular (~/celular) não são tocados.",
-      "Reinstall Linux from scratch?\n\nThis erases EVERYTHING inside Jangada's Linux: installed agents, logins, conversations and ~/projetos. The PC connection will drop.\n\nAfterwards, tap setup on your phone and reopen computer access. Files on your phone (~/celular) are not touched.",
+      "Reinstalar o Linux do zero?\n\nIsso apaga os agentes instalados, os logins e as conversas. Os projetos (~/projetos) são guardados e voltam na preparação. A conexão com o PC vai cair.\n\nDepois, toque na preparação no celular e reabra o acesso pelo PC. Os arquivos do celular (~/celular) não são tocados.",
+      "Reinstall Linux from scratch?\n\nThis erases installed agents, logins and conversations. Your projects (~/projetos) are kept and come back during setup. The PC connection will drop.\n\nAfterwards, tap setup on your phone and reopen computer access. Files on your phone (~/celular) are not touched.",
     );
     if (!confirm(aviso)) return;
     linuxMsg.textContent = tr("Apagando o Linux…", "Erasing Linux…");

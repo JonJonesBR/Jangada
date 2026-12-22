@@ -11,6 +11,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextUtils
 import android.text.TextWatcher
+import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
 import android.util.Patterns
 import android.util.TypedValue
@@ -19,6 +20,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -28,6 +30,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.widget.doAfterTextChanged
+import io.github.jonjonesbr.jangada.chat.CodeHighlight
+import io.github.jonjonesbr.jangada.chat.CodeSpans
+import io.github.jonjonesbr.jangada.linux.Cancellation
 import io.github.jonjonesbr.jangada.linux.Fs
 import io.github.jonjonesbr.jangada.linux.Git
 import io.github.jonjonesbr.jangada.linux.Hosting
@@ -81,11 +86,14 @@ class ChangesActivity : JangadaActivity() {
     private lateinit var commitBar: View
     private lateinit var messageField: EditText
     private lateinit var commitButton: Button
+    private lateinit var selectAll: CheckBox
     private lateinit var askAgentButton: Button
     /** Agente da tela de chat que abriu esta tela (null = nenhum: sem o botão de pedir o commit). */
     private var agentId: String? = null
     private val adapter = ChangesAdapter()
     private var changes: List<Git.Change> = emptyList()
+    /** Caminhos que o usuário tirou do commit. Guarda os de fora, para um arquivo novo já entrar marcado. */
+    private val excluded = HashSet<String>()
     private var isRepo = false
     /** Há pelo menos um commit (sem ele, o diff compara com o indexado). */
     private var hasHead = false
@@ -130,6 +138,11 @@ class ChangesActivity : JangadaActivity() {
         commitBar = findViewById(R.id.changes_commit_bar)
         messageField = findViewById(R.id.changes_message)
         commitButton = findViewById(R.id.changes_commit)
+        selectAll = findViewById(R.id.changes_select_all)
+        selectAll.setOnClickListener {
+            if (selectAll.isChecked) excluded.clear() else changes.mapTo(excluded) { it.path }
+            selectionChanged()
+        }
         askAgentButton = findViewById(R.id.changes_ask_agent)
         agentId = intent.getStringExtra(ChatActivity.EXTRA_AGENT_ID)
         openReviewOnLoad = savedInstanceState == null && intent.getBooleanExtra(EXTRA_OPEN_REVIEW, false)
@@ -155,6 +168,7 @@ class ChangesActivity : JangadaActivity() {
         setIntent(intent)
         folder = Workspace.existing(linux.rootfs, intent.getStringExtra(EXTRA_FOLDER).orEmpty())
         cwd = Workspace.path(folder)
+        excluded.clear()
         agentId = intent.getStringExtra(ChatActivity.EXTRA_AGENT_ID)
         openReviewOnLoad = intent.getBooleanExtra(EXTRA_OPEN_REVIEW, false)
         load()
@@ -248,6 +262,9 @@ class ChangesActivity : JangadaActivity() {
         isRepo = read.isRepo
         hasHead = read.hasHead
         changes = read.changes
+        // Arquivo que saiu da lista (commit, descarte) não volta desmarcado se mudar de novo.
+        excluded.retainAll(changes.mapTo(HashSet()) { it.path })
+        selectAll.visibility = if (read.isRepo && changes.size > 1) View.VISIBLE else View.GONE
         remote = read.remote
         hasUpstream = read.hasUpstream
         askAgentButton.visibility = if (read.isRepo && changes.isNotEmpty() && agentId != null) View.VISIBLE else View.GONE
@@ -371,7 +388,7 @@ class ChangesActivity : JangadaActivity() {
             return
         }
         val preferredBase = intent.getStringExtra(EXTRA_REVIEW_BASE)
-        runReviewTask(R.string.review_loading, { ReviewRequests.prepare(linux, cwd, repo, preferredBase) }) { result ->
+        runReviewTask(R.string.review_loading, { ReviewRequests.prepare(linux, cwd, repo, preferredBase, it) }) { result ->
             val draft = result.draft
             if (draft != null) {
                 confirmReview(draft)
@@ -432,7 +449,12 @@ class ChangesActivity : JangadaActivity() {
     }
 
     private fun submitReview(draft: ReviewRequests.Draft, base: String, title: String, body: String) {
-        runReviewTask(R.string.review_creating, { ReviewRequests.create(linux, cwd, draft, base, title, body) }) { result ->
+        runReviewTask(
+            R.string.review_creating,
+            { ReviewRequests.create(linux, cwd, draft, base, title, body, it) },
+            // Cancelar tarde demais: o PR/MR já existe no site, e a tela precisa dizer isso.
+            showAfterCancel = { it.created },
+        ) { result ->
             if (result.created) {
                 val dialog = AlertDialog.Builder(this)
                     .setTitle(R.string.review_created)
@@ -457,23 +479,33 @@ class ChangesActivity : JangadaActivity() {
         }
     }
 
-    private fun <T> runReviewTask(title: Int, action: () -> T, onDone: (T) -> Unit) {
+    /**
+     * Um passo do PR/MR numa thread. Cancelar encerra o processo em curso; a tela só volta a aceitar
+     * outra operação de rede quando a thread termina, para duas não rodarem juntas.
+     */
+    private fun <T> runReviewTask(
+        title: Int,
+        action: (Cancellation) -> T,
+        showAfterCancel: (T) -> Boolean = { false },
+        onDone: (T) -> Unit,
+    ) {
         if (warnBusy(remoteBusy || committing)) return
         remoteBusy = true
-        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val cancellation = Cancellation()
         val progress = busyDialog(getString(title)) {
-            cancelled.set(true)
-            remoteBusy = false
             pushDialog = null
+            // Encerrar o processo pode esperar pela trava: fora da thread principal.
+            thread(name = "changes-review-cancel") { cancellation.cancel() }
         }
         pushDialog = progress
         thread(name = "changes-review") {
-            val result = runCatching(action)
+            val result = runCatching { action(cancellation) }
             runOnUiThread {
                 runCatching { progress.dismiss() }
                 if (pushDialog === progress) pushDialog = null
                 remoteBusy = false
-                if (cancelled.get() || isDestroyed || isFinishing) return@runOnUiThread
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                if (cancellation.cancelled && result.getOrNull()?.let(showAfterCancel) != true) return@runOnUiThread
                 result.onSuccess(onDone).onFailure {
                     showText(R.string.review_failed, getString(R.string.review_failed))
                 }
@@ -802,19 +834,32 @@ class ChangesActivity : JangadaActivity() {
     }
 
     private fun updateCommit() {
-        commitButton.isEnabled = isRepo && !committing && changes.isNotEmpty() && messageField.text.isNotBlank()
+        val selected = changes.count { it.path !in excluded }
+        commitButton.isEnabled = isRepo && !committing && selected > 0 && messageField.text.isNotBlank()
+        commitButton.text = if (excluded.isEmpty()) {
+            getString(R.string.changes_commit)
+        } else {
+            getString(R.string.changes_commit_some, selected)
+        }
+        selectAll.isChecked = excluded.isEmpty()
     }
 
-    /** `git add -A` e `git commit -m`, numa thread. Erro: a saída; sucesso: o hash e a lista recarregada. */
+    /** A escolha dos arquivos mudou: a lista e o botão mostram o que entra no commit. */
+    private fun selectionChanged() {
+        adapter.notifyDataSetChanged()
+        updateCommit()
+    }
+
+    /** O commit dos arquivos marcados (ver [Git.commit]), numa thread. Erro: a saída; sucesso: o hash e a lista recarregada. */
     private fun commit() {
         val message = messageField.text.toString().trim()
-        if (committing || message.isEmpty() || changes.isEmpty()) return
+        // Tudo marcado: null, para entrar também o que não coube numa lista cortada.
+        val selected = if (excluded.isEmpty()) null else changes.filter { it.path !in excluded }
+        if (committing || message.isEmpty() || changes.isEmpty() || selected?.isEmpty() == true) return
         committing = true
         updateCommit()
         thread(name = "changes-commit") {
-            val added = Git.run(linux, cwd, "add", "-A")
-            // A mensagem vai como um argumento só, entre aspas simples: nada nela vira comando.
-            val done = if (added.code == 0) Git.run(linux, cwd, "commit", "-m", message) else added
+            val done = Git.commit(linux, cwd, message, selected)
             val hash = if (done.code == 0) Git.run(linux, cwd, "rev-parse", "--short", "HEAD").output.trim() else ""
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
@@ -831,7 +876,7 @@ class ChangesActivity : JangadaActivity() {
                     } else {
                         showText(R.string.git_failed_title, done.shown.ifBlank { getString(R.string.git_failed_title) })
                     }
-                    // O add -A pode ter mudado o índice: a lista mostra o estado de agora.
+                    // O add pode ter mudado o índice: a lista mostra o estado de agora.
                     load()
                     updateCommit()
                 }
@@ -986,10 +1031,31 @@ class ChangesActivity : JangadaActivity() {
         val path = change.path
         val lines = output.lines().dropLastWhile { it.isEmpty() }
         val spanned = SpannableStringBuilder()
+        val painter = CodeSpans(this)
+        val syntax = CodeHighlight.forFile(path)
+        var tokensLeft = CodeSpans.MAX_TOKENS
         for (line in lines.take(MAX_DIFF_LINES)) {
             val start = spanned.length
             spanned.append(line).append('\n')
-            spanned.setSpan(ForegroundColorSpan(getColor(diffColor(line))), start, spanned.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            val code = isDiffCode(line)
+            val background = if (!code) null else when (line[0]) {
+                '+' -> R.color.diff_added_bg
+                '-' -> R.color.diff_removed_bg
+                else -> null
+            }
+            background?.let {
+                spanned.setSpan(BackgroundColorSpan(getColor(it)), start, spanned.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            if (code && syntax != null && tokensLeft > 0) {
+                // O sinal continua com a cor da mudança; o código ganha as cores da linguagem.
+                spanned.setSpan(ForegroundColorSpan(getColor(diffColor(line))), start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                spanned.setSpan(ForegroundColorSpan(getColor(R.color.setup_text)), start + 1, spanned.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val tokens = CodeHighlight.tokens(line.substring(1), syntax, tokensLeft)
+                painter.add(spanned, start + 1, tokens)
+                tokensLeft -= tokens.size
+            } else {
+                spanned.setSpan(ForegroundColorSpan(getColor(diffColor(line))), start, spanned.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }
         if (lines.size > MAX_DIFF_LINES || cut) spanned.append(getString(R.string.changes_diff_cut)).append('\n')
         if (lines.isEmpty()) spanned.append(getString(R.string.changes_diff_empty))
@@ -1091,6 +1157,10 @@ class ChangesActivity : JangadaActivity() {
         return Git.Result(if (ok) 0 else 1, if (ok) "" else getString(R.string.changes_discard_failed))
     }
 
+    /** Linha de código do diff (nova, tirada ou igual), e não um cabeçalho dele. */
+    private fun isDiffCode(line: String): Boolean =
+        line.isNotEmpty() && line[0] in "+- " && !line.startsWith("+++") && !line.startsWith("---")
+
     /** Cor de uma linha do diff. Os cabeçalhos "+++" e "---" ficam cinza, como o resto. */
     private fun diffColor(line: String): Int = when {
         line.startsWith("+++") || line.startsWith("---") -> R.color.setup_muted_text
@@ -1129,8 +1199,8 @@ class ChangesActivity : JangadaActivity() {
     private fun dp(value: Int) =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
 
-    /** Uma linha por arquivo: rótulo do tipo e caminho; 48dp de altura no mínimo. */
-    private class ChangeRowHolder(val badge: TextView, val path: TextView)
+    /** Uma linha por arquivo: entra ou não no commit, rótulo do tipo e caminho; 48dp de altura no mínimo. */
+    private class ChangeRowHolder(val check: CheckBox, val badge: TextView, val path: TextView)
 
     private inner class ChangesAdapter : BaseAdapter() {
         override fun getCount() = changes.size
@@ -1143,8 +1213,14 @@ class ChangesActivity : JangadaActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = dp(48)
-                setPadding(dp(16), dp(6), dp(16), dp(6))
+                setPadding(dp(8), 0, dp(16), 0)
                 setBackgroundResource(selectableBackground)
+                val check = CheckBox(this@ChangesActivity).apply {
+                    minWidth = dp(48)
+                    minHeight = dp(48)
+                    // Sem foco: o toque no resto da linha continua abrindo o diff.
+                    isFocusable = false
+                }
                 val badge = TextView(this@ChangesActivity).apply {
                     textSize = 12f
                     typeface = Typeface.DEFAULT_BOLD
@@ -1159,13 +1235,20 @@ class ChangesActivity : JangadaActivity() {
                     setTextColor(getColor(R.color.setup_text))
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 }
+                addView(check)
                 addView(badge)
                 addView(path)
-                tag = ChangeRowHolder(badge, path)
+                tag = ChangeRowHolder(check, badge, path)
             }
             val holder = view.tag as ChangeRowHolder
             holder.badge.text = getString(labelOf(change.code))
             holder.path.text = change.from?.let { "$it → ${change.path}" } ?: change.path
+            holder.check.contentDescription = getString(R.string.changes_include, change.path)
+            holder.check.isChecked = change.path !in excluded
+            holder.check.setOnClickListener {
+                if (holder.check.isChecked) excluded -= change.path else excluded += change.path
+                selectionChanged()
+            }
             return view
         }
     }

@@ -1,7 +1,10 @@
 package io.github.jonjonesbr.jangada.linux
 
 import io.github.jonjonesbr.jangada.agents.AgentRecipe
+import java.io.File
+import java.io.IOException
 import java.io.Reader
+import java.util.UUID
 
 /**
  * Git dentro do Debian. [run] espera o processo terminar: chame só fora da
@@ -113,6 +116,50 @@ object Git {
         if (status.code != 0 || status.cut) return null
         return WorktreeOverlap.changedFiles(diff.output, status.output)
     }
+
+    /**
+     * Commit das mudanças [selected], ou de tudo se null (`add -A`, inclusive o que não coube na lista).
+     * Escolhendo arquivos, o que já estava preparado (staged) e ficou de fora continua preparado. Os
+     * caminhos vão por arquivo: a lista pode passar do tamanho máximo de um argumento.
+     */
+    fun commit(linux: LinuxEnv, cwd: String, message: String, selected: List<Change>? = null): Result {
+        if (selected == null) {
+            val added = run(linux, cwd, "add", "-A")
+            // A mensagem vai como um argumento só, entre aspas simples: nada nela vira comando.
+            return if (added.code == 0) run(linux, cwd, "commit", "-m", message) else added
+        }
+        val name = "jangada-commit-${UUID.randomUUID()}"
+        val list = File(linux.rootfs, "tmp/$name")
+        return try {
+            val toAdd = pathsToAdd(selected)
+            if (toAdd.isNotEmpty()) {
+                list.writeText(toAdd.joinToString("") { "$it\u0000" })
+                val added = run(linux, cwd, *addArgs("/tmp/$name"))
+                if (added.code != 0) return added
+            }
+            list.writeText(pathsToCommit(selected).joinToString("") { "$it\u0000" })
+            run(linux, cwd, *commitArgs(message, "/tmp/$name"))
+        } catch (e: IOException) {
+            Result(-1, e.message ?: e.javaClass.simpleName)
+        } finally {
+            list.delete()
+        }
+    }
+
+    /** Só quem tem mudança fora do índice: o `add` recusa um caminho que já saiu dele e do disco. */
+    internal fun pathsToAdd(selected: List<Change>): List<String> =
+        selected.filter { it.code.last() != ' ' }.map { it.path }
+
+    /** Uma renomeação leva os dois caminhos; sem o antigo, ele continuaria no commit. */
+    internal fun pathsToCommit(selected: List<Change>): List<String> =
+        selected.flatMap { listOfNotNull(it.from.takeIf { _ -> 'R' in it.code }, it.path) }
+
+    internal fun addArgs(list: String): Array<String> =
+        arrayOf("--literal-pathspecs", "add", "-A", "--pathspec-from-file=$list", "--pathspec-file-nul")
+
+    internal fun commitArgs(message: String, list: String): Array<String> = arrayOf(
+        "--literal-pathspecs", "commit", "-m", message, "--only", "--pathspec-from-file=$list", "--pathspec-file-nul",
+    )
 
     /**
      * Lê `git status --porcelain=v1 -z`: entradas separadas por NUL, "XY caminho". Em renomeação
