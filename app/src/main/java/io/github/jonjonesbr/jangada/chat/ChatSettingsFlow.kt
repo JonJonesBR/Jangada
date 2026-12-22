@@ -62,6 +62,11 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
             description = getString(R.string.sheet_desc_changes),
             icon = "⎇",
         ) { activity.openChanges() }
+        rows += Sheet.Row(
+            title = getString(R.string.preview_title),
+            description = getString(R.string.preview_menu_desc),
+            icon = "🌐",
+        ) { activity.preview.show() }
         if (activity.folderWorktreeOf != null) rows += Sheet.Row(
             title = getString(R.string.chat_worktree_finish),
             description = getString(R.string.chat_menu_finish_desc),
