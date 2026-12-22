@@ -2,6 +2,7 @@ package io.github.jonjonesbr.jangada
 
 import io.github.jonjonesbr.jangada.chat.ChatCommandBar
 import io.github.jonjonesbr.jangada.chat.ChatMessageActionsFlow
+import io.github.jonjonesbr.jangada.chat.ChatPreviewFlow
 import io.github.jonjonesbr.jangada.chat.ChatVoiceFlow
 import io.github.jonjonesbr.jangada.chat.ChatQuickbarController
 import io.github.jonjonesbr.jangada.chat.ChatSearchFlow
@@ -193,6 +194,8 @@ class ChatActivity : JangadaActivity() {
     internal val handoff = HandoffFlow(this)
     /** Menu (⋮), ajustes da conversa e chips de modo/modelo/visualização; ver [ChatSettingsFlow]. */
     internal val chatSettings = ChatSettingsFlow(this)
+    /** Prévia do site do projeto no navegador; ver [ChatPreviewFlow]. */
+    internal val preview = ChatPreviewFlow(this)
     /** Troca de trabalhos/pastas e controle de vagas/memória; ver [JobSwitcherFlow]. */
     internal val jobSwitcher = JobSwitcherFlow(this)
     /** Pasta do trabalho desta tela (nome dentro de ~/projetos; "" = a raiz); validada em onCreate. */
@@ -1528,6 +1531,14 @@ class ChatActivity : JangadaActivity() {
                 .putExtra(ChangesActivity.EXTRA_REVIEW_BASE, reviewBase)
                 .putExtra(EXTRA_AGENT_ID, agentId),
         )
+    }
+
+    /** Põe um pedido pronto na caixa, depois do que já foi digitado, sem enviar: o usuário confere antes. */
+    internal fun suggestText(text: String) {
+        val typed = input.text.toString().trimEnd()
+        input.setText(if (typed.isEmpty()) text else typed + "\n" + text)
+        input.setSelection(input.text.length)
+        input.requestFocus()
     }
 
     /** Roda [block] na thread principal, se a tela ainda existir (nada de diálogo em tela morta). */
