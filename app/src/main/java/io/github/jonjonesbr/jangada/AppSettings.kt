@@ -478,13 +478,8 @@ class AppSettings(context: Context) {
 
     /** Canal de atualização do app: [UPDATE_CHANNEL_STABLE] (tags v*) ou [UPDATE_CHANNEL_NIGHTLY] (main). */
     var updateChannel: String
-        get() = prefs.getString(KEY_UPDATE_CHANNEL, UPDATE_CHANNEL_STABLE)
-            ?.takeIf { it == UPDATE_CHANNEL_STABLE || it == UPDATE_CHANNEL_NIGHTLY }
-            ?: UPDATE_CHANNEL_STABLE
-        set(value) {
-            val valid = if (value == UPDATE_CHANNEL_NIGHTLY) UPDATE_CHANNEL_NIGHTLY else UPDATE_CHANNEL_STABLE
-            prefs.edit().putString(KEY_UPDATE_CHANNEL, valid).apply()
-        }
+        get() = validUpdateChannel(prefs.getString(KEY_UPDATE_CHANNEL, UPDATE_CHANNEL_STABLE) ?: "")
+        set(value) = prefs.edit().putString(KEY_UPDATE_CHANNEL, validUpdateChannel(value)).apply()
 
     /** Baixa o APK automaticamente em segundo plano quando encontra uma versão nova ao abrir o app. */
     var updateAutoDownload: Boolean
@@ -496,10 +491,40 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(KEY_UPDATE_WIFI_ONLY, true)
         set(value) = prefs.edit().putBoolean(KEY_UPDATE_WIFI_ONLY, value).apply()
 
-    /** Identificador da última atualização cujo instalador foi aberto pelo app (evita repetir nightly já instalada). */
+    /** Identificador da última atualização efetivamente instalada pelo app (evita repetir nightly já instalada). */
     var lastInstalledUpdateStamp: String
         get() = prefs.getString(KEY_LAST_INSTALLED_UPDATE, "") ?: ""
         set(value) = prefs.edit().putString(KEY_LAST_INSTALLED_UPDATE, value).apply()
+
+    /** Stamp da atualização cujo instalador foi aberto e aguarda confirmação de instalação efetiva. */
+    var pendingUpdateStamp: String
+        get() = prefs.getString(KEY_PENDING_UPDATE_STAMP, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_PENDING_UPDATE_STAMP, value).apply()
+
+    /** `lastUpdateTime` do pacote no momento em que o instalador foi aberto para [pendingUpdateStamp]. */
+    var pendingUpdateBaseTimeMs: Long
+        get() = prefs.getLong(KEY_PENDING_UPDATE_BASE_TIME_MS, 0L)
+        set(value) = prefs.edit().putLong(KEY_PENDING_UPDATE_BASE_TIME_MS, value).apply()
+
+    /** ETag HTTP em cache para o canal de atualização [channel] (usado em `If-None-Match`). */
+    fun updateCheckEtag(channel: String): String =
+        prefs.getString("$KEY_UPDATE_ETAG${validUpdateChannel(channel)}", "") ?: ""
+
+    /** JSON da última resposta de release em cache para o canal [channel] (reutilizado em `304`). */
+    fun updateCachedJson(channel: String): String =
+        prefs.getString("$KEY_UPDATE_JSON${validUpdateChannel(channel)}", "") ?: ""
+
+    /** Salva ETag e JSON de release em cache para o canal [channel]. */
+    fun setUpdateHttpCache(channel: String, etag: String, json: String) {
+        val valid = validUpdateChannel(channel)
+        prefs.edit()
+            .putString("$KEY_UPDATE_ETAG$valid", etag)
+            .putString("$KEY_UPDATE_JSON$valid", json)
+            .apply()
+    }
+
+    private fun validUpdateChannel(channel: String): String =
+        if (channel == UPDATE_CHANNEL_NIGHTLY) UPDATE_CHANNEL_NIGHTLY else UPDATE_CHANNEL_STABLE
 
     companion object {
         /** Escolhas do tamanho do texto do chat (multiplicam o tamanho padrão). */
@@ -567,6 +592,10 @@ class AppSettings(context: Context) {
         private const val KEY_UPDATE_AUTO_DOWNLOAD = "update_auto_download"
         private const val KEY_UPDATE_WIFI_ONLY = "update_wifi_only"
         private const val KEY_LAST_INSTALLED_UPDATE = "last_installed_update"
+        private const val KEY_PENDING_UPDATE_STAMP = "pending_update_stamp"
+        private const val KEY_PENDING_UPDATE_BASE_TIME_MS = "pending_update_base_time_ms"
+        private const val KEY_UPDATE_ETAG = "update_etag|"
+        private const val KEY_UPDATE_JSON = "update_json|"
     }
 }
 
