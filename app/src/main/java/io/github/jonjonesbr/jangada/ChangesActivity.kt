@@ -1130,12 +1130,12 @@ class ChangesActivity : JangadaActivity() {
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
 
     /** Uma linha por arquivo: rótulo do tipo e caminho; 48dp de altura no mínimo. */
+    private class ChangeRowHolder(val badge: TextView, val path: TextView)
+
     private inner class ChangesAdapter : BaseAdapter() {
         override fun getCount() = changes.size
         override fun getItem(position: Int): Any = changes[position]
         override fun getItemId(position: Int) = position.toLong()
-
-        private class RowHolder(val badge: TextView, val path: TextView)
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
             val change = changes[position]
@@ -1161,9 +1161,9 @@ class ChangesActivity : JangadaActivity() {
                 }
                 addView(badge)
                 addView(path)
-                tag = RowHolder(badge, path)
+                tag = ChangeRowHolder(badge, path)
             }
-            val holder = view.tag as RowHolder
+            val holder = view.tag as ChangeRowHolder
             holder.badge.text = getString(labelOf(change.code))
             holder.path.text = change.from?.let { "$it → ${change.path}" } ?: change.path
             return view
