@@ -636,12 +636,34 @@ export function renderTerminalScreen(ctx, data) {
   }
 }
 
+function syncTerminalSize(ctx) {
+  const { dom, state, client } = ctx;
+  const handle = state.activeTermHandle;
+  if (!handle || !dom.termScreen) return;
+  const w = dom.termScreen.clientWidth || 0;
+  const h = dom.termScreen.clientHeight || 0;
+  if (w <= 0 || h <= 0) return;
+  const cols = Math.max(20, Math.min(300, Math.floor((w - 24) / 8.2)));
+  const rows = Math.max(8, Math.min(120, Math.floor((h - 24) / 18)));
+  if (state.lastTermSize === `${cols}x${rows}`) return;
+  state.lastTermSize = `${cols}x${rows}`;
+  client.api("/api/terminals/resize", {
+    method: "POST",
+    body: JSON.stringify({ handle, cols, rows }),
+  }).catch(() => {});
+}
+
 export function openTerminalPanel(ctx, handle) {
   const { dom, state, client } = ctx;
   if (state.termEventSource) {
     state.termEventSource.close();
     state.termEventSource = null;
   }
+  if (state.termResizeObserver) {
+    state.termResizeObserver.disconnect();
+    state.termResizeObserver = null;
+  }
+  state.lastTermSize = "";
   state.gitOpen = false;
   dom.gitPanel.classList.add("hidden");
   state.activeTermHandle = handle;
@@ -656,6 +678,15 @@ export function openTerminalPanel(ctx, handle) {
     onChunk: (data) => renderTerminalScreen(ctx, data),
     onClosed: () => closeTerminalPanel(ctx, true),
   });
+  syncTerminalSize(ctx);
+  if (typeof ResizeObserver !== "undefined" && dom.termScreen) {
+    let resizeTimer = null;
+    state.termResizeObserver = new ResizeObserver(() => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => syncTerminalSize(ctx), 150);
+    });
+    state.termResizeObserver.observe(dom.termScreen);
+  }
   dom.termScreen.focus();
 }
 
@@ -665,6 +696,11 @@ export function closeTerminalPanel(ctx, showChat = true) {
     state.termEventSource.close();
     state.termEventSource = null;
   }
+  if (state.termResizeObserver) {
+    state.termResizeObserver.disconnect();
+    state.termResizeObserver = null;
+  }
+  state.lastTermSize = "";
   state.activeTermHandle = null;
   dom.terminalPanel.classList.add("hidden");
   if (showChat && !state.gitOpen) {

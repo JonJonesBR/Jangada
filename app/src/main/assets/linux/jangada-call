@@ -99,7 +99,7 @@ urlencode() {
 tmp=$(mktemp) || exit 1
 out="$tmp.out"
 err="$tmp.err"
-trap 'rm -f "$tmp" "$out" "$err"' EXIT
+trap 'rm -f "$tmp" "$out" "$err"' EXIT INT TERM
 printf '%s' "$prompt" > "$tmp"
 
 # IPv6 (o app cai para ::1 quando o IPv4 não abre) vai entre colchetes na URL.
