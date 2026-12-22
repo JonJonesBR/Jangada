@@ -55,12 +55,20 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Interna: quem vem de fora passa por JobLinkActivity (link) ou ShareActivity (compartilhar). -->
         <activity
             android:name=".ChatActivity"
-            android:exported="true"
+            android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
             android:theme="@style/Theme.Jangada.Setup"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Links jangada://job: abre o chat do agente e da pasta indicados (ver JobLinkActivity). -->
+        <activity
+            android:name=".JobLinkActivity"
+            android:exported="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

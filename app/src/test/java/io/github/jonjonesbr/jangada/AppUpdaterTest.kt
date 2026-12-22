@@ -289,4 +289,24 @@ class AppUpdaterTest {
         }
         assertTrue(missingCache is AppUpdater.CheckResult.UpToDate)
     }
+
+    @Test
+    fun canalDeTesteTambemRecebeAsVersoesOficiais() {
+        fun available(channel: String, updatedAt: String) = AppUpdater.CheckResult.Available(
+            AppUpdater.ReleaseInfo("t", "n", channel, "https://github.com/x", 1L, null, updatedAt, ""),
+        )
+        val test = available(AppSettings.UPDATE_CHANNEL_NIGHTLY, "2026-12-22T10:00:00Z")
+        val newer = available(AppSettings.UPDATE_CHANNEL_STABLE, "2026-12-23T10:00:00Z")
+        val older = available(AppSettings.UPDATE_CHANNEL_STABLE, "2026-12-21T10:00:00Z")
+        val upToDate = AppUpdater.CheckResult.UpToDate("1.53.0")
+        val error = AppUpdater.CheckResult.Error("HTTP error")
+
+        assertEquals(newer, AppUpdater.newest(test, newer))
+        assertEquals(test, AppUpdater.newest(test, older))
+        assertEquals(test, AppUpdater.newest(test, upToDate))
+        // Versão de teste parada ou apagada: a oficial aparece do mesmo jeito.
+        assertEquals(newer, AppUpdater.newest(upToDate, newer))
+        assertEquals(newer, AppUpdater.newest(error, newer))
+        assertEquals(upToDate, AppUpdater.newest(upToDate, error))
+    }
 }
