@@ -47,6 +47,10 @@ O Jangada coloca um Linux Debian completo dentro do app e transforma o celular n
 - **Limites do plano à vista** no Claude Code, Codex, OpenCode e Antigravity, com aviso ao chegar perto do limite.
 - Presets de economia de contexto e cota para OpenCode e Antigravity. O do Antigravity vem ligado por padrão.
 - Prazo opcional para excluir anexos antigos e conversas do Claude Code, disponível na versão estável.
+- **Voltar a um ponto da conversa:** os arquivos do projeto voltam a como estavam antes de uma mensagem, e dá para desfazer.
+- **Tarefas agendadas:** o pedido vai para o agente na hora e nos dias que você escolher.
+- Ditado de mensagens e leitura das respostas em voz alta.
+- Servidores MCP e skills numa tela só.
 
 ### 📁 Trabalhar em projetos de verdade
 - **Novo projeto:** cria a pasta com git e, se você quiser, o repositório no GitHub ou no GitLab (com o login do `gh` ou do `glab`).
@@ -54,6 +58,7 @@ O Jangada coloca um Linux Debian completo dentro do app e transforma o celular n
 - **Mudanças:** revise o diff colorido, faça commits e envie a branch ao remoto. Também dá para abrir pull requests no GitHub e merge requests no GitLab pelo app.
 - **Trabalho isolado:** use uma branch própria em outra pasta (git worktree). Quando o trabalho estiver pronto para revisão, confira as mudanças pela tela inicial e decida se quer integrar, manter ou descartar a cópia.
 - **Projetos:** renomeie, duplique ou exclua pastas, veja o espaço de cada uma (git e dependências) e quantos arquivos estão sem commit.
+- **Prévia do site** do projeto no navegador do celular, e arquivos que você pode abrir, salvar e compartilhar.
 - Se você permitir, os agentes também leem e salvam nos arquivos do celular (`~/celular`: Downloads, Documentos…).
 
 ### ⚡ Vários agentes ao mesmo tempo
@@ -75,7 +80,7 @@ O Jangada coloca um Linux Debian completo dentro do app e transforma o celular n
 ### 🔒 Seu, e só seu
 - **Sem anúncios e sem rastreamento no Jangada.** Cada agente tem seus próprios termos e pode oferecer um plano com anúncios.
 - Suas conversas vão só para o serviço de IA que você escolher, com a sua conta ou chave.
-- As chaves de API ficam guardadas com criptografia (Android Keystore). Há backup dos projetos e das configurações dos agentes.
+- As chaves de API ficam guardadas com criptografia (Android Keystore). O backup pode levar só os projetos ou tudo, num arquivo com senha.
 - Código aberto (GPL-3.0).
 
 ## Agentes
@@ -157,13 +162,18 @@ Jangada puts a full Debian Linux inside the app and turns your phone into a plac
   - per-folder conversation history with search, resume, export and delete; automatic context compaction;
   - plan limits at a glance for Claude Code, Codex, OpenCode and Antigravity, with a warning when you get close;
   - presets to reduce context and quota usage for OpenCode and Antigravity, with the Antigravity preset on by default;
-  - optional retention limits for old attachments and Claude Code conversations, available in the stable release.
+  - optional retention limits for old attachments and Claude Code conversations, available in the stable release;
+  - take the project files back to how they were before a message, and undo it if you change your mind;
+  - scheduled tasks that send a request to an agent at the time and on the days you choose;
+  - voice dictation and answers read aloud;
+  - MCP servers and skills on one screen.
 - **📁 Work on real projects:**
   - New project with git and, optionally, a GitHub or GitLab repository (using your `gh` or `glab` login);
   - clone a repository by its address (private ones need a login);
   - color-coded diffs, commits and push from the Changes screen. You can also open GitHub pull requests and GitLab merge requests in the app;
   - isolated jobs on their own branches (git worktree). Review completed work from the home screen and merge, keep or discard the copy;
   - Projects screen to rename, duplicate or delete folders, with the space each one uses (git and dependencies) and how many files are uncommitted;
+  - preview of the project's site in the phone's browser, plus files you can open, save and share;
   - access to your phone files (`~/celular`), if you allow it.
 - **⚡ Several agents at once:**
   - several jobs running side by side (up to 4, depending on the device's memory);
@@ -180,7 +190,7 @@ Jangada puts a full Debian Linux inside the app and turns your phone into a plac
 - **🔒 Yours only:**
   - Jangada has no ads or tracking. Each agent has its own terms and may offer an ad-supported plan;
   - your conversations go only to the AI service you choose;
-  - encrypted API keys (Android Keystore), backup, and open source code.
+  - encrypted API keys (Android Keystore), backup of your projects or of everything in a password-protected file, and open source code.
 
 ### Agents
 

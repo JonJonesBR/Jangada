@@ -1,0 +1,7 @@
+- Security: requests from outside the app always ask for your confirmation.
+- Take project files back to before a message.
+- Scheduled tasks, voice, site preview and syntax colors.
+- MCP and skills on one screen.
+- Full password-protected backup; reinstalling Linux keeps your projects.
+- Open, save and share files; choose what goes into a commit.
+- Leaner Simple mode and help for exit code 137.

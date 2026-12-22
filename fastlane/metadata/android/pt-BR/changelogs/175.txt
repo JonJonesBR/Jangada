@@ -1,0 +1,7 @@
+- Segurança: pedidos que chegam de fora do app sempre pedem a sua confirmação.
+- Volte os arquivos do projeto a antes de uma mensagem.
+- Tarefas agendadas, voz, prévia do site e cores no código.
+- MCP e skills numa tela só.
+- Backup completo com senha; reinstalar o Linux mantém os projetos.
+- Abra, salve e compartilhe arquivos; escolha o que entra no commit.
+- Modo Simples mais enxuto e ajuda para o código 137.
