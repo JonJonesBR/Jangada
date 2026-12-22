@@ -299,8 +299,9 @@ class AgyHooksTest {
         assumeNodeAvailable()
         val script = File("src/main/assets/linux/agy-chop-hook.mjs").absolutePath
         // Fake chop que não reescreve nada (simula chop hook devolvendo vazio para adb logcat).
+        // Lê a entrada até o fim, como o chop: sair antes disso às vezes dava "broken pipe" no hook.
         val fakeChop = tmp.newFile("fake-chop-empty")
-        fakeChop.writeText("#!/bin/sh\nexit 0\n")
+        fakeChop.writeText("#!/bin/sh\ncat > /dev/null\n")
         assertTrue(fakeChop.setExecutable(true))
 
         val filtersFile = tmp.newFile("filters.yml")
