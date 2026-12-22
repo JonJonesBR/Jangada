@@ -1,7 +1,6 @@
 package io.github.jonjonesbr.jangada
 
 import android.app.ActivityManager
-import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
 import android.os.PowerManager
@@ -26,22 +25,18 @@ import io.github.jonjonesbr.jangada.chat.codeModeText
 import io.github.jonjonesbr.jangada.chat.concisenessText
 import io.github.jonjonesbr.jangada.chat.openCodeEconomyText
 import io.github.jonjonesbr.jangada.chat.agyEconomyText
-import io.github.jonjonesbr.jangada.linux.Fs
 import io.github.jonjonesbr.jangada.linux.HeadlessAgent
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
-import io.github.jonjonesbr.jangada.linux.Setup
 import io.github.jonjonesbr.jangada.terminal.TerminalThemes
 import io.github.jonjonesbr.jangada.ui.ServiceBind
 import io.github.jonjonesbr.jangada.ui.Sheet
-import java.nio.file.FileVisitResult
-import java.nio.file.Files
-import java.nio.file.Path
-import java.nio.file.SimpleFileVisitor
-import java.nio.file.attribute.BasicFileAttributes
 import kotlin.concurrent.thread
 
 /** Configurações: modo Simples/Pro, Enter envia e permissões do chat. */
 class SettingsActivity : JangadaActivity() {
+
+    private val storageFlow = SettingsStorageFlow(this)
+    private val backupFlow = SettingsBackupFlow(this) { storageFlow.showLinuxSize() }
 
     /**
      * Busca nos ajustes: um campo fixo no topo esconde as seções que não contêm o texto (o título,
@@ -125,8 +120,7 @@ class SettingsActivity : JangadaActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // A escolha do backup sobrevive se o Android recriar a tela enquanto o seletor de arquivos está aberto.
-        backupEverything = savedInstanceState?.getBoolean(STATE_BACKUP_EVERYTHING) ?: false
+        backupFlow.restoreState(savedInstanceState)
         setContentView(R.layout.activity_settings)
         setupSearch()
         val settings = AppSettings(this)
@@ -604,10 +598,10 @@ class SettingsActivity : JangadaActivity() {
         }
 
         // ---- Backup e Sobre ----
-        findViewById<View>(R.id.settings_backup_export).setOnClickListener { chooseBackup() }
-        findViewById<View>(R.id.settings_backup_import).setOnClickListener { pickBackup() }
-        findViewById<View>(R.id.settings_device_backup_export).setOnClickListener { startDeviceBackupExport() }
-        findViewById<View>(R.id.settings_device_backup_import).setOnClickListener { startDeviceBackupImport() }
+        findViewById<View>(R.id.settings_backup_export).setOnClickListener { backupFlow.chooseBackup() }
+        findViewById<View>(R.id.settings_backup_import).setOnClickListener { backupFlow.pickBackup() }
+        findViewById<View>(R.id.settings_device_backup_export).setOnClickListener { backupFlow.startDeviceBackupExport() }
+        findViewById<View>(R.id.settings_device_backup_import).setOnClickListener { backupFlow.startDeviceBackupImport() }
         findViewById<View>(R.id.settings_language).setOnClickListener { chooseLanguage(settings) }
         findViewById<View>(R.id.settings_env_repair).setOnClickListener { showEnvRepair() }
         findViewById<View>(R.id.settings_diagnostics).setOnClickListener { showDiagnostics() }
@@ -634,10 +628,10 @@ class SettingsActivity : JangadaActivity() {
             R.string.settings_claude_retention_hint,
             { settings.claudeRetentionDays }, { settings.claudeRetentionDays = it },
         )
-        findViewById<View>(R.id.settings_cleanup).setOnClickListener { freeSpace() }
-        findViewById<View>(R.id.settings_repair).setOnClickListener { repairLinux() }
-        findViewById<View>(R.id.settings_reinstall).setOnClickListener { confirmReinstall() }
-        showLinuxSize()
+        findViewById<View>(R.id.settings_cleanup).setOnClickListener { storageFlow.freeSpace() }
+        findViewById<View>(R.id.settings_repair).setOnClickListener { storageFlow.repairLinux() }
+        findViewById<View>(R.id.settings_reinstall).setOnClickListener { storageFlow.confirmReinstall() }
+        storageFlow.showLinuxSize()
     }
 
     private fun bindRetention(id: Int, label: Int, hint: Int, read: () -> Int, save: (Int) -> Unit) {
@@ -722,121 +716,10 @@ class SettingsActivity : JangadaActivity() {
         info.totalMem
     }.getOrDefault(0L)
 
-    /** Último tamanho do Linux conhecido (null até a varredura terminar). Liberar espaço subtrai dele, sem nova varredura. */
-    private var lastLinuxBytes: Long? = null
-
-    /** Tamanho do Linux (calculado em segundo plano, sem seguir links). */
-    private fun showLinuxSize() {
-        val label = findViewById<TextView>(R.id.settings_linux_size)
-        thread(name = "linux-size") {
-            val bytes = linuxBytes()
-            runOnUiThread {
-                if (!isDestroyed) {
-                    lastLinuxBytes = bytes
-                    label.text = getString(R.string.settings_linux_size, (bytes / 1_048_576).toString())
-                }
-            }
-        }
-    }
-
-    private fun linuxBytes(): Long = runCatching {
-        var total = 0L
-        Files.walkFileTree(LinuxEnv(this).linuxDir.toPath(), object : SimpleFileVisitor<Path>() {
-            override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
-                total += attrs.size()
-                return FileVisitResult.CONTINUE
-            }
-            override fun visitFileFailed(file: Path, exc: java.io.IOException) = FileVisitResult.CONTINUE
-        })
-        total
-    }.getOrDefault(0L)
-
-    /** Libera espaço pela mesma limpeza da tela inicial (no serviço) e mostra quanto liberou. Sem varredura. */
-    private fun freeSpace() {
-        val progress = AlertDialog.Builder(this).setMessage(R.string.settings_cleaning).setCancelable(false).show()
-        CacheCleaner(progress).start()
-    }
-
-    /**
-     * Liga-se ao serviço e pede a limpeza. O bind dura até a limpeza acabar (senão o serviço
-     * pode parar no meio). Se o serviço recusar (tarefa de agente ou outra limpeza), mostra
-     * [R.string.storage_clean_busy]. Ao acabar, o que liberou vem do próprio script.
-     */
-    private inner class CacheCleaner(private val progress: AlertDialog) {
-        private var finished = false
-        private val link = ServiceBind(
-            applicationContext,
-            onConnected = { binder ->
-                val service = (binder as? TerminalService.LocalBinder)?.service
-                val started = service?.cleanCaches { freedKb -> finish(busy = false, freedKb = freedKb) } == true
-                if (!started) finish(busy = true)
-            },
-            onDisconnected = { finish(busy = true) },
-        )
-
-        fun start() {
-            if (!link.bind(Intent(applicationContext, TerminalService::class.java))) finish(busy = true)
-        }
-
-        private fun finish(busy: Boolean, freedKb: Long = 0L) {
-            if (finished) return
-            finished = true
-            link.unbind()
-            runCatching { progress.dismiss() }
-            if (isDestroyed) return
-            if (busy) {
-                Toast.makeText(this@SettingsActivity, R.string.storage_clean_busy, Toast.LENGTH_SHORT).show()
-                return
-            }
-            val freed = freedKb.coerceAtLeast(0L) * 1024
-            val message = if (freed < 1_048_576) getString(R.string.settings_nothing_to_clean)
-            else getString(R.string.settings_cleaned, (freed / 1_048_576).toString())
-            AlertDialog.Builder(this@SettingsActivity)
-                .setMessage(message)
-                .setPositiveButton(android.R.string.ok, null)
-                .show()
-            // O tamanho mostrado sai do último valor medido, menos o que o script liberou (sem nova varredura).
-            lastLinuxBytes?.let { before ->
-                val left = (before - freed).coerceAtLeast(0L)
-                lastLinuxBytes = left
-                findViewById<TextView>(R.id.settings_linux_size).text =
-                    getString(R.string.settings_linux_size, (left / 1_048_576).toString())
-            }
-        }
-    }
-
-    // ---- Backup ----
-
-    private var backupEverything = false
-
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putBoolean(STATE_BACKUP_EVERYTHING, backupEverything)
+        backupFlow.saveState(outState)
     }
-
-    private fun chooseBackup() {
-        // Escolha entre só os projetos ou tudo: abre num painel, como as outras escolhas da tela.
-        fun startExport(everything: Boolean) {
-            backupEverything = everything
-            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())
-            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
-                .addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("application/gzip")
-                .putExtra(Intent.EXTRA_TITLE, "jangada-backup-$stamp.tar.gz")
-            runCatching { startActivityForResult(intent, REQUEST_EXPORT) }
-        }
-        Sheet(this)
-            .title(getString(R.string.backup_choose_title))
-            .rows(
-                listOf(
-                    Sheet.Row(title = getString(R.string.backup_projects)) { startExport(false) },
-                    Sheet.Row(title = getString(R.string.backup_everything)) { startExport(true) },
-                ),
-            )
-            .show()
-    }
-
-    private var pendingDeviceBackupPassword: String? = null
 
     private fun chooseLanguage(settings: AppSettings) {
         val current = settings.appLanguage
@@ -904,286 +787,7 @@ class SettingsActivity : JangadaActivity() {
             .show()
     }
 
-    private fun askBackupPassword(titleRes: Int, requireMinLen: Boolean, onPassword: (String) -> Unit) {
-        val field = EditText(this).apply {
-            hint = getString(R.string.device_backup_password_hint)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setSingleLine(true)
-        }
-        AlertDialog.Builder(this)
-            .setTitle(titleRes)
-            .setView(field)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val pwd = field.text?.toString().orEmpty()
-                if (requireMinLen && pwd.length < EncryptedBackup.MIN_PASSWORD_LENGTH) {
-                    Toast.makeText(this, R.string.device_backup_password_short, Toast.LENGTH_LONG).show()
-                } else if (pwd.isNotEmpty()) {
-                    onPassword(pwd)
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun startDeviceBackupExport() {
-        askBackupPassword(R.string.device_backup_export, requireMinLen = true) { pwd ->
-            pendingDeviceBackupPassword = pwd
-            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())
-            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
-                .addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("application/octet-stream")
-                .putExtra(Intent.EXTRA_TITLE, "jangada-device-$stamp.jgbk")
-            runCatching { startActivityForResult(intent, REQUEST_DEVICE_EXPORT) }
-        }
-    }
-
-    private fun startDeviceBackupImport() {
-        askBackupPassword(R.string.device_backup_import, requireMinLen = false) { pwd ->
-            pendingDeviceBackupPassword = pwd
-            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-            runCatching { startActivityForResult(intent, REQUEST_DEVICE_IMPORT) }
-        }
-    }
-
-    private fun pickBackup() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-        runCatching { startActivityForResult(intent, REQUEST_IMPORT) }
-    }
-
-    @Deprecated("Resposta do seletor de arquivos do Android.")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        val pwd = if (requestCode == REQUEST_DEVICE_EXPORT || requestCode == REQUEST_DEVICE_IMPORT) {
-            pendingDeviceBackupPassword.also { pendingDeviceBackupPassword = null }
-        } else {
-            null
-        }
-        val uri = data?.data ?: return
-        if (resultCode != RESULT_OK) return
-        when (requestCode) {
-            REQUEST_EXPORT -> runBackupTask(R.string.backup_working, {
-                val bytes = Backup.export(this, uri, backupEverything)
-                getString(R.string.backup_done, String.format(java.util.Locale.getDefault(), "%.1f", bytes / 1_048_576.0)) +
-                    if (backupEverything) "\n\n" + getString(R.string.backup_logins_warning) else ""
-            })
-            REQUEST_DEVICE_EXPORT -> {
-                if (pwd == null) return
-                AppExecutors.io.execute {
-                    val ok = runCatching {
-                        val store = SecretStore(this)
-                        val secrets = store.names().mapNotNull { n -> store.get(n)?.let { n to it } }.toMap()
-                        val bytes = EncryptedBackup.encrypt(
-                            EncryptedBackup.Payload(AppSettings(this).exportPreferences(), secrets),
-                            pwd,
-                        )
-                        contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("stream")
-                    }.isSuccess
-                    runOnUiThread {
-                        if (!isDestroyed && !isFinishing) Toast.makeText(this, if (ok) R.string.device_backup_exported else R.string.device_backup_failed, Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
-            REQUEST_DEVICE_IMPORT -> {
-                if (pwd == null) return
-                AppExecutors.io.execute {
-                    val ok = runCatching {
-                        val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("stream")
-                        val payload = EncryptedBackup.decrypt(bytes, pwd)
-                        AppSettings(this).importPreferences(payload.settings)
-                        val store = SecretStore(this)
-                        for ((k, v) in payload.secrets) store.put(k, v)
-                    }.isSuccess
-                    runOnUiThread {
-                        if (!isDestroyed && !isFinishing) {
-                            Toast.makeText(this, if (ok) R.string.device_backup_imported else R.string.device_backup_failed, Toast.LENGTH_LONG).show()
-                            if (ok) recreate()
-                        }
-                    }
-                }
-            }
-            REQUEST_IMPORT -> AlertDialog.Builder(this)
-                .setTitle(R.string.backup_restore_title)
-                .setMessage(R.string.backup_restore_message)
-                .setPositiveButton(R.string.backup_import) { _, _ ->
-                    // Confere o arquivo antes de fechar o serviço: backup inválido não derruba chats nem terminais.
-                    val checking = AlertDialog.Builder(this).setMessage(R.string.backup_validating).setCancelable(false).show()
-                    thread(name = "backup-check") {
-                        val error = runCatching { Backup.validate(this, uri) }.exceptionOrNull()
-                        runOnUiThread {
-                            runCatching { checking.dismiss() }
-                            if (isDestroyed || isFinishing) return@runOnUiThread
-                            if (error != null) {
-                                AlertDialog.Builder(this)
-                                    .setMessage(getString(R.string.backup_failed, error.message ?: error.javaClass.simpleName))
-                                    .setPositiveButton(android.R.string.ok, null).show()
-                                return@runOnUiThread
-                            }
-                            val progress = AlertDialog.Builder(this).setMessage(R.string.backup_restoring).setCancelable(false).show()
-                            ServiceCloser { resetService, resetToken ->
-                                runCatching { progress.dismiss() }
-                                runBackupTask(R.string.backup_restoring, {
-                                    try {
-                                        Backup.restore(this, uri)
-                                    } finally {
-                                        if (resetService != null) resetService.resumeCallServerAfterReset(resetToken)
-                                    }
-                                    getString(R.string.backup_restored)
-                                })
-                            }.start()
-                        }
-                    }
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-        }
-    }
-
-    /**
-     * Roda backup/restauração em segundo plano com um aviso de progresso (se a tela ainda existir).
-     * Enquanto roda, o serviço fica em primeiro plano ([ForegroundHold]): sair do app não mata o tar no meio.
-     */
-    private fun runBackupTask(workingText: Int, work: () -> String) {
-        val progress = if (isDestroyed || isFinishing) null else AlertDialog.Builder(this).setMessage(workingText).setCancelable(false).show()
-        ForegroundHold { release ->
-            thread(name = "backup") {
-                val message = runCatching(work).getOrElse { getString(R.string.backup_failed, it.message ?: it.javaClass.simpleName) }
-                runOnUiThread {
-                    // Solta o serviço mesmo com a tela destruída (runOnUiThread roda assim mesmo).
-                    release()
-                    progress?.let { runCatching { it.dismiss() } }
-                    if (isDestroyed || isFinishing) return@runOnUiThread
-                    AlertDialog.Builder(this).setMessage(message).setPositiveButton(android.R.string.ok, null).show()
-                    showLinuxSize()
-                }
-            }
-        }.start()
-    }
-
-    /**
-     * Liga-se ao serviço (pelo contexto do app, para o bind sobreviver à tela) e o segura em primeiro plano
-     * ([TerminalService.holdForeground]) antes de chamar [then], na thread principal. [then] recebe a função
-     * que solta o serviço e desfaz o bind (uma vez só). Sem serviço, [then] roda assim mesmo, sem primeiro plano.
-     */
-    private inner class ForegroundHold(private val then: (release: () -> Unit) -> Unit) {
-        private var started = false
-        private var service: TerminalService? = null
-        private var held = false
-        private var released = false
-        private val link = ServiceBind(
-            applicationContext,
-            onConnected = { binder ->
-                service = (binder as? TerminalService.LocalBinder)?.service
-                held = service?.holdForeground() == true
-                begin()
-            },
-            // O processo do serviço caiu: a tarefa segue (ou já caiu junto); só não há o que soltar.
-            onDisconnected = {
-                service = null
-                held = false
-                begin()
-            },
-        )
-
-        fun start() {
-            if (!link.bind(Intent(applicationContext, TerminalService::class.java))) begin()
-        }
-
-        private fun begin() {
-            if (started) return
-            started = true
-            then(::release)
-        }
-
-        private fun release() {
-            if (released) return
-            released = true
-            if (held) service?.releaseForeground()
-            held = false
-            link.unbind()
-        }
-    }
-
-    /** Reinstala só as ferramentas básicas, pela tela de preparação. */
-    private fun repairLinux() {
-        LinuxEnv(this).clearBaseMarker()
-        Setup.reset()
-        startActivity(Intent(this, SetupActivity::class.java))
-        finish()
-    }
-
-    private fun confirmReinstall() {
-        AlertDialog.Builder(this)
-            .setTitle(R.string.settings_reinstall_title)
-            .setMessage(R.string.settings_reinstall_message)
-            .setPositiveButton(R.string.settings_reinstall_confirm) { _, _ -> reinstallLinux() }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    /** Fecha tudo, apaga o Linux e volta para a tela de preparação. */
-    private fun reinstallLinux() {
-        val progress = AlertDialog.Builder(this).setMessage(R.string.settings_erasing).setCancelable(false).show()
-        ServiceCloser { resetService, resetToken ->
-            val linux = LinuxEnv(this)
-            thread(name = "linux-erase") {
-                linux.clearMarkers()
-                runCatching { Fs.deleteTree(linux.linuxDir.toPath()) }
-                runOnUiThread {
-                    runCatching { progress.dismiss() }
-                    Setup.reset()
-                    if (resetService != null) resetService.resumeCallServerAfterReset(resetToken)
-                    if (!isDestroyed) {
-                        startActivity(Intent(this, SetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK))
-                        finish()
-                    }
-                }
-            }
-        }.start()
-    }
-
-    /**
-     * Liga-se ao serviço, manda encerrar tudo (sessões, chat, instalações) e só
-     * então chama [then], na thread principal. O bind é desfeito uma vez só.
-     * [then] roda mesmo se a tela já tiver sido destruída: quem usa a tela checa isDestroyed.
-     */
-    private inner class ServiceCloser(private val then: (TerminalService?, Long) -> Unit) {
-        private var finished = false
-        private var resetService: TerminalService? = null
-        private var resetToken = 0L
-        private val link = ServiceBind(
-            applicationContext,
-            onConnected = { binder ->
-                val service = (binder as? TerminalService.LocalBinder)?.service
-                if (service == null) done() else {
-                    resetService = service
-                    service.closeEverything { token ->
-                        resetToken = token
-                        done()
-                    }
-                }
-            },
-            onDisconnected = { done() },
-        )
-
-        fun start() {
-            // Pelo contexto do app: o bind sobrevive à tela e é desfeito pelo mesmo contexto em done().
-            if (!link.bind(Intent(applicationContext, TerminalService::class.java))) done()
-        }
-
-        private fun done() {
-            if (finished) return
-            finished = true
-            link.unbind()
-            then(resetService, resetToken)
-        }
-    }
-
     private companion object {
-        const val REQUEST_EXPORT = 21
-        const val REQUEST_IMPORT = 22
-        const val REQUEST_DEVICE_EXPORT = 23
-        const val REQUEST_DEVICE_IMPORT = 24
-        const val STATE_BACKUP_EVERYTHING = "backup_everything"
         /** Nome de cada escolha do tamanho do chat, na mesma ordem de [AppSettings.CHAT_TEXT_SCALES]. */
         val CHAT_TEXT_NAMES = listOf(
             R.string.settings_chat_text_small, R.string.settings_chat_text_normal, R.string.settings_chat_text_large,
