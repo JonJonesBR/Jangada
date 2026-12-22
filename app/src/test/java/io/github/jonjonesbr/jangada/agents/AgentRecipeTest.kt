@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
@@ -290,6 +291,28 @@ class AgentRecipeTest {
         assertFalse(Versions.isNewer("1.0.0", "1.0.0"))
         assertFalse(Versions.isNewer("1.0.0", "1.0.1"))
         assertFalse(Versions.isNewer("x", "1.0.0"))
+    }
+
+    @Test
+    fun readBoundedUtf8RespeitaLimite() {
+        val pequeno = """{"version":"1.2.3"}"""
+        assertEquals(pequeno, Versions.readBoundedUtf8(ByteArrayInputStream(pequeno.toByteArray())))
+
+        // Abaixo do limite em múltiplos blocos de 4 KB.
+        val abaixo = "a".repeat(8192 + 50)
+        assertEquals(abaixo, Versions.readBoundedUtf8(ByteArrayInputStream(abaixo.toByteArray()), maxBytes = 10_000))
+
+        // Exatamente no limite padrão (128 KB) e em limite menor.
+        val noLimitePadrao = "b".repeat(Versions.MAX_NPM_BYTES)
+        assertEquals(noLimitePadrao, Versions.readBoundedUtf8(ByteArrayInputStream(noLimitePadrao.toByteArray())))
+        val noLimiteMenor = "c".repeat(4096 + 17)
+        assertEquals(noLimiteMenor, Versions.readBoundedUtf8(ByteArrayInputStream(noLimiteMenor.toByteArray()), maxBytes = 4096 + 17))
+
+        // Acima do limite: devolve null.
+        val acimaPadrao = ByteArray(Versions.MAX_NPM_BYTES + 1) { 'd'.code.toByte() }
+        assertNull(Versions.readBoundedUtf8(ByteArrayInputStream(acimaPadrao)))
+        val acimaMenor = ByteArray(11) { 'e'.code.toByte() }
+        assertNull(Versions.readBoundedUtf8(ByteArrayInputStream(acimaMenor), maxBytes = 10))
     }
 
     @Test
