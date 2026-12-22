@@ -28,11 +28,11 @@ object ChatUi {
     val context get() = instrumentation.targetContext
     val device: UiDevice get() = UiDevice.getInstance(instrumentation)
 
-    /** Abre o chat de [agentId] na raiz de ~/projetos, numa conversa nova (cada teste começa do zero). */
-    fun open(agentId: String): ActivityScenario<ChatActivity> {
+    /** Abre o chat de [agentId] em [folder] ("" = a raiz de ~/projetos), numa conversa nova (cada teste começa do zero). */
+    fun open(agentId: String, folder: String = ""): ActivityScenario<ChatActivity> {
         val intent = Intent(context, ChatActivity::class.java)
             .putExtra(ChatActivity.EXTRA_AGENT_ID, agentId)
-            .putExtra(ChatActivity.EXTRA_FOLDER, "")
+            .putExtra(ChatActivity.EXTRA_FOLDER, folder)
             .putExtra(ChatActivity.EXTRA_NEW, true)
         val scenario = ActivityScenario.launch<ChatActivity>(intent)
         openAnywayIfAsked()

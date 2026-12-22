@@ -16,6 +16,16 @@
 -keep class io.github.jonjonesbr.jangada.chat.Markdown$* { *; }
 -keep class io.github.jonjonesbr.jangada.linux.OpenCodeAuth { *; }
 -keep class io.github.jonjonesbr.jangada.linux.OpenCodeAuth$* { *; }
+-keep class io.github.jonjonesbr.jangada.linux.Checkpoints { *; }
+-keep class io.github.jonjonesbr.jangada.linux.Checkpoints$* { *; }
+-keep class io.github.jonjonesbr.jangada.service.ScheduledTask { *; }
+-keep class io.github.jonjonesbr.jangada.service.ScheduledTask$* { *; }
+-keep class io.github.jonjonesbr.jangada.service.ScheduleResult { *; }
+-keep class io.github.jonjonesbr.jangada.service.ScheduleResult$* { *; }
+-keep class io.github.jonjonesbr.jangada.service.Schedules { *; }
+-keep class io.github.jonjonesbr.jangada.service.Schedules$* { *; }
+-keep class io.github.jonjonesbr.jangada.service.ScheduleHost { *; }
+-keep class io.github.jonjonesbr.jangada.service.ScheduleHost$* { *; }
 -keep class io.github.jonjonesbr.jangada.linux.LinuxEnv { *; }
 -keep class io.github.jonjonesbr.jangada.linux.LinuxEnv$* { *; }
 -keep class io.github.jonjonesbr.jangada.linux.Fs { *; }
