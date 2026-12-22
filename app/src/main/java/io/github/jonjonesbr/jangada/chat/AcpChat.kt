@@ -7,6 +7,7 @@ import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.agents.AgentRecipe
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.OpenCodePreset
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.EnumMap
 import java.util.IdentityHashMap
@@ -45,6 +46,8 @@ class AcpChat(
     private val agyEconomy: () -> Boolean = { false },
     /** Trabalho deste chat (ver TerminalService.chatKey): vai no ambiente para o `jangada-call`. */
     private val callerKey: String = "",
+    /** Servidores MCP do app no formato do ACP; recebe se o agente aceita os remotos (HTTP e SSE). */
+    private val mcpServers: (http: Boolean, sse: Boolean) -> JSONArray = { _, _ -> JSONArray() },
 ) : ProcessChat(linux, TAG) {
 
     private val limitsStore by lazy { PlanLimitsStore(context) }
@@ -107,6 +110,7 @@ class AcpChat(
         // Erros e avisos do ACP passam pela máquina de estados (não por [ProcessChat.add]).
         onItemAdded = { item -> if (item is ChatItem.Info && item.isError) onNotice?.invoke(item) },
         deferDraftFlush = true,
+        mcpServers = { http, sse -> runCatching { mcpServers(http, sse) }.getOrDefault(JSONArray()) },
     )
 
     override fun flushPendingText() {

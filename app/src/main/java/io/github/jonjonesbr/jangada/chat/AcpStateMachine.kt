@@ -173,6 +173,8 @@ internal class AcpStateMachine(
     private val onItemAdded: ((ChatItem) -> Unit)? = null,
     /** Adia materialização de texto em streaming até [flushPendingText] (evita O(N²) em rajadas). */
     private val deferDraftFlush: Boolean = false,
+    /** Servidores MCP para as sessões; só a leitura de histórico não os abre. */
+    private val mcpServers: (http: Boolean, sse: Boolean) -> JSONArray = { _, _ -> JSONArray() },
 ) {
     private val timers = AcpTimerTracker()
     private var currentEffects: MutableList<AcpEffect>? = null
@@ -212,6 +214,7 @@ internal class AcpStateMachine(
     var contextUsage: ContextUsage? = null
         private set
 
+    private var mcpCapabilities: JSONObject? = null
     var canLoad: Boolean = false
         private set
     var canList: Boolean = false
@@ -314,6 +317,7 @@ internal class AcpStateMachine(
             }
             val caps = result.optJSONObject("agentCapabilities") ?: JSONObject()
             canLoad = caps.optBoolean("loadSession")
+            mcpCapabilities = caps.optJSONObject("mcpCapabilities")
             imageSupport = caps.optJSONObject("promptCapabilities")?.optBoolean("image") == true
             val sessionCaps = caps.optJSONObject("sessionCapabilities")
             canList = sessionCaps?.has("list") == true && !sessionCaps.isNull("list")
@@ -354,6 +358,9 @@ internal class AcpStateMachine(
         sendInitialize(resume)
     }
 
+    private fun sessionServers(): JSONArray =
+        mcpServers(mcpCapabilities?.optBoolean("http") == true, mcpCapabilities?.optBoolean("sse") == true)
+
     private fun openSession(resume: String?) {
         armSessionTimeout()
         restored.clear()
@@ -362,7 +369,7 @@ internal class AcpStateMachine(
         timers.cancel(AcpTimerKind.RESTORE)
         emit(AcpEffect.CancelTimer(AcpTimerKind.RESTORE))
         choicesBeforeStop = if (resume != null) configOptions.associate { it.category to it.current } else emptyMap()
-        val params = JSONObject().put("cwd", cwd).put("mcpServers", JSONArray())
+        val params = JSONObject().put("cwd", cwd).put("mcpServers", sessionServers())
         if (resume != null && canLoad) {
             loadingHistory = true
             sessionId = resume
@@ -395,7 +402,7 @@ internal class AcpStateMachine(
     }
 
     private fun newSession(forgot: Boolean = false) {
-        val params = JSONObject().put("cwd", cwd).put("mcpServers", JSONArray())
+        val params = JSONObject().put("cwd", cwd).put("mcpServers", sessionServers())
         request("session/new", params) { result, error ->
             if (result == null) {
                 if (isStopped(error)) return@request
@@ -999,7 +1006,7 @@ internal class AcpStateMachine(
                 nowElapsedMs = nowElapsedMs,
             ) { id ->
                 ready = false
-                request("session/load", JSONObject().put("cwd", cwd).put("mcpServers", JSONArray()).put("sessionId", id)) { result, error ->
+                request("session/load", JSONObject().put("cwd", cwd).put("mcpServers", sessionServers()).put("sessionId", id)) { result, error ->
                     val shouldResume = catchUp.onCatchUpLoaded(
                         result = result,
                         error = error,

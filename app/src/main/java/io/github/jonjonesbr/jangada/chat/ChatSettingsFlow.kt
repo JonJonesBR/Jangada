@@ -1,6 +1,7 @@
 package io.github.jonjonesbr.jangada.chat
 
 import android.app.AlertDialog
+import io.github.jonjonesbr.jangada.AgentToolsActivity
 import io.github.jonjonesbr.jangada.AppSettings
 import io.github.jonjonesbr.jangada.ChatActivity
 import io.github.jonjonesbr.jangada.R
@@ -62,6 +63,11 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
             description = getString(R.string.sheet_desc_changes),
             icon = "⎇",
         ) { activity.openChanges() }
+        rows += Sheet.Row(
+            title = getString(R.string.tools_title),
+            description = getString(R.string.tools_menu_desc),
+            icon = "🧩",
+        ) { activity.startActivity(AgentToolsActivity.intent(activity, activity.folder)) }
         rows += Sheet.Row(
             title = getString(R.string.preview_title),
             description = getString(R.string.preview_menu_desc),

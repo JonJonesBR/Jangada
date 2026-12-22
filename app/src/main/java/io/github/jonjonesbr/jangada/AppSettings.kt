@@ -7,6 +7,8 @@ import io.github.jonjonesbr.jangada.chat.AgyEconomy
 import io.github.jonjonesbr.jangada.chat.AutoCompact
 import io.github.jonjonesbr.jangada.chat.CodeMode
 import io.github.jonjonesbr.jangada.chat.Conciseness
+import io.github.jonjonesbr.jangada.chat.McpServer
+import io.github.jonjonesbr.jangada.chat.McpServers
 import io.github.jonjonesbr.jangada.chat.OpenCodeEconomy
 import io.github.jonjonesbr.jangada.linux.ProjectOps
 
@@ -159,6 +161,11 @@ class AppSettings(context: Context) {
     var appLanguage: String
         get() = prefs.getString(KEY_APP_LANGUAGE, "") ?: ""
         set(value) = prefs.edit().putString(KEY_APP_LANGUAGE, value).apply()
+
+    /** Servidores MCP ligados aos chats (ver [McpServers]); os segredos ficam no [SecretStore], citados pelo nome. */
+    var mcpServers: List<McpServer>
+        get() = McpServers.fromJson(prefs.getString(KEY_MCP_SERVERS, "") ?: "")
+        set(value) = prefs.edit().putString(KEY_MCP_SERVERS, McpServers.toJson(value)).apply()
 
     /** Exporta ajustes simples para o backup cifrado "novo aparelho". */
     fun exportPreferences(): Map<String, Any?> = LinkedHashMap<String, Any?>().apply {
@@ -573,6 +580,7 @@ class AppSettings(context: Context) {
         private const val KEY_SLEEP_AFTER = "sleep_after_minutes"
         private const val KEY_AUTO_COMPACT = "auto_compact"
         private const val KEY_CODE_MODE = "code_mode"
+        private const val KEY_MCP_SERVERS = "mcp_servers"
         private const val KEY_CONCISENESS = "conciseness"
         private const val KEY_OPEN_CODE_ECONOMY = "open_code_economy"
         private const val KEY_AGY_ECONOMY = "agy_economy"

@@ -100,6 +100,25 @@ class LinuxEnv(context: Context) {
     }
 
     /**
+     * Grava a configuração de MCP do Claude Code e devolve o caminho dela no Debian; null apaga a anterior.
+     * Fica em /run, fora da pasta pessoal, porque pode ter chaves e não deve ir para o backup.
+     */
+    fun writeMcpConfig(json: String?): String? {
+        val file = File(rootfs, MCP_CONFIG)
+        if (json == null) {
+            file.delete()
+            return null
+        }
+        file.parentFile?.mkdirs()
+        val temporary = File("${file.path}.${System.nanoTime()}")
+        if (!temporary.createNewFile()) throw IOException("mcp")
+        Fs.setMode(temporary.toPath(), 0b110_000_000)
+        temporary.writeText(json)
+        if (!temporary.renameTo(file)) throw IOException("mcp")
+        return "/$MCP_CONFIG"
+    }
+
+    /**
      * Apaga o Debian para reinstalar. Com [keepProjects], ~/projetos é guardado antes e a preparação o põe
      * de volta. Lança IOException, sem apagar nada, se não der para guardar.
      */
@@ -872,6 +891,7 @@ class LinuxEnv(context: Context) {
         const val BASE_PACKAGES = "ca-certificates curl git less nano procps unzip xz-utils"
         /** Pasta (dentro da home do Debian) onde os agentes trabalham. */
         const val WORKSPACE = "projetos"
+        private const val MCP_CONFIG = "run/jangada-mcp.json"
         private const val SHARED_STORAGE = "/storage/emulated/0"
 
         /**

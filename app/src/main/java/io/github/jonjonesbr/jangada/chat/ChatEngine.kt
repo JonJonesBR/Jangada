@@ -43,6 +43,8 @@ class ChatEngine(
     private val concisionArg: String = "",
     /** Trabalho deste chat (ver TerminalService.chatKey): vai no ambiente para o `jangada-call` saber quem chamou. */
     private val callerKey: String = "",
+    /** Prepara os servidores MCP do app e devolve o arquivo deles no Debian (null = nenhum); roda fora da thread principal. */
+    private val mcpConfig: () -> String? = { null },
 ) : ProcessChat(linux, TAG) {
 
     @Volatile override var sessionId: String? = null
@@ -178,6 +180,7 @@ class ChatEngine(
         args.append(" --output-format stream-json --verbose --input-format stream-json")
         args.append(" --include-partial-messages")
         args.append(" --permission-prompt-tool stdio --permission-mode ").append(permissionMode)
+        runCatching(mcpConfig).getOrNull()?.let { args.append(" --mcp-config=").append(AgentRecipe.q(it)) }
         if (modelAlias.isNotEmpty()) args.append(" --model ").append(AgentRecipe.q(modelAlias))
         if (effort.isNotEmpty()) args.append(" --effort ").append(AgentRecipe.q(effort))
         args.append(CodeMode.chatArg(codeModeActive))

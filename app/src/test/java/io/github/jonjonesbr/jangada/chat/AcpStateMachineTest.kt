@@ -128,6 +128,20 @@ class AcpStateMachineTest {
     }
 
     @Test
+    fun sessaoRecebeOsServidoresMcpQueOAgenteAceita() {
+        val sm = AcpStateMachine(
+            cwd = "/projeto", appVersion = "1.0",
+            mcpServers = { http, sse -> JSONArray().put("http=$http").put("sse=$sse") },
+        )
+        val initId = sentByMethod(sm.start(), "initialize").single().getInt("id")
+        val capabilities = JSONObject().put("mcpCapabilities", JSONObject().put("http", true))
+        val session = sentByMethod(
+            sm.handle(rpcResult(initId, JSONObject().put("agentCapabilities", capabilities))), "session/new",
+        ).single()
+        assertEquals("""["http=true","sse=false"]""", session.getJSONObject("params").getJSONArray("mcpServers").toString())
+    }
+
+    @Test
     fun historicoListaConversasSemCriarSessao() {
         val sm = AcpStateMachine(cwd = "/projeto", appVersion = "1.0")
         sm.prepareStart()
