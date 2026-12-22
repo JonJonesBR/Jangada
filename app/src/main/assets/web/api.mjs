@@ -84,7 +84,7 @@ export function createClient({
     return data;
   }
 
-  async function uploadAttachment(file, defaultName = "attachment") {
+  async function uploadAttachment(file, defaultName = "attachment", retriedCsrf = false) {
     if (!file) return { ok: false, status: 400, error: "missing_file" };
     const isFormData = typeof FormData !== "undefined" && file instanceof FormData;
     if (isFormData) {
@@ -116,11 +116,17 @@ export function createClient({
     } catch {
       return { ok: false, status: 0, error: "network_error", name };
     }
+    syncCsrfFromResponse(res);
     if (res.status === 401) {
+      csrfToken = "";
       onUnauthorized();
       return { ok: false, status: 401, error: "unauthorized", name };
     }
     const data = await res.json().catch(() => ({}));
+    if (res.status === 403 && !retriedCsrf && data.error === "invalid_csrf") {
+      const refreshed = await refreshCsrfToken();
+      if (refreshed) return uploadAttachment(file, defaultName, true);
+    }
     if (!res.ok || !data.ok) {
       return { ok: false, status: res.status, error: data.error || `erro ${res.status}`, name, data };
     }

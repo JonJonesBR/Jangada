@@ -127,6 +127,9 @@ class LanAuth(
         synchronized(lock) { sessions.remove(token) }
     }
 
+    /** Confere se a sessão ainda está ativa sem renovar o tempo de ociosidade (usado no ping SSE). */
+    fun isSessionActive(token: String?): Boolean = csrfTokenFor(token) != null
+
     /** Token CSRF da sessão ativa [token], ou null se a sessão não existir/expirou. */
     fun csrfTokenFor(token: String?): String? = synchronized(lock) {
         if (token.isNullOrBlank()) return null

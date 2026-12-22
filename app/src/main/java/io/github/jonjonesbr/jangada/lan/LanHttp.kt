@@ -76,7 +76,7 @@ object LanHttp {
         while (true) {
             val line = readLine(input, started, now) ?: break
             if (line.isEmpty()) break
-            if (++count > MAX_HEADERS) break
+            if (++count > MAX_HEADERS) throw HeaderTooLargeException()
             val colon = line.indexOf(':')
             if (colon > 0) {
                 val name = line.substring(0, colon).trim().lowercase()
@@ -295,12 +295,24 @@ object LanHttp {
         }
     }
 
-    /** Lê no máximo [limit] bytes do [input] e deixa o resto (a próxima requisição, num keep-alive). */
-    class LimitedInputStream(private val input: InputStream, private val limit: Long) : InputStream() {
+    /** Lê no máximo [limit] bytes do [input], respeitando [deadlineMs] quando > 0. */
+    class LimitedInputStream(
+        private val input: InputStream,
+        private val limit: Long,
+        private val deadlineMs: Long = 0L,
+        private val now: () -> Long = System::currentTimeMillis,
+    ) : InputStream() {
         private var remaining = limit
+
+        private fun checkDeadline() {
+            if (deadlineMs > 0L && now() > deadlineMs) {
+                throw java.net.SocketTimeoutException("body_timeout")
+            }
+        }
 
         override fun read(): Int {
             if (remaining <= 0) return -1
+            checkDeadline()
             val b = input.read()
             if (b >= 0) remaining--
             return b
@@ -309,6 +321,7 @@ object LanHttp {
         override fun read(b: ByteArray, off: Int, len: Int): Int {
             if (len == 0) return 0
             if (remaining <= 0) return -1
+            checkDeadline()
             val n = input.read(b, off, minOf(len.toLong(), remaining).toInt())
             if (n > 0) remaining -= n
             return n

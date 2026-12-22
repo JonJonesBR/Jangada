@@ -145,6 +145,7 @@ class LanServer(
     private class SseClient(
         private val socket: Socket,
         private val out: OutputStream,
+        val sessionToken: String?,
         /** Chamado na thread do escritor quando a escrita falha (o cliente saiu). */
         private val onGone: (SseClient) -> Unit,
     ) {
@@ -397,7 +398,39 @@ class LanServer(
         if (clients.isNotEmpty()) onClientsChanged?.invoke()
     }
 
+    private fun closeSseForToken(token: String?) {
+        if (token.isNullOrBlank()) return
+        val clients = mutableListOf<SseClient>()
+        val termClients = mutableListOf<SseClient>()
+        synchronized(sseLock) {
+            sseClients.removeIf { client ->
+                if (client.sessionToken == token) {
+                    clients += client
+                    true
+                } else {
+                    false
+                }
+            }
+            terminalSseClients.removeIf { pair ->
+                if (pair.second.sessionToken == token) {
+                    termClients += pair.second
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+        clients.forEach { it.close() }
+        termClients.forEach { it.close() }
+        if (clients.isNotEmpty()) onClientsChanged?.invoke()
+    }
+
     private fun rejectBusy(client: Socket) {
+        // Em TLS, escrever no socket dispara o handshake na acceptThread e trava novas conexões.
+        if (client is javax.net.ssl.SSLSocket) {
+            runCatching { client.close() }
+            return
+        }
         runCatching {
             client.soTimeout = 1_000
             LanHttp.writeJson(
@@ -480,7 +513,7 @@ class LanServer(
         if (sseClients.isNotEmpty()) {
             var removed = false
             for (client in sseClients) {
-                if (!client.send("ping", "{}")) {
+                if (!auth.isSessionActive(client.sessionToken) || !client.send("ping", "{}")) {
                     if (sseClients.remove(client)) removed = true
                     client.close()
                 }
@@ -488,7 +521,7 @@ class LanServer(
             if (removed) onClientsChanged?.invoke()
         }
         for (pair in terminalSseClients) {
-            if (!pair.second.send("ping", "{}")) {
+            if (!auth.isSessionActive(pair.second.sessionToken) || !pair.second.send("ping", "{}")) {
                 terminalSseClients.remove(pair)
                 pair.second.close()
             }
@@ -635,6 +668,7 @@ class LanServer(
 
         if (req.method == "POST" && req.path == "/api/logout") {
             auth.removeSession(token)
+            closeSseForToken(token)
             LanHttp.writeJson(
                 out,
                 200,
@@ -673,7 +707,7 @@ class LanServer(
             try {
                 socket.soTimeout = 0
                 LanHttp.writeSseHeaders(out)
-                val sse = SseClient(socket, out) { gone ->
+                val sse = SseClient(socket, out, token) { gone ->
                     if (sseClients.remove(gone)) onClientsChanged?.invoke()
                 }
                 client = sse
@@ -725,7 +759,7 @@ class LanServer(
             try {
                 socket.soTimeout = 0
                 LanHttp.writeSseHeaders(out)
-                val sse = SseClient(socket, out) { gone -> terminalSseClients.removeIf { it.second === gone } }
+                val sse = SseClient(socket, out, token) { gone -> terminalSseClients.removeIf { it.second === gone } }
                 client = sse
                 if (!sse.send("screen", screen.toString())) {
                     return false
@@ -1129,11 +1163,13 @@ class LanServer(
                     LanHttp.writeJson(out, 409, "Conflict", JSONObject().put("error", "backup_busy"))
                     return false
                 }
-                // Upload de ~1 MB/s, com piso de 10 min; o maior corpo aceito fica abaixo de 25 min.
+                // Upload de ~1 MB/s, com piso de 10 min e prazo total (evita gotejamento infinito).
                 val result = try {
-                    socket.soTimeout = restoreTimeoutMs(req.bodyLength)
+                    val totalTimeoutMs = restoreTimeoutMs(req.bodyLength)
+                    socket.soTimeout = minOf(60_000, totalTimeoutMs)
+                    val deadlineMs = System.currentTimeMillis() + totalTimeoutMs
                     // O LimitedInputStream é aplicado aqui; o bridge repassa direto ao tar.
-                    val limited = LanHttp.LimitedInputStream(input, req.bodyLength.toLong())
+                    val limited = LanHttp.LimitedInputStream(input, req.bodyLength.toLong(), deadlineMs = deadlineMs)
                     bridge.restoreBackup(limited, req.bodyLength)
                 } finally {
                     // Libera o slot antes de responder; se o restore estourar, a exceção sobe daqui.
