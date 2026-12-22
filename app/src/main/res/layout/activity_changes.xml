@@ -94,6 +94,20 @@
         android:textSize="14sp"
         android:visibility="gone" />
 
+    <!-- Escolhe os arquivos do commit; cada linha da lista tem a própria caixa. -->
+    <CheckBox
+        android:id="@+id/changes_select_all"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="16dp"
+        android:checked="true"
+        android:minHeight="48dp"
+        android:text="@string/changes_select_all"
+        android:textColor="@color/setup_text"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
     <ListView
         android:id="@+id/changes_list"
         android:layout_width="match_parent"

@@ -476,7 +476,7 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(KEY_UPDATE_CHECK_ON_OPEN, true)
         set(value) = prefs.edit().putBoolean(KEY_UPDATE_CHECK_ON_OPEN, value).apply()
 
-    /** Canal de atualização do app: [UPDATE_CHANNEL_STABLE] (tags v*) ou [UPDATE_CHANNEL_NIGHTLY] (main). */
+    /** Canal de atualização do app: [UPDATE_CHANNEL_STABLE] (tags v*) ou [UPDATE_CHANNEL_NIGHTLY] (versões de teste e tags v*). */
     var updateChannel: String
         get() = validUpdateChannel(prefs.getString(KEY_UPDATE_CHANNEL, UPDATE_CHANNEL_STABLE) ?: "")
         set(value) = prefs.edit().putString(KEY_UPDATE_CHANNEL, validUpdateChannel(value)).apply()

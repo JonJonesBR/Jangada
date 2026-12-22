@@ -1,12 +1,14 @@
 package io.github.jonjonesbr.jangada.chat
 
 import android.content.Context
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
+import io.github.jonjonesbr.jangada.linux.ProcessLimit
 import org.json.JSONObject
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -572,8 +574,12 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
             0 -> context.getString(R.string.chat_exit_normal)
             127 -> context.getString(R.string.chat_exit_not_found)
             126 -> context.getString(R.string.chat_exit_no_permission)
-            // 137 = SIGKILL: quase sempre o Android encerrou o processo para liberar memória.
-            137 -> context.getString(R.string.chat_exit_killed)
+            // 137 = SIGKILL: o Android encerrou o processo, por memória ou, do 12 em diante, pelo limite de processos.
+            137 -> if (ProcessLimit.fix(Build.VERSION.SDK_INT) == ProcessLimit.Fix.NONE) {
+                context.getString(R.string.chat_exit_killed)
+            } else {
+                context.getString(R.string.chat_exit_killed_limit, ProcessLimit.MAX)
+            }
             else -> context.getString(R.string.chat_exit_code, code)
         }
         if (code == 0) return reason

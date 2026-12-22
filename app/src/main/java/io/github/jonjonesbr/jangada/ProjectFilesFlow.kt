@@ -20,6 +20,7 @@ internal class ProjectFilesFlow(
     private val activity: ProjectsActivity,
     private val files: ProjectFiles,
     private val project: String,
+    private val export: ProjectFileExport,
     private val service: () -> TerminalService?,
     private val onModified: () -> Unit,
 ) {
@@ -59,7 +60,10 @@ internal class ProjectFilesFlow(
         if (entry.directory) {
             sheet.row(Sheet.Row(activity.getString(R.string.project_files_open_folder)) { browse(folder + entry.name) })
         } else {
+            sheet.row(Sheet.Row(activity.getString(R.string.project_files_open)) { export.open(project, folder, entry.name) })
             sheet.row(Sheet.Row(activity.getString(R.string.project_files_edit)) { openEditor(folder, entry.name) })
+            sheet.row(Sheet.Row(activity.getString(R.string.project_files_share)) { export.share(project, folder, entry.name) })
+            sheet.row(Sheet.Row(activity.getString(R.string.project_files_save_phone)) { export.save(project, folder, entry.name) })
         }
         sheet.row(Sheet.Row(activity.getString(R.string.projects_rename)) {
             askName(R.string.projects_rename, folder, entry.name) { files.rename(folder, entry.name, it) }

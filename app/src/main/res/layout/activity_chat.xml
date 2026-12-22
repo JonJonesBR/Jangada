@@ -427,6 +427,17 @@
             android:textSize="16sp" />
 
         <TextView
+            android:id="@+id/chat_voice"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/chat_voice_dictate"
+            android:gravity="center"
+            android:text="🎤"
+            android:textSize="20sp"
+            android:visibility="gone" />
+
+        <TextView
             android:id="@+id/chat_send"
             android:layout_width="48dp"
             android:layout_height="48dp"
