@@ -8,6 +8,7 @@ import android.os.IBinder
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -28,11 +29,11 @@ object ChatUi {
     val context get() = instrumentation.targetContext
     val device: UiDevice get() = UiDevice.getInstance(instrumentation)
 
-    /** Abre o chat de [agentId] na raiz de ~/projetos, numa conversa nova (cada teste começa do zero). */
-    fun open(agentId: String): ActivityScenario<ChatActivity> {
+    /** Abre o chat de [agentId] em [folder] ("" = a raiz de ~/projetos), numa conversa nova (cada teste começa do zero). */
+    fun open(agentId: String, folder: String = ""): ActivityScenario<ChatActivity> {
         val intent = Intent(context, ChatActivity::class.java)
             .putExtra(ChatActivity.EXTRA_AGENT_ID, agentId)
-            .putExtra(ChatActivity.EXTRA_FOLDER, "")
+            .putExtra(ChatActivity.EXTRA_FOLDER, folder)
             .putExtra(ChatActivity.EXTRA_NEW, true)
         val scenario = ActivityScenario.launch<ChatActivity>(intent)
         openAnywayIfAsked()
@@ -127,12 +128,18 @@ object ChatUi {
 
     /**
      * Toca no botão (ou linha) com o texto do recurso [res], inteiro. Sem diferença de maiúsculas: os
-     * botões dos diálogos aparecem em maiúsculas no Android 11 ("DELETE").
+     * botões dos diálogos aparecem em maiúsculas no Android 11 ("DELETE"). Num painel comprido, rola até achar.
      */
     fun tap(res: Int, fake: String, timeoutMs: Long = 30_000) {
         val text = context.getString(res)
         val exact = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(text), java.util.regex.Pattern.CASE_INSENSITIVE)
-        val found = device.wait(Until.findObject(By.text(exact)), timeoutMs)
+        val end = System.currentTimeMillis() + timeoutMs
+        var found = device.wait(Until.findObject(By.text(exact)), minOf(timeoutMs, 3_000L))
+        while (found == null && System.currentTimeMillis() < end) {
+            // O painel aberto é a janela ativa: a lista dele vem antes da do chat.
+            runCatching { device.findObject(By.scrollable(true))?.scroll(Direction.DOWN, 0.6f) }
+            found = device.wait(Until.findObject(By.text(exact)), 1_000)
+        }
         if (found == null) fail(failure("\"$text\" não apareceu.", fake))
         found!!.click()
     }

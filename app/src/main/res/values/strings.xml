@@ -1561,4 +1561,30 @@
     <string name="points_expired">This point has expired</string>
     <string name="points_changed_meanwhile">The files changed in the meantime. Try again.</string>
     <string name="points_failed">Couldn’t go back to this point</string>
+
+    <!-- Tarefas agendadas -->
+    <string name="schedule_title">Scheduled tasks</string>
+    <string name="schedule_intro">Requests that Jangada sends to an agent at the time you choose. To create one, open a chat and use ⋮ › Schedule a request.</string>
+    <string name="schedule_menu">Schedule a request</string>
+    <string name="schedule_menu_desc">The agent works at the time you choose</string>
+    <string name="schedule_form_title">%1$s in %2$s</string>
+    <string name="schedule_text_hint">What should the agent do?</string>
+    <string name="schedule_text_empty">Write the request</string>
+    <string name="schedule_time">Time: %1$s</string>
+    <string name="schedule_days">Days: %1$s</string>
+    <string name="schedule_days_title">Repeat on</string>
+    <string name="schedule_once">only once</string>
+    <string name="schedule_every_day">every day</string>
+    <string name="schedule_row">%1$s, %2$s</string>
+    <string name="schedule_next">Next: %1$s</string>
+    <string name="schedule_last">Last: %1$s. %2$s</string>
+    <string name="schedule_note">Each time opens a new conversation. If the agent asks for permission, it waits for your answer, as in any chat.</string>
+    <string name="schedule_battery_note">With battery saving on for Jangada, Android can cut the network while the phone is idle. You can turn it off in Settings › Advanced.</string>
+    <string name="schedule_saved">Scheduled</string>
+    <string name="schedule_delete_title">Delete this task?</string>
+    <string name="schedule_notify_title">A scheduled task didn’t run</string>
+    <string name="schedule_result_started">It was sent to the agent.</string>
+    <string name="schedule_result_missed">The phone was off or Jangada couldn’t start at that time.</string>
+    <string name="schedule_result_busy">The agent or the chat was in use for an hour.</string>
+    <string name="schedule_result_not_ready">The agent, the project or Linux wasn’t available.</string>
 </resources>

@@ -45,6 +45,16 @@ object LinuxFixture {
         File(rootfs, "var/log/jangada-fake").mkdirs()
     }
 
+    /** Reinstala o Debian mantendo ~/projetos, como o botão dos Ajustes, e devolve os falsos para os próximos testes. */
+    fun reinstallKeepingProjects() {
+        withFakes
+        val env = LinuxEnv(context)
+        env.erase(keepProjects = true)
+        assertTrue("o Debian antigo não foi apagado", !env.isReady && !env.rootfs.exists())
+        install()
+        installFakes()
+    }
+
     private fun install() {
         assertTrue("o Linux do app não é suportado neste aparelho", LinuxEnv(context).isDeviceSupported)
         var lastLog = ""

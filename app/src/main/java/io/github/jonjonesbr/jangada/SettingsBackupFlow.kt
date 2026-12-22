@@ -10,6 +10,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import io.github.jonjonesbr.jangada.service.ScheduleHost
 import io.github.jonjonesbr.jangada.ui.ServiceBind
 import io.github.jonjonesbr.jangada.ui.Sheet
 import java.text.SimpleDateFormat
@@ -259,10 +260,15 @@ internal class SettingsBackupFlow(
                         if (ok) R.string.device_backup_imported else R.string.device_backup_failed,
                         Toast.LENGTH_LONG,
                     ).show()
-                    if (ok) activity.recreate()
+                    if (ok) settingsRestored()
                 }
             }
         }
+    }
+
+    private fun settingsRestored() {
+        ScheduleHost.refresh(activity)
+        activity.recreate()
     }
 
     private fun confirmImportBackup(message: Int, source: ArchiveSource) {
@@ -292,8 +298,8 @@ internal class SettingsBackupFlow(
                 val progress = AlertDialog.Builder(activity).setMessage(R.string.backup_restoring).setCancelable(false).show()
                 ServiceCloser(activity) { resetService, resetToken ->
                     runCatching { progress.dismiss() }
-                    // Os ajustes mudaram: a tela se refaz para mostrar os novos.
-                    runBackupTask(R.string.backup_restoring, onClosed = { if (source.isSealed) activity.recreate() }) {
+                    // Os ajustes mudaram: a tela se refaz para mostrar os novos, e as tarefas ganham o alarme.
+                    runBackupTask(R.string.backup_restoring, onClosed = { if (source.isSealed) settingsRestored() }) {
                         try {
                             source.restore()
                         } finally {

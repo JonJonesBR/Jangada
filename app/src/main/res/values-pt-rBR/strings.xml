@@ -1557,4 +1557,30 @@
     <string name="points_expired">Este ponto já venceu</string>
     <string name="points_changed_meanwhile">Os arquivos mudaram enquanto isso. Tente de novo.</string>
     <string name="points_failed">Não deu para voltar a este ponto</string>
+
+    <!-- Tarefas agendadas -->
+    <string name="schedule_title">Tarefas agendadas</string>
+    <string name="schedule_intro">Pedidos que o Jangada manda a um agente na hora que você escolher. Para criar um, abra um chat e use ⋮ › Agendar um pedido.</string>
+    <string name="schedule_menu">Agendar um pedido</string>
+    <string name="schedule_menu_desc">O agente trabalha na hora que você escolher</string>
+    <string name="schedule_form_title">%1$s em %2$s</string>
+    <string name="schedule_text_hint">O que o agente deve fazer?</string>
+    <string name="schedule_text_empty">Escreva o pedido</string>
+    <string name="schedule_time">Hora: %1$s</string>
+    <string name="schedule_days">Dias: %1$s</string>
+    <string name="schedule_days_title">Repetir em</string>
+    <string name="schedule_once">só uma vez</string>
+    <string name="schedule_every_day">todos os dias</string>
+    <string name="schedule_row">%1$s, %2$s</string>
+    <string name="schedule_next">Próxima: %1$s</string>
+    <string name="schedule_last">Última: %1$s. %2$s</string>
+    <string name="schedule_note">Cada vez abre uma conversa nova. Se o agente pedir permissão, ele espera a sua resposta, como em qualquer chat.</string>
+    <string name="schedule_battery_note">Com a economia de bateria ligada para o Jangada, o Android pode cortar a rede com o celular parado. Dá para desligar em Ajustes › Avançado.</string>
+    <string name="schedule_saved">Agendado</string>
+    <string name="schedule_delete_title">Apagar esta tarefa?</string>
+    <string name="schedule_notify_title">Uma tarefa agendada não rodou</string>
+    <string name="schedule_result_started">Foi enviada ao agente.</string>
+    <string name="schedule_result_missed">O celular estava desligado ou o Jangada não pôde abrir na hora.</string>
+    <string name="schedule_result_busy">O agente ou o chat ficou em uso por uma hora.</string>
+    <string name="schedule_result_not_ready">O agente, o projeto ou o Linux não estava disponível.</string>
 </resources>

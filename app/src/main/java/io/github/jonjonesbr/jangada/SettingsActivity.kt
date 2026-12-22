@@ -653,6 +653,9 @@ class SettingsActivity : JangadaActivity() {
         findViewById<View>(R.id.settings_api_keys).setOnClickListener {
             startActivity(Intent(this, ApiKeysActivity::class.java))
         }
+        findViewById<View>(R.id.settings_scheduled).setOnClickListener {
+            startActivity(Intent(this, ScheduledTasksActivity::class.java))
+        }
         findViewById<View>(R.id.settings_agent_tools).setOnClickListener { startActivity(AgentToolsActivity.intent(this)) }
         bindSwitch(R.id.settings_auto_clean, settings.autoClean) { settings.autoClean = it }
         bindRetention(

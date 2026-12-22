@@ -1,0 +1,120 @@
+package io.github.jonjonesbr.jangada.service
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+
+/** Como terminou a última vez de uma tarefa agendada. */
+enum class ScheduleResult { STARTED, MISSED, BUSY, NOT_READY }
+
+/**
+ * Um pedido que o app manda a um agente na hora marcada. Sem [days], roda uma vez e se desliga.
+ * [nextRunMs] é a próxima hora marcada (0 = nenhuma); [attempts], quantas vezes esta já foi adiada.
+ */
+data class ScheduledTask(
+    val id: String,
+    val agentId: String,
+    val agentName: String,
+    val folder: String,
+    val text: String,
+    val minuteOfDay: Int,
+    val days: Set<DayOfWeek> = emptySet(),
+    val enabled: Boolean = true,
+    val nextRunMs: Long = 0L,
+    val attempts: Int = 0,
+    val lastRunMs: Long = 0L,
+    val lastResult: ScheduleResult? = null,
+)
+
+/** Contas e formatos das tarefas agendadas. Puro, para os testes. */
+object Schedules {
+    /** Passou disto da hora (celular desligado, app parado), a vez é pulada em vez de rodar fora de hora. */
+    const val GRACE_MS = 60 * 60_000L
+    /** Com o agente ocupado ou sem vaga, tenta de novo daqui a pouco. */
+    const val RETRY_MS = 10 * 60_000L
+    const val MAX_ATTEMPTS = 6
+    /** O Android pode entregar o alarme um pouco antes. */
+    private const val EARLY_MS = 30_000L
+
+    /** A próxima vez depois de [afterMs], na hora local de [zone]. */
+    fun nextRun(minuteOfDay: Int, days: Set<DayOfWeek>, afterMs: Long, zone: ZoneId): Long {
+        val after = Instant.ofEpochMilli(afterMs).atZone(zone)
+        val time = LocalTime.of(minuteOfDay / 60, minuteOfDay % 60)
+        for (offset in 0L..7L) {
+            val date = after.toLocalDate().plusDays(offset)
+            if (days.isNotEmpty() && date.dayOfWeek !in days) continue
+            // Hora que o horário de verão pulou vira a seguinte.
+            val candidate = date.atTime(time).atZone(zone).toInstant().toEpochMilli()
+            if (candidate > afterMs) return candidate
+        }
+        return 0L
+    }
+
+    /** A tarefa com a próxima vez calculada (ou nenhuma, se está desligada). */
+    fun arm(task: ScheduledTask, nowMs: Long, zone: ZoneId): ScheduledTask =
+        task.copy(nextRunMs = if (task.enabled) nextRun(task.minuteOfDay, task.days, nowMs, zone) else 0L, attempts = 0)
+
+    fun isDue(task: ScheduledTask, nowMs: Long): Boolean =
+        task.enabled && task.nextRunMs in 1..nowMs + EARLY_MS
+
+    fun isMissed(task: ScheduledTask, nowMs: Long): Boolean = isDue(task, nowMs) && nowMs - task.nextRunMs > GRACE_MS
+
+    /** A tarefa depois de uma vez que terminou em [result]. Ocupado adia algumas vezes antes de desistir. */
+    fun after(task: ScheduledTask, result: ScheduleResult, nowMs: Long, zone: ZoneId): ScheduledTask {
+        if (result == ScheduleResult.BUSY && task.attempts + 1 < MAX_ATTEMPTS) {
+            return task.copy(nextRunMs = nowMs + RETRY_MS, attempts = task.attempts + 1)
+        }
+        val done = task.copy(lastRunMs = nowMs, lastResult = result, enabled = task.days.isNotEmpty())
+        // A partir da hora marcada, e não só de agora: o alarme adiantado não pode repetir a mesma vez.
+        return arm(done, maxOf(nowMs, task.nextRunMs), zone)
+    }
+
+    /** Depois de religar o celular ou mudar o fuso: refaz as horas, marcando as que passaram. */
+    fun refresh(tasks: List<ScheduledTask>, nowMs: Long, zone: ZoneId): List<ScheduledTask> = tasks.map { task ->
+        when {
+            isMissed(task, nowMs) -> after(task, ScheduleResult.MISSED, nowMs, zone)
+            isDue(task, nowMs) || task.attempts > 0 -> task
+            else -> arm(task, nowMs, zone)
+        }
+    }
+
+    /** A hora do próximo alarme, ou null se não há nada marcado. */
+    fun nextAlarm(tasks: List<ScheduledTask>): Long? = tasks.filter { it.enabled && it.nextRunMs > 0 }.minOfOrNull { it.nextRunMs }
+
+    fun toJson(tasks: List<ScheduledTask>): String = JSONArray().apply {
+        for (task in tasks) {
+            put(
+                JSONObject().put("id", task.id).put("agentId", task.agentId).put("agentName", task.agentName)
+                    .put("folder", task.folder).put("text", task.text).put("minute", task.minuteOfDay)
+                    .put("days", JSONArray(task.days.map { it.value }.sorted())).put("enabled", task.enabled)
+                    .put("next", task.nextRunMs).put("attempts", task.attempts)
+                    .put("last", task.lastRunMs).put("result", task.lastResult?.name.orEmpty()),
+            )
+        }
+    }.toString()
+
+    fun fromJson(json: String): List<ScheduledTask> {
+        val array = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
+        return (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val days = item.optJSONArray("days") ?: JSONArray()
+            ScheduledTask(
+                id = item.optString("id"),
+                agentId = item.optString("agentId"),
+                agentName = item.optString("agentName"),
+                folder = item.optString("folder"),
+                text = item.optString("text"),
+                minuteOfDay = item.optInt("minute", -1),
+                days = (0 until days.length()).mapNotNull { runCatching { DayOfWeek.of(days.optInt(it)) }.getOrNull() }.toSet(),
+                enabled = item.optBoolean("enabled"),
+                nextRunMs = item.optLong("next"),
+                attempts = item.optInt("attempts"),
+                lastRunMs = item.optLong("last"),
+                lastResult = ScheduleResult.values().firstOrNull { it.name == item.optString("result") },
+            ).takeIf { it.id.isNotEmpty() && it.agentId.isNotEmpty() && it.text.isNotBlank() && it.minuteOfDay in 0..1439 }
+        }
+    }
+}
