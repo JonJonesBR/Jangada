@@ -783,12 +783,7 @@ class LanServerTest {
     }
 
     @Test
-    fun opcoesCatalogoTarefasESslipIo() {
-        assertEquals(
-            "http://192-168-0-103.sslip.io:8765",
-            io.github.jonjonesbr.jangada.ui.LanAccessSheet.toShareableUrl("http://192.168.0.103:8765"),
-        )
-
+    fun opcoesCatalogoETarefas() {
         val bridge = FakeBridge()
         val srv = LanServer(bridge, preferredPort = 0, bindAddress = InetAddress.getByName("127.0.0.1"))
         server = srv
