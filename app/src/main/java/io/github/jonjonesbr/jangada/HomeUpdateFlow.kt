@@ -38,7 +38,6 @@ internal class HomeUpdateFlow(
     private var pendingInstallAfterPermission = false
     private var dismissedStamp: String? = null
     private var lastAutoCheckAtMs = 0L
-    private var lastChannel: String? = null
 
     fun bind(views: Views) {
         this.views = views
@@ -54,20 +53,11 @@ internal class HomeUpdateFlow(
      */
     fun onAppOpened() {
         val settings = AppSettings(activity)
-        if (promotePendingUpdate(settings).second) {
+        if (promotePendingUpdate(settings)) {
             availableRelease = null
             downloadedApk = null
             render()
         }
-        val channel = settings.updateChannel
-        if (lastChannel != null && lastChannel != channel) {
-            availableRelease = null
-            downloadedApk = null
-            dismissedStamp = null
-            lastAutoCheckAtMs = 0L
-            render()
-        }
-        lastChannel = channel
         if (!settings.updateCheckOnOpen) return
         val now = System.currentTimeMillis()
         if (now - lastAutoCheckAtMs < AUTO_CHECK_COOLDOWN_MS) return
@@ -146,20 +136,16 @@ internal class HomeUpdateFlow(
         checking = true
         render()
         val settings = AppSettings(activity)
-        val channel = settings.updateChannel
-        val (currentVersion, installedAtMs) = AppUpdater.installedInfo(activity)
-        val (lastStamp, _) = promotePendingUpdate(settings, installedAtMs)
-        val cachedEtag = settings.updateCheckEtag(channel)
-        val cachedJson = settings.updateCachedJson(channel)
+        val currentVersion = AppUpdater.installedInfo(activity).first
+        promotePendingUpdate(settings)
+        val cachedEtag = settings.updateCheckEtag
+        val cachedJson = settings.updateCachedJson
         AppExecutors.network.execute {
             val result = AppUpdater.check(
-                channel = channel,
                 currentVersion = currentVersion,
-                installedAtMs = installedAtMs,
-                lastInstalledStamp = lastStamp,
                 cachedEtag = cachedEtag,
                 cachedJson = cachedJson,
-                onHttpCacheUpdate = { etag, json -> settings.setUpdateHttpCache(channel, etag, json) },
+                onHttpCacheUpdate = settings::setUpdateHttpCache,
             )
             if (result is AppUpdater.CheckResult.UpToDate) {
                 AppUpdater.clearCachedApk(activity)
@@ -280,23 +266,14 @@ internal class HomeUpdateFlow(
         }
     }
 
-    private fun promotePendingUpdate(
-        settings: AppSettings,
-        installedAtMs: Long = AppUpdater.installedInfo(activity).second,
-    ): Pair<String, Boolean> {
-        val (resolvedStamp, promoted) = AppUpdater.resolveInstalledStamp(
-            currentInstalledAtMs = installedAtMs,
-            lastInstalledStamp = settings.lastInstalledUpdateStamp,
-            pendingStamp = settings.pendingUpdateStamp,
-            pendingBaseTimeMs = settings.pendingUpdateBaseTimeMs,
-        )
-        if (promoted) {
-            settings.lastInstalledUpdateStamp = resolvedStamp
-            settings.pendingUpdateStamp = ""
-            settings.pendingUpdateBaseTimeMs = 0L
-            AppExecutors.io.execute { AppUpdater.clearCachedApk(activity) }
-        }
-        return resolvedStamp to promoted
+    /** Instalou a versão baixada: o arquivo dela não serve mais. */
+    private fun promotePendingUpdate(settings: AppSettings): Boolean {
+        val installedAtMs = AppUpdater.installedInfo(activity).second
+        if (!AppUpdater.pendingInstalled(installedAtMs, settings.pendingUpdateStamp, settings.pendingUpdateBaseTimeMs)) return false
+        settings.pendingUpdateStamp = ""
+        settings.pendingUpdateBaseTimeMs = 0L
+        AppExecutors.io.execute { AppUpdater.clearCachedApk(activity) }
+        return true
     }
 
     private fun launchInstall(release: AppUpdater.ReleaseInfo, apk: File) {
@@ -335,15 +312,15 @@ internal class HomeUpdateFlow(
         views.homeButton.text = when {
             checking -> activity.getString(R.string.app_update_checking)
             downloading -> activity.getString(R.string.app_update_downloading)
-            release != null && readyApk != null -> activity.getString(R.string.app_update_button_ready, labelFor(release))
-            release != null -> activity.getString(R.string.app_update_button_available, labelFor(release))
+            release != null && readyApk != null -> activity.getString(R.string.app_update_button_ready, release.tag)
+            release != null -> activity.getString(R.string.app_update_button_available, release.tag)
             else -> activity.getString(R.string.app_update_button)
         }
         val showCard = release != null && (downloading || dismissedStamp != release.stamp)
         views.card.visibility = if (showCard) View.VISIBLE else View.GONE
         if (!showCard || release == null) return
 
-        val label = labelFor(release)
+        val label = release.tag
         views.title.text = activity.getString(R.string.app_update_card_title, label)
         views.progress.visibility = if (downloading) View.VISIBLE else View.GONE
         if (downloading) {
@@ -364,13 +341,6 @@ internal class HomeUpdateFlow(
             views.secondary.setText(R.string.app_update_later)
         }
     }
-
-    private fun labelFor(release: AppUpdater.ReleaseInfo): String =
-        if (release.channel == AppSettings.UPDATE_CHANNEL_NIGHTLY) {
-            activity.getString(R.string.app_update_channel_nightly_short)
-        } else {
-            release.tag
-        }
 
     companion object {
         /** Evita bater na API pública do GitHub repetidamente ao alternar rápido entre telas. */

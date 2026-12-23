@@ -1,6 +1,7 @@
 package io.github.jonjonesbr.jangada.linux
 
 import android.util.Log
+import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.lan.LanHttp
 import java.io.File
 import java.io.OutputStream
@@ -24,7 +25,7 @@ import java.util.concurrent.TimeUnit
  * Um pedido de cada vez: o segundo recebe 429 (cada agente chamado é um processo pesado).
  * As conexões passam por um pool com teto; com fila e threads ocupadas, a resposta é 503.
  */
-class CallServer(private val handle: (Call) -> Reply) {
+class CallServer(private val texts: CallTexts, private val handle: (Call) -> Reply) {
 
     /** Pedido do `jangada-call`. [chat] vazio quando veio de um terminal. */
     class Call(
@@ -199,7 +200,7 @@ class CallServer(private val handle: (Call) -> Reply) {
             } catch (_: RejectedExecutionException) {
                 // Sem vaga: responde e solta, em vez de criar mais uma thread para a rajada.
                 runCatching {
-                    client.use { write(it.getOutputStream(), Reply(503, "servidor ocupado; tente de novo")) }
+                    client.use { write(it.getOutputStream(), Reply(503, texts.of(R.string.call_error_busy))) }
                 }
             }
         }
@@ -210,10 +211,10 @@ class CallServer(private val handle: (Call) -> Reply) {
             c.soTimeout = 30_000
             val request = runCatching { LanHttp.parseRequest(c.getInputStream(), MAX_BODY) }.getOrNull()
             val reply = when {
-                request == null -> Reply(400, "pedido inválido")
-                request.path != "/call" -> Reply(404, "caminho desconhecido")
-                request.headers["x-jangada-token"] != token || token.isEmpty() -> Reply(403, "token inválido")
-                request.method != "POST" -> Reply(405, "use POST")
+                request == null -> Reply(400, texts.of(R.string.call_error_request))
+                request.path != "/call" -> Reply(404, texts.of(R.string.call_error_request))
+                request.headers["x-jangada-token"] != token || token.isEmpty() -> Reply(403, texts.of(R.string.call_error_token))
+                request.method != "POST" -> Reply(405, texts.of(R.string.call_error_request))
                 else -> runCall(request)
             }
             write(c.getOutputStream(), reply)
@@ -221,10 +222,10 @@ class CallServer(private val handle: (Call) -> Reply) {
     }
 
     private fun runCall(request: LanHttp.HttpRequest): Reply {
-        if (!busy.tryAcquire()) return Reply(429, "já há uma chamada em andamento; tente de novo em instantes")
+        if (!busy.tryAcquire()) return Reply(429, texts.of(R.string.call_error_busy))
         try {
             synchronized(activeLock) {
-                if (stopped) return Reply(503, "ponte encerrada")
+                if (stopped) return Reply(503, texts.of(R.string.call_error_stopped))
                 activeWorker = Thread.currentThread()
             }
             val call = Call(
@@ -235,11 +236,11 @@ class CallServer(private val handle: (Call) -> Reply) {
                 prompt = request.body.toString(Charsets.UTF_8),
                 onProcess = { registerActiveProcess(it) },
             )
-            if (call.agent.isEmpty()) return Reply(400, "informe --agent")
+            if (call.agent.isEmpty()) return Reply(400, texts.of(R.string.call_error_no_agent))
             return runCatching { handle(call) }
                 .getOrElse {
                     Log.w(TAG, "chamada falhou", it)
-                    Reply(500, "falha na chamada: ${it.message ?: "erro"}")
+                    Reply(500, texts.of(R.string.call_error_run, it.message.orEmpty()))
                 }
         } finally {
             synchronized(activeLock) {

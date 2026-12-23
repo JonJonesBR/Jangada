@@ -1,5 +1,6 @@
 package io.github.jonjonesbr.jangada.linux
 
+import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.agents.AgentRecipe
 import io.github.jonjonesbr.jangada.chat.AgentRoles
 import io.github.jonjonesbr.jangada.chat.AgyEconomy
@@ -139,6 +140,7 @@ object HeadlessAgent {
         onStart: ((Process) -> Unit)? = null,
         agyEconomy: Boolean = false,
         openCodeModel: String? = null,
+        texts: CallTexts,
     ): Result = runWith(
         agentId = agentId,
         role = role,
@@ -147,6 +149,7 @@ object HeadlessAgent {
         onStart = onStart,
         agyEconomy = agyEconomy,
         openCodeModel = openCodeModel,
+        texts = texts,
         readOnlyConfig = {
             if (agentId == "opencode" && role.scope == AgentRoles.Scope.READ) readOnlyConfig(linux) else null
         },
@@ -163,16 +166,17 @@ object HeadlessAgent {
         onStart: ((Process) -> Unit)? = null,
         agyEconomy: Boolean = false,
         openCodeModel: String? = null,
+        texts: CallTexts,
         readOnlyConfig: () -> String?,
         execute: (script: String, onStart: (Process) -> Unit, onLine: (String) -> Unit) -> Int,
     ): Result {
-        if (prompt.isBlank()) return Result(false, "pedido vazio")
-        if (prompt.length > MAX_PROMPT) return Result(false, "pedido grande demais (máximo $MAX_PROMPT caracteres)")
+        if (prompt.isBlank()) return Result(false, texts.of(R.string.call_error_empty))
+        if (prompt.length > MAX_PROMPT) return Result(false, texts.of(R.string.call_error_too_long, MAX_PROMPT))
         val needsReadConfig = agentId == "opencode" && role.scope == AgentRoles.Scope.READ
         val config = if (needsReadConfig) readOnlyConfig() else null
-        if (needsReadConfig && config == null) return Result(false, "não deu para preparar a config de leitura")
+        if (needsReadConfig && config == null) return Result(false, texts.of(R.string.call_error_read_config))
         val body = command(agentId, role, prompt, config, agyEconomy, openCodeModel)
-            ?: return Result(false, "este agente ainda não aceita chamada")
+            ?: return Result(false, texts.of(R.string.call_error_agent, agentId))
         val collector = OutputCollector(agentId)
         // O filho não pode chamar outro: a profundidade já é 1.
         val script = "cd ${AgentRecipe.q(cwd)} || exit 1; export JANGADA_CALL_DEPTH=1; $body"
@@ -184,19 +188,19 @@ object HeadlessAgent {
         }
         val code = try {
             runCatching { execute(script, startCb) { line -> collector.accept(line) } }
-                .getOrElse { return Result(false, "falha ao rodar: ${it.message}") }
+                .getOrElse { return Result(false, texts.of(R.string.call_error_run, it.message.orEmpty())) }
         } finally {
             started?.let { unregisterProcess(it) }
         }
         val text = collector.finish()
         return when {
             agentId == "codex" && code == CODEX_SANDBOX_UNAVAILABLE ->
-                Result(false, "A chamada precisa do Codex CLI instalado e de um sandbox compatível com este Linux.")
+                Result(false, texts.of(R.string.call_error_codex))
             agentId == "codex" && code != 0 ->
-                Result(false, collector.error.ifBlank { "o agente terminou com erro (código $code)" })
+                Result(false, collector.error.ifBlank { texts.of(R.string.call_error_exit, code) })
             text.isNotBlank() -> Result(true, text)
-            code != 0 -> Result(false, "o agente terminou com erro (código $code)")
-            else -> Result(false, "o agente não respondeu")
+            code != 0 -> Result(false, texts.of(R.string.call_error_exit, code))
+            else -> Result(false, texts.of(R.string.call_error_silent))
         }
     }
 

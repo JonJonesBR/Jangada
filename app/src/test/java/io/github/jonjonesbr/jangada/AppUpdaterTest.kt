@@ -52,7 +52,7 @@ class AppUpdaterTest {
               ]
             }
         """.trimIndent()
-        val info = AppUpdater.parseReleaseJson(json, AppSettings.UPDATE_CHANNEL_STABLE)
+        val info = AppUpdater.parseReleaseJson(json)
         assertNotNull(info)
         assertEquals("v1.53.0", info!!.tag)
         assertEquals(2289115L, info.apkSize)
@@ -75,7 +75,7 @@ class AppUpdaterTest {
               ]
             }
         """.trimIndent()
-        assertNull(AppUpdater.parseReleaseJson(json, AppSettings.UPDATE_CHANNEL_STABLE))
+        assertNull(AppUpdater.parseReleaseJson(json))
     }
 
     @Test
@@ -100,65 +100,28 @@ class AppUpdaterTest {
     }
 
     @Test
-    fun isNewerHandlesStableAndNightly() {
-        val stable = AppUpdater.ReleaseInfo(
+    fun soVersaoMaiorEhNova() {
+        val release = AppUpdater.ReleaseInfo(
             tag = "v1.53.0",
             name = "v1.53.0",
-            channel = AppSettings.UPDATE_CHANNEL_STABLE,
             apkUrl = "https://github.com/JonJonesBR/Jangada/releases/download/v1.53.0/Jangada.apk",
             apkSize = 1000L,
             sha256Url = null,
             updatedAt = "2026-12-22T03:00:00Z",
             htmlUrl = "",
         )
-        assertTrue(AppUpdater.isNewer(stable, "1.52.1", 0L, ""))
-        assertFalse(AppUpdater.isNewer(stable, "1.53.0", 0L, ""))
-
-        val nightly = stable.copy(
-            tag = "nightly",
-            name = "Build mais recente",
-            channel = AppSettings.UPDATE_CHANNEL_NIGHTLY,
-            updatedAt = "2026-12-22T03:00:00Z",
-        )
-        val remoteMs = AppUpdater.parseIsoUtc("2026-12-22T03:00:00Z")!!
-        // Installed 10 minutes before remote nightly -> newer
-        assertTrue(AppUpdater.isNewer(nightly, "1.52.1", remoteMs - 10 * 60_000L, ""))
-        // Installed 1 minute before remote nightly (within tolerance) -> not newer
-        assertFalse(AppUpdater.isNewer(nightly, "1.52.1", remoteMs - 60_000L, ""))
-        // Already installed this exact stamp -> not newer
-        assertFalse(AppUpdater.isNewer(nightly, "1.52.1", 0L, nightly.stamp))
+        assertTrue(AppUpdater.isNewer(release, "1.52.1"))
+        assertFalse(AppUpdater.isNewer(release, "1.53.0"))
+        assertFalse(AppUpdater.isNewer(release, "1.54.0"))
     }
 
     @Test
-    fun resolveInstalledStampPromotesOnlyAfterUpdateTimeAdvances() {
-        assertEquals(
-            "nightly|n|t2|10" to true,
-            AppUpdater.resolveInstalledStamp(
-                currentInstalledAtMs = 2_000L,
-                lastInstalledStamp = "old",
-                pendingStamp = "nightly|n|t2|10",
-                pendingBaseTimeMs = 1_000L,
-            ),
-        )
-        // User cancelled installer: installedAtMs unchanged -> do NOT promote
-        assertEquals(
-            "old" to false,
-            AppUpdater.resolveInstalledStamp(
-                currentInstalledAtMs = 1_000L,
-                lastInstalledStamp = "old",
-                pendingStamp = "nightly|n|t2|10",
-                pendingBaseTimeMs = 1_000L,
-            ),
-        )
-        // Empty pending stamp or invalid base time -> do NOT promote
-        assertEquals(
-            "old" to false,
-            AppUpdater.resolveInstalledStamp(2_000L, "old", "", 1_000L),
-        )
-        assertEquals(
-            "old" to false,
-            AppUpdater.resolveInstalledStamp(2_000L, "old", "nightly|n|t2|10", 0L),
-        )
+    fun atualizacaoSoContaComoInstaladaQuandoOPacoteMuda() {
+        assertTrue(AppUpdater.pendingInstalled(2_000L, "v1.53.0|t2|10", 1_000L))
+        // Instalador cancelado: o pacote continua com o horário de antes.
+        assertFalse(AppUpdater.pendingInstalled(1_000L, "v1.53.0|t2|10", 1_000L))
+        assertFalse(AppUpdater.pendingInstalled(2_000L, "", 1_000L))
+        assertFalse(AppUpdater.pendingInstalled(2_000L, "v1.53.0|t2|10", 0L))
     }
 
     @Test
@@ -239,10 +202,7 @@ class AppUpdaterTest {
         var savedEtag = ""
         var savedJson = ""
         val first = AppUpdater.checkWithFetcher(
-            channel = AppSettings.UPDATE_CHANNEL_STABLE,
             currentVersion = "1.52.1",
-            installedAtMs = 0L,
-            lastInstalledStamp = "",
             cachedEtag = savedEtag,
             cachedJson = savedJson,
             onHttpCacheUpdate = { etag, body ->
@@ -258,10 +218,7 @@ class AppUpdaterTest {
         assertEquals(json, savedJson)
 
         val second = AppUpdater.checkWithFetcher(
-            channel = AppSettings.UPDATE_CHANNEL_STABLE,
             currentVersion = "1.52.1",
-            installedAtMs = 0L,
-            lastInstalledStamp = "",
             cachedEtag = savedEtag,
             cachedJson = savedJson,
             onHttpCacheUpdate = { etag, body ->
@@ -277,10 +234,7 @@ class AppUpdaterTest {
 
         // With cachedEtag but empty cachedJson, If-None-Match must NOT be sent
         val missingCache = AppUpdater.checkWithFetcher(
-            channel = AppSettings.UPDATE_CHANNEL_STABLE,
             currentVersion = "1.53.0",
-            installedAtMs = 0L,
-            lastInstalledStamp = "",
             cachedEtag = "\"etag-1\"",
             cachedJson = "",
         ) { ifNoneMatch ->
@@ -288,25 +242,5 @@ class AppUpdaterTest {
             AppUpdater.HttpTextResponse(HttpURLConnection.HTTP_OK, json, "\"etag-2\"")
         }
         assertTrue(missingCache is AppUpdater.CheckResult.UpToDate)
-    }
-
-    @Test
-    fun canalDeTesteTambemRecebeAsVersoesOficiais() {
-        fun available(channel: String, updatedAt: String) = AppUpdater.CheckResult.Available(
-            AppUpdater.ReleaseInfo("t", "n", channel, "https://github.com/x", 1L, null, updatedAt, ""),
-        )
-        val test = available(AppSettings.UPDATE_CHANNEL_NIGHTLY, "2026-12-22T10:00:00Z")
-        val newer = available(AppSettings.UPDATE_CHANNEL_STABLE, "2026-12-23T10:00:00Z")
-        val older = available(AppSettings.UPDATE_CHANNEL_STABLE, "2026-12-21T10:00:00Z")
-        val upToDate = AppUpdater.CheckResult.UpToDate("1.53.0")
-        val error = AppUpdater.CheckResult.Error("HTTP error")
-
-        assertEquals(newer, AppUpdater.newest(test, newer))
-        assertEquals(test, AppUpdater.newest(test, older))
-        assertEquals(test, AppUpdater.newest(test, upToDate))
-        // Versão de teste parada ou apagada: a oficial aparece do mesmo jeito.
-        assertEquals(newer, AppUpdater.newest(upToDate, newer))
-        assertEquals(newer, AppUpdater.newest(error, newer))
-        assertEquals(upToDate, AppUpdater.newest(upToDate, error))
     }
 }

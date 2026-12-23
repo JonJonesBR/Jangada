@@ -2,6 +2,8 @@ package io.github.jonjonesbr.jangada
 
 import android.app.AlertDialog
 import android.app.NotificationManager
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.text.InputFilter
@@ -31,7 +33,16 @@ private fun SettingsActivity.basicReport(): String {
     ).joinToString("\n")
 }
 
-internal fun SettingsActivity.showDiagnostics(): AlertDialog {
+/** Abre no navegador um relato novo com o texto revisado. Grande demais para o endereço, ele vai pela área de transferência. */
+private fun SettingsActivity.openIssue(report: String) {
+    val sections = listOf(R.string.report_happened, R.string.report_expected, R.string.report_steps, R.string.report_agent).map { getString(it) }
+    val (url, complete) = IssueReport.url(sections, getString(R.string.settings_diagnostics), report)
+    if (!complete) LanAccessSheet.copyText(this, "Jangada", report, R.string.report_paste)
+    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+}
+
+/** O diagnóstico, para copiar ou, com [toIssue], levar a um relato novo no GitHub. */
+internal fun SettingsActivity.showDiagnostics(toIssue: Boolean = false): AlertDialog {
     val report = EditText(this).apply {
         id = android.R.id.edit
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
@@ -43,13 +54,17 @@ internal fun SettingsActivity.showDiagnostics(): AlertDialog {
         setText(basicReport())
     }
     val dialog = AlertDialog.Builder(this)
-        .setTitle(R.string.settings_diagnostics)
-        .setMessage(R.string.diag_warning)
+        .setTitle(if (toIssue) R.string.settings_report else R.string.settings_diagnostics)
+        .setMessage(if (toIssue) R.string.report_warning else R.string.diag_warning)
         .setView(report)
         .setNeutralButton(R.string.diag_add, null)
         .setNegativeButton(android.R.string.cancel, null)
-        .setPositiveButton(android.R.string.copy) { _, _ ->
-            LanAccessSheet.copyText(this, "Jangada", report.text.toString(), R.string.setup_copied)
+        .setPositiveButton(if (toIssue) R.string.report_continue else android.R.string.copy) { _, _ ->
+            if (toIssue) {
+                openIssue(report.text.toString())
+            } else {
+                LanAccessSheet.copyText(this, "Jangada", report.text.toString(), R.string.setup_copied)
+            }
         }
         .create()
     dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)

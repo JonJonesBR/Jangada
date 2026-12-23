@@ -14,9 +14,11 @@ import io.github.jonjonesbr.jangada.chat.AgyEconomy
 import io.github.jonjonesbr.jangada.chat.OpenCodeEconomy
 import io.github.jonjonesbr.jangada.chat.PlanLimitsStore
 import io.github.jonjonesbr.jangada.linux.CallServer
+import io.github.jonjonesbr.jangada.linux.CallTexts
 import io.github.jonjonesbr.jangada.linux.HeadlessAgent
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.Workspace
+import io.github.jonjonesbr.jangada.linux.of
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -34,6 +36,7 @@ internal class AgentCallHost(
     @Volatile
     private var callServer: CallServer? = null
     private val lifecycle = CallServerLifecycle()
+    private val texts = CallTexts { id, args -> context.getString(id, *args) }
 
     val hasActiveCall: Boolean get() = callServer?.hasActiveCall == true
 
@@ -48,7 +51,7 @@ internal class AgentCallHost(
             if (callServer?.isRunning == true) return
             val linux = LinuxEnv(context)
             if (!linux.isReady) return
-            server = CallServer { call -> handleAgentCall(call) }
+            server = CallServer(texts) { call -> handleAgentCall(call) }
             if (!server.start(linux) { lifecycle.isCurrent(token) }) {
                 Log.w(TAG, "ponte de chamadas não subiu")
             } else {
@@ -98,22 +101,22 @@ internal class AgentCallHost(
      */
     private fun handleAgentCall(call: CallServer.Call): CallServer.Reply {
         val settings = AppSettings(context)
-        if (!settings.agentCalls) return CallServer.Reply(403, "chamadas entre agentes estão desligadas nos Ajustes")
-        if (call.agent !in HeadlessAgent.AGENTS) return CallServer.Reply(400, "agente sem chamada: ${call.agent}")
+        if (!settings.agentCalls) return CallServer.Reply(403, texts.of(R.string.call_error_off))
+        if (call.agent !in HeadlessAgent.AGENTS) return CallServer.Reply(400, texts.of(R.string.call_error_agent, call.agent))
         // O papel fixo dos Ajustes vence o que o chamador pediu; sem ele, vale o pedido.
         val fixed = settings.callRole(call.agent)
         val role = AgentRoles.resolve(fixed, call.role)
             ?: return CallServer.Reply(
                 400,
-                if (call.role.isEmpty()) "informe --role (ou fixe um papel nos Ajustes)" else "papel desconhecido: ${call.role}",
+                if (call.role.isEmpty()) texts.of(R.string.call_error_no_role) else texts.of(R.string.call_error_role, call.role),
             )
         val linux = LinuxEnv(context)
-        if (!linux.isReady) return CallServer.Reply(503, "o Linux ainda não está pronto")
+        if (!linux.isReady) return CallServer.Reply(503, texts.of(R.string.call_error_linux))
         val cwd = call.cwd.ifBlank { Workspace.ROOT }
         val inside = cwd == Workspace.ROOT || cwd.startsWith(Workspace.ROOT + "/")
         // Por componente e sem link em nenhum trecho: um link no meio escaparia de ~/projetos.
         if (!inside || !Workspace.hostDirNoLinks(linux.rootfs, cwd)) {
-            return CallServer.Reply(400, "pasta inválida: $cwd")
+            return CallServer.Reply(400, texts.of(R.string.call_error_folder, cwd))
         }
         // A lista de chats é da thread principal: identifica o chamador pelo token aleatório da sessão.
         var foundKey: String? = null
@@ -138,10 +141,10 @@ internal class AgentCallHost(
         val caller = callerSlot?.chat
         if (role.scope == AgentRoles.Scope.WRITE) {
             if (callerSlot == null || caller?.autoApprove != true) {
-                return CallServer.Reply(403, "para escrever, chame pelo chat com o Aprovar tudo ligado")
+                return CallServer.Reply(403, texts.of(R.string.call_error_write))
             }
             if (!Workspace.isInsideFolder(callerSlot.folder, cwd)) {
-                return CallServer.Reply(403, "pasta fora do trabalho chamador: $cwd")
+                return CallServer.Reply(403, texts.of(R.string.call_error_outside, cwd))
             }
         }
         val who = "${call.agent} (${role.id})"
@@ -169,6 +172,7 @@ internal class AgentCallHost(
             onStart = { call.registerProcess(it) },
             agyEconomy = agyEconomy,
             openCodeModel = openCodeModel,
+            texts = texts,
         )
         val text = if (result.text.length > CARD_TEXT_LIMIT) result.text.take(CARD_TEXT_LIMIT) + "…" else result.text
         tell(

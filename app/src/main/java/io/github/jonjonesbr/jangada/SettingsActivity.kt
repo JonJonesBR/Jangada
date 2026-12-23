@@ -565,21 +565,6 @@ class SettingsActivity : JangadaActivity() {
         bindSwitch(R.id.settings_update_check_on_open, settings.updateCheckOnOpen) {
             settings.updateCheckOnOpen = it
         }
-        val updateChannelGroup = findViewById<RadioGroup>(R.id.settings_update_channel)
-        updateChannelGroup.check(
-            if (settings.updateChannel == AppSettings.UPDATE_CHANNEL_NIGHTLY) {
-                R.id.update_channel_nightly
-            } else {
-                R.id.update_channel_stable
-            },
-        )
-        updateChannelGroup.setOnCheckedChangeListener { _, id ->
-            settings.updateChannel = if (id == R.id.update_channel_nightly) {
-                AppSettings.UPDATE_CHANNEL_NIGHTLY
-            } else {
-                AppSettings.UPDATE_CHANNEL_STABLE
-            }
-        }
         val wifiOnlySwitch = findViewById<Switch>(R.id.settings_update_wifi_only)
         wifiOnlySwitch.isChecked = settings.updateWifiOnly
         wifiOnlySwitch.isEnabled = settings.updateAutoDownload
@@ -592,33 +577,23 @@ class SettingsActivity : JangadaActivity() {
         checkNowButton.setOnClickListener {
             checkNowButton.isEnabled = false
             checkNowButton.setText(R.string.app_update_checking)
-            val channel = settings.updateChannel
             val (currentVersion, installedAtMs) = AppUpdater.installedInfo(this)
-            val (resolvedStamp, promoted) = AppUpdater.resolveInstalledStamp(
-                currentInstalledAtMs = installedAtMs,
-                lastInstalledStamp = settings.lastInstalledUpdateStamp,
-                pendingStamp = settings.pendingUpdateStamp,
-                pendingBaseTimeMs = settings.pendingUpdateBaseTimeMs,
-            )
-            if (promoted) {
-                settings.lastInstalledUpdateStamp = resolvedStamp
+            val installed = AppUpdater.pendingInstalled(installedAtMs, settings.pendingUpdateStamp, settings.pendingUpdateBaseTimeMs)
+            if (installed) {
                 settings.pendingUpdateStamp = ""
                 settings.pendingUpdateBaseTimeMs = 0L
             }
-            val cachedEtag = settings.updateCheckEtag(channel)
-            val cachedJson = settings.updateCachedJson(channel)
+            val cachedEtag = settings.updateCheckEtag
+            val cachedJson = settings.updateCachedJson
             AppExecutors.network.execute {
-                if (promoted) AppUpdater.clearCachedApk(this)
+                if (installed) AppUpdater.clearCachedApk(this)
                 val result = AppUpdater.check(
-                    channel = channel,
                     currentVersion = currentVersion,
-                    installedAtMs = installedAtMs,
-                    lastInstalledStamp = resolvedStamp,
                     cachedEtag = cachedEtag,
                     cachedJson = cachedJson,
-                    onHttpCacheUpdate = { etag, json -> settings.setUpdateHttpCache(channel, etag, json) },
+                    onHttpCacheUpdate = settings::setUpdateHttpCache,
                 )
-                if (!promoted && result is AppUpdater.CheckResult.UpToDate) {
+                if (!installed && result is AppUpdater.CheckResult.UpToDate) {
                     AppUpdater.clearCachedApk(this)
                 }
                 runOnUiThread {
@@ -627,14 +602,9 @@ class SettingsActivity : JangadaActivity() {
                     checkNowButton.setText(R.string.settings_update_check_now)
                     when (result) {
                         is AppUpdater.CheckResult.Available -> {
-                            val label = if (result.release.channel == AppSettings.UPDATE_CHANNEL_NIGHTLY) {
-                                getString(R.string.app_update_channel_nightly_short)
-                            } else {
-                                result.release.tag
-                            }
                             Toast.makeText(
                                 this,
-                                getString(R.string.settings_update_found_opening_home, label),
+                                getString(R.string.settings_update_found_opening_home, result.release.tag),
                                 Toast.LENGTH_LONG,
                             ).show()
                             startActivity(
@@ -665,11 +635,10 @@ class SettingsActivity : JangadaActivity() {
             findViewById<View>(R.id.settings_backup_export).post { if (!isFinishing) backupFlow.chooseBackup() }
         }
         findViewById<View>(R.id.settings_backup_import).setOnClickListener { backupFlow.pickBackup() }
-        findViewById<View>(R.id.settings_device_backup_export).setOnClickListener { backupFlow.startDeviceBackupExport() }
-        findViewById<View>(R.id.settings_device_backup_import).setOnClickListener { backupFlow.startDeviceBackupImport() }
         findViewById<View>(R.id.settings_language).setOnClickListener { chooseLanguage(settings) }
         findViewById<View>(R.id.settings_env_repair).setOnClickListener { showEnvRepair() }
         findViewById<View>(R.id.settings_diagnostics).setOnClickListener { showDiagnostics() }
+        findViewById<View>(R.id.settings_report).setOnClickListener { showDiagnostics(toIssue = true) }
         findViewById<View>(R.id.settings_about).setOnClickListener {
             startActivity(Intent(this, AboutActivity::class.java))
         }
