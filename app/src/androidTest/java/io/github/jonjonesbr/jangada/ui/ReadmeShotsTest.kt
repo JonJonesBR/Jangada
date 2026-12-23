@@ -134,7 +134,7 @@ class ReadmeShotsTest {
             // Mais abaixo: o catálogo de agentes.
             val w = device.displayWidth
             val h = device.displayHeight
-            device.swipe(w / 2, h * 3 / 4, w / 2, h * 3 / 10, 40)
+            device.swipe(w / 2, h * 3 / 4, w / 2, h / 2, 40)
             captura("$idioma-2-agentes")
         }
 

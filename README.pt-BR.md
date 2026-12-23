@@ -25,10 +25,10 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/1-inicio.png" width="22%" alt="Tela inicial" />
-  <img src="docs/screenshots/2-agentes.png" width="22%" alt="Agentes" />
-  <img src="docs/screenshots/3-chat.png" width="22%" alt="Chat" />
-  <img src="docs/screenshots/4-projetos.png" width="22%" alt="Projetos" />
+  <img src="docs/screenshots/pt-BR/1-inicio.png" width="22%" alt="Tela inicial" />
+  <img src="docs/screenshots/pt-BR/2-chat.png" width="22%" alt="Chat" />
+  <img src="docs/screenshots/pt-BR/3-projetos.png" width="22%" alt="Projetos" />
+  <img src="docs/screenshots/pt-BR/4-painel.png" width="22%" alt="Opções do projeto" />
 </p>
 
 O Jangada coloca um Linux Debian completo dentro do app e transforma o celular num lugar para programar com IA. Você instala um agente com um toque, cria ou clona um projeto e conversa com ele como num app de mensagens. O agente lê, escreve e testa o código numa pasta de verdade. No fim, você confere as mudanças, faz o commit e envia para o GitHub, tudo pelo celular.

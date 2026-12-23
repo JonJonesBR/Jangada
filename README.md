@@ -25,10 +25,10 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/1-inicio.png" width="22%" alt="Home screen" />
-  <img src="docs/screenshots/2-agentes.png" width="22%" alt="Agents" />
-  <img src="docs/screenshots/3-chat.png" width="22%" alt="Chat" />
-  <img src="docs/screenshots/4-projetos.png" width="22%" alt="Projects" />
+  <img src="docs/screenshots/en/1-inicio.png" width="22%" alt="Home screen" />
+  <img src="docs/screenshots/en/2-chat.png" width="22%" alt="Chat" />
+  <img src="docs/screenshots/en/3-projetos.png" width="22%" alt="Projects" />
+  <img src="docs/screenshots/en/4-painel.png" width="22%" alt="Project options" />
 </p>
 
 Jangada puts a full Debian Linux inside an app and turns your phone into a place to code with AI. Install an agent with one tap, create or clone a project and talk to it like in a messaging app. The agent reads, writes and tests code in a real folder. Then you review the changes, commit them and push to GitHub, all from your phone.
