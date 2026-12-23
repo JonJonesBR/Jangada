@@ -42,7 +42,6 @@ object HeadlessAgent {
     private const val CODEX_SANDBOX_UNAVAILABLE = 78
 
     /** Registro dos processos ativos para encerrar tudo em [stopAll]. */
-    private const val STOP_GRACE_MS = 2_000L
     private val processLock = Any()
     private val activeProcesses = LinkedHashSet<Process>()
 
@@ -61,18 +60,7 @@ object HeadlessAgent {
             activeProcesses.clear()
             copy
         }
-        if (snapshot.isEmpty()) return
-        snapshot.forEach { runCatching { it.destroy() } }
-        val alive = snapshot.filter { runCatching { it.isAlive }.getOrDefault(false) }
-        if (alive.isNotEmpty()) {
-            Thread({
-                runCatching { Thread.sleep(STOP_GRACE_MS) }
-                alive.forEach { runCatching { if (it.isAlive) it.destroyForcibly() } }
-            }, "jangada-headless-stop").apply {
-                isDaemon = true
-                start()
-            }
-        }
+        snapshot.forEach(ProcessEnd::later)
     }
 
     /** Texto com a instrução do papel prefixada (para agentes sem `--append-system-prompt`). */

@@ -351,7 +351,7 @@ class LinuxEnv(context: Context) {
             -1
         } finally {
             // Em todos os caminhos (inclusive erro dentro de onLine): não deixa o processo para trás.
-            process.destroy()
+            ProcessEnd.later(process)
         }
     }
 

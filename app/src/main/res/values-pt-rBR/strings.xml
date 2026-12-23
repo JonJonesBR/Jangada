@@ -635,6 +635,7 @@
     <string name="keys_invalid_name">Use letras maiúsculas, números e _ (por exemplo MINHA_CHAVE_API)</string>
 
     <string name="tab_close_title">Fechar esta sessão?</string>
+    <string name="terminal_limit">Há %1$d terminais rodando. Feche um para abrir outro.</string>
     <string name="tab_new">Novo terminal</string>
 
     <string name="login_title">Entre na sua conta do %s</string>

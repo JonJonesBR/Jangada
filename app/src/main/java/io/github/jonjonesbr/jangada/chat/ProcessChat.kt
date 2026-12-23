@@ -9,6 +9,7 @@ import android.util.Log
 import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.linux.Checkpoints
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
+import io.github.jonjonesbr.jangada.linux.ProcessEnd
 import io.github.jonjonesbr.jangada.linux.ProcessLimit
 import org.json.JSONObject
 import java.util.concurrent.ExecutorService
@@ -232,7 +233,7 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
             if (!stillOpen) {
                 // Fecharam o chat enquanto o agente subia.
                 runCatching { proc.outputStream.close() }
-                proc.destroy()
+                runCatching { ProcessEnd.now(proc) }
                 c.cleanup()
                 return@execute
             }
@@ -289,8 +290,7 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
                     // Fechar a entrada já faz o agente sair; se demorar, força.
                     proc.outputStream.close()
                     if (!proc.waitFor(2, TimeUnit.SECONDS)) {
-                        proc.destroy()
-                        proc.waitFor(2, TimeUnit.SECONDS)
+                        ProcessEnd.now(proc)
                     }
                 }
             } else {

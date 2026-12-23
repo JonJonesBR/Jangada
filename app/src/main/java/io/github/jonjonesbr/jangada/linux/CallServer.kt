@@ -163,7 +163,7 @@ class CallServer(private val handle: (Call) -> Reply) {
         }
         token = ""
         host = ""
-        toKill?.let { killProcess(it) }
+        toKill?.let { ProcessEnd.later(it) }
         worker?.interrupt()
         if (stopAllAgents) HeadlessAgent.stopAll()
     }
@@ -183,20 +183,7 @@ class CallServer(private val handle: (Call) -> Reply) {
                 false
             }
         }
-        if (alreadyStopped) killProcess(process)
-    }
-
-    private fun killProcess(process: Process) {
-        runCatching { process.destroy() }
-        if (runCatching { process.isAlive }.getOrDefault(false)) {
-            Thread({
-                runCatching { Thread.sleep(2_000L) }
-                runCatching { if (process.isAlive) process.destroyForcibly() }
-            }, "jangada-call-kill").apply {
-                isDaemon = true
-                start()
-            }
-        }
+        if (alreadyStopped) ProcessEnd.later(process)
     }
 
     private fun acceptLoop(server: ServerSocket) {
