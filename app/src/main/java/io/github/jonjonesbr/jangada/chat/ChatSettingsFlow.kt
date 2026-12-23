@@ -367,6 +367,9 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
             .show()
     }
 
+    /** O valor como vale neste agente: no Claude, percentual não se aplica (ver AutoCompact.forClaude). */
+    private fun autoCompactHere(value: String): String = if (isClaude) AutoCompact.forClaude(value) else value
+
     /**
      * Linha da compactação automática deste trabalho (painel do chip de contexto e menu ⋮). O valor é
      * curto (o efetivo); quando ele vem do ajuste geral, a descrição diz isso.
@@ -377,30 +380,32 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
         return Sheet.Row(
             title = getString(R.string.auto_compact_title),
             description = if (fromGeneral) getString(R.string.auto_compact_from_general) else null,
-            value = autoCompactShort(activity, if (fromGeneral) settings.autoCompact else job),
+            value = autoCompactShort(activity, autoCompactHere(if (fromGeneral) settings.autoCompact else job)),
             icon = "🗜",
         ) { chooseAutoCompact() }
     }
 
     /**
-     * Escolha da compactação deste trabalho: o ajuste geral, o padrão do agente, desligada (só no Claude)
-     * e os percentuais. Nos agentes ACP, a nota explica que o app manda /compact.
+     * Escolha da compactação deste trabalho: o ajuste geral, o padrão do agente, desligada (só no Claude),
+     * os tamanhos e, nos agentes ACP, os percentuais. A nota diz o que esperar em cada caso.
      */
     private fun chooseAutoCompact() {
         val job = settings.autoCompactOfJob(chatKey)
         val rows = mutableListOf(
             Sheet.Row(
-                title = getString(R.string.auto_compact_global, autoCompactShort(activity, settings.autoCompact)),
+                title = getString(R.string.auto_compact_global, autoCompactShort(activity, autoCompactHere(settings.autoCompact))),
                 checked = job == AutoCompact.GLOBAL,
             ) { saveAutoCompact(AutoCompact.GLOBAL) },
         )
-        val values = listOfNotNull(AutoCompact.DEFAULT, AutoCompact.OFF.takeIf { isClaude }) + AutoCompact.PERCENTS.map { it.toString() }
+        val values = if (isClaude) AutoCompact.CLAUDE else AutoCompact.GENERAL - AutoCompact.OFF
         rows += values.map { value ->
-            Sheet.Row(title = autoCompactText(activity, value), checked = job == value) { saveAutoCompact(value) }
+            Sheet.Row(title = autoCompactText(activity, value), checked = autoCompactHere(job) == value) { saveAutoCompact(value) }
         }
-        val sheet = Sheet(activity).title(getString(R.string.auto_compact_title))
-        if (!isClaude) sheet.message(getString(R.string.auto_compact_acp_note))
-        sheet.rows(rows).show()
+        Sheet(activity)
+            .title(getString(R.string.auto_compact_title))
+            .message(getString(if (isClaude) R.string.auto_compact_claude_note else R.string.auto_compact_acp_note))
+            .rows(rows)
+            .show()
     }
 
     /**
@@ -410,9 +415,9 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
     private fun saveAutoCompact(value: String) {
         // Só o Claude reabre a conversa; no ACP, mudar o valor não corta nada. Escolher o valor atual não conta.
         if (isClaude && settings.autoCompactOfJob(chatKey) != value && activity.busyBlocks()) return
-        val before = settings.autoCompactFor(chatKey)
+        val before = autoCompactHere(settings.autoCompactFor(chatKey))
         settings.setAutoCompactOfJob(chatKey, value)
-        if (!isClaude || settings.autoCompactFor(chatKey) == before) return
+        if (!isClaude || autoCompactHere(settings.autoCompactFor(chatKey)) == before) return
         val svc = service ?: return
         val id = engine?.sessionId
         activity.reopenChat(svc) { svc.openChat(agentId, folder = folder, resume = id, restart = true) }
@@ -434,8 +439,9 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
     }
 
     /**
-     * Escolha da concisão deste trabalho: o ajuste geral ou um dos níveis. Nos agentes ACP, a nota
-     * explica que o texto vai na primeira mensagem de uma conversa nova.
+     * Escolha da concisão deste trabalho: o ajuste geral ou um dos níveis. A nota diz quando a escolha
+     * vale: o Claude guarda as instruções do começo da conversa até compactá-la; nos agentes ACP, o
+     * texto vai na primeira mensagem de uma conversa nova.
      */
     private fun chooseConciseness() {
         val job = settings.concisenessOfJob(chatKey)
@@ -448,14 +454,16 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
         rows += Conciseness.GENERAL.map { value ->
             Sheet.Row(title = concisenessText(activity, value), checked = job == value) { saveConciseness(value) }
         }
-        val sheet = Sheet(activity).title(getString(R.string.conciseness_title))
-        if (!isClaude) sheet.message(getString(R.string.conciseness_note))
-        sheet.rows(rows).show()
+        Sheet(activity)
+            .title(getString(R.string.conciseness_title))
+            .message(getString(if (isClaude) R.string.conciseness_claude_note else R.string.conciseness_note))
+            .rows(rows)
+            .show()
     }
 
     /**
      * Guarda a concisão do trabalho. No Claude a flag vai na linha de comando do chat: se o nível que
-     * vale mudou, reabre a mesma conversa (como o modelo e o esforço). Nos ACP, a instrução só entra na
+     * vale mudou, reabre a mesma conversa, que passa a usá-lo quando for compactada. Nos ACP, a instrução só entra na
      * próxima conversa nova: aqui só salva.
      */
     private fun saveConciseness(value: String) {

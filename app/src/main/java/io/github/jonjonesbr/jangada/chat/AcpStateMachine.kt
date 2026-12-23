@@ -672,11 +672,9 @@ internal class AcpStateMachine(
     private fun autoCompactIfDue(nowEpochMs: Long) {
         val setting = autoCompactSetting()
         val percentSetting = AutoCompact.percentOf(setting)
-        val tokenLimit = if (agentId == AGY_ID && setting != AutoCompact.OFF && agyEconomy()) {
-            AgyEconomy.COMPACT_TOKENS
-        } else {
-            null
-        }
+        val economyLimit = AgyEconomy.COMPACT_TOKENS.takeIf { agentId == AGY_ID && setting != AutoCompact.OFF && agyEconomy() }
+        // Com a economia do agy ligada, o teto dela vence o tamanho escolhido.
+        val tokenLimit = economyLimit ?: AutoCompact.sizeKOf(setting)?.let { it * 1000L }
         val usage = contextUsage
         val used = usage?.percent
         val usedTokens = usage?.used

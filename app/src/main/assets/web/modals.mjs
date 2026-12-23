@@ -420,9 +420,14 @@ export function renderSettingsBody(ctx, cfg) {
   };
   addSelect(gChat, tr("Esforço padrão (Claude)", "Default effort (Claude)"), "chatEffort", cfg.chatEffort,
     (cfg.chatEffortOptions || Object.keys(effortLabels)).map((level) => [level, effortLabels[level] ?? level]));
-  addSelect(gChat, tr("Compactação automática", "Auto-compaction"), "autoCompact", cfg.autoCompact, [
-    ["default", tr("Padrão", "Default")], ["off", tr("Desligada", "Off")], ["20", "20%"], ["30", "30%"], ["40", "40%"], ["50", "50%"], ["60", "60%"], ["70", "70%"], ["80", "80%"], ["90", "90%"],
-  ]);
+  const compactLabel = (value) => {
+    if (value === "default") return tr("Padrão do agente", "Agent default");
+    if (value === "off") return tr("Desligada", "Off");
+    const size = /^(\d+)k$/.exec(value);
+    return size ? tr(`${size[1]} mil tokens`, `${size[1]}K tokens`) : `${value}%`;
+  };
+  addSelect(gChat, tr("Compactação automática", "Auto-compaction"), "autoCompact", cfg.autoCompact,
+    (cfg.autoCompactOptions || ["default", "off"]).map((value) => [value, compactLabel(value)]));
   addSelect(gChat, "Code Mode (Claude, experimental)", "codeMode", cfg.codeMode, [
     ["off", tr("Desligado", "Off")], ["on", tr("Ligado", "On")],
   ]);

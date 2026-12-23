@@ -1071,11 +1071,14 @@
     <string name="auto_compact_default">Agent default</string>
     <string name="auto_compact_off">Off</string>
     <string name="auto_compact_percent">At %1$d%%</string>
+    <string name="auto_compact_size">At %1$dK tokens</string>
+    <string name="auto_compact_size_short">%1$dK</string>
     <string name="auto_compact_global">Use the general setting (%1$s)</string>
     <string name="auto_compact_from_general">Follows the general setting</string>
-    <string name="auto_compact_acp_note">On this agent, the app sends /compact at the end of a reply when the context reaches the percentage (if the agent has that command). On agy, it also configures native compaction on startup. Turning it off is only possible on Claude.</string>
+    <string name="auto_compact_acp_note">On this agent, the app sends /compact at the end of a reply when the context reaches the chosen value (if the agent has that command). On agy, it also configures native compaction on startup. Turning it off is only possible on Claude.</string>
+    <string name="auto_compact_claude_note">Claude\'s default already compacts near 367K tokens on models with 1 million. A smaller size uses less per message, but the summary comes sooner and may lose details of the conversation.</string>
     <string name="settings_auto_compact_label">Auto-compact: %1$s</string>
-    <string name="settings_auto_compact_desc">Summarizes the conversation when the context fills up, so the agent can keep going with room. On Claude, the agent itself compacts and the setting applies when it starts again. On the other agents, the app sends /compact at the end of a reply when the context reaches the percentage (if the agent has that command), and on agy it also configures native compaction on startup. Each job can have its own, in the chat\'s ⋮ menu.</string>
+    <string name="settings_auto_compact_desc">Summarizes the conversation when the context fills up, so the agent can keep going with room. On Claude, the agent itself compacts and the setting applies when it starts again; percentages from 40% up follow its default, which already compacts sooner. On the other agents, the app sends /compact at the end of a reply when the context reaches the chosen value (if the agent has that command), and on agy it also configures native compaction on startup. Each job can have its own, in the chat\'s ⋮ menu.</string>
     <string name="code_mode_title">Code Mode (experimental)</string>
     <string name="code_mode_on">On</string>
     <string name="code_mode_off">Off</string>
@@ -1098,7 +1101,8 @@
     <string name="conciseness_global">Follow the general setting (%1$s)</string>
     <string name="conciseness_settings_label">Answer length: %1$s</string>
     <string name="settings_conciseness_desc">Adds a request to answer briefly to the instructions of every agent, including the terminal.</string>
-    <string name="conciseness_note">On Claude the choice applies right away; on other agents, from a new conversation.</string>
+    <string name="conciseness_note">Applies from a new conversation.</string>
+    <string name="conciseness_claude_note">Applies from the start in a new conversation. In this one, only after it is compacted.</string>
     <string name="settings_opencode_economy">OpenCode economy</string>
         <string name="settings_agent_calls">Agents can call each other</string>
     <string name="settings_agent_calls_desc">Adds the jangada-call command to chats and the terminal. A writing role only runs when the calling chat has Approve all on.</string>

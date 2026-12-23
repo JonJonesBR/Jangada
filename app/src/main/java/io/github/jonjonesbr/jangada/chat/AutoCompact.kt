@@ -6,8 +6,9 @@ import io.github.jonjonesbr.jangada.R
 /**
  * Compactação automática da conversa. A parte pura (sem Android) fica no objeto, para teste.
  *
- * Valores: "default" (o app não interfere), "off" (desligada; só o Claude deixa), "20".."90"
- * (compacta ao chegar a esse percentual do contexto). No trabalho, "global" usa o ajuste geral.
+ * Valores: "default" (o app não interfere), "off" (desligada; só o Claude deixa), "150k".."300k"
+ * (compacta ao chegar a esse tamanho em tokens) e "20".."90" (ao chegar a esse percentual do
+ * contexto; só nos agentes ACP, ver [forClaude]). No trabalho, "global" usa o ajuste geral.
  *
  * - No Claude, o app passa a variável de ambiente ao iniciar (ver [claudeEnvPrefix]).
  * - Nos agentes ACP, o app manda /compact ao fim do turno (ver AcpChat) e, no agy, também
@@ -22,8 +23,14 @@ object AutoCompact {
     /** Percentuais que o usuário pode escolher. */
     val PERCENTS = listOf(20, 30, 40, 50, 60, 70, 80, 90)
 
+    /** Tamanhos em milhares de tokens. Abaixo de 150 mil, o resumo repetido perde detalhes demais da conversa. */
+    val SIZES = listOf("150k", "200k", "300k")
+
     /** Valores do ajuste geral. */
-    val GENERAL = listOf(DEFAULT, OFF) + PERCENTS.map { it.toString() }
+    val GENERAL = listOf(DEFAULT, OFF) + SIZES + PERCENTS.map { it.toString() }
+
+    /** O que o Claude oferece no trabalho: sem percentual (ver [forClaude]). */
+    val CLAUDE = listOf(DEFAULT, OFF) + SIZES
 
     /** Valores de um trabalho: os do geral mais "global". */
     val JOB = listOf(GLOBAL) + GENERAL
@@ -43,17 +50,32 @@ object AutoCompact {
     /** Percentual de um valor, ou null quando não é um percentual (default, off ou desconhecido). */
     fun percentOf(value: String): Int? = value.toIntOrNull()?.takeIf { it in PERCENTS }
 
+    /** Milhares de tokens de um valor, ou null quando ele não é um tamanho. */
+    fun sizeKOf(value: String): Int? = if (value in SIZES) value.removeSuffix("k").toInt() else null
+
+    /**
+     * O valor que vale no Claude. Lá o percentual conta sobre 1 milhão de tokens, e o padrão já
+     * compacta perto de 367 mil: de 40% em diante, o ajuste faria gastar mais. Então 20% e 30% viram
+     * o tamanho equivalente, e os outros percentuais seguem o padrão do agente.
+     */
+    fun forClaude(value: String): String = when (percentOf(value)) {
+        null -> value
+        20 -> "200k"
+        30 -> "300k"
+        else -> DEFAULT
+    }
+
     /**
      * Prefixo do script do Claude: variável de ambiente que o Claude Code lê ao iniciar.
-     * "off" desliga a compactação automática; um percentual compacta ao chegar a ele;
-     * qualquer outro valor não mexe em nada (vazio).
+     * "off" desliga a compactação automática; um tamanho compacta ao chegar a ele;
+     * qualquer outro valor não mexe em nada (vazio). Ver [forClaude] para os percentuais.
      */
     fun claudeEnvPrefix(value: String): String {
         // O número vem do Int já conferido (nunca do texto guardado), para o script só receber dígitos.
-        val percent = percentOf(value)
+        val sizeK = sizeKOf(forClaude(value))
         return when {
             value == OFF -> "export DISABLE_AUTO_COMPACT=1; "
-            percent != null -> "export CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=$percent; "
+            sizeK != null -> "export CLAUDE_CODE_AUTO_COMPACT_WINDOW=${sizeK}000; "
             else -> ""
         }
     }
@@ -63,15 +85,15 @@ object AutoCompact {
      * variáveis do [claudeEnvPrefix] não devem valer para o que a pessoa rodar depois na mesma aba.
      */
     fun claudeEnvSuffix(value: String): String =
-        if (claudeEnvPrefix(value).isEmpty()) "" else "; unset DISABLE_AUTO_COMPACT CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"
+        if (claudeEnvPrefix(value).isEmpty()) "" else "; unset DISABLE_AUTO_COMPACT CLAUDE_CODE_AUTO_COMPACT_WINDOW"
 
     /**
-     * Prefixo do Antigravity (agy): quando há percentual escolhido, exporta a variável nativa
+     * Prefixo do Antigravity (agy): quando há tamanho ou percentual escolhido, exporta a variável nativa
      * para que o próprio agy compacte durante turnos longos (antes mesmo do /compact de fim de turno).
      */
     fun agyEnvPrefix(value: String): String {
-        val percent = percentOf(value) ?: return ""
-        return "export AGY_CLI_AUTO_COMPACT_OVERRIDE=${percent}%; "
+        val limit = sizeKOf(value)?.let { "${it}K" } ?: percentOf(value)?.let { "$it%" } ?: return ""
+        return "export AGY_CLI_AUTO_COMPACT_OVERRIDE=$limit; "
     }
 
     /**
@@ -109,13 +131,17 @@ object AutoCompact {
     }
 }
 
-/** Texto de um valor (ajuste geral ou do trabalho, exceto "global"): "Padrão do agente", "Desligada", "Ao chegar a 80%". */
+/** Texto de um valor (ajuste geral ou do trabalho, exceto "global"): "Padrão do agente", "Desligada", "Ao chegar a 200 mil tokens". */
 fun autoCompactText(context: Context, value: String): String = when (value) {
     AutoCompact.OFF -> context.getString(R.string.auto_compact_off)
     AutoCompact.DEFAULT -> context.getString(R.string.auto_compact_default)
-    else -> AutoCompact.percentOf(value)?.let { context.getString(R.string.auto_compact_percent, it) } ?: context.getString(R.string.auto_compact_default)
+    else -> AutoCompact.sizeKOf(value)?.let { context.getString(R.string.auto_compact_size, it) }
+        ?: AutoCompact.percentOf(value)?.let { context.getString(R.string.auto_compact_percent, it) }
+        ?: context.getString(R.string.auto_compact_default)
 }
 
-/** Forma curta, para o valor numa linha: "Padrão do agente", "Desligada" ou "80%". */
+/** Forma curta, para o valor numa linha: "Padrão do agente", "Desligada", "200 mil" ou "80%". */
 fun autoCompactShort(context: Context, value: String): String =
-    AutoCompact.percentOf(value)?.let { "$it%" } ?: autoCompactText(context, value)
+    AutoCompact.sizeKOf(value)?.let { context.getString(R.string.auto_compact_size_short, it) }
+        ?: AutoCompact.percentOf(value)?.let { "$it%" }
+        ?: autoCompactText(context, value)
