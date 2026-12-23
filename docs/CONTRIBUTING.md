@@ -2,7 +2,7 @@
 
 *[English below](#english)*
 
-Este guia é para quem desenvolve o Jangada. Para usar o app, veja o [README](../README.md).
+Este guia é para quem desenvolve o Jangada. Para usar o app, veja o [README](../README.pt-BR.md).
 
 ## Adicionar um agente
 

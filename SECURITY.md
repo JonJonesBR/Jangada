@@ -1,12 +1,17 @@
-# Segurança
+# Security
 
-## Como relatar uma vulnerabilidade
-Não abra uma issue pública. Use "Report a vulnerability" na aba Security do repositório (relato privado do GitHub). Descreva o problema, a versão do app e como reproduzir.
+*[Português](#segurança)*
 
-## O que o app guarda
-- Chaves de API ficam cifradas pelo Android Keystore; nunca em arquivos do repositório.
-- O painel "Acesso pelo computador" é HTTP na rede local, protegido por PIN com bloqueio por endereço. Use só em redes em que você confia.
-- A assinatura do APK é feita apenas no CI.
+## Reporting a vulnerability
+Don't open a public issue. Use "Report a vulnerability" in the repository's Security tab (GitHub's private report). Describe the problem, the app version and how to reproduce it.
 
-## Versões com correção
-Só a última versão estável recebe correções de segurança.
+## What the app stores
+- API keys are encrypted by the Android Keystore and never go into files of the repository.
+- The "Computer access" panel is on the local network, HTTP by default, protected by a PIN with lockout by address. Use it only on networks you trust.
+- The APK is signed only in CI.
+
+## Supported versions
+Only the latest stable version gets security fixes.
+
+---
+

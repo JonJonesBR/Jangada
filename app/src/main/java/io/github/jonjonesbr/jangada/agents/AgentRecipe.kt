@@ -71,6 +71,7 @@ data class AgentRecipe(
         val failedFormat = failed.replace("%", "%%").replace("%%s", "%s")
         // pipefail: se o download do "curl | bash" falhar, o passo falha também (sem ele, vale só o "bash").
         return """
+            $languageEnv
             printf '\n== %s ==\n\n' ${q(heading)}
             ( set -eo pipefail; $apt$steps )
             status=${'$'}?
@@ -91,6 +92,7 @@ data class AgentRecipe(
         val steps = if (updating) update ?: install else install
         val apt = aptSetup()
         return """
+            $languageEnv
             export DEBIAN_FRONTEND=noninteractive
             ( set -eo pipefail; $apt$steps ) </dev/null
             status=${'$'}?
@@ -112,6 +114,7 @@ data class AgentRecipe(
     fun uninstallScript(): String {
         val c = q(command)
         return """
+            $languageEnv
             export DEBIAN_FRONTEND=noninteractive
             for f in /etc/profile ~/.profile ~/.bashrc; do [ -f "${'$'}f" ] && . "${'$'}f"; done 2>/dev/null
             ( ${uninstall ?: "true"} ) </dev/null || true
@@ -122,13 +125,16 @@ data class AgentRecipe(
               case "${'$'}t" in /root/projetos/*|/root/celular/*) ;; $INSTALL_DIRS) rm -f "${'$'}t" ;; esac
               hash -r
             done
-            if command -v $c >/dev/null 2>&1; then echo "JANGADA_FAIL ainda instalado em ${'$'}(command -v $c)"; exit 1; fi
+            if command -v $c >/dev/null 2>&1; then echo "JANGADA_FAIL ${'$'}(command -v $c)"; exit 1; fi
             echo "JANGADA_OK"
         """.trimIndent()
     }
 
     /** Abre o agente na pasta de trabalho [cwd] (a raiz dos projetos por padrão), não na home. */
     fun launchScript(cwd: String = Workspace.ROOT): String = "${enterDir(cwd)} && ${wrap(command)}"
+
+    /** Diz aos scripts das receitas em que língua escrever o andamento. */
+    private val languageEnv: String get() = "export JANGADA_IDIOMA=" + if (Locale.getDefault().language == "pt") "pt" else "en"
 
     private fun localized(map: Map<String, String>): String {
         val lang = Locale.getDefault().language
