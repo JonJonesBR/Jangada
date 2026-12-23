@@ -61,3 +61,55 @@ assert.match(query("a", full), /ERROR teste/);
 const large = original.repeat(5);
 assert.match(query("b", large), /bytes no total/);
 assert.match(query("b", large), /idêntico/);
+
+// Diffs: até 30 KB passam inteiros, porque quem revisa precisa ver todos os arquivos.
+const bin = temp + "/bin";
+fs.mkdirSync(bin);
+fs.writeFileSync(bin + "/chop", '#!/bin/sh\nexec cat "$SAIDA"\n', { mode: 0o755 });
+function chop(args, content) {
+  fs.writeFileSync(inputFile, content);
+  const response = spawnSync(process.execPath, [script, "--limit", "chop", ...args], {
+    encoding: "utf8", env: { ...process.env, TMPDIR: temp, SAIDA: inputFile, PATH: bin + ":" + process.env.PATH },
+  });
+  assert.equal(response.status, 0, response.stderr);
+  return response.stdout;
+}
+const diffOf = (files, lines) => Array.from({ length: files }, (_, i) =>
+  "diff --git a/src/f" + i + ".kt b/src/f" + i + ".kt\n@@ -1 +1 @@\n" + "+linha com error no texto\n".repeat(lines)).join("");
+const medium = diffOf(17, 50);
+assert.ok(medium.length > 20000 && medium.length < 30000);
+assert.equal(chop(["git", "diff"], medium), medium);
+assert.equal(chop(["git", "show", "HEAD"], medium), medium);
+assert.ok(chop(["git", "log", "-5"], medium).length < 8192);
+const huge = diffOf(40, 100);
+const cut = chop(["git", "diff"], huge);
+assert.ok(cut.length > 20000 && cut.length < 30000, String(cut.length));
+assert.ok(cut.startsWith(huge.slice(0, 20000)));
+for (let i = 0; i < 40; i++) assert.ok(cut.includes("src/f" + i + ".kt"), "falta o arquivo f" + i);
+assert.match(cut, /sed -n '30,60p' \S+\.log/);
+
+// Hook nativo: o Codex só aceita a troca do comando com permissionDecision "allow". Por isso ela
+// vale apenas para consultas simples; o resto segue como o agente pediu, com a aprovação de sempre.
+fs.writeFileSync(bin + "/chop-hook", "#!" + process.execPath + `
+const input = JSON.parse(require("fs").readFileSync(0));
+console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: { command: "chop " + input.tool_input.command } } }));
+`, { mode: 0o755 });
+function hook(command, ...flags) {
+  const response = spawnSync(process.execPath, [script, "--native", ...flags], {
+    encoding: "utf8", env: { ...process.env, JANGADA_CHOP_BIN: bin + "/chop-hook" },
+    input: JSON.stringify({ session_id: "s", hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command } }),
+  });
+  assert.equal(response.status, 0, response.stderr);
+  return response.stdout.trim() ? JSON.parse(response.stdout).hookSpecificOutput : null;
+}
+for (const command of ["git diff", "git status", "rg -n alvo src", "ls -la"]) {
+  const out = hook(command, "--codex");
+  assert.equal(out?.permissionDecision, "allow", command);
+  assert.ok(out.updatedInput.command.endsWith("chop " + command), out.updatedInput.command);
+}
+for (const command of ["npm install", "git push", "git diff; rm -rf x", "ls $(rm x)", "rg --pre ./x alvo", "git diff --ext-diff", "git grep -O alvo", "git status\nrm x"]) {
+  assert.equal(hook(command, "--codex"), null, command);
+}
+const claude = hook("npm install");
+assert.equal(claude.updatedInput.command, "chop npm install");
+assert.equal(claude.permissionDecision, undefined);
