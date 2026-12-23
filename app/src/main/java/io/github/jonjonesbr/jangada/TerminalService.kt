@@ -505,6 +505,7 @@ class TerminalService : Service() {
                 economy = { settings.openCodeEconomyFor(key) },
                 // Preset de economia do agy deste trabalho, lido quando o agente inicia.
                 agyEconomy = { settings.agyEconomyFor(key) },
+                agyLightModel = { settings.agyLightModelFor(key) },
                 callerKey = callToken,
                 mcpServers = { http, sse -> McpServers.acpServers(settings.mcpServers, http, sse, SecretStore(this)::get) },
             )

@@ -23,8 +23,11 @@ object OpenCodeEconomy {
     /** Valores de um trabalho: os do geral mais "global". */
     val JOB = listOf(GLOBAL, ON, OFF)
 
+    /** Provedor dos modelos do plano OpenCode Go. */
+    private const val GO_PREFIX = "opencode-go/"
+
     /** Modelo do preset: o barato do plano OpenCode Go. */
-    const val MODEL = "opencode-go/deepseek-v4.1-flash"
+    const val MODEL = "${GO_PREFIX}deepseek-v4.1-flash"
 
     /** Modelo grátis do Zen usado no preset quando a cota do Go acaba ou o chat já está em modelo grátis. */
     const val FREE_MODEL = "opencode/deepseek-v4.1-flash-free"
@@ -69,18 +72,23 @@ object OpenCodeEconomy {
     /**
      * Conteúdo do arquivo do preset (só as chaves dele; nada de permissões). Texto literal, sem
      * JSONObject: o conteúdo fica sempre igual (ordem das chaves inclusive), e o arquivo só é
-     * regravado quando muda. O `buffer` de 70% vale para qualquer janela de contexto: com 70% de
-     * folga, o OpenCode comprime quando ~30% do contexto já foi usado, o mesmo ajuste do autor com
-     * a janela de ~1M (compactar perto de 300k); `keep.tokens` mantém 30k tokens recentes.
+     * regravado quando muda.
+     *
+     * [chatModel] é o modelo da conversa. Nos do Go (janela de ~1M), o `buffer` de 70% compacta perto
+     * de 300k tokens, e `keep.tokens` mantém 30k recentes. Nos outros vale o padrão do OpenCode (85%
+     * da janela): numa de 200k, compactar em 30% seria a cada 60k, e o resumo repetido gasta e perde
+     * contexto.
      */
-    fun configJson(model: String = MODEL): String = buildString {
+    fun configJson(model: String = MODEL, chatModel: String = model): String = buildString {
         append("{\n")
         append("  \"\$schema\": \"https://opencode.ai/config.json\",\n")
         append("  \"model\": \"").append(model).append("\",\n")
-        append("  \"compaction\": {\n")
-        append("    \"keep\": { \"tokens\": 30000 },\n")
-        append("    \"buffer\": \"70%\"\n")
-        append("  },\n")
+        if (chatModel.startsWith(GO_PREFIX)) {
+            append("  \"compaction\": {\n")
+            append("    \"keep\": { \"tokens\": 30000 },\n")
+            append("    \"buffer\": \"70%\"\n")
+            append("  },\n")
+        }
         append("  \"agents\": {\n")
         for ((i, name) in AGENT_NAMES.withIndex()) {
             append("    \"").append(name).append("\": { \"model\": \"").append(model).append("\" }")

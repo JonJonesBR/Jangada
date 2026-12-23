@@ -551,6 +551,17 @@ class AcpStateMachineTest {
         )
         val effects = handshakeReady(sm, loadSession = false, sessionResult = session)
         assertTrue(sentByMethod(effects, "session/set_config_option").isEmpty())
+
+        // Com o modelo leve escolhido, sim.
+        val light = AcpStateMachine(
+            cwd = "/p",
+            appVersion = "1.0",
+            agentId = AcpStateMachine.AGY_ID,
+            agyEconomy = { true },
+            agyLightModel = { true },
+        )
+        val sent = sentByMethod(handshakeReady(light, loadSession = false, sessionResult = session), "session/set_config_option")
+        assertEquals("gemini-4-hydrogen-medium", sent.single().getJSONObject("params").getString("value"))
     }
 
     // ---- Cenário 4: Permissões, deduplicação, subagente e interrupt() ----

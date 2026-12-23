@@ -86,5 +86,8 @@ class OpenCodeEconomyTest {
         assertEquals(OpenCodeEconomy.FREE_MODEL, freeJson.getJSONObject("agents").getJSONObject("title").getString("model"))
         // Janela de 200 mil e sem gastar a cota do Go: compactar em 30% só repetiria resumos. Vale o padrão do OpenCode.
         assertFalse(freeJson.has("compaction"))
+        // Quem manda é o modelo da conversa, não o dos títulos e resumos.
+        assertFalse(JSONObject(OpenCodeEconomy.configJson(OpenCodeEconomy.MODEL, "anthropic/claude-sonnet")).has("compaction"))
+        assertTrue(JSONObject(OpenCodeEconomy.configJson(OpenCodeEconomy.MODEL, "opencode-go/outro")).has("compaction"))
     }
 }

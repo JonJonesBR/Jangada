@@ -167,6 +167,7 @@ internal class AcpStateMachine(
     private val autoCompactSetting: () -> String = { AutoCompact.DEFAULT },
     private val concisionPrefix: () -> String = { "" },
     private val agyEconomy: () -> Boolean = { false },
+    private val agyLightModel: () -> Boolean = { false },
     private val autoApprove: () -> Boolean = { false },
     private val savedOptionDefault: (agentId: String, category: String) -> String? = { _, _ -> null },
     /** Item novo na conversa (a tela usa para persistir avisos efêmeros; ver [ChatNotices]). */
@@ -696,7 +697,7 @@ internal class AcpStateMachine(
         agentId.isNotEmpty() && (option.source == AcpConfigOption.Source.MODE || option.category in REMEMBERED)
 
     private fun presetDefault(category: String): String? {
-        if (!newConversation || agentId != AGY_ID || !agyEconomy()) return null
+        if (!newConversation || agentId != AGY_ID || !agyLightModel()) return null
         val choices = configOptions.firstOrNull { it.category == category }?.choices ?: return null
         return when (category) {
             "model" -> AgyEconomy.pickModel(choices)

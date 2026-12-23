@@ -47,6 +47,14 @@ class AgyEconomyTest {
     }
 
     @Test
+    fun soOModeloLeveComecaNoModeloLeve() {
+        assertTrue(AgyEconomy.startsLight(AgyEconomy.LIGHT, null))
+        assertTrue(AgyEconomy.startsLight(AgyEconomy.ON, AgyEconomy.LIGHT))
+        assertFalse(AgyEconomy.startsLight(AgyEconomy.DEFAULT, null))
+        assertFalse(AgyEconomy.startsLight(AgyEconomy.LIGHT, AgyEconomy.ON))
+    }
+
+    @Test
     fun envPrefixExportaAsTresVariaveis() {
         val prefix = AgyEconomy.envPrefix()
         assertTrue(prefix.contains("export AGY_CLI_AUTO_COMPACT_OVERRIDE=${AgyEconomy.COMPACT_LIMIT};"))
@@ -72,8 +80,8 @@ class AgyEconomyTest {
     }
 
     @Test
-    fun sessionEnvMantem180KQuandoEconomiaLigada() {
-        // Com economia ligada, 180K vence o percentual do AutoCompact (mesmo 50% seria ~500K em 1M).
+    fun sessionEnvMantemOTetoQuandoEconomiaLigada() {
+        // Com economia ligada, 120K vence o percentual do AutoCompact (mesmo 50% seria ~500K em 1M).
         val onWithPct = AgyEconomy.sessionEnv(economyOn = true, autoCompactSetting = "50")
         assertEquals(AgyEconomy.envPrefix(), onWithPct)
         assertFalse(onWithPct.contains("50%"))
