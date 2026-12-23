@@ -124,7 +124,7 @@ class LanTlsTest {
         override fun backupReady(): Boolean = false
         override fun beginBackup(): Boolean = false
         override fun endBackup() = Unit
-        override fun exportBackup(out: OutputStream, everything: Boolean) = Unit
+        override fun exportBackup(out: OutputStream, password: String?) = Unit
         override fun restoreBackup(input: InputStream, length: Int): JSONObject = JSONObject()
         override fun repairLinux(): JSONObject = JSONObject()
         override fun reinstallLinux(): JSONObject = JSONObject()

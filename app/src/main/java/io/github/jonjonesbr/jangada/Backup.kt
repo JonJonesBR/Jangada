@@ -39,31 +39,44 @@ object Backup {
     fun export(context: Context, uri: Uri, everything: Boolean): Result {
         val target = context.contentResolver.openOutputStream(uri)
             ?: throw IOException(context.getString(R.string.backup_error_target))
-        return target.use { writeArchive(context, it, everything) }
+        return target.use { writeArchive(context, it, everything) }.also { BackupReminder.done(context) }
     }
 
     /** Backup completo num arquivo só, cifrado com [password]: projetos, logins, ajustes e chaves de API. */
     fun exportSealed(context: Context, uri: Uri, password: String): Result {
         val store = SecretStore(context)
-        val payload = EncryptedBackup.toJson(
-            EncryptedBackup.Payload(
-                AppSettings(context).exportPreferences(),
-                store.names().mapNotNull { name -> store.get(name)?.let { name to it } }.toMap(),
-            ),
+        val payload = EncryptedBackup.Payload(
+            AppSettings(context).exportPreferences(),
+            store.names().mapNotNull { name -> store.get(name)?.let { name to it } }.toMap(),
         )
         val target = context.contentResolver.openOutputStream(uri)
             ?: throw IOException(context.getString(R.string.backup_error_target))
-        return target.use { file ->
-            // Sem "use": se algo falhar no meio, o fluxo não pode receber o selo de arquivo completo.
-            val sealed = SealedStream.seal(file.buffered(), password)
-            DataOutputStream(sealed).run {
-                writeInt(payload.size)
-                write(payload)
-            }
-            val result = writeArchive(context, sealed, everything = true)
-            sealed.close()
-            result
+        return target.use { writeSealed(it.buffered(), payload, password) { sealed -> writeArchive(context, sealed, everything = true) } }
+            .also { BackupReminder.done(context) }
+    }
+
+    /** Projetos e logins cifrados com [password], sem os ajustes nem as chaves de API do app. Não fecha [out]. */
+    fun writeSealed(context: Context, out: OutputStream, password: String): Result =
+        writeSealed(out, EncryptedBackup.Payload(emptyMap(), emptyMap()), password) { writeArchive(context, it, everything = true) }
+            .also { BackupReminder.done(context) }
+
+    private fun writeSealed(
+        out: OutputStream,
+        payload: EncryptedBackup.Payload,
+        password: String,
+        archive: (OutputStream) -> Result,
+    ): Result {
+        require(password.length >= EncryptedBackup.MIN_PASSWORD_LENGTH) { "Senha muito curta" }
+        // Sem "use": se algo falhar no meio, o fluxo não pode receber o selo de arquivo completo.
+        val sealed = SealedStream.seal(out, password)
+        val json = EncryptedBackup.toJson(payload)
+        DataOutputStream(sealed).run {
+            writeInt(json.size)
+            write(json)
         }
+        val result = archive(sealed)
+        sealed.close()
+        return result
     }
 
     /**

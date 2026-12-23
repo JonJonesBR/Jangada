@@ -595,8 +595,8 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
     /** JSON de recusa para as mudanças de estado durante backup ou restauração. */
     private fun backupBusy(): JSONObject? = backupBusyError(backupRunning)
 
-    override fun exportBackup(out: OutputStream, everything: Boolean) =
-        backupHandler.exportBackup(out, everything)
+    override fun exportBackup(out: OutputStream, password: String?) =
+        backupHandler.exportBackup(out, password)
 
     override fun restoreBackup(input: InputStream, length: Int): JSONObject =
         backupHandler.restoreBackup(input, length)

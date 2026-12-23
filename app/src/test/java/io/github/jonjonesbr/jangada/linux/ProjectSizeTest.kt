@@ -147,6 +147,16 @@ class ProjectSizeTest {
         assertEquals(150L, result.bytes)
     }
 
+    @Test
+    fun naoLimpaOProjetoEmUso() {
+        val root = File("/projetos").toPath()
+        val dirs = listOf("site/node_modules", "site/web/build", "app/build").map { root.resolve(it) }
+        assertEquals(dirs, ProjectSize.cleanable(dirs, root, emptySet()))
+        assertEquals(listOf(root.resolve("app/build")), ProjectSize.cleanable(dirs, root, setOf("site")))
+        // Trabalhando na pasta geral, o agente pode mexer em qualquer projeto.
+        assertEquals(emptyList<java.nio.file.Path>(), ProjectSize.cleanable(dirs, root, setOf("")))
+    }
+
     private fun write(root: File, relative: String, size: Int) {
         File(root, relative).apply {
             parentFile.mkdirs()

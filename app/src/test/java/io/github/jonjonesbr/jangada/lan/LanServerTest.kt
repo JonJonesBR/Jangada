@@ -238,9 +238,9 @@ class LanServerTest {
             backupHeld = false
         }
 
-        override fun exportBackup(out: java.io.OutputStream, everything: Boolean) {
+        override fun exportBackup(out: java.io.OutputStream, password: String?) {
             exportCalls++
-            out.write(if (everything) "tudo".toByteArray() else "projetos".toByteArray())
+            out.write(if (password != null) "tudo com $password".toByteArray() else "projetos".toByteArray())
         }
 
         override fun restoreBackup(input: java.io.InputStream, length: Int): JSONObject {
@@ -1111,6 +1111,37 @@ class LanServerTest {
         assertEquals(1, bridge.endCalls)
     }
 
+    /** Os logins só saem do celular cifrados: sem o bilhete da senha não há download, e ele vale uma vez. */
+    @Test
+    fun backupDeTudoPedeSenhaAntes() {
+        val bridge = FakeBridge()
+        val srv = LanServer(bridge, preferredPort = 0, bindAddress = InetAddress.getByName("127.0.0.1"))
+        server = srv
+        val base = "http://127.0.0.1:${srv.start()}"
+        val cookie = authCookie(srv, base)
+        fun export(ticket: String?) = (URL("$base/api/backup/export?scope=everything" + (ticket?.let { "&ticket=$it" } ?: "")).openConnection() as HttpURLConnection)
+            .apply { withAuth(srv, cookie) }
+        fun askTicket(password: String) = (URL("$base/api/backup/password").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            withAuth(srv, cookie)
+            outputStream.use { it.write(JSONObject().put("password", password).toString().toByteArray()) }
+        }
+
+        assertEquals(400, export(null).responseCode)
+        assertEquals(400, export("inventado").responseCode)
+        assertEquals(400, askTicket("curta").responseCode)
+        assertEquals(0, bridge.exportCalls)
+        assertEquals("o slot ficou preso", 2, bridge.endCalls)
+
+        val ticket = JSONObject(askTicket("senha-comprida").inputStream.bufferedReader().readText()).getString("ticket")
+        val download = export(ticket)
+        assertEquals(200, download.responseCode)
+        assertTrue(download.getHeaderField("Content-Disposition").contains(".jgbk"))
+        assertEquals("tudo com senha-comprida", download.inputStream.bufferedReader().readText())
+        assertEquals("o bilhete valeu duas vezes", 400, export(ticket).responseCode)
+    }
+
     @Test
     fun restaurarBackupLeCorpoELiberaSlot() {
         val bridge = FakeBridge()
@@ -1463,6 +1494,7 @@ class LanServerTest {
             "POST" to "/api/secrets/delete",
             "POST" to "/api/system/clean-caches",
             "POST" to "/api/backup/restore",
+            "POST" to "/api/backup/password",
             "POST" to "/api/linux/repair",
             "POST" to "/api/linux/reinstall",
             "POST" to "/api/projects/create",

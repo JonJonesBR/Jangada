@@ -565,6 +565,13 @@ class AppSettings(context: Context) {
         if (channel == UPDATE_CHANNEL_NIGHTLY) UPDATE_CHANNEL_NIGHTLY else UPDATE_CHANNEL_STABLE
 
     companion object {
+        private val FILES = listOf("settings", "auto_compact", "code_mode", "conciseness", "open_code_economy", "agy_economy")
+
+        /** Volta tudo ao padrão, sem ler nada antes: serve para quando um valor guardado derruba o app. */
+        fun reset(context: Context) {
+            for (name in FILES) context.applicationContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
+        }
+
         /** Níveis de esforço do Claude, no app e no painel do computador ("" = padrão). */
         val CHAT_EFFORTS = listOf("", "low", "medium", "high", "xhigh", "max")
         /** Escolhas do tamanho do texto do chat (multiplicam o tamanho padrão). */

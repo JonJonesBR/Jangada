@@ -71,6 +71,7 @@
     <string name="home_system_open_description">Sistema, expandido. Toque para recolher.</string>
     <string name="home_system_alert_memory">Pouca memória: o Android pode fechar agentes.</string>
     <string name="home_system_alert_storage">Pouco espaço no celular ou sem acesso aos arquivos.</string>
+    <string name="home_system_alert_backup">Mais de 30 dias sem backup dos projetos</string>
     <string name="home_welcome_title">Bem-vindo ao Jangada</string>
     <string name="home_welcome_step">%1$d/%2$d</string>
     <string name="guide_choose_body">Aqui um agente de IA cria e muda arquivos no seu celular, e você só conversa. Diga que conta você já tem e o app instala o agente certo.</string>
@@ -195,6 +196,8 @@
     <string name="storage_space">Celular: %1$s livres de %2$s.</string>
     <string name="storage_space_low">Celular: só %1$s livres de %2$s. Libere espaço para os agentes não falharem.</string>
     <string name="storage_details">Ver o que ocupa espaço</string>
+    <string name="storage_backup_never">Você ainda não fez backup dos projetos. Toque para fazer.</string>
+    <string name="storage_backup_last">Último backup: %1$s</string>
     <string name="storage_details_title">Espaço no Linux</string>
     <string name="storage_measuring">Calculando… pode levar alguns segundos.</string>
     <string name="storage_legend_system">Linux e agentes</string>
@@ -218,6 +221,8 @@
     <string name="storage_clean_artifacts">Limpar builds e dependências dos projetos</string>
     <string name="storage_clean_artifacts_desc">%1$s em %2$d pastas (node_modules, .gradle, build, target, .venv…). Código-fonte e .git são preservados.</string>
     <string name="storage_clean_artifacts_confirm">Apagar %2$d pastas de dependências/build (%1$s) em ~/projetos? Código-fonte e .git não serão tocados; dependências podem ser reinstaladas depois.</string>
+    <string name="storage_clean_artifacts_some">Apagar %1$d pastas de dependências/build em ~/projetos? Outras %2$d ficam, porque há um agente ou terminal aberto no projeto delas. Código-fonte e .git não serão tocados.</string>
+    <string name="storage_artifacts_in_use">Há um agente ou terminal trabalhando nos projetos. Espere terminar ou feche-o para limpar.</string>
     <string name="storage_clean_artifacts_action">Apagar</string>
     <string name="storage_cleaning_artifacts">Limpando builds dos projetos…</string>
     <string name="storage_artifacts_cleaned">%1$s liberados em builds e dependências.</string>
@@ -306,6 +311,13 @@
     <string name="crash_title">O Jangada fechou sozinho</string>
     <string name="crash_message">Copie os detalhes e mande para quem desenvolve o app, ou abra uma issue no GitHub.</string>
     <string name="crash_copy">Copiar detalhes</string>
+    <string name="recovery_title">O Jangada não está conseguindo abrir</string>
+    <string name="recovery_message">Ele fechou sozinho duas vezes seguidas ao abrir. Seus projetos continuam no celular. Tente de novo; se não der, salve os projetos e volte os ajustes ao padrão.</string>
+    <string name="recovery_retry">Tentar abrir de novo</string>
+    <string name="recovery_save_projects">Salvar os projetos num arquivo</string>
+    <string name="recovery_reset">Voltar os ajustes ao padrão</string>
+    <string name="recovery_reset_message">Tema, modelos, tarefas agendadas, servidores MCP e os outros ajustes voltam ao padrão. Projetos, conversas, logins e chaves de API ficam.</string>
+    <string name="recovery_reset_confirm">Voltar ao padrão</string>
 
     <string name="chat_continue">↻ Continuar de onde parou</string>
     <string name="chat_continue_prompt">Continue de onde parou.</string>
@@ -1473,8 +1485,8 @@
     <string name="env_repair_debian_update">Atualizar pacotes do Debian</string>
     <string name="device_backup_export">Exportar ajustes e chaves (cifrado)</string>
     <string name="device_backup_import">Importar ajustes e chaves (cifrado)</string>
-    <string name="device_backup_password_hint">Senha (mín. 6 caracteres)</string>
-    <string name="device_backup_password_short">A senha precisa ter pelo menos 6 caracteres.</string>
+    <string name="device_backup_password_hint">Senha (mín. 10 caracteres)</string>
+    <string name="device_backup_password_short">A senha precisa ter pelo menos 10 caracteres.</string>
     <string name="device_backup_exported">Backup cifrado salvo.</string>
     <string name="device_backup_imported">Ajustes e chaves de API restaurados.</string>
     <string name="device_backup_failed">Não foi possível processar o backup cifrado.</string>

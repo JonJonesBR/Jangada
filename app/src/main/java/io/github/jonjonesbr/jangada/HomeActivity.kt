@@ -116,9 +116,15 @@ class HomeActivity : JangadaActivity() {
     /** Alertas do bloco Sistema recolhido: pouca memória (renderFit) e pouco espaço ou sem acesso (renderStorage). */
     private var memoryShort = false
     internal var storageShort = false
+    internal var backupDue = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (StartupGuard.isRecovering(this)) {
+            startActivity(Intent(this, RecoveryActivity::class.java))
+            finish()
+            return
+        }
         dataFlow.restoreState(savedInstanceState)
         linux = LinuxEnv(this)
         if (linux.isDeviceSupported && !linux.isReady) {
@@ -325,6 +331,7 @@ class HomeActivity : JangadaActivity() {
         val alerts = buildList {
             if (memoryShort) add(getString(R.string.home_system_alert_memory))
             if (storageShort) add(getString(R.string.home_system_alert_storage))
+            if (backupDue) add(getString(R.string.home_system_alert_backup))
         }
         val alert = if (open) "" else alerts.joinToString("\n")
         if (systemAlert.text.toString() != alert) systemAlert.text = alert

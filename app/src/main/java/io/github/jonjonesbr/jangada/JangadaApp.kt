@@ -4,7 +4,10 @@ import android.app.Application
 import android.app.LocaleManager
 import android.content.res.Resources
 import android.os.Build
+import android.os.Handler
 import android.os.LocaleList
+import android.os.Looper
+import android.os.SystemClock
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -18,11 +21,22 @@ class JangadaApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        applySavedLanguage()
+        val startedAt = SystemClock.elapsedRealtime()
+        // Antes de tudo: uma queda já nas linhas seguintes também conta.
+        watchCrashes(startedAt)
+        if (!StartupGuard.isRecovering(this)) {
+            applySavedLanguage()
+            // Aberto por tempo suficiente: a próxima queda não é "ao abrir".
+            Handler(Looper.getMainLooper()).postDelayed({ StartupGuard.clear(this) }, StartupGuard.STARTUP_MS)
+        }
         // Processo novo: se o anterior morreu com trabalho aberto, o aviso fica para a Home.
         WorkMarker.capturePrevious(this)
+    }
+
+    private fun watchCrashes(startedAt: Long) {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching { StartupGuard.onCrash(this, SystemClock.elapsedRealtime() - startedAt) }
             runCatching {
                 val trace = StringWriter().also { error.printStackTrace(PrintWriter(it)) }
                 val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull()

@@ -725,6 +725,17 @@
                         android:textColor="@color/setup_muted_text"
                         android:textSize="14sp" />
 
+                    <TextView
+                        android:id="@+id/storage_backup"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="?android:attr/selectableItemBackground"
+                        android:gravity="center_vertical"
+                        android:minHeight="48dp"
+                        android:textColor="@color/setup_muted_text"
+                        android:textSize="14sp"
+                        android:visibility="gone" />
+
                     <Button
                         android:id="@+id/storage_details"
                         style="?android:attr/borderlessButtonStyle"

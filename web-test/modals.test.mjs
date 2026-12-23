@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   closeModal,
   downloadBackup,
+  downloadSealedBackup,
   openModal,
   renderCatalogInto,
   renderLimitsInto,
@@ -179,6 +180,30 @@ test("downloadBackup submete formulário GET no iframe oculto e exibe erro JSON 
     };
     ctx.state.backupFrame.onload();
     assert.match(msgEl.textContent, /backup_busy/);
+  } finally {
+    env.restore();
+  }
+});
+
+test("backup de tudo manda a senha por POST e só o bilhete no download", async () => {
+  const env = installDomStub();
+  try {
+    const { ctx } = makeModalsCtx();
+    const calls = [];
+    ctx.client = { api: async (url, opts) => { calls.push([url, opts]); return { ok: true, json: async () => ({ ok: true, ticket: "bilhete-1" }) }; } };
+    const msgEl = new FakeElement("div");
+
+    assert.equal(await downloadSealedBackup(ctx, "curta", "curta", msgEl), false);
+    assert.match(msgEl.textContent, /10 caracteres/);
+    assert.equal(await downloadSealedBackup(ctx, "senha-comprida", "outra-senha-x", msgEl), false);
+    assert.match(msgEl.textContent, /iguais/);
+    assert.equal(calls.length, 0);
+
+    assert.equal(await downloadSealedBackup(ctx, "senha-comprida", "senha-comprida", msgEl), true);
+    assert.equal(calls[0][0], "/api/backup/password");
+    assert.equal(JSON.parse(calls[0][1].body).password, "senha-comprida");
+    const form = env.body.children.find((el) => el.tagName === "FORM");
+    assert.deepEqual(form.children.map((el) => [el.name, el.value]), [["scope", "everything"], ["ticket", "bilhete-1"]]);
   } finally {
     env.restore();
   }

@@ -88,7 +88,8 @@ interface LanBridge {
     fun backupReady(): Boolean
     fun beginBackup(): Boolean
     fun endBackup()
-    fun exportBackup(out: OutputStream, everything: Boolean)
+    /** Sem [password], só os projetos (.tar.gz); com ela, também os logins, num arquivo cifrado. */
+    fun exportBackup(out: OutputStream, password: String?)
     fun restoreBackup(input: InputStream, length: Int): JSONObject
     fun repairLinux(): JSONObject
     fun reinstallLinux(): JSONObject
@@ -153,6 +154,8 @@ internal class LanRouteContext(
     private val onScheduleBroadcast: () -> Unit,
     private val onWatchBackupStall: (Socket, LastWriteOutputStream) -> Unit,
 ) {
+    val backupTickets = LanBackupTickets()
+
     fun parseBodyJson(req: LanHttp.HttpRequest): JSONObject? = parseBodyJson(req.body)
 
     fun parseBodyJson(body: ByteArray): JSONObject? {
