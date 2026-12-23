@@ -19,13 +19,14 @@ class AgentInstructionsTest {
     private val begin = AgentInstructions.BEGIN
     private val end = AgentInstructions.END
     private val block = AgentInstructions.block()
+    private val codexBlock = AgentInstructions.block("codex")
     private val oldBlock = "$begin\ntexto antigo\n$end"
 
     @Test
     fun blocoTemMarcasETexto() {
         assertTrue(block.startsWith(begin + "\n"))
         assertTrue(block.endsWith("\n" + end))
-        assertTrue(block.contains(AgentInstructions.TEXT))
+        assertTrue(block.contains(AgentInstructions.text()))
     }
 
     @Test
@@ -192,7 +193,7 @@ class AgentInstructionsTest {
         val root = rootfs()
         val file = root.resolve("root/.codex/AGENTS.md")
         AgentInstructions.apply(root, listOf("codex" to codex), enabled = true)
-        assertEquals(block + "\n", file.text())
+        assertEquals(codexBlock + "\n", file.text())
         assertFalse(file.tempLeft())
         AgentInstructions.apply(root, listOf("codex" to codex), enabled = false)
         assertFalse(Files.exists(file))
@@ -272,7 +273,7 @@ class AgentInstructionsTest {
         assertTrue(onlyConcision.startsWith(begin + "\n"))
         assertTrue(onlyConcision.endsWith("\n" + end))
         assertTrue(onlyConcision.contains(short))
-        assertFalse(onlyConcision.contains(AgentInstructions.TEXT))
+        assertFalse(onlyConcision.contains(AgentInstructions.text()))
         // Normal sem memória não tem nada a escrever.
         assertNull(AgentInstructions.block(memoryTips = false, concision = Conciseness.NORMAL))
     }
@@ -284,7 +285,7 @@ class AgentInstructionsTest {
         assertEquals(block, AgentInstructions.block(memoryTips = true, concision = "breve"))
         // Com memória ligada, a concisão entra depois dela, separada por uma linha em branco.
         val short = Conciseness.instruction(Conciseness.SHORT)
-        assertEquals("$begin\n${AgentInstructions.TEXT}\n\n$short\n$end", AgentInstructions.block(true, Conciseness.SHORT))
+        assertEquals("$begin\n${AgentInstructions.text()}\n\n$short\n$end", AgentInstructions.block(true, Conciseness.SHORT))
     }
 
     @Test
@@ -318,11 +319,11 @@ class AgentInstructionsTest {
         val file = root.resolve("root/.codex/AGENTS.md")
         AgentInstructions.apply(root, listOf("codex" to codex), enabled = true, concision = Conciseness.SHORT)
         val text = file.text()
-        assertTrue(text.contains(AgentInstructions.TEXT))
+        assertTrue(text.contains(AgentInstructions.text("codex")))
         assertTrue(text.contains(Conciseness.instruction(Conciseness.SHORT)))
         // Voltar ao normal tira só a concisão; a memória continua.
         AgentInstructions.apply(root, listOf("codex" to codex), enabled = true, concision = Conciseness.NORMAL)
-        assertEquals(block + "\n", file.text())
+        assertEquals(codexBlock + "\n", file.text())
     }
 
     // ---- O texto de cada agente ----

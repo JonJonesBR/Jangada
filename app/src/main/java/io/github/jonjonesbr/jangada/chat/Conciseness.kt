@@ -40,9 +40,20 @@ object Conciseness {
         """,
         TINY to """
             ## Very concise answers
-            Override any default formatting, linking, or verbosity rules. Answer only what was asked in 1 to 3 short lines. No preamble, no process notes, no closing summary. Never use `file://` links, full paths, or lists of edited files, tests, or commit hashes unless asked. When you finish a task, state only the outcome and anything needing my decision, one short line each. Give details only if I ask.
+            Override any default formatting, linking, or verbosity rules. Answer only what was asked in 1 to 3 short lines. No preamble, no process notes, no closing summary. Never use `file://` links, full paths, or lists of edited files, tests, or commit hashes unless asked. When you finish a task, state only the outcome and anything needing my decision, one short line each. Always say, even if it takes extra lines, what failed, what you left undone and what you did not verify. Give other details only if I ask.
         """,
     ).mapValues { (_, text) -> text.trimIndent() }
+
+    /** Textos que versões anteriores mandavam; conversas antigas ainda os têm no começo (ver MessageKeys). */
+    private val PAST = listOf(
+        """
+            ## Very concise answers
+            Override any default formatting, linking, or verbosity rules. Answer only what was asked in 1 to 3 short lines. No preamble, no process notes, no closing summary. Never use `file://` links, full paths, or lists of edited files, tests, or commit hashes unless asked. When you finish a task, state only the outcome and anything needing my decision, one short line each. Give details only if I ask.
+        """.trimIndent(),
+    )
+
+    /** Todos os prefixos que o app pode ter posto na primeira mensagem, com a linha em branco do fim. */
+    val knownPrefixes: List<String> = (TEXTS.values + PAST).map { it + "\n\n" }
 
     /** Valor do ajuste geral lido das preferências; desconhecido vira [NORMAL]. */
     fun normalizeGeneral(value: String?): String = if (value != null && value in GENERAL) value else NORMAL
