@@ -71,5 +71,8 @@ projeto, em versões fixas.
 | [context](https://github.com/ahmetdotsh/agy-context) | Antigravity | Mostra o uso do contexto | 1.3.1 (commit fixo) | MIT |
 | [usage](https://github.com/ahmetdotsh/agy-usage) | Antigravity | Mostra o uso de tokens | 1.2.0 (commit fixo) | MIT |
 
+No Codex, o chop só começa a funcionar depois que você o aprova: abra o Codex no terminal do app e
+use `/hooks`. Ali ele age apenas em consultas, como `git diff` e `rg`.
+
 Para tirar, no terminal do app: `rm ~/.local/bin/chop` ou `agy plugin uninstall NOME`. Eles voltam
 quando o agente é instalado ou atualizado de novo.

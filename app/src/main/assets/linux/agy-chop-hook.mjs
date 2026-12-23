@@ -19,6 +19,13 @@ const GIT_LOG_LIMIT_RE = /(?:^|\s)(?:-n\s*\d+|-\d+|--max-count(?:=\d+|\s+\d+))(?
 const GIT_STATUS_RE = /^git\s+status\b/;
 const GIT_STATUS_MACHINE_RE = /(?:^|\s)(?:--porcelain(?:=\S+)?|-z)(?:\s|$)/;
 const ADB_LOGCAT_RE = /^adb\s+logcat\b/;
+const SHELL_SYNTAX_RE = /[;&|<>$`\n\r(){}]/;
+
+// Até [max] bytes a saída passa inteira. Diff vai até 30 KB (o limite do próprio Claude Code), porque
+// quem revisa precisa ver todos os arquivos; acima disso, o começo é maior e os arquivos são listados.
+const LIMIT = { max: 8192, head: 2400 };
+const DIFF_LIMIT = { max: 30000, head: 20000 };
+const DIFF_FILE_RE = /^diff --git a\/.+ b\/(.+)$/;
 
 function allow() {
   process.stdout.write(ALLOW_JSON);
@@ -348,10 +355,18 @@ if (process.argv[2] === "--limit") {
   runAdapter();
 }
 
+// Consulta sem efeito: um comando só, sem opção que rode outro programa.
+function isPlainQuery(command) {
+  return /^chop (?:ls|cat|rg|grep|git (?:status|diff|show|log|grep)|gh run view)(?:\s|$)/.test(command) &&
+    !SHELL_SYNTAX_RE.test(command) &&
+    !/\s(?:--pre|--hostname-bin|--ext-diff|--textconv|--output|--open-files|-\w*O)/.test(command);
+}
+
 // Só envolve consultas simples. Nunca inserir o resumo em um fluxo consumido por outro comando.
 function limited(command, payload, agent) {
   if (!/^chop (?:cat|rg|grep|git (?:diff|show|log|grep)|gh run view)(?:\s|$)/.test(command) ||
-      /[;&|<>$`\n\r(){}]|--(?:json|format|pretty|raw|binary|null|output|numstat|name-|porcelain)|\s-\w*[zZ0]/.test(command)) {
+      SHELL_SYNTAX_RE.test(command) ||
+      /--(?:json|format|pretty|raw|binary|null|output|numstat|name-|porcelain)|\s-\w*[zZ0]/.test(command)) {
     return command;
   }
   // Não criar cópias de arquivos de credenciais ou da própria saída recuperada.
@@ -372,6 +387,7 @@ function limited(command, payload, agent) {
 function nativeHook() {
   const input = fs.readFileSync(0);
   const args = ["hook", ...process.argv.slice(3)];
+  const codex = args.includes("--codex");
   let raw;
   try {
     raw = execFileSync(CHOP_BIN, args, { input, encoding: "utf8", timeout: 10000 });
@@ -383,7 +399,13 @@ function nativeHook() {
     const result = JSON.parse(raw);
     const update = result.hookSpecificOutput?.updatedInput;
     if (typeof update?.command === "string") {
-      update.command = limited(update.command, JSON.parse(input), args.includes("--codex") ? "codex" : "claude");
+      // O Codex só troca o comando com "allow", e a documentação não diz se isso dispensa a aprovação
+      // da pessoa. Na dúvida, só consultas sem efeito são trocadas; o resto segue como o agente pediu.
+      if (codex) {
+        if (!isPlainQuery(update.command)) return;
+        result.hookSpecificOutput.permissionDecision = "allow";
+      }
+      update.command = limited(update.command, JSON.parse(input), codex ? "codex" : "claude");
       output = JSON.stringify(result);
     }
   } catch {
@@ -477,6 +499,9 @@ function summarize(key, data) {
 function runLimited() {
   const scoped = /^--scope=[a-f0-9]{32}$/.test(process.argv[3]);
   const argv = process.argv.slice(scoped ? 4 : 3);
+  const isDiff = argv[1] === "git" && /^(?:diff|show)$/.test(argv[2]);
+  const { max, head: headSize } = isDiff ? DIFF_LIMIT : LIMIT;
+  const files = [];
   const key = scoped && digest([process.argv[3], process.cwd(), argv]);
   const child = spawn(argv[0], argv.slice(1), { stdio: ["inherit", "pipe", "pipe"] });
   let size = 0, head = Buffer.alloc(0), tail = Buffer.alloc(0), errors = "";
@@ -498,21 +523,27 @@ function runLimited() {
   function collect(data, stream) {
     if (stream === process.stderr) hasStderr = true;
     size += data.length;
-    if (size <= 8192) {
+    if (size <= max) {
       pending.push({ data, stream });
       return;
     }
-    if (size - data.length <= 8192) {
+    if (size - data.length <= max) {
       try { log = openLog(); } catch { /* cache indisponível */ }
       data = Buffer.concat([...pending.map(item => item.data), data]);
-      head = data.subarray(0, 2400);
+      head = data.subarray(0, headSize);
     }
     save(data);
     tail = Buffer.concat([tail, data]).subarray(-3200);
-    if (errors.length < 1600) {
+    if (isDiff || errors.length < 1600) {
       const lines = ((carry.get(stream) || "") + data.toString()).split("\n");
       carry.set(stream, lines.pop().slice(-512));
       for (const line of lines) {
+        // Num diff, a palavra "error" costuma ser só parte do código: o útil é saber quais arquivos mudaram.
+        if (isDiff) {
+          const name = DIFF_FILE_RE.exec(line);
+          if (name) files.push(name[1]);
+          continue;
+        }
         const match = line.search(FAILURE);
         if (match >= 0) {
           errors += line.slice(Math.max(0, match - 60)).slice(0, 320) + "\n";
@@ -531,7 +562,7 @@ function runLimited() {
       try {
         let data;
         if (code === 0 && !signal && !hasStderr && size >= 1024 && size <= 65536) {
-          if (size <= 8192) data = Buffer.concat(pending.map(item => item.data));
+          if (size <= max) data = Buffer.concat(pending.map(item => item.data));
           else if (log && !incomplete) data = fs.readFileSync(log.file);
         }
         summary = summarize(key, data);
@@ -539,15 +570,21 @@ function runLimited() {
     }
     if (summary) {
       console.log(summary);
-    } else if (size <= 8192) {
+    } else if (size <= max) {
       for (const item of pending) item.stream.write(item.data);
     } else {
-      for (const line of carry.values()) {
-        if (FAILURE.test(line)) errors += line + "\n";
+      if (isDiff) {
+        errors = "Arquivos neste diff: " + files.join(", ");
+        if (errors.length > 3000) errors = errors.slice(0, 3000) + "…";
+      } else {
+        for (const line of carry.values()) {
+          if (FAILURE.test(line)) errors += line + "\n";
+        }
+        errors = errors.slice(0, 1600);
       }
       const hint = log ? "sed -n '30,60p' " + log.file + (incomplete ? " (parcial)" : "") : "sem cache";
       console.log(head.toString(), "\n[… " + size + " bytes no total. Ex.: " + hint + "]\n" +
-        errors.slice(0, 1600) + "\n[…]\n" + tail.toString());
+        errors + "\n[…]\n" + tail.toString());
     }
     if (signal) process.kill(process.pid, signal);
     else if (!process.exitCode) process.exitCode = code;
