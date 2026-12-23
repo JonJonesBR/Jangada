@@ -11,6 +11,7 @@ import io.github.jonjonesbr.jangada.TerminalService
 import io.github.jonjonesbr.jangada.linux.Checkpoints
 import io.github.jonjonesbr.jangada.linux.Git
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
+import io.github.jonjonesbr.jangada.linux.ProcessEnd
 import io.github.jonjonesbr.jangada.linux.ReviewRequests
 import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.linux.WorktreeOverlap
@@ -195,7 +196,7 @@ internal class WorktreeFlow(private val activity: ChatActivity) {
         progress(R.string.chat_worktree_merging) {
             cancelled.set(true)
             mergeCancelled.set(true)
-            runCatching { activeProcess.getAndSet(null)?.destroyForcibly() }
+            runCatching { activeProcess.getAndSet(null)?.let(ProcessEnd::force) }
             progress()
         }
         fun finishMerge(result: () -> Unit) = activity.onUi {

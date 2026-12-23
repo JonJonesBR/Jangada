@@ -41,6 +41,7 @@ import io.github.jonjonesbr.jangada.linux.HeadlessAgent
 import io.github.jonjonesbr.jangada.linux.LinkWatcher
 import io.github.jonjonesbr.jangada.linux.Checkpoints
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
+import io.github.jonjonesbr.jangada.linux.ProcessEnd
 import io.github.jonjonesbr.jangada.linux.Projects
 import io.github.jonjonesbr.jangada.linux.Setup
 import io.github.jonjonesbr.jangada.linux.Workspace
@@ -1209,7 +1210,7 @@ class TerminalService : Service() {
         current()?.destroy()
         thread(name = threadName) {
             runCatching { Thread.sleep(2_000) }
-            current()?.takeIf { it.isAlive }?.destroyForcibly()
+            current()?.let(ProcessEnd::force)
         }
     }
 
