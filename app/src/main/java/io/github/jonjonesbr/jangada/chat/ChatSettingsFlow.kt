@@ -596,8 +596,8 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
     }
 
     /**
-     * Escolha do preset de economia deste trabalho: o ajuste geral, ligado ou desligado. O preset é
-     * lido quando o agente inicia; a nota avisa disso e que os ajustes do agy não mudam.
+     * Escolha do preset de economia deste trabalho: o ajuste geral, desligado, ligado ou ligado com o
+     * modelo leve. O preset é lido quando o agente inicia; a nota avisa disso.
      */
     private fun chooseAgyEconomy() {
         val job = settings.agyEconomyOfJob(chatKey)

@@ -12,6 +12,7 @@ class AgyEconomyTest {
     fun normalizaOGeral() {
         assertEquals(AgyEconomy.ON, AgyEconomy.normalizeGeneral("on"))
         assertEquals(AgyEconomy.OFF, AgyEconomy.normalizeGeneral("off"))
+        assertEquals("light", AgyEconomy.normalizeGeneral("light"))
         assertEquals(AgyEconomy.OFF, AgyEconomy.normalizeGeneral(null))
         assertEquals(AgyEconomy.OFF, AgyEconomy.normalizeGeneral("global"))
         assertEquals(AgyEconomy.OFF, AgyEconomy.normalizeGeneral("qualquer"))
@@ -22,6 +23,7 @@ class AgyEconomyTest {
         assertEquals(AgyEconomy.GLOBAL, AgyEconomy.normalizeJob("global"))
         assertEquals(AgyEconomy.ON, AgyEconomy.normalizeJob("on"))
         assertEquals(AgyEconomy.OFF, AgyEconomy.normalizeJob("off"))
+        assertEquals("light", AgyEconomy.normalizeJob("light"))
         assertEquals(AgyEconomy.GLOBAL, AgyEconomy.normalizeJob(null))
         assertEquals(AgyEconomy.GLOBAL, AgyEconomy.normalizeJob("qualquer"))
     }
@@ -36,9 +38,20 @@ class AgyEconomyTest {
         // A escolha do trabalho vence o geral.
         assertTrue(AgyEconomy.effective(AgyEconomy.OFF, AgyEconomy.ON))
         assertFalse(AgyEconomy.effective(AgyEconomy.ON, AgyEconomy.OFF))
+        // Com o modelo leve, a economia também está ligada.
+        assertTrue(AgyEconomy.effective("light", null))
+        assertTrue(AgyEconomy.effective(AgyEconomy.OFF, "light"))
         // Um valor desconhecido no geral conta como desligado.
         assertTrue(AgyEconomy.effective("qualquer", AgyEconomy.ON))
         assertFalse(AgyEconomy.effective("qualquer", null))
+    }
+
+    @Test
+    fun soOModeloLeveComecaNoModeloLeve() {
+        assertTrue(AgyEconomy.startsLight(AgyEconomy.LIGHT, null))
+        assertTrue(AgyEconomy.startsLight(AgyEconomy.ON, AgyEconomy.LIGHT))
+        assertFalse(AgyEconomy.startsLight(AgyEconomy.DEFAULT, null))
+        assertFalse(AgyEconomy.startsLight(AgyEconomy.LIGHT, AgyEconomy.ON))
     }
 
     @Test
@@ -51,8 +64,9 @@ class AgyEconomyTest {
         assertEquals("120K", AgyEconomy.COMPACT_LIMIT)
         assertEquals(120_000L, AgyEconomy.COMPACT_TOKENS)
         assertEquals(AgyEconomy.ON, AgyEconomy.DEFAULT)
-        assertEquals(4096, AgyEconomy.MAX_READ_BYTES)
-        assertEquals(120, AgyEconomy.MAX_LINE_RANGE)
+        // O mesmo corte de leitura que vale sem a economia: menos que isso faz ler arquivo grande aos pedaços.
+        assertEquals(8192, AgyEconomy.MAX_READ_BYTES)
+        assertEquals(200, AgyEconomy.MAX_LINE_RANGE)
         assertEquals("medium", AgyEconomy.EFFORT)
     }
 
@@ -66,8 +80,8 @@ class AgyEconomyTest {
     }
 
     @Test
-    fun sessionEnvMantem180KQuandoEconomiaLigada() {
-        // Com economia ligada, 180K vence o percentual do AutoCompact (mesmo 50% seria ~500K em 1M).
+    fun sessionEnvMantemOTetoQuandoEconomiaLigada() {
+        // Com economia ligada, 120K vence o percentual do AutoCompact (mesmo 50% seria ~500K em 1M).
         val onWithPct = AgyEconomy.sessionEnv(economyOn = true, autoCompactSetting = "50")
         assertEquals(AgyEconomy.envPrefix(), onWithPct)
         assertFalse(onWithPct.contains("50%"))

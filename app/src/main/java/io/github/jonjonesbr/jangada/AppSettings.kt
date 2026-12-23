@@ -314,7 +314,7 @@ class AppSettings(context: Context) {
     fun openCodeEconomyFor(key: String): Boolean =
         OpenCodeEconomy.effective(openCodeEconomy, openCodeEconomyPrefs.getString(key, null))
 
-    /** Preset de economia do agy, ajuste geral (ver AgyEconomy): "on" ou "off". */
+    /** Preset de economia do agy, ajuste geral (ver AgyEconomy): um de AgyEconomy.GENERAL. */
     var agyEconomy: String
         get() = AgyEconomy.normalizeGeneral(prefs.getString(KEY_AGY_ECONOMY, AgyEconomy.DEFAULT))
         set(value) = prefs.edit().putString(KEY_AGY_ECONOMY, AgyEconomy.normalizeGeneral(value)).apply()
@@ -332,6 +332,10 @@ class AppSettings(context: Context) {
     /** Se o preset de economia vale para o trabalho [key]: o dele, ou o geral (ver AgyEconomy.effective). */
     fun agyEconomyFor(key: String): Boolean =
         AgyEconomy.effective(agyEconomy, agyEconomyPrefs.getString(key, null))
+
+    /** Se a conversa nova do trabalho [key] começa no modelo leve do agy (ver AgyEconomy.startsLight). */
+    fun agyLightModelFor(key: String): Boolean =
+        AgyEconomy.startsLight(agyEconomy, agyEconomyPrefs.getString(key, null))
 
     /** Deixa um agente chamar outro pelo `jangada-call` (chat e terminal). Desligado por padrão. */
     var agentCalls: Boolean
