@@ -134,4 +134,20 @@ class AcpChatTest {
             waitText(context.getString(R.string.chat_acp_session_timeout).take(30), FAKE, timeoutMs = 60_000)
         }
     }
+
+    @Test
+    fun trocarParaOTerminalPerguntaAntes() {
+        ChatUi.open(AGENT).use {
+            send("oi")
+            waitText("Eco: ok", FAKE)
+            val switch = device.wait(Until.findObject(By.res(ChatUi.PKG, "chat_terminal")), 10_000)
+            assertNotNull("o botão Terminal não apareceu", switch)
+            switch.click()
+            waitText(context.getString(R.string.switch_title), FAKE)
+            tap(R.string.switch_stay, FAKE)
+            // Ficou: o mesmo chat continua respondendo.
+            waitText("Eco: ok", FAKE)
+            assertTrue("o chat foi fechado", service().chats.containsKey(KEY))
+        }
+    }
 }
