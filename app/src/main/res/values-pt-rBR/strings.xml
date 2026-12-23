@@ -1111,7 +1111,7 @@
     <string name="call_started">Chamando %1$s…</string>
     <string name="call_done">%1$s respondeu:\n%2$s</string>
     <string name="call_failed">%1$s falhou:\n%2$s</string>
-<string name="settings_opencode_economy_desc">Modelo barato nos trabalhos de apoio e compactação mais cedo, só nos chats do OpenCode. Exige o plano OpenCode Go conectado.</string>
+    <string name="settings_opencode_economy_desc">Só nos chats do OpenCode, com o plano Go conectado. Usa um modelo barato nos títulos e resumos, e também na conversa se você não escolheu outro. Nos modelos do Go, compacta mais cedo. Quando a cota do Go acaba, passa a um modelo gratuito.</string>
     <string name="settings_opencode_economy_label">Economia do OpenCode: %1$s</string>
     <string name="opencode_economy_title">Economia do OpenCode</string>
     <string name="opencode_economy_on">Ligada</string>
@@ -1121,14 +1121,15 @@
     <string name="opencode_economy_note">Vale quando o agente inicia: pare e envie a mensagem de novo para aplicar agora. O seu opencode.json não é alterado.</string>
 
     <string name="settings_agy_economy">Economia do agy</string>
-<string name="settings_agy_economy_desc">Compacta mais cedo, mantém as leituras menores e começa conversas novas num modelo único barato com esforço médio. Vale quando o agente inicia; os ajustes do agy não são alterados.</string>
+    <string name="settings_agy_economy_desc">Compacta a conversa mais cedo. Com o modelo leve, conversas novas também começam num modelo que gasta menos, com esforço médio, e as respostas podem piorar em tarefas difíceis. Vale quando o agente inicia; os ajustes do agy não são alterados.</string>
     <string name="settings_agy_economy_label">Economia do agy: %1$s</string>
     <string name="agy_economy_title">Economia do agy</string>
     <string name="agy_economy_on">Ligada</string>
+    <string name="agy_economy_light">Ligada, com modelo leve</string>
     <string name="agy_economy_off">Desligada</string>
     <string name="agy_economy_global">Segue o geral (%1$s)</string>
     <string name="agy_economy_from_general">Segue o geral</string>
-    <string name="agy_economy_note">Vale quando o agente inicia: pare e envie a mensagem de novo para aplicar agora. Compactação em 120K tokens, leituras de 4 KB/120 linhas e, em conversa nova, o modelo Hydrogen (Medium) com esforço médio (Neon, Carbon e, se não houver, 3.8 Flash).</string>
+    <string name="agy_economy_note">Vale quando o agente inicia: pare e envie a mensagem de novo para aplicar agora. A compactação passa a ser em 120 mil tokens. O modelo leve é o Hydrogen (Medium) ou, se não houver, Neon, Carbon ou 3.8 Flash; ele vale só em conversa nova.</string>
     <string name="chat_auto_compacting">Compactando a conversa automaticamente (contexto em %1$d%%).</string>
     <string name="chat_dangling_retry">O agente encerrou a resposta sem fazer o que anunciou. Pedindo para continuar.</string>
     <string name="opencode_auth_row">Contas e chaves</string>

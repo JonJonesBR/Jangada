@@ -44,6 +44,8 @@ class AcpChat(
     private val economy: () -> Boolean = { false },
     /** Preset de economia do agy deste trabalho, lido na subida do agente (ver AgyEconomy). */
     private val agyEconomy: () -> Boolean = { false },
+    /** Conversa nova do agy começa no modelo leve? (ver AgyEconomy.LIGHT) */
+    private val agyLightModel: () -> Boolean = { false },
     /** Trabalho deste chat (ver TerminalService.chatKey): vai no ambiente para o `jangada-call`. */
     private val callerKey: String = "",
     /** Servidores MCP do app no formato do ACP; recebe se o agente aceita os remotos (HTTP e SSE). */
@@ -105,6 +107,7 @@ class AcpChat(
         autoCompactSetting = autoCompact,
         concisionPrefix = concisionPrefix,
         agyEconomy = { runCatching { agyEconomy() }.getOrDefault(false) },
+        agyLightModel = { runCatching { agyLightModel() }.getOrDefault(false) },
         autoApprove = { autoApprove },
         savedOptionDefault = { id, category -> appSettings.acpDefault(id, category)?.first },
         // Erros e avisos do ACP passam pela máquina de estados (não por [ProcessChat.add]).
@@ -217,11 +220,11 @@ class AcpChat(
 
     private fun buildLaunchEnv(): String = when (agentId) {
         OPENCODE_ID -> if (runCatching { economy() }.getOrDefault(false)) {
-            val presetModel = OpenCodeEconomy.modelFor(
-                OpenCodeEconomy.isGoExhausted(limitsStore.load(OPENCODE_ID)),
-                appSettings.acpDefault(OPENCODE_ID, "model")?.first,
-            )
-            runCatching { OpenCodePreset.ensure(linux, presetModel) }
+            val exhausted = OpenCodeEconomy.isGoExhausted(limitsStore.load(OPENCODE_ID))
+            val saved = appSettings.acpDefault(OPENCODE_ID, "model")?.first
+            val presetModel = OpenCodeEconomy.modelFor(exhausted, saved)
+            val chatModel = OpenCodeEconomy.chatModel(exhausted, saved)
+            runCatching { OpenCodePreset.ensure(linux, presetModel, chatModel) }
                 .onFailure { Log.w(TAG, "preset de economia", it) }
                 .getOrNull()
                 ?.let { "export OPENCODE_CONFIG=${AgentRecipe.q(it)}; " }

@@ -426,7 +426,7 @@ class LinuxEnv(context: Context) {
         // BROWSER faz os agentes abrirem links pelo app.
         val profileD = File(etc, "profile.d")
         // O preset de economia do agy acrescenta os exports dele ao perfil (só o ajuste geral vale aqui).
-        val profile = if (AppSettings(app).agyEconomy == AgyEconomy.ON) {
+        val profile = if (AppSettings(app).agyEconomy != AgyEconomy.OFF) {
             PROFILE_SCRIPT + AgyEconomy.profileExports()
         } else {
             PROFILE_SCRIPT

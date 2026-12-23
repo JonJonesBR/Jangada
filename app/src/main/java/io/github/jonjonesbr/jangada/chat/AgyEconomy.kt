@@ -5,42 +5,44 @@ import io.github.jonjonesbr.jangada.R
 
 /**
  * Preset de economia do Antigravity (agy): liga a compactação nativa em teto absoluto (120K tokens,
- * eficaz mesmo em janelas de 1M onde 55% seria ~550K), corta o tamanho das leituras que o agente
- * faz das ferramentas e, em conversa nova, começa num modelo barato com esforço médio. Nada no agy
- * é alterado: tudo vai por variável de ambiente (ou pelo ajuste da conversa, quando o agente já
- * oferece as opções).
+ * eficaz mesmo em janelas de 1M onde 55% seria ~550K). Com [LIGHT], a conversa nova também começa num
+ * modelo leve com esforço médio; é escolha da pessoa, porque um modelo leve pode responder pior. Nada
+ * no agy é alterado: tudo vai por variável de ambiente (ou pelo ajuste da conversa, quando o agente
+ * já oferece as opções).
  *
  * Ressalva: no plugin context-mode (v2.0.1+), `CONTEXT_MODE_MAX_READ_BYTES` vence o `cutoff:global`
  * salvo em `~/.context-mode/context.db`, perdendo só para override explícito da sessão.
  *
- * Valores: "off", "on" e, nos trabalhos, "global" (segue o ajuste geral).
+ * Valores: "off", "on", "light" e, nos trabalhos, "global" (segue o ajuste geral).
  */
 object AgyEconomy {
     const val OFF = "off"
     const val ON = "on"
-    /** Padrão geral: ligado para economizar cota em chats novos do agy. */
+    /** Ligada, e conversas novas começam num modelo leve. */
+    const val LIGHT = "light"
+    /** Padrão geral: ligado para economizar cota em chats novos do agy, sem trocar o modelo. */
     const val DEFAULT = ON
     /** Só nos trabalhos: segue o ajuste geral. */
     const val GLOBAL = "global"
 
     /** Valores do ajuste geral. */
-    val GENERAL = listOf(OFF, ON)
+    val GENERAL = listOf(OFF, ON, LIGHT)
 
     /** Valores de um trabalho: os do geral mais "global". */
-    val JOB = listOf(GLOBAL, ON, OFF)
+    val JOB = listOf(GLOBAL, ON, LIGHT, OFF)
 
     /** Compactação nativa do agy em teto absoluto de tokens (eficaz em janelas de 1M). */
     const val COMPACT_LIMIT = "120K"
     /** Mesmo teto em tokens, para o AcpChat disparar `/compact` no fim do turno com o preset ligado. */
     const val COMPACT_TOKENS = 120_000L
-    /** Leituras de ferramenta cortadas em 4 KB. */
-    const val MAX_READ_BYTES = 4096
-    /** Intervalo de linhas por leitura cortado em 120. */
-    const val MAX_LINE_RANGE = 120
-    /** Raciocínio do preset: médio. */
+    /** Leituras de ferramenta cortadas em 8 KB: o mesmo valor que vale sem a economia. */
+    const val MAX_READ_BYTES = 8192
+    /** Intervalo de linhas por leitura cortado em 200. */
+    const val MAX_LINE_RANGE = 200
+    /** Raciocínio do modelo leve: médio. */
     const val EFFORT = "medium"
 
-    /** Modelos do preset, do preferido ao último recurso: o primeiro que o agy oferecer vence. */
+    /** Modelos leves, do preferido ao último recurso: o primeiro que o agy oferecer vence. */
     val MODEL_PREFERENCES = listOf(
         "gemini-4-hydrogen-medium",
         "gemini-4-neon-medium",
@@ -54,11 +56,15 @@ object AgyEconomy {
     /** Valor de um trabalho lido das preferências; desconhecido vira [GLOBAL]. */
     fun normalizeJob(value: String?): String = if (value != null && value in JOB) value else GLOBAL
 
-    /** Se o preset vale para um trabalho: o dele, se tem um próprio; senão, o geral. */
-    fun effective(global: String, perJob: String?): Boolean {
-        val job = normalizeJob(perJob)
-        return (if (job != GLOBAL) job else normalizeGeneral(global)) == ON
-    }
+    /** Valor que vale para um trabalho: o dele, se tem um próprio; senão, o geral. */
+    private fun valueFor(global: String, perJob: String?): String =
+        normalizeJob(perJob).takeIf { it != GLOBAL } ?: normalizeGeneral(global)
+
+    /** Se o preset vale para um trabalho (com ou sem o modelo leve). */
+    fun effective(global: String, perJob: String?): Boolean = valueFor(global, perJob) != OFF
+
+    /** Se a conversa nova de um trabalho começa no modelo leve. */
+    fun startsLight(global: String, perJob: String?): Boolean = valueFor(global, perJob) == LIGHT
 
     /** Exports para o comando que sobe o agente no chat (mesma linha, antes do `cd`). */
     fun envPrefix(): String =
@@ -67,8 +73,8 @@ object AgyEconomy {
             "export CONTEXT_MODE_MAX_LINE_RANGE=$MAX_LINE_RANGE; "
 
     /**
-     * Prefixo de ambiente da sessão do agy: com o preset ligado, o teto absoluto (180K) prevalece
-     * sobre o percentual do AutoCompact (em janelas de 1M, mesmo 20% = 200K passaria de 180K).
+     * Prefixo de ambiente da sessão do agy: com o preset ligado, o teto absoluto (120K) prevalece
+     * sobre o percentual do AutoCompact (em janelas de 1M, mesmo 20% = 200K passaria dele).
      * Com o preset desligado, vale o percentual escolhido no AutoCompact.
      */
     fun sessionEnv(economyOn: Boolean, autoCompactSetting: String): String =
@@ -107,5 +113,9 @@ object AgyEconomy {
 
 /** Texto de um valor do preset para mostrar; "global" é tratado pelo chamador. */
 fun agyEconomyText(context: Context, value: String): String = context.getString(
-    if (value == AgyEconomy.ON) R.string.agy_economy_on else R.string.agy_economy_off,
+    when (value) {
+        AgyEconomy.ON -> R.string.agy_economy_on
+        AgyEconomy.LIGHT -> R.string.agy_economy_light
+        else -> R.string.agy_economy_off
+    },
 )

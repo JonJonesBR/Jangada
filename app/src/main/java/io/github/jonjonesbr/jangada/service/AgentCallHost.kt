@@ -154,7 +154,7 @@ internal class AgentCallHost(
         }
         tell(context.getString(R.string.call_started, who), false)
         // Economia do agy no turno chamado: o ajuste do trabalho chamador ou, vindo do terminal, o geral.
-        val agyEconomy = if (callerKey == null) settings.agyEconomy == AgyEconomy.ON
+        val agyEconomy = if (callerKey == null) settings.agyEconomy != AgyEconomy.OFF
         else settings.agyEconomyFor(callerKey)
         val openCodeModel = if (call.agent == AcpChat.OPENCODE_ID) {
             OpenCodeEconomy.callModel(

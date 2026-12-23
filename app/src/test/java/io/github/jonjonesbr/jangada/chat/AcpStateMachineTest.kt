@@ -549,6 +549,31 @@ class AcpStateMachineTest {
         assertEquals("/compact", compact.getJSONObject("params").getJSONArray("prompt").getJSONObject(0).getString("text"))
     }
 
+    /** A economia ligada de fábrica não troca o modelo nem o esforço que o Google escolheu. */
+    @Test
+    fun economiaDoAgyNaoTrocaOModeloSozinha() {
+        val sm = AcpStateMachine(cwd = "/p", appVersion = "1.0", agentId = AcpStateMachine.AGY_ID, agyEconomy = { true })
+        val session = JSONObject().put("sessionId", "sess-1").put(
+            "configOptions",
+            JSONArray()
+                .put(configOptionJson("model", "model", "gemini-4-neon-high", listOf("gemini-4-neon-high", "gemini-4-hydrogen-medium")))
+                .put(configOptionJson("effort", "thought_level", "high", listOf("medium", "high"))),
+        )
+        val effects = handshakeReady(sm, loadSession = false, sessionResult = session)
+        assertTrue(sentByMethod(effects, "session/set_config_option").isEmpty())
+
+        // Com o modelo leve escolhido, sim.
+        val light = AcpStateMachine(
+            cwd = "/p",
+            appVersion = "1.0",
+            agentId = AcpStateMachine.AGY_ID,
+            agyEconomy = { true },
+            agyLightModel = { true },
+        )
+        val sent = sentByMethod(handshakeReady(light, loadSession = false, sessionResult = session), "session/set_config_option")
+        assertEquals("gemini-4-hydrogen-medium", sent.single().getJSONObject("params").getString("value"))
+    }
+
     // ---- Cenário 4: Permissões, deduplicação, subagente e interrupt() ----
 
     @Test

@@ -84,5 +84,20 @@ class OpenCodeEconomyTest {
         val freeJson = JSONObject(OpenCodeEconomy.configJson(OpenCodeEconomy.FREE_MODEL))
         assertEquals(OpenCodeEconomy.FREE_MODEL, freeJson.getString("model"))
         assertEquals(OpenCodeEconomy.FREE_MODEL, freeJson.getJSONObject("agents").getJSONObject("title").getString("model"))
+        // Janela de 200 mil e sem gastar a cota do Go: compactar em 30% só repetiria resumos. Vale o padrão do OpenCode.
+        assertFalse(freeJson.has("compaction"))
+        // Quem manda é o modelo da conversa, não o dos títulos e resumos.
+        assertFalse(JSONObject(OpenCodeEconomy.configJson(OpenCodeEconomy.MODEL, "anthropic/claude-sonnet")).has("compaction"))
+        assertTrue(JSONObject(OpenCodeEconomy.configJson(OpenCodeEconomy.MODEL, "opencode-go/outro")).has("compaction"))
+    }
+
+    @Test
+    fun compactacaoSegueOModeloDaConversa() {
+        assertEquals(OpenCodeEconomy.MODEL, OpenCodeEconomy.chatModel(false, null))
+        assertEquals("opencode-go/outro", OpenCodeEconomy.chatModel(false, "opencode-go/outro"))
+        assertEquals("anthropic/claude-sonnet", OpenCodeEconomy.chatModel(true, "anthropic/claude-sonnet"))
+        // Com o Go esgotado, o modelo salvo do Go não responde: a conversa segue no gratuito.
+        assertEquals(OpenCodeEconomy.FREE_MODEL, OpenCodeEconomy.chatModel(true, "opencode-go/outro"))
+        assertEquals(OpenCodeEconomy.FREE_MODEL, OpenCodeEconomy.chatModel(true, null))
     }
 }

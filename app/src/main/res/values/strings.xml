@@ -1115,7 +1115,7 @@
     <string name="call_started">Calling %1$s…</string>
     <string name="call_done">%1$s answered:\n%2$s</string>
     <string name="call_failed">%1$s failed:\n%2$s</string>
-<string name="settings_opencode_economy_desc">Cheap model for background work and earlier compaction, in OpenCode chats only. Needs the OpenCode Go plan connected.</string>
+    <string name="settings_opencode_economy_desc">Only in OpenCode chats, with the Go plan connected. Uses a cheap model for titles and summaries, and for the conversation too if you have not picked another. On Go models, it compacts earlier. When the Go quota runs out, it switches to a free model.</string>
     <string name="settings_opencode_economy_label">OpenCode economy: %1$s</string>
     <string name="opencode_economy_title">OpenCode economy</string>
     <string name="opencode_economy_on">On</string>
@@ -1125,14 +1125,15 @@
     <string name="opencode_economy_note">Applies when the agent starts: stop it and send the message again to apply now. Your opencode.json is not changed.</string>
 
     <string name="settings_agy_economy">Antigravity (agy) economy</string>
-<string name="settings_agy_economy_desc">Compacts earlier, keeps tool reads smaller and starts new conversations on a single cheap model with medium effort. Applies when the agent starts; your agy settings are not changed.</string>
+    <string name="settings_agy_economy_desc">Compacts the conversation earlier. With the light model, new conversations also start on a model that uses less, with medium effort, and answers may get worse on hard tasks. Applies when the agent starts; your agy settings are not changed.</string>
     <string name="settings_agy_economy_label">Antigravity (agy) economy: %1$s</string>
     <string name="agy_economy_title">Antigravity (agy) economy</string>
     <string name="agy_economy_on">On</string>
+    <string name="agy_economy_light">On, with a light model</string>
     <string name="agy_economy_off">Off</string>
     <string name="agy_economy_global">Follow the general setting (%1$s)</string>
     <string name="agy_economy_from_general">Follows the general setting</string>
-    <string name="agy_economy_note">Applies when the agent starts: stop it and send the message again to apply now. Compaction at 120K tokens, reads of 4 KB/120 lines, and in new conversations the Hydrogen (Medium) model with medium effort (Neon, Carbon, then 3.8 Flash if it is not available).</string>
+    <string name="agy_economy_note">Applies when the agent starts: stop it and send the message again to apply now. Compaction happens at 120K tokens. The light model is Hydrogen (Medium) or, if it is not available, Neon, Carbon or 3.8 Flash; it applies only to new conversations.</string>
     <string name="chat_auto_compacting">Compacting the conversation automatically (context at %1$d%%).</string>
     <string name="chat_dangling_retry">The agent ended the turn without doing what it announced. Asking it to continue.</string>
     <string name="opencode_auth_row">Accounts and keys</string>
