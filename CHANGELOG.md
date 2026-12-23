@@ -1,5 +1,22 @@
 # Novidades
 
+## 1.56.0
+
+- Primeiro uso guiado: o app pergunta que conta de IA você tem, instala o agente certo e abre um projeto de exemplo com um pedido pronto para enviar. O catálogo diz que conta cada agente pede.
+- Criar ou clonar um projeto já abre a conversa nele.
+- Claude Code: aviso antes de dois gastos que passam despercebidos numa conversa longa, trocar de modelo e voltar depois de uma hora, com a opção de compactar ou continuar em conversa nova.
+- Economia do Claude Code, desligada de fábrica: compacta em 200 mil tokens e usa o Sonnet só nos subagentes. O modelo da conversa não muda.
+- Backup: senha nova com pelo menos 10 caracteres; os backups antigos continuam abrindo. No painel do computador, a opção "Tudo" sai num arquivo com senha. A tela inicial mostra a data do último e avisa depois de 30 dias.
+- Se o app fechar duas vezes seguidas ao abrir, aparece uma tela que salva os projetos, volta os ajustes ao padrão e copia o erro.
+- As chaves dos servidores MCP só ficam em arquivo enquanto o agente que as usa está aberto.
+- "Limpar builds e dependências" pula projetos com um agente trabalhando.
+- "Voltar a um ponto" acompanha o projeto quando ele é renomeado e sai quando ele é apagado.
+- O prazo para excluir conversas antigas alcança o OpenCode atual.
+- Tarefas agendadas: aviso quando uma hora passou com o app parado à força, e botão "Nova tarefa".
+- Trocar entre chat e terminal pergunta antes quando isso interrompe o agente ou a conversa.
+- A leitura em voz alta continua com a tela apagada.
+- O andamento das instalações e as descrições dos agentes seguem a língua do app. A página do projeto agora tem versão completa em inglês.
+
 ## 1.55.0
 
 - Claude Code: a compactação automática agora é por tamanho, em 150, 200 ou 300 mil tokens. Quem usava 20% ou 30% passa para 200 ou 300 mil; as porcentagens maiores seguem o padrão do Claude, que já compacta antes delas.
