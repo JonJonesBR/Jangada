@@ -786,6 +786,7 @@
     <string name="backup_error_unsafe">Unsafe backup: it contains “%1$s”, outside the home folder.</string>
     <string name="backup_validating">Checking the backup…</string>
     <string name="backup_error_tar_exit">tar finished with code %1$d</string>
+    <string name="backup_error_damaged">This backup is damaged or incomplete. Try another copy of the file.</string>
     <string name="backup_error_invalid">This file is not a valid backup (truncated or not a .tar.gz).</string>
     <string name="backup_error_space">Not enough free space to check the backup before restoring.</string>
     <string name="chat_permission_agent_stopped">The agent stopped. Send a message to resume.</string>

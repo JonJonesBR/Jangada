@@ -164,7 +164,11 @@ object Backup {
         val source = context.contentResolver.openInputStream(uri)
             ?: throw IOException(context.getString(R.string.backup_error_open_backup))
         return source.buffered().use { file ->
-            val sealed = SealedStream.open(file, password)
+            val sealed = try {
+                SealedStream.open(file, password)
+            } catch (e: SealedStream.Damaged) {
+                throw IOException(context.getString(R.string.backup_error_damaged), e)
+            }
             try {
                 val data = DataInputStream(sealed)
                 val size = data.readInt()
@@ -178,7 +182,11 @@ object Backup {
             } catch (e: IOException) {
                 // O tar só vê um arquivo cortado; a causa de verdade está no fluxo.
                 val cause = sealed.failure ?: e
-                throw if (cause is SealedStream.WrongPassword) IOException(context.getString(R.string.backup_wrong_password)) else cause
+                throw when (cause) {
+                    is SealedStream.WrongPassword -> IOException(context.getString(R.string.backup_wrong_password))
+                    is SealedStream.Damaged -> IOException(context.getString(R.string.backup_error_damaged), cause)
+                    else -> cause
+                }
             }
         }
     }

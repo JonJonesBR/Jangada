@@ -3,6 +3,9 @@
 # falhar (repositório fora do ar, por exemplo), avisa e segue, e o agente continua instalado.
 set -u
 
+# Andamento na língua do app (JANGADA_IDIOMA, ver AgentRecipe).
+diz() { if [ "${JANGADA_IDIOMA:-}" = pt ]; then echo "$1"; else echo "$2"; fi; }
+
 PATH="$HOME/.local/bin:$PATH"
 base="$HOME/.local/share/jangada/agy-plugins"
 
@@ -21,7 +24,7 @@ while read -r name repo commit; do
   [ -n "$name" ] || continue
   if ! { fetch "$base/$name" "https://github.com/$repo" "$commit" && agy plugin install "$base/$name" </dev/null; }; then
     rm -rf "$base/$name.novo"
-    echo "Plugin extra não instalado: $name (o Antigravity funciona sem ele)" >&2
+    diz "Plugin extra não instalado: $name (o Antigravity funciona sem ele)" "Extra plugin not installed: $name (Antigravity works without it)" >&2
   fi
 done <<'PLUGINS'
 context-mode Domush/antigravity-plugin-context-mode 04c3bf625dd03381cfabbee31121c5f671acb36e

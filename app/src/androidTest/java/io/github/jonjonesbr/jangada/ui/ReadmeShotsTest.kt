@@ -1,11 +1,14 @@
 package io.github.jonjonesbr.jangada.ui
 
+import android.content.res.Configuration
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
+import io.github.jonjonesbr.jangada.AppSettings
 import io.github.jonjonesbr.jangada.HomeActivity
+import io.github.jonjonesbr.jangada.JangadaApp
 import io.github.jonjonesbr.jangada.ProjectsActivity
 import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.TerminalService
@@ -20,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.FileInputStream
+import java.util.Locale
 
 /**
  * Capturas de tela para o README. Só roda com o argumento capturas=true (o workflow faz isso na opção
@@ -30,17 +34,22 @@ class ReadmeShotsTest {
     companion object {
         private const val FAKE = "claude"
         private const val DIR = "/data/local/tmp/jangada-capturas"
-        private const val PROJETO = "meu-app"
+        /** Nomes dos projetos de exemplo em cada língua; o primeiro é o que abre o painel. */
+        private val PROJETOS = mapOf(
+            "en" to listOf("my-app", "shop-site", "notes"),
+            "pt-BR" to listOf("meu-app", "site-da-loja", "notas"),
+        )
     }
 
     private val context = ChatUi.context
     private val device = ChatUi.device
-    private val projeto: File get() = File(LinuxFixture.rootfs, "root/projetos/$PROJETO")
+    private var nomes = PROJETOS.getValue("en")
+    private val projeto: File get() = File(LinuxFixture.rootfs, "root/projetos/${nomes[0]}")
     /** Outros projetos da lista (só para a captura ter cara de uso de verdade). */
-    private val outros: List<File> get() = listOf("site-da-loja", "notas").map { File(LinuxFixture.rootfs, "root/projetos/$it") }
+    private val outros: List<File> get() = nomes.drop(1).map { File(LinuxFixture.rootfs, "root/projetos/$it") }
     /** Conversa do Claude do projeto, para o painel mostrar a linha de conversas. */
     private val conversas: File
-        get() = File(LinuxFixture.rootfs, "root/.claude/projects/${io.github.jonjonesbr.jangada.linux.Workspace.claudeProjectKey("/root/projetos/$PROJETO")}")
+        get() = File(LinuxFixture.rootfs, "root/.claude/projects/${io.github.jonjonesbr.jangada.linux.Workspace.claudeProjectKey("/root/projetos/${nomes[0]}")}")
 
     @Before
     fun comecarDoZero() {
@@ -95,38 +104,58 @@ class ReadmeShotsTest {
 
     @Test
     fun capturasDoReadme() {
+        val settings = AppSettings(context)
+        val antes = settings.appLanguage
+        try {
+            for (idioma in listOf("en", "pt-BR")) {
+                settings.appLanguage = idioma
+                capturasEm(idioma)
+            }
+        } finally {
+            settings.appLanguage = antes
+            JangadaApp.applyDefaultLocale(antes)
+        }
+    }
+
+    /** As telas com o app em [idioma]; os textos procurados vêm dos recursos dessa língua. */
+    private fun capturasEm(idioma: String) {
+        val config = Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(idioma)) }
+        val textos = context.createConfigurationContext(config)
+        ChatUi.closeAllChats()
+        apagarProjeto()
+        nomes = PROJETOS.getValue(idioma)
         ActivityScenario.launch(HomeActivity::class.java).use {
             Thread.sleep(4_000)
             // O cartão de boas-vindas sai (como na primeira vez de qualquer pessoa).
             device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile(
-                java.util.regex.Pattern.quote(context.getString(R.string.home_welcome_ok)), java.util.regex.Pattern.CASE_INSENSITIVE,
+                java.util.regex.Pattern.quote(textos.getString(R.string.home_welcome_ok)), java.util.regex.Pattern.CASE_INSENSITIVE,
             ))), 5_000)?.click()
-            captura("01-inicio")
+            captura("$idioma-1-inicio")
             // Mais abaixo: o catálogo de agentes.
             val w = device.displayWidth
             val h = device.displayHeight
-            device.swipe(w / 2, h * 3 / 4, w / 2, h / 5, 40)
-            captura("01b-agentes")
+            device.swipe(w / 2, h * 3 / 4, w / 2, h / 2, 40)
+            captura("$idioma-2-agentes")
         }
 
         ChatUi.open(TerminalService.CLAUDE).use {
-            ChatUi.send("readme")
-            ChatUi.waitText("Jangada", FAKE)
-            captura("02-chat")
+            ChatUi.send(if (idioma == "en") "Write the project readme" else "Escreva o readme do projeto")
+            ChatUi.waitText("println", FAKE)
+            captura("$idioma-3-chat")
         }
 
         criarProjeto()
         ActivityScenario.launch(ProjectsActivity::class.java).use {
-            ChatUi.waitText(PROJETO, FAKE)
-            // Espera os tamanhos medidos aparecerem (o de meu-app passa de 1 MB).
+            ChatUi.waitText(nomes[0], FAKE)
+            // Espera os tamanhos medidos aparecerem (o do primeiro passa de 1 MB).
             device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile(".*[0-9].*MB.*"))), 30_000)
-            captura("03-projetos")
+            captura("$idioma-4-projetos")
 
-            ChatUi.waitText(PROJETO, FAKE).click()
-            val rename = device.wait(Until.findObject(By.text(context.getString(R.string.projects_rename))), 30_000)
+            ChatUi.waitText(nomes[0], FAKE).click()
+            val rename = device.wait(Until.findObject(By.text(textos.getString(R.string.projects_rename))), 30_000)
             assertNotNull("o painel do projeto não abriu", rename)
-            device.wait(Until.findObject(By.text(context.getString(R.string.projects_conversations))), 10_000)
-            captura("04-painel")
+            device.wait(Until.findObject(By.text(textos.getString(R.string.projects_conversations))), 10_000)
+            captura("$idioma-5-painel")
         }
     }
 }

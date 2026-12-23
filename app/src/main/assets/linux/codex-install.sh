@@ -32,10 +32,13 @@ cat > "$shim/curl" <<'SHIM'
 # curl do instalador do Codex: o pacote grande vem do cache, com retomada.
 set -u
 
+# Andamento na língua do app (JANGADA_IDIOMA, ver AgentRecipe).
+diz() { if [ "${JANGADA_IDIOMA:-}" = pt ]; then echo "$1"; else echo "$2"; fi; }
+
 for p in /usr/bin/curl /bin/curl /usr/local/bin/curl; do
   [ -x "$p" ] && { real=$p; break; }
 done
-[ -n "${real:-}" ] || { echo "curl não encontrado." >&2; exit 1; }
+[ -n "${real:-}" ] || { diz "curl não encontrado." "curl not found." >&2; exit 1; }
 
 # Lê o -o e a URL dos argumentos para saber qual arquivo é o pacote.
 url=""
@@ -69,11 +72,11 @@ if [ ! -f "$guardado" ]; then
   while :; do
     tentativa=$((tentativa + 1))
     if [ "$tentativa" -gt 120 ]; then
-      echo "O download do Codex falhou $((tentativa - 1)) vezes." >&2
+      diz "O download do Codex falhou $((tentativa - 1)) vezes." "The Codex download failed $((tentativa - 1)) times." >&2
       exit 1
     fi
     baixado=$(stat -c %s "$parcial" 2>/dev/null || echo 0)
-    echo "Pacote do Codex: $((baixado / 1048576)) MB baixados (tentativa $tentativa)."
+    diz "Pacote do Codex: $((baixado / 1048576)) MB baixados (tentativa $tentativa)." "Codex package: $((baixado / 1048576)) MB downloaded (attempt $tentativa)."
     # Dez minutos por tentativa: o download continua de onde parou e o app
     # mostra o progresso pelo menos a cada dez minutos.
     "$real" -fsSL --connect-timeout 20 --max-time 600 --retry 5 --retry-delay 5 \

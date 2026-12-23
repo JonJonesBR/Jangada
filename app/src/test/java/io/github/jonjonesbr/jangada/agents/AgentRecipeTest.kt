@@ -77,9 +77,12 @@ class AgentRecipeTest {
             for (tool in listOf("git", "agy")) {
                 File(bin, tool).apply { writeText("#!/bin/sh\nexit 1\n"); setExecutable(true) }
             }
-            val (code, output) = runProcess(listOf("env", "HOME=${home.path}", "bash", file.path))
-            assertEquals(output, 0, code)
-            assertEquals(output, 3, output.lines().count { it.startsWith("Plugin extra não instalado") })
+            // O aviso sai na língua do app.
+            for ((language, warning) in listOf("pt" to "Plugin extra não instalado", "en" to "Extra plugin not installed")) {
+                val (code, output) = runProcess(listOf("env", "HOME=${home.path}", "JANGADA_IDIOMA=$language", "bash", file.path))
+                assertEquals(output, 0, code)
+                assertEquals(output, 3, output.lines().count { it.startsWith(warning) })
+            }
         } finally {
             home.deleteRecursively()
         }
@@ -375,11 +378,13 @@ class AgentRecipeTest {
     @Test
     fun commandCodeNaoReinstalaQuandoJaEstaNaUltimaVersao() {
         val update = recipes.first { it.id == "command-code" }.update.orEmpty()
-        val base = "node() { echo v22.0.0; }; npm() { echo \"NPM:\$*\"; }; "
+        val base = "JANGADA_IDIOMA=pt; node() { echo v22.0.0; }; npm() { echo \"NPM:\$*\"; }; "
         val mesmo = base + "cmd() { echo 1.93.6; }; curl() { echo '{\"version\":\"1.93.6\"}'; }; "
         val parado = runBash("$mesmo$update")
         assertFalse("reinstalou sem precisar", parado.any { it.startsWith("NPM:") })
         assertTrue(parado.any { it.contains("já está na versão 1.93.6") })
+        val emIngles = runBash("$mesmo JANGADA_IDIOMA=en; $update")
+        assertTrue(emIngles.any { it.contains("is already at version 1.93.6") })
 
         val antigo = base + "cmd() { echo 1.93.5; }; curl() { echo '{\"version\":\"1.93.6\"}'; }; "
         val atualizado = runBash("$antigo$update")

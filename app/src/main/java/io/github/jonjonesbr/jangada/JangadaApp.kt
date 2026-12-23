@@ -2,6 +2,7 @@ package io.github.jonjonesbr.jangada
 
 import android.app.Application
 import android.app.LocaleManager
+import android.content.res.Resources
 import android.os.Build
 import android.os.Handler
 import android.os.LocaleList
@@ -10,6 +11,7 @@ import android.os.SystemClock
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
+import java.util.Locale
 
 /**
  * Guarda o motivo quando o app fecha sozinho. Na próxima abertura, a tela
@@ -53,9 +55,20 @@ class JangadaApp : Application() {
             val list = if (tag.isEmpty()) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(tag)
             runCatching { getSystemService(LocaleManager::class.java)?.applicationLocales = list }
         }
+        applyDefaultLocale(tag)
     }
 
     companion object {
+        /**
+         * Antes do Android 13 a língua escolhida no app só vale para os recursos das telas. O que não vem
+         * dos recursos (descrição dos agentes, andamento das instalações, datas) usa o padrão do processo.
+         */
+        fun applyDefaultLocale(tag: String) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return
+            val locale = if (tag.isEmpty()) Resources.getSystem().configuration.locales[0] else Locale.forLanguageTag(tag)
+            if (locale != null && locale != Locale.getDefault()) Locale.setDefault(locale)
+        }
+
         // A Home apaga o arquivo após ler. Só a prévia fica disponível durante esta execução.
         internal var lastCrashPreview: String? = null
 
