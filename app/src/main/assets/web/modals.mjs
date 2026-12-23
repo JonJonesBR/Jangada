@@ -90,7 +90,7 @@ export function downloadBackup(ctx, scope, msgEl, ticket = "") {
 
 export const BACKUP_PASSWORD_MIN = 10;
 
-const httpsNeeded = (tr) => tr(
+export const httpsNeeded = (tr) => tr(
   "Para enviar senhas e chaves daqui, ative o HTTPS no celular: no Jangada, em Acesso pelo computador, toque em Ativar HTTPS (TLS). Sem ele, outra pessoa na mesma rede poderia ler.",
   "To send passwords and keys from here, turn on HTTPS on the phone: in Jangada, under Computer access, tap Enable HTTPS (TLS). Without it, someone else on the same network could read them.",
 );

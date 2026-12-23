@@ -1,5 +1,6 @@
 package io.github.jonjonesbr.jangada
 
+import io.github.jonjonesbr.jangada.linux.Discard
 import io.github.jonjonesbr.jangada.linux.Workspace
 import java.io.File
 import java.nio.file.Files
@@ -12,7 +13,7 @@ import org.junit.Test
 class Bloco1AuditTest {
 
     @Test
-    fun deleteWorktreeFileOnHostApagaArquivoNoHostERecusaEscape() {
+    fun descartarApagaArquivoNoHostERecusaEscape() {
         val temp = Files.createTempDirectory("jangada-discard").toFile()
         try {
             val repo = File(temp, "meu-app").apply { mkdirs() }
@@ -20,12 +21,12 @@ class Bloco1AuditTest {
             val alvo = File(sub, "novo.txt").apply { writeText("oi") }
             val fora = File(temp, "fora.txt").apply { writeText("protegido") }
 
-            assertTrue(ChangesActivity.deleteWorktreeFileOnHost(repo, "sub/novo.txt"))
+            assertTrue(Discard.deleteOnHost(repo, "sub/novo.txt"))
             assertFalse(alvo.exists())
 
-            assertFalse(ChangesActivity.deleteWorktreeFileOnHost(repo, "../fora.txt"))
-            assertFalse(ChangesActivity.deleteWorktreeFileOnHost(repo, fora.absolutePath))
-            assertFalse(ChangesActivity.deleteWorktreeFileOnHost(repo, ""))
+            assertFalse(Discard.deleteOnHost(repo, "../fora.txt"))
+            assertFalse(Discard.deleteOnHost(repo, fora.absolutePath))
+            assertFalse(Discard.deleteOnHost(repo, ""))
             assertTrue(fora.exists())
         } finally {
             temp.deleteRecursively()

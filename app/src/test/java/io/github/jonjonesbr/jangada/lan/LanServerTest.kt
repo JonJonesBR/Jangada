@@ -73,6 +73,9 @@ class LanServerTest {
         override fun openChat(agentId: String, folder: String, resume: String?, restart: Boolean): JSONObject =
             JSONObject().put("ok", true).put("key", "$agentId|$folder")
 
+        override fun runTool(action: String, request: JSONObject): JSONObject =
+            JSONObject().put("ok", true).put("action", action).put("folder", request.optString("folder"))
+
         override fun closeChat(key: String): Boolean = true
         override fun sleepChat(key: String): Boolean = true
         override fun createProject(name: String, gitInit: Boolean): JSONObject =
@@ -864,6 +867,17 @@ class LanServerTest {
         assertEquals(200, sysConn.responseCode)
         assertTrue(sysConn.inputStream.bufferedReader().readText().contains("linuxReady"))
 
+        val toolConn = (URL("$base/api/tools/points").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            withAuth(srv, cookie)
+            outputStream.use { it.write("""{"folder":"demo"}""".toByteArray()) }
+        }
+        assertEquals(200, toolConn.responseCode)
+        val tool = JSONObject(toolConn.inputStream.bufferedReader().readText())
+        assertEquals("points", tool.getString("action"))
+        assertEquals("demo", tool.getString("folder"))
+
         val cleanConn = (URL("$base/api/system/clean-caches").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
@@ -1490,6 +1504,7 @@ class LanServerTest {
             "POST" to "/api/terminals/resize",
             "POST" to "/api/settings",
             "POST" to "/api/settings/clear-acp-defaults",
+            "POST" to "/api/tools/schedules",
             "POST" to "/api/secrets",
             "POST" to "/api/secrets/delete",
             "POST" to "/api/system/clean-caches",

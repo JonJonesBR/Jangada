@@ -2,6 +2,7 @@
 
 import { currentChat, renderDiff } from "./logic.mjs";
 import { escapeHtml } from "./markdown.mjs";
+import { discardChange } from "./tools.mjs";
 
 export const TERM_KEYS = {
   ctrlc: "\x03",
@@ -636,6 +637,18 @@ export async function refreshGitStatus(ctx) {
       row.className = "git-file-row";
       row.appendChild(include);
       row.appendChild(btn);
+      const discard = document.createElement("button");
+      discard.type = "button";
+      discard.className = "btn ghost tiny";
+      discard.textContent = tr("Descartar", "Discard");
+      discard.setAttribute("aria-label", tr(`Descartar as mudanças de ${ch.path}`, `Discard the changes in ${ch.path}`));
+      discard.onclick = async () => {
+        const text = await discardChange(ctx, currentGitFolder(ctx), ch);
+        if (text === null) return;
+        showGitOutput(ctx, text);
+        refreshGitStatus(ctx);
+      };
+      row.appendChild(discard);
       dom.gitFiles.appendChild(row);
     }
     loadGitDiff(ctx, state.selectedGitPath);

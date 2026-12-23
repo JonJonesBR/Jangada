@@ -88,6 +88,21 @@ internal class ScheduleHost(private val service: TerminalService) {
             context.getSystemService(NotificationManager::class.java)?.notify(task.id, NOTIFICATION, notice.build())
         }
 
+        /** Grava a tarefa (nova ou editada) com a próxima vez calculada, e refaz o alarme. */
+        fun save(context: Context, task: ScheduledTask) {
+            val settings = AppSettings(context)
+            val armed = Schedules.arm(task, System.currentTimeMillis(), ZoneId.systemDefault())
+            val tasks = settings.scheduledTasks
+            settings.scheduledTasks = if (tasks.any { it.id == task.id }) tasks.map { if (it.id == task.id) armed else it } else tasks + armed
+            arm(context)
+        }
+
+        fun delete(context: Context, id: String) {
+            val settings = AppSettings(context)
+            settings.scheduledTasks = settings.scheduledTasks.filter { it.id != id }
+            arm(context)
+        }
+
         /** Se o agente vai fazer tudo sem perguntar quando a tarefa rodar. */
         fun approvesAll(context: Context, task: ScheduledTask): Boolean =
             task.approveAll ?: AppSettings(context).approveAllFor(task.agentId)

@@ -57,6 +57,8 @@ interface LanBridge {
     fun stopBackground(key: String, taskId: String): Boolean
     fun continueChat(key: String): Boolean
     fun listCatalog(): JSONObject
+    /** Uma ação de [LanToolsHandler]: tarefas agendadas, pontos, MCP, skills, descartar e abrir PR. */
+    fun runTool(action: String, request: JSONObject): JSONObject = JSONObject().put("ok", false).put("error", "unsupported")
     fun runAgentTask(agentId: String, action: String): JSONObject
     fun gitStatus(folder: String): JSONObject
     fun gitDiff(folder: String, path: String?): JSONObject
@@ -953,6 +955,7 @@ class LanServer(
             "/panels.mjs" to ("web/panels.mjs" to "application/javascript; charset=utf-8"),
             "/stored-attachments.mjs" to ("web/stored-attachments.mjs" to "application/javascript; charset=utf-8"),
             "/project-files.mjs" to ("web/project-files.mjs" to "application/javascript; charset=utf-8"),
+            "/tools.mjs" to ("web/tools.mjs" to "application/javascript; charset=utf-8"),
             "/modals.mjs" to ("web/modals.mjs" to "application/javascript; charset=utf-8"),
         )
 
