@@ -1,0 +1,3 @@
+- Restoring a password-protected backup no longer makes the app close on launch. If this happened to you, install this version over the old one, without clearing data.
+- The "Share access" link for the computer panel opens again.
+- The "Extra high" effort chosen in the panel now applies.

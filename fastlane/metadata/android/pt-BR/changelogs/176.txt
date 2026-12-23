@@ -1,0 +1,3 @@
+- Restaurar um backup com senha não faz mais o app fechar ao abrir. Se isso aconteceu com você, instale esta versão por cima, sem limpar os dados.
+- O link de "Compartilhar acesso" do painel do computador volta a abrir.
+- O esforço "Muito alto" escolhido no painel passa a valer.
