@@ -1,7 +1,9 @@
 package io.github.jonjonesbr.jangada.ui
 
+import android.content.Context
 import android.content.Intent
 import android.view.View
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -11,9 +13,12 @@ import androidx.test.uiautomator.Until
 import io.github.jonjonesbr.jangada.AppSettings
 import io.github.jonjonesbr.jangada.HomeActivity
 import io.github.jonjonesbr.jangada.R
+import io.github.jonjonesbr.jangada.SettingsActivity
+import io.github.jonjonesbr.jangada.TerminalService
 import io.github.jonjonesbr.jangada.chat.ChatUi
 import io.github.jonjonesbr.jangada.linux.LinuxFixture
 import io.github.jonjonesbr.jangada.linux.Workspace
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -65,6 +70,28 @@ class HomeScreenTest {
                     if (wasOpen) title.performClick()
                 }
             }
+        }
+    }
+
+    /**
+     * Restaurar um backup na 1.54.0 guardava números com o tipo errado, e a Home, os Ajustes e o chat fechavam ao abrir.
+     * Aqui os valores errados já estão no celular, como ficam para quem restaurou.
+     */
+    @Test
+    fun ajustesRestauradosNaVersaoAnteriorNaoImpedemDeAbrir() {
+        val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        val chaves = listOf("pending_update_base_time_ms", "chat_text_scale")
+        fun limpar() = prefs.edit().apply { chaves.forEach { remove(it) } }.commit()
+        limpar()
+        prefs.edit().apply { chaves.forEach { putInt(it, if (it == "chat_text_scale") 1 else 0) } }.commit()
+        try {
+            for (tela in listOf(HomeActivity::class.java, SettingsActivity::class.java)) {
+                ActivityScenario.launch(tela).use { assertEquals(Lifecycle.State.RESUMED, it.state) }
+            }
+            ChatUi.open(TerminalService.CLAUDE, "").use { assertEquals(Lifecycle.State.RESUMED, it.state) }
+        } finally {
+            limpar()
+            ChatUi.closeAllChats()
         }
     }
 

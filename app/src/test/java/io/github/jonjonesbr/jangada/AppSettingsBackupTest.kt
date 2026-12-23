@@ -1,0 +1,98 @@
+package io.github.jonjonesbr.jangada
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** Os ajustes que vão no backup com senha e voltam em outro aparelho (ou depois de reinstalar). */
+class AppSettingsBackupTest {
+
+    /** Os ajustes de [from] como ficam em [to] depois de passar pelo arquivo de backup. */
+    private fun restore(from: AppSettings, to: AppSettings) {
+        val payload = EncryptedBackup.Payload(from.exportPreferences(), emptyMap())
+        to.importPreferences(EncryptedBackup.fromJson(EncryptedBackup.toJson(payload)).settings)
+    }
+
+    @Test
+    fun ajustesDeTodosOsTiposVoltamIguais() {
+        val old = AppSettings(FakePrefsContext()).apply {
+            simpleMode = false
+            enterSends = true
+            maxAgents = 3
+            chatStallSeconds = 300
+            chatEffort = "xhigh"
+            setClaudeWindow("opus", 200_000L)
+            lastAutoCleanAt = 1_797_994_641_584L
+            setDirectFolder("demo", true)
+        }
+        for (scale in AppSettings.CHAT_TEXT_SCALES) {
+            old.chatTextScale = scale
+            val new = AppSettings(FakePrefsContext())
+            restore(old, new)
+            assertEquals(scale, new.chatTextScale)
+            assertEquals(false, new.simpleMode)
+            assertEquals(true, new.enterSends)
+            assertEquals(3, new.maxAgents)
+            assertEquals(300, new.chatStallSeconds)
+            assertEquals("xhigh", new.chatEffort)
+            assertEquals(200_000L, new.claudeWindow("opus"))
+            assertEquals(1_797_994_641_584L, new.lastAutoCleanAt)
+            assertEquals(true, new.directFolder("demo"))
+        }
+    }
+
+    /** Depois de atualizar pelo app, o horário pendente fica 0: era o que fechava o Jangada ao abrir. */
+    @Test
+    fun atualizacaoDoAppNaoVaiParaOOutroAparelho() {
+        val old = AppSettings(FakePrefsContext()).apply {
+            lastInstalledUpdateStamp = "v1.54.0"
+            pendingUpdateStamp = "v1.54.1"
+            pendingUpdateBaseTimeMs = 0L
+            setUpdateHttpCache(AppSettings.UPDATE_CHANNEL_STABLE, "etag", "{}")
+        }
+        val new = AppSettings(FakePrefsContext())
+        restore(old, new)
+        assertEquals(0L, new.pendingUpdateBaseTimeMs)
+        assertEquals("", new.pendingUpdateStamp)
+        assertEquals("", new.lastInstalledUpdateStamp)
+        assertEquals("", new.updateCheckEtag(AppSettings.UPDATE_CHANNEL_STABLE))
+        assertEquals("", new.updateCachedJson(AppSettings.UPDATE_CHANNEL_STABLE))
+    }
+
+    /** O arquivo feito até a 1.54.0 não diz o tipo dos números. */
+    @Test
+    fun backupAntigoRestaura() {
+        val json = """
+            {"version":1,"secrets":{},"settings":{"mode":"pro","max_agents":2,"chat_text_scale":1,
+            "claude_window|opus":200000,"pending_update_base_time_ms":0,"pending_update_stamp":"v1.54.0"}}
+        """.trimIndent()
+        val new = AppSettings(FakePrefsContext())
+        new.importPreferences(EncryptedBackup.fromJson(json.toByteArray()).settings)
+        assertEquals(false, new.simpleMode)
+        assertEquals(2, new.maxAgents)
+        assertEquals(1f, new.chatTextScale)
+        assertEquals(200_000L, new.claudeWindow("opus"))
+        assertEquals(0L, new.pendingUpdateBaseTimeMs)
+        assertEquals("", new.pendingUpdateStamp)
+    }
+
+    /** Quem restaurou na 1.54.0 já tem os números guardados com o tipo errado. */
+    @Test
+    fun quemJaRestaurouVoltaAAbrir() {
+        val context = FakePrefsContext()
+        context.getSharedPreferences("settings", 0).edit()
+            .putInt("chat_text_scale", 1)
+            .putInt("claude_window|opus", 200_000)
+            .putInt("pending_update_base_time_ms", 0)
+            .putInt("last_auto_clean_at", 0)
+            .putInt("last_auto_retention_at", 0)
+            .apply()
+        val settings = AppSettings(context)
+        assertEquals(1f, settings.chatTextScale)
+        assertEquals(200_000L, settings.claudeWindow("opus"))
+        assertEquals(0L, settings.pendingUpdateBaseTimeMs)
+        assertEquals(0L, settings.lastAutoCleanAt)
+        assertEquals(0L, settings.lastAutoRetentionAt)
+        settings.pendingUpdateBaseTimeMs = 5L
+        assertEquals(5L, settings.pendingUpdateBaseTimeMs)
+    }
+}
