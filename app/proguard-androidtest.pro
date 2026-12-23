@@ -20,6 +20,8 @@
 -keep class io.github.jonjonesbr.jangada.linux.Checkpoints$* { *; }
 -keep class io.github.jonjonesbr.jangada.linux.Projects { *; }
 -keep class io.github.jonjonesbr.jangada.linux.Projects$* { *; }
+-keep class io.github.jonjonesbr.jangada.linux.OpenCodeRetention { *; }
+-keep class io.github.jonjonesbr.jangada.linux.OpenCodeRetention$* { *; }
 -keep class io.github.jonjonesbr.jangada.service.ScheduledTask { *; }
 -keep class io.github.jonjonesbr.jangada.service.ScheduledTask$* { *; }
 -keep class io.github.jonjonesbr.jangada.service.ScheduleResult { *; }

@@ -163,6 +163,24 @@ class UserDataTest {
         assertEquals("", sh("ls ~/.local/share/jangada/pontos | grep $RENAMED || true"))
     }
 
+    /** Os comandos da validade das conversas passam inteiros pelo Debian até o OpenCode. */
+    @Test
+    fun validadeApagaSoAsConversasVelhasDoOpenCode() {
+        sh(
+            """
+            mkdir -p ~/.local/share/opencode-fake
+            echo '{"data":[{"id":"ses_nova","time":{"updated":5000}},{"id":"ses_velha","time":{"updated":10}}],"cursor":{}}' > ~/.local/share/opencode-fake/sessions.json
+            """.trimIndent(),
+        )
+        val deleted = OpenCodeRetention.clean(1_000, { false }) { command ->
+            val out = StringBuilder()
+            env.runBash(command) { out.append(it).append('\n') } to out.toString()
+        }
+        assertEquals(listOf("ses_velha"), deleted)
+        val log = sh("grep -E '^ARGV (api|session)' /var/log/jangada-fake/opencode.log | tail -n 2")
+        assertEquals("ARGV api GET /api/session?limit=200 --standalone\nARGV session delete ses_velha --standalone", log)
+    }
+
     @Test
     fun mensagemDoChatGuardaUmPonto() {
         ChatUi.open(TerminalService.CLAUDE, REPO).use {
