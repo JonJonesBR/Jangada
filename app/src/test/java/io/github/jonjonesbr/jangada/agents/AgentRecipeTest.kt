@@ -74,9 +74,12 @@ class AgentRecipeTest {
             for (tool in listOf("git", "agy")) {
                 File(bin, tool).apply { writeText("#!/bin/sh\nexit 1\n"); setExecutable(true) }
             }
-            val (code, output) = runProcess(listOf("env", "HOME=${home.path}", "bash", file.path))
-            assertEquals(output, 0, code)
-            assertEquals(output, 3, output.lines().count { it.startsWith("Plugin extra não instalado") })
+            // O aviso sai na língua do app.
+            for ((language, warning) in listOf("pt" to "Plugin extra não instalado", "en" to "Extra plugin not installed")) {
+                val (code, output) = runProcess(listOf("env", "HOME=${home.path}", "JANGADA_IDIOMA=$language", "bash", file.path))
+                assertEquals(output, 0, code)
+                assertEquals(output, 3, output.lines().count { it.startsWith(warning) })
+            }
         } finally {
             home.deleteRecursively()
         }
