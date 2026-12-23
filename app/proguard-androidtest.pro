@@ -36,6 +36,7 @@
 -keep class io.github.jonjonesbr.jangada.linux.Fs$* { *; }
 -keep class io.github.jonjonesbr.jangada.linux.Workspace { *; }
 -keep class io.github.jonjonesbr.jangada.linux.Workspace$* { *; }
+-keep class io.github.jonjonesbr.jangada.linux.ProcessEnd { *; }
 -keep class io.github.jonjonesbr.jangada.linux.Setup { *; }
 -keep class io.github.jonjonesbr.jangada.linux.Setup$* { *; }
 -keep class io.github.jonjonesbr.jangada.chat.AcpChat { *; }
