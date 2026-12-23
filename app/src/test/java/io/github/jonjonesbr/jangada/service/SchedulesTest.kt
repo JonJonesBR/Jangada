@@ -95,4 +95,13 @@ class SchedulesTest {
         assertEquals(emptyList<ScheduledTask>(), Schedules.fromJson("estragado"))
         assertEquals(emptyList<ScheduledTask>(), Schedules.fromJson("""[{"id":"1","agentId":"a","text":" ","minute":5}]"""))
     }
+
+    @Test
+    fun abrirOAppLogoDepoisNaoRepeteAVez() {
+        val daily = Schedules.arm(task(DayOfWeek.values().toSet()), at("2026-12-22T07:00:00"), zone)
+        // O alarme chegou 20 segundos antes e a tarefa rodou; o app é aberto antes das 8h30.
+        val ran = Schedules.after(daily, ScheduleResult.STARTED, at("2026-12-22T08:29:40"), zone)
+        val opened = Schedules.refresh(listOf(ran), at("2026-12-22T08:29:50"), zone).single()
+        assertEquals(at("2026-12-23T08:30:00"), opened.nextRunMs)
+    }
 }

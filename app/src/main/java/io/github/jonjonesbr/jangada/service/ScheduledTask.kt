@@ -72,11 +72,13 @@ object Schedules {
         return arm(done, maxOf(nowMs, task.nextRunMs), zone)
     }
 
-    /** Depois de religar o celular ou mudar o fuso: refaz as horas, marcando as que passaram. */
+    /** Depois de religar o celular, mudar o fuso ou abrir o app: refaz as horas, marcando as que passaram. */
     fun refresh(tasks: List<ScheduledTask>, nowMs: Long, zone: ZoneId): List<ScheduledTask> = tasks.map { task ->
         when {
             isMissed(task, nowMs) -> after(task, ScheduleResult.MISSED, nowMs, zone)
             isDue(task, nowMs) || task.attempts > 0 -> task
+            // Acabou de rodar com o alarme adiantado: contar a partir de agora repetiria a mesma vez.
+            nowMs - task.lastRunMs in 0..EARLY_MS -> task
             else -> arm(task, nowMs, zone)
         }
     }

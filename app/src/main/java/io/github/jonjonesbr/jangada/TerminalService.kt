@@ -106,7 +106,7 @@ class TerminalService : Service() {
             onLeaveForegroundIfIdle = { leaveForegroundIfIdle() },
         )
     }
-    private val scheduleHost by lazy { ScheduleHost(this, serviceNotifications) }
+    private val scheduleHost by lazy { ScheduleHost(this) }
     private val attentionHost by lazy {
         ServiceAttentionHost(
             service = this,
@@ -1333,6 +1333,10 @@ class TerminalService : Service() {
         return sessions.count { it.isRunning && now - (lastOutputAt[it.mHandle] ?: 0L) < TERMINAL_ACTIVE_MS }
     }
 
+    /** A sessão [handle] escreveu na tela agora há pouco: um agente trabalhando anima a tela sem parar. */
+    fun isWriting(handle: String): Boolean =
+        android.os.SystemClock.elapsedRealtime() - (lastOutputAt[handle] ?: 0L) < TERMINAL_WRITING_MS
+
     private fun hasWork() = isLanRunning || hasLocalWork()
 
     private fun hasLocalWork() =
@@ -1764,6 +1768,7 @@ class TerminalService : Service() {
 
         /** Sem saída por este tempo, o terminal parado não segura mais CPU/rádio (agente entre saídas tem folga). */
         private const val TERMINAL_ACTIVE_MS = 60_000L
+        private const val TERMINAL_WRITING_MS = 3_000L
         /** Intervalo mínimo entre as leituras baratas dos limites ao abrir a Home. */
         private const val CHEAP_LIMITS_EVERY_MS = 2 * 60_000L
         const val ACTION_EXIT = "io.github.jonjonesbr.jangada.EXIT"

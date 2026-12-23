@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
+import io.github.jonjonesbr.jangada.service.ScheduleHost
 
 /**
  * Base das telas do app (exceto o terminal, que é sempre escuro): aplica o
@@ -55,6 +56,11 @@ open class JangadaActivity : ComponentActivity() {
             }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ScheduleHost.refreshOnOpen(this)
     }
 
     override fun onResume() {
