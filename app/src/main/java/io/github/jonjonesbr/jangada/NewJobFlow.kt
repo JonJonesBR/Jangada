@@ -57,7 +57,7 @@ internal class NewJobFlow(private val activity: HomeActivity) {
             .show()
     }
 
-    /** Cria um projeto direto da tela inicial e abre a tela de Projetos ou o agente padrão. */
+    /** Cria um projeto direto da tela inicial e abre a conversa nele. */
     fun createProjectDirect() {
         activity.askNewProject(activity.linux) { created, gitOutput, hostOutput ->
             if (hostOutput != null) {
@@ -65,9 +65,18 @@ internal class NewJobFlow(private val activity: HomeActivity) {
             } else if (gitOutput != null) {
                 Toast.makeText(activity, R.string.project_git_failed, Toast.LENGTH_LONG).show()
             }
-            AppSettings(activity).chatFolder = created
-            Toast.makeText(activity, created, Toast.LENGTH_SHORT).show()
+            openNewProject(created)
         }
+    }
+
+    /**
+     * Projeto novo pronto: abre a conversa nele, perguntando o agente se há mais de um. Se a pessoa fechar a
+     * pergunta, a pasta já é a do próximo trabalho.
+     */
+    private fun openNewProject(folder: String) {
+        AppSettings(activity).chatFolder = folder
+        Toast.makeText(activity, getString(R.string.project_ready, folder), Toast.LENGTH_SHORT).show()
+        chooseAgent(jobAgents()) { activity.openJob(it, folder) }
     }
 
     /** Clona um repositório direto da tela inicial (sem precisar passar por "Novo trabalho"). */
@@ -82,8 +91,7 @@ internal class NewJobFlow(private val activity: HomeActivity) {
             }
             activity.showCloneProgress(currentSvc, task) { done ->
                 if (done.state == TerminalService.CloneTask.State.OK) {
-                    AppSettings(activity).chatFolder = done.folder
-                    Toast.makeText(activity, done.folder, Toast.LENGTH_SHORT).show()
+                    openNewProject(done.folder)
                 } else {
                     activity.showCloneFailure(done)
                 }
@@ -127,7 +135,9 @@ internal class NewJobFlow(private val activity: HomeActivity) {
             description = getString(R.string.home_start_fresh_desc),
             checked = fresh,
         ) { showJobFolders(recipe, folders, !fresh) }
-        rows += jobFolderRow(recipe, null, checked = last.isEmpty(), fresh = fresh)
+        // Sem nenhum projeto ainda, criar um vem antes da pasta geral, que não tem "Voltar a um ponto".
+        val general = jobFolderRow(recipe, null, checked = last.isEmpty() && folders.isNotEmpty(), fresh = fresh)
+        if (folders.isNotEmpty()) rows += general
         // Novo projeto: pasta nova em ~/projetos (com git, se marcado) e o trabalho abre nela.
         rows += Sheet.Row(
             title = getString(R.string.project_new),
@@ -148,6 +158,7 @@ internal class NewJobFlow(private val activity: HomeActivity) {
             icon = "⇣",
             description = getString(R.string.clone_new_desc),
         ) { startClone(recipe, fresh) }
+        if (folders.isEmpty()) rows += general
         for (item in folders) rows += jobFolderRow(recipe, item, checked = item.name == last, fresh = fresh)
         Sheet(activity).title(getString(R.string.home_job_pick_folder)).rows(rows).show()
     }

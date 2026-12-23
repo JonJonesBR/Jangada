@@ -15,6 +15,7 @@ import io.github.jonjonesbr.jangada.HomeActivity
 import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.SettingsActivity
 import io.github.jonjonesbr.jangada.TerminalService
+import io.github.jonjonesbr.jangada.chat.ChatDrafts
 import io.github.jonjonesbr.jangada.chat.ChatUi
 import io.github.jonjonesbr.jangada.linux.LinuxFixture
 import io.github.jonjonesbr.jangada.linux.Workspace
@@ -147,6 +148,41 @@ class HomeScreenTest {
             settings.chatFolder = pastaAnterior
             projeto.deleteRecursively()
             historico.deleteRecursively()
+        }
+    }
+
+    /** Primeiro uso guiado: com um agente pronto, o exemplo abre num projeto novo, com o pedido escrito e sem enviar. */
+    @Test
+    fun guiaAbreOProjetoDeExemplo() {
+        ChatUi.closeAllChats()
+        LinuxFixture.clearFakeLogs()
+        val settings = AppSettings(context)
+        val pastaAnterior = settings.chatFolder
+        val dispensado = settings.welcomeDismissed
+        val nome = context.getString(R.string.first_project_name)
+        val projeto = Workspace.hostPath(LinuxFixture.rootfs, Workspace.path(nome))
+        settings.welcomeDismissed = false
+        settings.guideAgent = TerminalService.CLAUDE
+        try {
+            ActivityScenario.launch(HomeActivity::class.java).use {
+                ChatUi.tap(R.string.guide_ready, FAKE, timeoutMs = 60_000)
+                ChatUi.openAnywayIfAsked()
+                assertTrue(
+                    "o chat não abriu no projeto.\nNa tela: ${ChatUi.screenTexts()}",
+                    device.wait(Until.hasObject(By.res(ChatUi.PKG, "chat_subtitle").textContains(nome)), 60_000),
+                )
+                val caixa = device.wait(Until.findObject(By.res(ChatUi.PKG, "chat_input")), 30_000)
+                assertEquals(context.getString(R.string.guide_example_prompt), caixa?.text)
+            }
+            assertTrue("o projeto nasceu sem git", File(projeto, ".git").isDirectory)
+            assertTrue(settings.welcomeDismissed)
+        } finally {
+            ChatUi.closeAllChats()
+            settings.welcomeDismissed = dispensado
+            settings.guideAgent = ""
+            settings.chatFolder = pastaAnterior
+            ChatDrafts(context).removeFolder(nome)
+            projeto.deleteRecursively()
         }
     }
 

@@ -118,6 +118,14 @@ class AppSettings(context: Context) {
         get() = prefs.getString(KEY_CHAT_FOLDER, "") ?: ""
         set(value) = prefs.edit().putString(KEY_CHAT_FOLDER, value).apply()
 
+    /** Já houve conversa ou escolha de pasta (ver FirstProject). */
+    val chatFolderChosen: Boolean get() = prefs.contains(KEY_CHAT_FOLDER)
+
+    /** Agente escolhido no primeiro uso guiado ("" = nenhum; ver HomeGuideFlow). */
+    var guideAgent: String
+        get() = prefs.getString(KEY_GUIDE_AGENT, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_GUIDE_AGENT, value).apply()
+
     /** Visualização do chat (ver ChatView): VIEW_DETAILED, VIEW_NORMAL ou VIEW_SUMMARY. */
     var chatView: String
         get() = prefs.getString(KEY_CHAT_VIEW, VIEW_NORMAL) ?: VIEW_NORMAL
@@ -595,6 +603,7 @@ class AppSettings(context: Context) {
         private const val KEY_ENTER_SENDS = "enter_sends"
         private const val KEY_ASK_PERMISSIONS = "ask_permissions"
         private const val KEY_WELCOME_DISMISSED = "welcome_dismissed"
+        private const val KEY_GUIDE_AGENT = "guide_agent"
         private const val KEY_FONT_SIZE = "font_size_px"
         private const val KEY_COMPOSE_VISIBLE = "compose_visible"
         private const val KEY_HAPTIC_FINISH = "haptic_on_finish"

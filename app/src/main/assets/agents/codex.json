@@ -15,6 +15,10 @@
     "pt": "Agente de programação da OpenAI.",
     "en": "OpenAI's coding agent."
   },
+  "account": {
+    "pt": "Entra com a sua conta do ChatGPT, inclusive a gratuita, ou com uma chave de API da OpenAI.",
+    "en": "Signs in with your ChatGPT account, the free one included, or with an OpenAI API key."
+  },
   "acp": {
     "command": "codex-acp",
     "bin": "codex-acp",

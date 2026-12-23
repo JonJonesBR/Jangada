@@ -371,7 +371,7 @@ internal class HomeAgentsController(
         val painel = Sheet(activity).title(activity.getString(R.string.home_more_agents_title))
         if (!activity.linux.isDeviceSupported) painel.message(activity.getString(R.string.setup_unsupported))
         painel.rows(hidden.map { recipe ->
-            Sheet.Row(title = recipe.name, description = recipe.description(), enabled = enabled) {
+            Sheet.Row(title = recipe.name, description = listOfNotNull(recipe.description(), recipe.account()).joinToString("\n"), enabled = enabled) {
                 startTask(recipe, updating = false)
             }
         }).show()
@@ -466,6 +466,10 @@ internal class HomeAgentsController(
 
         val known = installed
         val isInstalled = known?.contains(recipe.command) == true
+        card.findViewById<TextView>(R.id.agent_account).apply {
+            text = recipe.account()
+            visibility = if (known != null && !isInstalled && recipe.account() != null) View.VISIBLE else View.GONE
+        }
         // Limites do plano (agentes que os informam, já instalados): linha pequena, em destaque a partir de 80%.
         if (isInstalled) {
             val limits = limitsStore.load(recipe.id)?.let { PlanLimitsParser.current(it, System.currentTimeMillis()) }
@@ -549,7 +553,7 @@ internal class HomeAgentsController(
             primary.setOnClickListener {
                 when {
                     !isInstalled -> startTask(recipe, updating = false)
-                    chatFirst -> activity.openChat(recipe.id)
+                    chatFirst -> activity.talk(recipe.id)
                     else -> activity.openAgent(recipe)
                 }
             }
@@ -628,7 +632,7 @@ internal class HomeAgentsController(
             // No Modo Simples o principal é Conversar, e o alternativo é o terminal; no Modo Pro, o contrário.
             val chatFirst = simpleMode
             rows += Sheet.Row(title = activity.getString(if (chatFirst) R.string.agent_terminal else R.string.agent_chat)) {
-                if (chatFirst) activity.openAgent(recipe) else activity.openChat(recipe.id)
+                if (chatFirst) activity.openAgent(recipe) else activity.talk(recipe.id)
             }
         }
         recipe.homepage?.let { url -> rows += Sheet.Row(title = activity.getString(R.string.agent_site)) { activity.openUrl(url) } }
@@ -636,7 +640,7 @@ internal class HomeAgentsController(
             rows += Sheet.Row(title = activity.getString(R.string.agent_reinstall)) { startTask(recipe, updating = false) }
             rows += Sheet.Row(title = activity.getString(R.string.agent_uninstall), destructive = true) { confirmUninstall(recipe) }
         }
-        val details = listOfNotNull(recipe.vendor, recipe.description(), recipe.note()).filter { it.isNotBlank() }
+        val details = listOfNotNull(recipe.vendor, recipe.description(), recipe.account(), recipe.note()).filter { it.isNotBlank() }
         Sheet(activity).title(recipe.name).apply {
             if (details.isNotEmpty()) message(details.joinToString("\n\n"))
         }.rows(rows).show()
@@ -672,7 +676,7 @@ internal class HomeAgentsController(
         svc.runAgentTask(recipe, updating = false, uninstalling = true)
     }
 
-    private fun startTask(recipe: AgentRecipe, updating: Boolean) {
+    fun startTask(recipe: AgentRecipe, updating: Boolean) {
         val svc = activity.service ?: return
         activity.startService(Intent(activity, TerminalService::class.java))
         svc.runAgentTask(recipe, updating)

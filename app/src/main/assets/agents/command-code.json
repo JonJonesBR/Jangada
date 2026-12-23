@@ -17,6 +17,10 @@
     "pt": "Agente que aprende o seu jeito de programar.",
     "en": "An agent that learns how you write code."
   },
+  "account": {
+    "pt": "Pede uma conta do Command Code com créditos ou um plano pago.",
+    "en": "Needs a Command Code account with credits or a paid plan."
+  },
   "note": {
     "pt": "Na primeira vez, entre com: cmd login",
     "en": "First time, sign in with: cmd login"

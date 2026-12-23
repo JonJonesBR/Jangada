@@ -20,6 +20,10 @@
     "pt": "Agente gratuito no terminal, custeado por anúncios.",
     "en": "A free terminal agent, funded by ads."
   },
+  "account": {
+    "pt": "Gratuito, pago por anúncios. Pede para entrar pelo navegador, sem cartão.",
+    "en": "Free, paid for by ads. It asks you to sign in through the browser, no card needed."
+  },
   "note": {
     "pt": "Só no terminal: sem chat no app e sem modo de um comando só, então não atende chamadas de outro agente. Dá para escolhê-lo num projeto pelo Novo trabalho, que abre o terminal naquela pasta. A primeira execução baixa cerca de 140 MB e o terminal pede Enter para entrar pelo navegador. O plano gratuito mostra anúncios e pode usar os dados para treino: não trabalhe com segredos.",
     "en": "Terminal only: no in-app chat and no one-shot mode, so it can't answer calls from another agent. You can pick it for a project via New work, which opens the terminal in that folder. The first run downloads about 140 MB, and the terminal asks for Enter to sign in through the browser. The free plan shows ads and may use your data for training: don't work with secrets."

@@ -11,11 +11,17 @@ import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import io.github.jonjonesbr.jangada.agents.AgentCatalog
+import io.github.jonjonesbr.jangada.agents.AgentRecipe
+import io.github.jonjonesbr.jangada.linux.LinuxEnv
+import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.service.ScheduleHost
 import io.github.jonjonesbr.jangada.service.ScheduledTask
 import io.github.jonjonesbr.jangada.ui.ScheduleForm
+import io.github.jonjonesbr.jangada.ui.Sheet
 
-/** "Tarefas agendadas": ligar, desligar, editar e apagar. As novas nascem no menu de um chat. */
+/** "Tarefas agendadas": criar, ligar, desligar, editar e apagar. Também nascem no menu de um chat. */
 class ScheduledTasksActivity : JangadaActivity() {
 
     private lateinit var settings: AppSettings
@@ -60,6 +66,7 @@ class ScheduledTasksActivity : JangadaActivity() {
     private fun render() {
         list.removeAllViews()
         list.addView(text(getString(R.string.schedule_intro), 14f, R.color.setup_muted_text))
+        list.addView(button(R.string.schedule_new, R.color.accent_text) { chooseAgent() })
         for (task in settings.scheduledTasks) list.addView(card(task))
     }
 
@@ -96,6 +103,39 @@ class ScheduledTasksActivity : JangadaActivity() {
             addView(button(R.string.chat_delete, R.color.setup_error_text) { confirmDelete(task) })
         })
     }
+
+    /** Nova tarefa: o agente, a pasta e o formulário. */
+    private fun chooseAgent() {
+        val installed = AgentPrefs.installedCommands(this).orEmpty()
+        val agents = AgentCatalog.load(this).filter { it.hasChat && it.command in installed }
+        when (agents.size) {
+            0 -> Toast.makeText(this, R.string.schedule_no_agent, Toast.LENGTH_LONG).show()
+            1 -> chooseFolder(agents.single())
+            else -> Sheet(this)
+                .title(getString(R.string.home_job_pick_agent))
+                .rows(agents.map { agent -> Sheet.Row(title = agent.name) { chooseFolder(agent) } })
+                .show()
+        }
+    }
+
+    private fun chooseFolder(agent: AgentRecipe) {
+        AppExecutors.io.execute {
+            val folders = runCatching { Workspace.list(LinuxEnv(this)) }.getOrDefault(emptyList())
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                val rows = folders.map { folder ->
+                    Sheet.Row(title = folder.name, description = Workspace.describe(this, folder)) { newTask(agent, folder.name) }
+                }
+                Sheet(this)
+                    .title(getString(R.string.home_job_pick_folder))
+                    .rows(rows + Sheet.Row(title = getString(R.string.chat_folder_root)) { newTask(agent, "") })
+                    .show()
+            }
+        }
+    }
+
+    private fun newTask(agent: AgentRecipe, folder: String) =
+        ScheduleForm(this) { render() }.show(ScheduleForm.draft(agent.id, agent.name, folder))
 
     private fun confirmDelete(task: ScheduledTask) {
         AlertDialog.Builder(this)

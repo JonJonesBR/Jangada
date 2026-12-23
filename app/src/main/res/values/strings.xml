@@ -74,14 +74,24 @@
     <string name="home_system_alert_memory">Low memory: Android may close agents.</string>
     <string name="home_system_alert_storage">Little space on the phone or no access to phone files.</string>
     <string name="home_welcome_title">Welcome to Jangada</string>
-    <string name="home_welcome_body">Pick an agent below and tap Install. Then sign in with your account for that agent and start chatting. Want more control? Switch to Pro mode in Settings.</string>
-    <string name="home_welcome_title_2">Projects and isolated copies</string>
-    <string name="home_welcome_body_2">Each project is a folder. Create a new one or bring a project you already have on GitHub. To have two agents on the same project without colliding, open an isolated copy.</string>
-    <string name="home_welcome_title_3">Approve permissions and PC access</string>
-    <string name="home_welcome_body_3">In the chat, agents ask before running commands or editing files (or turn on Approve all for that conversation). Tap the computer icon at the top to use Jangada from your PC on the local Wi-Fi.</string>
     <string name="home_welcome_step">%1$d/%2$d</string>
-    <string name="home_welcome_next">Next</string>
-    <string name="home_welcome_ok">Got it</string>
+    <string name="guide_choose_body">Here an AI agent creates and edits files on your phone, and you just talk to it. Tell us which account you already have and the app installs the right agent.</string>
+    <string name="guide_choose">Choose</string>
+    <string name="guide_account_title">Which account do you already have?</string>
+    <string name="guide_account_message">You can install other agents later, from the list.</string>
+    <string name="guide_account_claude">Claude, paid plan</string>
+    <string name="guide_account_chatgpt">ChatGPT</string>
+    <string name="guide_account_google">Google</string>
+    <string name="guide_account_none">None: I want to try without an account</string>
+    <string name="guide_installing_title">Installing %1$s</string>
+    <string name="guide_installing_body">This can take a few minutes. Progress shows on the agent card, further down.</string>
+    <string name="guide_ready_title">%1$s is ready</string>
+    <string name="guide_ready_body">Open a sample project with a request already written: just send it. If you still need to sign in, the conversation shows how. The agent asks for permission before touching files.</string>
+    <string name="guide_ready">Open the example</string>
+    <string name="guide_example_prompt">Create a simple page, in an index.html file, that shows the current date and time and has a button that changes the background color. Then explain in a few lines what you did.</string>
+    <string name="first_project_name">first-project</string>
+    <string name="project_ready">Project %1$s is ready</string>
+    <string name="home_welcome_ok">Not now</string>
     <string name="agent_install">Install</string>
     <string name="agent_open">Open</string>
     <string name="agent_update">Update</string>
@@ -1573,7 +1583,9 @@
 
     <!-- Tarefas agendadas -->
     <string name="schedule_title">Scheduled tasks</string>
-    <string name="schedule_intro">Requests that Jangada sends to an agent at the time you choose. To create one, open a chat and use ⋮ › Schedule a request.</string>
+    <string name="schedule_intro">Requests that Jangada sends to an agent at the time you choose. You can also create one inside a chat, in ⋮ › Schedule a request.</string>
+    <string name="schedule_new">＋ New task</string>
+    <string name="schedule_no_agent">Install an agent with chat on the home screen to schedule a task</string>
     <string name="schedule_menu">Schedule a request</string>
     <string name="schedule_menu_desc">The agent works at the time you choose</string>
     <string name="schedule_form_title">%1$s in %2$s</string>

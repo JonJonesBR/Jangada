@@ -72,14 +72,24 @@
     <string name="home_system_alert_memory">Pouca memória: o Android pode fechar agentes.</string>
     <string name="home_system_alert_storage">Pouco espaço no celular ou sem acesso aos arquivos.</string>
     <string name="home_welcome_title">Bem-vindo ao Jangada</string>
-    <string name="home_welcome_body">Escolha um agente abaixo e toque em Instalar. Depois, entre com a sua conta dele e comece a conversar. Quer mais controle? Troque para o modo Pro em Ajustes.</string>
-    <string name="home_welcome_title_2">Projetos e cópias isoladas</string>
-    <string name="home_welcome_body_2">Cada projeto é uma pasta. Crie uma nova ou traga um projeto que você já tem no GitHub. Para dois agentes no mesmo projeto sem conflito, abra uma cópia isolada.</string>
-    <string name="home_welcome_title_3">Permissões e acesso pelo PC</string>
-    <string name="home_welcome_body_3">No chat, o agente pede permissão antes de rodar comandos ou editar arquivos (ou ligue Aprovar tudo naquela conversa). Toque no ícone de computador no topo para usar o Jangada pelo PC no Wi-Fi local.</string>
     <string name="home_welcome_step">%1$d/%2$d</string>
-    <string name="home_welcome_next">Próximo</string>
-    <string name="home_welcome_ok">Entendi</string>
+    <string name="guide_choose_body">Aqui um agente de IA cria e muda arquivos no seu celular, e você só conversa. Diga que conta você já tem e o app instala o agente certo.</string>
+    <string name="guide_choose">Escolher</string>
+    <string name="guide_account_title">Que conta você já tem?</string>
+    <string name="guide_account_message">Dá para instalar outros agentes depois, pela lista.</string>
+    <string name="guide_account_claude">Claude, plano pago</string>
+    <string name="guide_account_chatgpt">ChatGPT</string>
+    <string name="guide_account_google">Google</string>
+    <string name="guide_account_none">Nenhuma: quero testar sem conta</string>
+    <string name="guide_installing_title">Instalando o %1$s</string>
+    <string name="guide_installing_body">Pode levar alguns minutos. O andamento aparece no cartão do agente, mais abaixo.</string>
+    <string name="guide_ready_title">%1$s está pronto</string>
+    <string name="guide_ready_body">Abra um projeto de exemplo com um pedido já escrito: é só enviar. Se faltar entrar na sua conta, a conversa mostra como. O agente pede permissão antes de mexer nos arquivos.</string>
+    <string name="guide_ready">Abrir o exemplo</string>
+    <string name="guide_example_prompt">Crie uma página simples, num arquivo index.html, que mostre a data e a hora de agora e tenha um botão que muda a cor do fundo. Depois, explique em poucas linhas o que você fez.</string>
+    <string name="first_project_name">primeiro-projeto</string>
+    <string name="project_ready">Projeto %1$s pronto</string>
+    <string name="home_welcome_ok">Agora não</string>
     <string name="agent_install">Instalar</string>
     <string name="agent_open">Abrir</string>
     <string name="agent_update">Atualizar</string>
@@ -1569,7 +1579,9 @@
 
     <!-- Tarefas agendadas -->
     <string name="schedule_title">Tarefas agendadas</string>
-    <string name="schedule_intro">Pedidos que o Jangada manda a um agente na hora que você escolher. Para criar um, abra um chat e use ⋮ › Agendar um pedido.</string>
+    <string name="schedule_intro">Pedidos que o Jangada manda a um agente na hora que você escolher. Também dá para criar dentro de um chat, em ⋮ › Agendar um pedido.</string>
+    <string name="schedule_new">＋ Nova tarefa</string>
+    <string name="schedule_no_agent">Instale na tela inicial um agente com chat para agendar uma tarefa</string>
     <string name="schedule_menu">Agendar um pedido</string>
     <string name="schedule_menu_desc">O agente trabalha na hora que você escolher</string>
     <string name="schedule_form_title">%1$s em %2$s</string>
