@@ -38,6 +38,8 @@ object EncryptedBackup {
     private const val GCM_TAG_BITS = 128
     private const val PBKDF2_ITERATIONS = 120_000
     const val MIN_PASSWORD_LENGTH = 6
+    private const val TYPE_LONG = "long"
+    private const val TYPE_FLOAT = "float"
 
     data class Payload(
         val settings: Map<String, Any?>,
@@ -98,14 +100,21 @@ object EncryptedBackup {
         val json = JSONObject().apply {
             put("version", VERSION)
             val settingsObj = JSONObject()
+            // O JSON não distingue 1.0 de 1 nem Long de Int: o tipo desses números vai à parte.
+            val typesObj = JSONObject()
             for ((k, v) in payload.settings) {
                 when (v) {
                     null -> Unit
                     is Collection<*> -> settingsObj.put(k, org.json.JSONArray(v))
                     else -> settingsObj.put(k, v)
                 }
+                when (v) {
+                    is Long -> typesObj.put(k, TYPE_LONG)
+                    is Float -> typesObj.put(k, TYPE_FLOAT)
+                }
             }
             put("settings", settingsObj)
+            put("types", typesObj)
             val secretsObj = JSONObject()
             for ((k, v) in payload.secrets) {
                 secretsObj.put(k, v)
@@ -119,17 +128,21 @@ object EncryptedBackup {
         val json = JSONObject(String(plain, Charsets.UTF_8))
 
         val settings = LinkedHashMap<String, Any?>()
+        // Ausente nos backups feitos até a 1.54.0.
+        val types = json.optJSONObject("types") ?: JSONObject()
         json.optJSONObject("settings")?.let { s ->
             val keys = s.keys()
             while (keys.hasNext()) {
                 val k = keys.next()
                 val raw = s.get(k)
-                settings[k] = if (raw is org.json.JSONArray) {
-                    LinkedHashSet<String>().apply {
+                val type = types.optString(k)
+                settings[k] = when {
+                    raw is org.json.JSONArray -> LinkedHashSet<String>().apply {
                         for (i in 0 until raw.length()) add(raw.optString(i, ""))
                     }
-                } else {
-                    raw
+                    raw is Number && type == TYPE_LONG -> raw.toLong()
+                    raw is Number && type == TYPE_FLOAT -> raw.toFloat()
+                    else -> raw
                 }
             }
         }
