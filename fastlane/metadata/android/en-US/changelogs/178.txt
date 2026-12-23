@@ -1,0 +1,7 @@
+- Guided first use, from your AI account to the first request in a sample project.
+- Claude: warning before large costs in long conversations, and an optional economy setting.
+- Backup: 10-character password, encrypted file from the panel and a reminder.
+- Recovery screen if the app doesn't open.
+- Scheduled tasks tell you when one was missed.
+- Switching between chat and terminal asks before interrupting the agent.
+- Reading aloud goes on with the screen off.

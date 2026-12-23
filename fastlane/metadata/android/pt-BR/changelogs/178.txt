@@ -1,0 +1,7 @@
+- Primeiro uso guiado, da conta de IA até o primeiro pedido num projeto de exemplo.
+- Claude: aviso antes de gastos grandes em conversas longas e economia opcional.
+- Backup: senha de 10 caracteres, painel com arquivo cifrado e lembrete.
+- Tela de recuperação se o app não abrir.
+- Tarefas agendadas avisam quando uma hora foi perdida.
+- Trocar entre chat e terminal pergunta antes de interromper o agente.
+- A leitura em voz alta continua com a tela apagada.
