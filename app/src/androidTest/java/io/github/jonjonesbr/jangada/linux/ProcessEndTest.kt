@@ -17,6 +17,7 @@ class ProcessEndTest {
         /** Tempos que nenhum outro processo usa, para achar estes na lista do sistema. */
         private const val PARENT = "98761"
         private const val CHILD = "98762"
+        private const val DETACHED = "98763"
 
         @JvmStatic
         @BeforeClass
@@ -39,16 +40,18 @@ class ProcessEndTest {
 
     @Test
     fun encerraOAgenteEOsComandosDele() {
-        val process = env.startProcess("sleep $CHILD & exec sleep $PARENT", login = false, secrets = false)
+        val process = env.startProcess("(setsid sleep $DETACHED &); sleep $CHILD & exec sleep $PARENT", login = false, secrets = false)
         try {
             waitCount(PARENT, 1)
             waitCount(CHILD, 1)
+            waitCount(DETACHED, 1)
             process.outputStream.close()
             assertTrue("fechar a entrada bastou: o teste não prova nada", process.isAlive)
             ProcessEnd.now(process)
             assertFalse("o proot continuou vivo", process.isAlive)
             waitCount(PARENT, 0)
             waitCount(CHILD, 0)
+            waitCount(DETACHED, 0)
         } finally {
             process.destroyForcibly()
         }
