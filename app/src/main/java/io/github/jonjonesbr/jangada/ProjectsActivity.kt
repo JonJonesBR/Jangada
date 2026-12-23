@@ -22,7 +22,6 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import io.github.jonjonesbr.jangada.agents.AgentCatalog
 import io.github.jonjonesbr.jangada.agents.AgentRecipe
-import io.github.jonjonesbr.jangada.chat.ChatDrafts
 import io.github.jonjonesbr.jangada.chat.ChatHistory
 import io.github.jonjonesbr.jangada.chat.LocalMessageEdits
 import io.github.jonjonesbr.jangada.linux.Fs
@@ -686,8 +685,7 @@ class ProjectsActivity : JangadaActivity() {
                 val deleted = removal.deleted
                 // Rascunhos e ajustes do projeto somem junto (mesmo com a tela fechada).
                 if (deleted is Projects.Deleted.Ok) {
-                    ChatDrafts(applicationContext).removeFolder(name)
-                    AppSettings(applicationContext).forgetFolder(name)
+                    ProjectData.removed(applicationContext, name)
                 }
                 if (!isDestroyed && !isFinishing) {
                     when (deleted) {
@@ -770,8 +768,7 @@ class ProjectsActivity : JangadaActivity() {
                 val outcome = res.getOrNull() ?: Projects.Renamed.FAILED
                 // Rascunhos e ajustes seguem o nome novo (mesmo com a tela fechada).
                 if (outcome == Projects.Renamed.OK || outcome == Projects.Renamed.HISTORY_KEPT) {
-                    ChatDrafts(applicationContext).moveFolder(old, new)
-                    AppSettings(applicationContext).moveFolder(old, new)
+                    ProjectData.moved(applicationContext, old, new)
                 }
                 if (!isDestroyed && !isFinishing) {
                     toast(

@@ -26,7 +26,6 @@ internal class SettingsBackupFlow(
     private val activity: SettingsActivity,
     private val onLinuxSizeChanged: () -> Unit,
 ) {
-    private var backupEverything = false
     /** Backup completo com senha: a senha é pedida depois de escolher o arquivo. */
     private var backupSealed = false
     private var pendingDeviceBackupPassword: String? = null
@@ -41,8 +40,7 @@ internal class SettingsBackupFlow(
                 askBackupPassword(R.string.backup_complete, creating = true) { exportSealed(uri, it) }
             }
         } else {
-            val warning = if (backupEverything) R.string.backup_logins_warning else null
-            runBackupTask(R.string.backup_working) { exportMessage(Backup.export(activity, uri, backupEverything), warning) }
+            runBackupTask(R.string.backup_working) { exportMessage(Backup.export(activity, uri), warning = null) }
         }
     }
 
@@ -68,17 +66,15 @@ internal class SettingsBackupFlow(
 
     fun restoreState(savedInstanceState: Bundle?) {
         // A escolha do backup sobrevive se o Android recriar a tela enquanto o seletor de arquivos está aberto.
-        backupEverything = savedInstanceState?.getBoolean(STATE_BACKUP_EVERYTHING) ?: false
         backupSealed = savedInstanceState?.getBoolean(STATE_BACKUP_SEALED) ?: false
     }
 
     fun saveState(outState: Bundle) {
-        outState.putBoolean(STATE_BACKUP_EVERYTHING, backupEverything)
         outState.putBoolean(STATE_BACKUP_SEALED, backupSealed)
     }
 
     fun chooseBackup() {
-        // Escolha entre só os projetos ou tudo: abre num painel, como as outras escolhas da tela.
+        // Só os projetos saem sem senha: logins e chaves vão sempre num arquivo cifrado (ver SECURITY.md).
         Sheet(activity)
             .title(activity.getString(R.string.backup_choose_title))
             .rows(
@@ -87,8 +83,7 @@ internal class SettingsBackupFlow(
                         title = activity.getString(R.string.backup_complete),
                         description = activity.getString(R.string.backup_complete_desc),
                     ) { askBackupPassword(R.string.backup_complete, creating = true, ::startSealedExport) },
-                    Sheet.Row(title = activity.getString(R.string.backup_projects)) { startExport(false) },
-                    Sheet.Row(title = activity.getString(R.string.backup_everything)) { startExport(true) },
+                    Sheet.Row(title = activity.getString(R.string.backup_projects)) { startProjectsExport() },
                 ),
             )
             .show()
@@ -135,7 +130,6 @@ internal class SettingsBackupFlow(
     private fun startSealedExport(password: String) {
         pendingDeviceBackupPassword = password
         backupSealed = true
-        backupEverything = true
         val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
@@ -172,9 +166,8 @@ internal class SettingsBackupFlow(
         fun restore() = if (password == null) Backup.restore(activity, uri) else Backup.restoreSealed(activity, uri, password)
     }
 
-    private fun startExport(everything: Boolean) {
+    private fun startProjectsExport() {
         backupSealed = false
-        backupEverything = everything
         val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
@@ -390,7 +383,6 @@ internal class SettingsBackupFlow(
     }
 
     private companion object {
-        const val STATE_BACKUP_EVERYTHING = "backup_everything"
         const val STATE_BACKUP_SEALED = "backup_sealed"
     }
 }

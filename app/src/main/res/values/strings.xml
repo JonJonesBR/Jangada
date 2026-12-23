@@ -698,7 +698,6 @@
     <string name="backup_import">Restore a backup</string>
     <string name="backup_choose_title">What goes into the backup?</string>
     <string name="backup_projects">Only projects (~/projetos), no password</string>
-    <string name="backup_everything">Projects + agents’ logins, no password</string>
     <string name="backup_complete">Complete backup, with password</string>
     <string name="backup_complete_desc">Projects, logins, conversations, settings and API keys in one encrypted file</string>
     <string name="backup_password_warning">Keep the password safe: without it, this file can’t be opened.</string>
@@ -708,7 +707,6 @@
     <string name="backup_unreadable">%1$d files couldn’t be read and were left out. The first ones:\n%2$s</string>
     <string name="backup_error_nothing">I couldn’t find the projects folder to save.</string>
     <string name="backup_restore_complete_message">Files in the backup replace files with the same name inside Linux, and settings and API keys go back to how they were in it. Open sessions are closed first.</string>
-    <string name="backup_logins_warning">This backup contains your agents’ logins. Keep it in a safe place and don’t share it.</string>
     <string name="backup_working">Making the backup…</string>
     <string name="backup_restoring">Restoring…</string>
     <string name="backup_done">Backup saved (%1$s MB).</string>

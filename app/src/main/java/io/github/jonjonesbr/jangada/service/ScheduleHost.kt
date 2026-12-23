@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import io.github.jonjonesbr.jangada.AgentPrefs
 import io.github.jonjonesbr.jangada.AppSettings
 import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.ScheduledTasksActivity
@@ -42,7 +43,9 @@ internal class ScheduleHost(private val service: TerminalService) {
     private fun start(task: ScheduledTask): ScheduleResult {
         val linux = LinuxEnv(service)
         if (!linux.isReady || Workspace.existing(linux.rootfs, task.folder) != task.folder) return ScheduleResult.NOT_READY
-        if (AgentCatalog.load(service).none { it.id == task.agentId && it.hasChat }) return ScheduleResult.NOT_READY
+        val recipe = AgentCatalog.load(service).firstOrNull { it.id == task.agentId && it.hasChat } ?: return ScheduleResult.NOT_READY
+        // Agente desinstalado depois de agendar: sem isto, a tarefa constaria como enviada.
+        if (AgentPrefs.installedCommands(service)?.contains(recipe.command) == false) return ScheduleResult.NOT_READY
         if (service.chat(task.agentId, task.folder)?.busy == true || service.folderBusy(task.folder)) return ScheduleResult.BUSY
         // Com o chat aberto na tela, uma conversa nova tiraria a que a pessoa está lendo ou escrevendo.
         if (service.visibleChat == TerminalService.chatKey(task.agentId, task.folder)) return ScheduleResult.BUSY
@@ -63,7 +66,8 @@ internal class ScheduleHost(private val service: TerminalService) {
             val text = message(context, result)
             val notice = ServiceNotifications.attention(context, NOTIFICATION, context.getString(R.string.schedule_notify_title), text, open)
                 .setStyle(Notification.BigTextStyle().bigText(text + "\n" + task.text.take(200)))
-            context.getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION, notice.build())
+            // Um aviso por tarefa: com o mesmo número, a segunda apagaria a primeira.
+            context.getSystemService(NotificationManager::class.java)?.notify(task.id, NOTIFICATION, notice.build())
         }
 
         fun message(context: Context, result: ScheduleResult): String = context.getString(

@@ -5,6 +5,7 @@ import android.os.Looper
 import android.os.SystemClock
 import io.github.jonjonesbr.jangada.AgentPrefs
 import io.github.jonjonesbr.jangada.LatestVersionCache
+import io.github.jonjonesbr.jangada.ProjectData
 import io.github.jonjonesbr.jangada.AppSettings
 import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.SecretStore
@@ -742,7 +743,7 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
             validateRenameProject(oldClean, newClean, Workspace.list(linux))?.let { return it }
             val res = Projects.rename(linux, oldClean, newClean)
             if (res == Projects.Renamed.OK || res == Projects.Renamed.HISTORY_KEPT) {
-                settings.moveFolder(oldClean, newClean)
+                onMain { ProjectData.moved(service, oldClean, newClean) }
             }
             JSONObject()
                 .put("ok", res == Projects.Renamed.OK || res == Projects.Renamed.HISTORY_KEPT)
@@ -769,7 +770,7 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
             val folder = freshListing.first { it.name == clean }
             val res = Projects.delete(linux, folder)
             if (res is Projects.Deleted.Ok) {
-                settings.forgetFolder(clean)
+                onMain { ProjectData.removed(service, clean) }
             }
             JSONObject()
                 .put("ok", res is Projects.Deleted.Ok)
