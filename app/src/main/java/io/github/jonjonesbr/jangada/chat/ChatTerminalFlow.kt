@@ -42,6 +42,8 @@ internal class ChatTerminalFlow(private val activity: ChatActivity) {
      */
     private fun claudeLaunchScript(args: String, withCodeMode: Boolean = true): String {
         val autoCompact = activity.settings.autoCompactFor(activity.chatKey)
+        val economy = activity.settings.claudeEconomyFor(activity.chatKey)
+        val model = activity.settings.chatModel
         val chat = activity.engine as? ChatEngine
         val codeMode = resolveClaudeCodeMode(
             withCodeMode = withCodeMode,
@@ -50,10 +52,10 @@ internal class ChatTerminalFlow(private val activity: ChatActivity) {
             codeModeActive = chat?.codeModeActive == true,
             settingCodeMode = activity.settings.codeModeFor(activity.chatKey),
         )
-        val baseScript = AutoCompact.claudeEnvPrefix(autoCompact) +
+        val baseScript = ClaudeEconomy.envPrefix(economy, autoCompact, model) +
             AgentRecipe.claudeIn(Workspace.path(activity.folder), exec = false) + args +
             Conciseness.chatArg(activity.settings.conciseness, activity.settings.concisenessOfJob(activity.chatKey)) +
-            AutoCompact.claudeEnvSuffix(autoCompact)
+            ClaudeEconomy.envSuffix(economy, autoCompact, model)
         return wrapClaudeLaunchScript(baseScript, codeMode)
     }
 

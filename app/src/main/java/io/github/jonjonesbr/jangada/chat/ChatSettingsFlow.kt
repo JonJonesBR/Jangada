@@ -94,6 +94,7 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
         rows += concisenessRow()
         if (recipe?.id == OpenCodeAuth.AGENT_ID) rows += openCodeEconomyRow()
         if (recipe?.id == AcpChat.AGY_ID) rows += agyEconomyRow()
+        if (isClaude) rows += claudeEconomyRow()
         if (isClaude) rows += codeModeRow()
         // O chip 🛡 só aparece quando há modo ou pedido pendente; o menu dá acesso ao "Aprovar tudo"
         // desde o começo, inclusive nos agentes que não têm modos próprios.
@@ -227,7 +228,7 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
 
     /** Linha do modelo do Claude (ajustes e painel do chip de modelo). */
     private fun claudeModelRow() = Sheet.Row(title = getString(R.string.chat_setting_model), value = modelLabel(settings.chatModel), icon = "🧠") {
-        chooseClaude(R.string.chat_setting_model, ChatActivity.MODELS.asList(), settings.chatModel, ::modelLabel) { settings.chatModel = it }
+        chooseClaude(R.string.chat_setting_model, ChatActivity.MODELS.asList(), settings.chatModel, ::modelLabel, activity.costWarnings::beforeModelSwitch) { settings.chatModel = it }
     }
 
     /** Linha do esforço do Claude (ajustes e painel do chip de modelo). */
@@ -349,12 +350,21 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
     }
 
     /** Escolha de modelo/esforço do Claude: reabre a mesma conversa com o novo ajuste. */
-    private fun chooseClaude(titleRes: Int, values: List<String>, current: String, label: (String) -> String, save: (String) -> Unit) {
+    private fun chooseClaude(
+        titleRes: Int,
+        values: List<String>,
+        current: String,
+        label: (String) -> String,
+        confirm: (() -> Unit) -> Unit = { it() },
+        save: (String) -> Unit,
+    ) {
         Sheet(activity)
             .title(getString(titleRes))
             .rows(values.map { value ->
                 Sheet.Row(title = label(value), checked = value == current) {
-                    if (value != current && !activity.busyBlocks()) {
+                    if (value != current && !activity.busyBlocks()) confirm {
+                        // O aviso pode ter ficado aberto enquanto um turno começava.
+                        if (activity.busyBlocks()) return@confirm
                         save(value)
                         val svc = service
                         if (svc != null) {
@@ -539,6 +549,39 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
         } else {
             showCodeModeFixed()
         }
+    }
+
+    /** Linha da economia do Claude neste trabalho (menu ⋮). O valor é o efetivo, como nas dos outros agentes. */
+    private fun claudeEconomyRow(): Sheet.Row {
+        val job = settings.claudeEconomyOfJob(chatKey)
+        val fromGeneral = job == ClaudeEconomy.GLOBAL
+        return Sheet.Row(
+            title = getString(R.string.claude_economy_title),
+            description = if (fromGeneral) getString(R.string.agy_economy_from_general) else null,
+            value = claudeEconomyText(activity, if (fromGeneral) settings.claudeEconomy else job),
+            icon = "💰",
+        ) { chooseClaudeEconomy() }
+    }
+
+    /** Escolha da economia do Claude deste trabalho; vale quando o agente inicia, e a nota avisa. */
+    private fun chooseClaudeEconomy() {
+        val job = settings.claudeEconomyOfJob(chatKey)
+        val rows = mutableListOf(
+            Sheet.Row(
+                title = getString(R.string.agy_economy_global, claudeEconomyText(activity, settings.claudeEconomy)),
+                checked = job == ClaudeEconomy.GLOBAL,
+            ) { settings.setClaudeEconomyOfJob(chatKey, ClaudeEconomy.GLOBAL) },
+        )
+        rows += ClaudeEconomy.GENERAL.map { value ->
+            Sheet.Row(title = claudeEconomyText(activity, value), checked = job == value) {
+                settings.setClaudeEconomyOfJob(chatKey, value)
+            }
+        }
+        Sheet(activity)
+            .title(getString(R.string.claude_economy_title))
+            .message(getString(R.string.claude_economy_note))
+            .rows(rows)
+            .show()
     }
 
     /**

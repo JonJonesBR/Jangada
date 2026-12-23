@@ -53,6 +53,7 @@ import io.github.jonjonesbr.jangada.chat.ChatScreenPresenter
 import io.github.jonjonesbr.jangada.chat.ChatSettingsFlow
 import io.github.jonjonesbr.jangada.chat.CommandSuggestion
 import io.github.jonjonesbr.jangada.chat.ConversationAttachmentsFlow
+import io.github.jonjonesbr.jangada.chat.ConversationCostFlow
 import io.github.jonjonesbr.jangada.chat.JobSwitcherFlow
 import io.github.jonjonesbr.jangada.chat.SlashSendAction
 import io.github.jonjonesbr.jangada.chat.classifySlashSend
@@ -195,6 +196,8 @@ class ChatActivity : JangadaActivity() {
     internal val handoff = HandoffFlow(this)
     /** Menu (⋮), ajustes da conversa e chips de modo/modelo/visualização; ver [ChatSettingsFlow]. */
     internal val chatSettings = ChatSettingsFlow(this)
+    /** Avisos de gasto do Claude: volta depois de uma hora e troca de modelo na conversa longa. */
+    internal val costWarnings = ConversationCostFlow(this)
     /** Prévia do site do projeto no navegador; ver [ChatPreviewFlow]. */
     internal val preview = ChatPreviewFlow(this)
     /** Volta os arquivos do projeto a antes de uma mensagem; ver [ChatPointsFlow]. */
@@ -1236,8 +1239,10 @@ class ChatActivity : JangadaActivity() {
     internal fun reopenWithSummary(text: String) {
         if (busyBlocks()) return
         val svc = service ?: return
+        val typed = input.text.toString().trim()
         reopenChat(svc, after = {
-            val trimmed = text.trim()
+            // O que já estava escrito na caixa vai depois do resumo, em vez de sumir.
+            val trimmed = listOf(text.trim(), typed).filter { it.isNotEmpty() }.joinToString("\n\n")
             if (trimmed.isNotEmpty()) {
                 input.setText(trimmed)
                 input.setSelection(input.text.length)
@@ -1327,6 +1332,13 @@ class ChatActivity : JangadaActivity() {
             }
             SlashSendAction.SEND_NORMAL -> Unit
         }
+        if (service == null) return
+        // Compactar já é a saída barata: não pergunta antes.
+        if (text.startsWith("/compact")) sendNow() else costWarnings.beforeSend(::sendNow)
+    }
+
+    /** Envia o que está na caixa, acordando o agente se preciso. */
+    private fun sendNow() {
         val svc = service ?: return
         val running = engine?.takeIf { it.running }
         if (running != null) {

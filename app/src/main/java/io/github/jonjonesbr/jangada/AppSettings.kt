@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import io.github.jonjonesbr.jangada.chat.AgentRoles
 import io.github.jonjonesbr.jangada.chat.AgyEconomy
 import io.github.jonjonesbr.jangada.chat.AutoCompact
+import io.github.jonjonesbr.jangada.chat.ClaudeEconomy
 import io.github.jonjonesbr.jangada.chat.CodeMode
 import io.github.jonjonesbr.jangada.chat.Conciseness
 import io.github.jonjonesbr.jangada.chat.McpServer
@@ -29,6 +30,9 @@ class AppSettings(context: Context) {
     /** Economia do agy por trabalho (arquivo próprio): chave = TerminalService.chatKey. */
     private val agyEconomyPrefs =
         context.applicationContext.getSharedPreferences("agy_economy", Context.MODE_PRIVATE)
+    /** Economia do Claude por trabalho (arquivo próprio): chave = TerminalService.chatKey. */
+    private val claudeEconomyPrefs =
+        context.applicationContext.getSharedPreferences("claude_economy", Context.MODE_PRIVATE)
 
     /** Modo Simples: chat e caixa de texto por padrão. Modo Pro: terminal primeiro. */
     var simpleMode: Boolean
@@ -337,6 +341,25 @@ class AppSettings(context: Context) {
     fun agyLightModelFor(key: String): Boolean =
         AgyEconomy.startsLight(agyEconomy, agyEconomyPrefs.getString(key, null))
 
+    /** Economia do Claude, ajuste geral (ver ClaudeEconomy): "on" ou "off". */
+    var claudeEconomy: String
+        get() = ClaudeEconomy.normalizeGeneral(prefs.getString(KEY_CLAUDE_ECONOMY, ClaudeEconomy.OFF))
+        set(value) = prefs.edit().putString(KEY_CLAUDE_ECONOMY, ClaudeEconomy.normalizeGeneral(value)).apply()
+
+    /** Economia do Claude de um trabalho ([key] = TerminalService.chatKey); "global" segue o geral. */
+    fun claudeEconomyOfJob(key: String): String =
+        ClaudeEconomy.normalizeJob(claudeEconomyPrefs.getString(key, null))
+
+    /** Guarda a economia do Claude de um trabalho; "global" tira a chave (o trabalho volta a seguir o geral). */
+    fun setClaudeEconomyOfJob(key: String, value: String) {
+        if (value == ClaudeEconomy.GLOBAL) claudeEconomyPrefs.edit().remove(key).apply()
+        else claudeEconomyPrefs.edit().putString(key, ClaudeEconomy.normalizeJob(value)).apply()
+    }
+
+    /** Se a economia do Claude vale para o trabalho [key] (ver ClaudeEconomy.effective). */
+    fun claudeEconomyFor(key: String): Boolean =
+        ClaudeEconomy.effective(claudeEconomy, claudeEconomyPrefs.getString(key, null))
+
     /** Deixa um agente chamar outro pelo `jangada-call` (chat e terminal). Desligado por padrão. */
     var agentCalls: Boolean
         get() = prefs.getBoolean(KEY_AGENT_CALLS, false)
@@ -383,6 +406,9 @@ class AppSettings(context: Context) {
         val agyEconomyEditor = agyEconomyPrefs.edit()
         agyEconomyPrefs.all.keys.filter { ProjectOps.isKeyOf(it, folder) }.forEach { agyEconomyEditor.remove(it) }
         agyEconomyEditor.apply()
+        val claudeEconomyEditor = claudeEconomyPrefs.edit()
+        claudeEconomyPrefs.all.keys.filter { ProjectOps.isKeyOf(it, folder) }.forEach { claudeEconomyEditor.remove(it) }
+        claudeEconomyEditor.apply()
         // A pasta não existe mais: a preferência de abrir direto nela também some.
         setDirectFolder(folder, false)
         if (chatFolder == folder) chatFolder = ""
@@ -425,6 +451,13 @@ class AppSettings(context: Context) {
             agyEconomyEditor.remove(key)
         }
         agyEconomyEditor.apply()
+        val claudeEconomyEditor = claudeEconomyPrefs.edit()
+        for ((key, value) in claudeEconomyPrefs.all) {
+            val moved = ProjectOps.movedKey(key, old, new) ?: continue
+            if (value is String) claudeEconomyEditor.putString(moved, value)
+            claudeEconomyEditor.remove(key)
+        }
+        claudeEconomyEditor.apply()
         // A preferência de abrir direto acompanha o novo nome (sem cópia: putStringSet guarda o conjunto).
         val folders = directFolders()
         if (old != new && old in folders) {
@@ -611,6 +644,7 @@ class AppSettings(context: Context) {
         private const val KEY_CONCISENESS = "conciseness"
         private const val KEY_OPEN_CODE_ECONOMY = "open_code_economy"
         private const val KEY_AGY_ECONOMY = "agy_economy"
+        private const val KEY_CLAUDE_ECONOMY = "claude_economy"
         private const val KEY_AGENT_CALLS = "agent_calls"
         private const val KEY_CALL_ROLE = "call_role|"
         private const val KEY_AUTO_CLEAN = "auto_clean"

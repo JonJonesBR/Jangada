@@ -17,6 +17,8 @@ import android.widget.Toast
 import io.github.jonjonesbr.jangada.chat.AgentRoles
 import io.github.jonjonesbr.jangada.chat.AgyEconomy
 import io.github.jonjonesbr.jangada.chat.AutoCompact
+import io.github.jonjonesbr.jangada.chat.ClaudeEconomy
+import io.github.jonjonesbr.jangada.chat.claudeEconomyText
 import io.github.jonjonesbr.jangada.chat.CodeMode
 import io.github.jonjonesbr.jangada.chat.Conciseness
 import io.github.jonjonesbr.jangada.chat.OpenCodeEconomy
@@ -100,6 +102,7 @@ class SettingsActivity : JangadaActivity() {
             getString(R.string.auto_compact_title),
             getString(R.string.code_mode_title),
             getString(R.string.conciseness_title),
+            getString(R.string.settings_claude_economy),
             getString(R.string.settings_opencode_economy),
             getString(R.string.settings_agy_economy),
             getString(R.string.settings_advanced),
@@ -115,6 +118,7 @@ class SettingsActivity : JangadaActivity() {
             getString(R.string.auto_compact_title),
             getString(R.string.code_mode_title),
             getString(R.string.conciseness_title),
+            getString(R.string.settings_claude_economy),
             getString(R.string.settings_opencode_economy),
             getString(R.string.settings_agy_economy),
         )
@@ -399,6 +403,28 @@ class SettingsActivity : JangadaActivity() {
                             settings.conciseness = value
                             showConciseness()
                             thread(name = "agent-concision") { runCatching { linuxForTips.refreshIntegration() } }
+                        }
+                    },
+                )
+                .show()
+        }
+
+        // Economia do Claude: desligada por padrão (ver ClaudeEconomy). Vale quando o agente inicia de novo.
+        val claudeButton = findViewById<Button>(R.id.settings_claude_economy)
+        fun showClaudeEconomy() {
+            val value = claudeEconomyText(this, settings.claudeEconomy)
+            claudeButton.text = value
+            claudeButton.contentDescription = getString(R.string.settings_claude_economy_label, value)
+        }
+        showClaudeEconomy()
+        claudeButton.setOnClickListener {
+            Sheet(this)
+                .title(getString(R.string.claude_economy_title))
+                .rows(
+                    ClaudeEconomy.GENERAL.map { value ->
+                        Sheet.Row(title = claudeEconomyText(this, value), checked = value == settings.claudeEconomy) {
+                            settings.claudeEconomy = value
+                            showClaudeEconomy()
                         }
                     },
                 )

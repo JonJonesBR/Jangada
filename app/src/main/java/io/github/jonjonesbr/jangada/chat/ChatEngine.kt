@@ -29,6 +29,8 @@ class ChatEngine(
     override val cwd: String,
     /** Compactação automática que vale para este trabalho (ver AutoCompact); "default" não mexe em nada. */
     private val autoCompact: String = AutoCompact.DEFAULT,
+    /** Economia do Claude neste trabalho (ver ClaudeEconomy). */
+    private val economy: Boolean = false,
     /** Modo de permissão que o usuário escolheu da última vez (vale mais que o ajuste geral); null = nenhum. */
     savedMode: String? = null,
     /** Chamado quando o usuário escolhe um modo, para o app lembrá-lo nos chats seguintes. */
@@ -175,7 +177,7 @@ class ChatEngine(
 
     private fun command(resume: String?): String {
         // O prefixo põe a variável de ambiente antes do cd e do exec: o Claude a lê ao iniciar.
-        val args = StringBuilder(AutoCompact.claudeEnvPrefix(autoCompact) + AgentRecipe.claudeIn(cwd, exec = true, job = jobId))
+        val args = StringBuilder(ClaudeEconomy.envPrefix(economy, autoCompact, modelAlias) + AgentRecipe.claudeIn(cwd, exec = true, job = jobId))
         if (callerKey.isNotEmpty()) args.insert(0, "export JANGADA_CHAT=${AgentRecipe.q(callerKey)}; ")
         args.append(" --output-format stream-json --verbose --input-format stream-json")
         args.append(" --include-partial-messages")
