@@ -21,18 +21,29 @@ object AgentInstructions {
     const val BEGIN = "<!-- jangada:begin (gerado pelo app Jangada; o app reescreve este trecho) -->"
     const val END = "<!-- jangada:end -->"
 
-    /** Texto do bloco. Fica em inglês de propósito: é lido pelos agentes. */
-    val TEXT = """
-        ## Running on a phone (Jangada)
-        You are running on an Android phone, inside the Jangada app (Debian in proot). Memory is limited and shared with other agents and apps; when it runs out, Android kills processes.
-        - Run browser tests (Chromium, Playwright, Puppeteer) one at a time, never in parallel, and that includes subagents: keep at most one browser open at a time.
-        - Close the browser as soon as each test ends (browser.close()), and stop any server or background process you started once you no longer need it.
-        - Prefer headless browsers with a single page, and avoid running heavy builds or test suites in parallel subagents.
-        - If a command dies with "Killed" or exit code 137, Android stopped it: memory ran out, or (Android 12+) there were more than 32 child processes. Stop background processes and run it again alone, with less parallelism.
-        - Batch independent lookups. For broad searches use `rg -c -e 'pattern' path` first. For precise ones go straight to `rg -n -M 180 --max-columns-preview -e 'pattern' path` or ctx_search. Skip generated trees and logs unless relevant. Read matching ranges once, expanding clipped evidence before edits.
-        - Check focused diffs. For verbose tests keep full output locally, preserve exit status and inspect failures first. Avoid redundant pipes with chop and repeated polling.
-        - Prefer lightweight subagents for routine work, stronger models for planning and review.
-    """.trimIndent()
+    /** Agentes em que o app liga o compressor chop (ver ChopHooks). */
+    private val WITH_CHOP = setOf("claude-code", "codex", "antigravity")
+
+    /** Agentes que têm a ferramenta ctx_search. */
+    private val WITH_CTX_SEARCH = setOf("antigravity")
+
+    /**
+     * Texto do bloco para o agente [agentId]: só cita ferramenta que ele tem. Vai em toda conversa,
+     * então fica curto. Em inglês de propósito: é lido pelos agentes.
+     */
+    fun text(agentId: String = ""): String = listOfNotNull(
+        "## Running on a phone (Jangada)",
+        "You are running on an Android phone, inside the Jangada app (Debian in proot). Memory is limited and shared with other agents and apps; when it runs out, Android kills processes.",
+        "- Keep at most one browser open at a time (Chromium, Playwright, Puppeteer), headless and with a single page, counting subagents too. Close it as soon as each test ends, and stop servers and background processes you no longer need.",
+        "- Never run heavy builds or test suites in parallel.",
+        "- If a command dies with \"Killed\" or exit code 137, Android stopped it: memory ran out, or (Android 12+) there were more than 32 child processes. Stop background processes and run it again alone, with less parallelism.",
+        "- Batch independent lookups. Search with `rg -n -M 180 --max-columns-preview` if it is installed, otherwise `grep -rn`" +
+            (if (agentId in WITH_CTX_SEARCH) ", or with ctx_search" else "") +
+            ". Skip generated trees and logs unless relevant. Read matching ranges once, and expand clipped output before editing.",
+        "- For long test output, save it to a file, keep the exit status and read the failures first. Do not poll in a loop.",
+        "- Shell output may be shortened by chop; do not add pipes just to trim it.".takeIf { agentId in WITH_CHOP },
+        "- Use subagents only for long, separate tasks: each one starts from zero and spends the same quota.",
+    ).joinToString("\n")
 
     /** Seção que só entra com as chamadas entre agentes ligadas (ver AgentRoles/jangada-call). */
     val CALLS = """
@@ -48,16 +59,16 @@ object AgentInstructions {
     private val NOFOLLOW = LinkOption.NOFOLLOW_LINKS
 
     /** O bloco completo de hoje (orientação de memória, sem concisão), pronto para gravar. */
-    fun block(): String = block(memoryTips = true, concision = Conciseness.NORMAL)!!
+    fun block(agentId: String = ""): String = block(memoryTips = true, concision = Conciseness.NORMAL, agentId = agentId)!!
 
     /**
      * O bloco com as seções pedidas: orientação de memória ([memoryTips]) e/ou concisão das
      * respostas (ver [Conciseness]). Devolve null quando não há nada a escrever (memória
-     * desligada e nível normal).
+     * desligada e nível normal). [agentId] é o agente que vai ler (ver [text]).
      */
-    fun block(memoryTips: Boolean, concision: String, calls: Boolean = false): String? {
+    fun block(memoryTips: Boolean, concision: String, calls: Boolean = false, agentId: String = ""): String? {
         val sections = ArrayList<String>()
-        if (memoryTips) sections += TEXT
+        if (memoryTips) sections += text(agentId)
         if (Conciseness.normalizeGeneral(concision) != Conciseness.NORMAL) sections += Conciseness.instruction(concision)
         if (calls) sections += CALLS
         if (sections.isEmpty()) return null
@@ -171,9 +182,9 @@ object AgentInstructions {
     ) {
         // Sem o Debian instalado não há o que orientar.
         if (!Files.isDirectory(root, NOFOLLOW)) return
-        val wanted = block(enabled, concision, calls)
+        val wanted = specs.associate { (id, _) -> id to block(enabled, concision, calls, id) }
         val targets: Map<String, String?> = specs.associate { (id, spec) ->
-            val chosen = if (wanted == null) null else runCatching { target(spec) { classify(read(root, resolve(root, it))) } }
+            val chosen = if (wanted[id] == null) null else runCatching { target(spec) { classify(read(root, resolve(root, it))) } }
                 .onFailure { Log.w(TAG, "alvo das instruções de $id: ${it.message}") }
                 .getOrNull()
             id to chosen
@@ -188,7 +199,7 @@ object AgentInstructions {
                     val file = resolve(root, path)
                     if (file != goal && file !in keep) update(root, file, null)
                 }
-                if (goal != null) update(root, goal, wanted)
+                if (goal != null) update(root, goal, wanted[id])
             }.onFailure { Log.w(TAG, "instruções de $id não foram atualizadas: ${it.message}") }
         }
     }
