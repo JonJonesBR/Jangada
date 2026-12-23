@@ -17,7 +17,7 @@
 **Melhorias e correções**
 - Painel do computador: tabelas, listas e citações aparecem formatadas, e a conversa não pula mais enquanto o agente escreve.
 - Renomear ou apagar um projeto cuida das tarefas agendadas dele, e cada tarefa perdida tem o seu aviso.
-- Fechar um agente encerra de verdade o que ele deixou rodando.
+- Fechar um chat ou um terminal encerra de verdade o que ele deixou rodando, inclusive servidores.
 - Com 12 terminais em uso, o app avisa em vez de fechar o mais antigo.
 - Concisão, compactação e economia de cada projeto entram no backup.
 - Um botão faz qualquer backup, e outro restaura qualquer um. Se algum arquivo ficou de fora, o lembrete de backup continua.
