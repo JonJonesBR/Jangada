@@ -33,6 +33,7 @@ internal class ScheduleForm(private val activity: Activity, private val onSaved:
     fun show(task: ScheduledTask) {
         var minute = task.minuteOfDay
         var days = task.days
+        var approveAll = ScheduleHost.approvesAll(activity, task)
         fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
         val text = EditText(activity).apply {
             setHint(R.string.schedule_text_hint)
@@ -50,12 +51,18 @@ internal class ScheduleForm(private val activity: Activity, private val onSaved:
         }
         val timeButton = button()
         val daysButton = button()
+        val approveButton = button()
         val whenText = TextView(activity).apply { setTextColor(activity.getColor(R.color.setup_muted_text)) }
         fun render() {
             timeButton.text = activity.getString(R.string.schedule_time, time(activity, minute))
             daysButton.text = activity.getString(R.string.schedule_days, days(activity, days))
             val next = Schedules.nextRun(minute, days, System.currentTimeMillis(), ZoneId.systemDefault())
-            whenText.text = activity.getString(R.string.schedule_next, date(activity, next)) + batteryNote()
+            approveButton.text = activity.getString(
+                R.string.schedule_permissions,
+                activity.getString(if (approveAll) R.string.schedule_permissions_all else R.string.schedule_permissions_wait),
+            )
+            approveButton.setTextColor(activity.getColor(if (approveAll) R.color.setup_error_text else R.color.accent_text))
+            whenText.text = activity.getString(R.string.schedule_next, date(activity, next)) + notes(approveAll)
         }
         timeButton.setOnClickListener {
             TimePickerDialog(activity, { _, hour, min ->
@@ -79,11 +86,27 @@ internal class ScheduleForm(private val activity: Activity, private val onSaved:
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()
         }
+        approveButton.setOnClickListener {
+            if (approveAll) {
+                approveAll = false
+                render()
+                return@setOnClickListener
+            }
+            AlertDialog.Builder(activity)
+                .setTitle(R.string.chat_auto_approve)
+                .setMessage(R.string.schedule_note_approves)
+                .setPositiveButton(R.string.chat_mode_risky_yes) { _, _ ->
+                    approveAll = true
+                    render()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
         render()
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
-            listOf(text, timeButton, daysButton, whenText).forEach { addView(it) }
+            listOf(text, timeButton, daysButton, approveButton, whenText).forEach { addView(it) }
         }
         val dialog = AlertDialog.Builder(activity)
             .setTitle(activity.getString(R.string.schedule_form_title, task.agentName, task.folder.ifEmpty { "~/projetos" }))
@@ -96,19 +119,23 @@ internal class ScheduleForm(private val activity: Activity, private val onSaved:
                 text.error = activity.getString(R.string.schedule_text_empty)
                 return@setOnClickListener
             }
-            save(activity, task.copy(text = text.text.toString().trim(), minuteOfDay = minute, days = days, enabled = true))
+            val saved = task.copy(
+                text = text.text.toString().trim(), minuteOfDay = minute, days = days, enabled = true, approveAll = approveAll,
+            )
+            save(activity, saved)
             Toast.makeText(activity, R.string.schedule_saved, Toast.LENGTH_SHORT).show()
             dialog.dismiss()
             onSaved()
         }
     }
 
-    /** Sem a isenção, o Android corta a rede do app com o celular parado. */
-    private fun batteryNote(): String {
+    /** O que o agente faz se precisar de permissão e, sem a isenção de bateria, que o Android pode cortar a rede do app parado. */
+    private fun notes(approveAll: Boolean): String {
         val exempt = runCatching {
             activity.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(activity.packageName)
         }.getOrDefault(true)
-        return "\n\n" + activity.getString(R.string.schedule_note) + if (exempt) "" else "\n\n" + activity.getString(R.string.schedule_battery_note)
+        val permissions = activity.getString(if (approveAll) R.string.schedule_note_approves else R.string.schedule_note)
+        return "\n\n" + permissions + if (exempt) "" else "\n\n" + activity.getString(R.string.schedule_battery_note)
     }
 
     companion object {

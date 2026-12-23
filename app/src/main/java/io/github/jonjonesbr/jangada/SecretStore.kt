@@ -20,6 +20,7 @@ import javax.crypto.spec.GCMParameterSpec
  */
 class SecretStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("secrets", Context.MODE_PRIVATE)
+    private val settings = AppSettings(context)
 
     fun names(): List<String> = prefs.all.keys.sorted()
 
@@ -52,13 +53,18 @@ class SecretStore(context: Context) {
             prefs.edit().remove(name).apply()
             environmentCache = null
         }
+        // Uma chave nova com o mesmo nome começa valendo para todos.
+        settings.setKeyAgents(name, null)
     }
 
     /**
-     * Todas as chaves, decifradas, como "NOME=valor" para o ambiente do Linux (nomes reservados ficam de fora).
-     * Guardado em cache até uma chave ser salva ou removida.
+     * As chaves que o agente [agentId] recebe, decifradas, como "NOME=valor" para o ambiente do Linux.
+     * null = o terminal que a pessoa abre: todas.
      */
-    fun environment(): List<String> = synchronized(LOCK) {
+    fun environment(agentId: String?): List<String> = forAgent(everything(), agentId, settings::keyAgents)
+
+    /** Todas as chaves (nomes reservados ficam de fora), em cache até uma ser salva ou removida. */
+    private fun everything(): List<String> = synchronized(LOCK) {
         environmentCache ?: names()
             .filterNot { isReserved(it) }
             .mapNotNull { name -> get(name)?.let { "$name=$it" } }
@@ -106,6 +112,12 @@ class SecretStore(context: Context) {
             "TMPDIR", "BROWSER", "SHELL", "PWD", "BASH_ENV", "ENV", "NODE_OPTIONS",
             "GIT_SSH_COMMAND", "SSH_ASKPASS", "GIT_ASKPASS",
         )
+
+        /** Só as chaves de [environment] liberadas para [agentId]; sem escolha salva ([agentsOf] null), todos recebem. */
+        internal fun forAgent(environment: List<String>, agentId: String?, agentsOf: (String) -> Set<String>?): List<String> =
+            if (agentId == null) environment else environment.filter { entry ->
+                agentsOf(entry.substringBefore('='))?.let { agentId in it } ?: true
+            }
 
         fun isReserved(name: String): Boolean {
             val upper = name.uppercase()

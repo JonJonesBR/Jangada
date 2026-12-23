@@ -377,7 +377,7 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra(EXTRA_FOLDER)
         intent.removeExtra(EXTRA_SECRETS)
         val target = when {
-            script != null -> svc.createSession(title, script, folder, secrets).orLimitNotice()?.also { created ->
+            script != null -> svc.createSession(title, script, folder, secrets, agent).orLimitNotice()?.also { created ->
                 if (agent != null) svc.sessionAgent[created.mHandle] = agent
                 if (conversation != null) svc.sessionConversation[created.mHandle] = conversation
             }

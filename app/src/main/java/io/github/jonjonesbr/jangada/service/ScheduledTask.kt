@@ -1,5 +1,6 @@
 package io.github.jonjonesbr.jangada.service
 
+import io.github.jonjonesbr.jangada.chat.ChatAttention
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.DayOfWeek
@@ -7,11 +8,15 @@ import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 
-/** Como terminou a última vez de uma tarefa agendada. */
-enum class ScheduleResult { STARTED, MISSED, BUSY, NOT_READY }
+/**
+ * Como terminou a última vez de uma tarefa agendada. Enviada ([STARTED]), ela passa a [DONE], [WAITING]
+ * (o agente espera a pessoa) ou [FAILED] conforme o agente avisa.
+ */
+enum class ScheduleResult { STARTED, MISSED, BUSY, NOT_READY, DONE, WAITING, FAILED }
 
 /**
  * Um pedido que o app manda a um agente na hora marcada. Sem [days], roda uma vez e se desliga.
+ * [approveAll]: o agente faz tudo sem perguntar; null (tarefas antigas) segue o "Aprovar tudo" lembrado do agente.
  * [nextRunMs] é a próxima hora marcada (0 = nenhuma); [attempts], quantas vezes esta já foi adiada.
  */
 data class ScheduledTask(
@@ -27,6 +32,7 @@ data class ScheduledTask(
     val attempts: Int = 0,
     val lastRunMs: Long = 0L,
     val lastResult: ScheduleResult? = null,
+    val approveAll: Boolean? = null,
 )
 
 /** Contas e formatos das tarefas agendadas. Puro, para os testes. */
@@ -56,6 +62,14 @@ object Schedules {
     /** A tarefa com a próxima vez calculada (ou nenhuma, se está desligada). */
     fun arm(task: ScheduledTask, nowMs: Long, zone: ZoneId): ScheduledTask =
         task.copy(nextRunMs = if (task.enabled) nextRun(task.minuteOfDay, task.days, nowMs, zone) else 0L, attempts = 0)
+
+    /** O novo resultado de uma tarefa já enviada, ou null se o aviso do agente não muda nada. */
+    fun resultOf(attention: ChatAttention): ScheduleResult? = when (attention) {
+        ChatAttention.FINISHED -> ScheduleResult.DONE
+        ChatAttention.PERMISSION, ChatAttention.LOGIN -> ScheduleResult.WAITING
+        ChatAttention.FAILED -> ScheduleResult.FAILED
+        ChatAttention.LIMIT -> null
+    }
 
     fun isDue(task: ScheduledTask, nowMs: Long): Boolean =
         task.enabled && task.nextRunMs in 1..nowMs + EARLY_MS
@@ -93,7 +107,8 @@ object Schedules {
                     .put("folder", task.folder).put("text", task.text).put("minute", task.minuteOfDay)
                     .put("days", JSONArray(task.days.map { it.value }.sorted())).put("enabled", task.enabled)
                     .put("next", task.nextRunMs).put("attempts", task.attempts)
-                    .put("last", task.lastRunMs).put("result", task.lastResult?.name.orEmpty()),
+                    .put("last", task.lastRunMs).put("result", task.lastResult?.name.orEmpty())
+                    .put("approve", task.approveAll),
             )
         }
     }.toString()
@@ -116,6 +131,7 @@ object Schedules {
                 attempts = item.optInt("attempts"),
                 lastRunMs = item.optLong("last"),
                 lastResult = ScheduleResult.values().firstOrNull { it.name == item.optString("result") },
+                approveAll = if (item.has("approve")) item.optBoolean("approve") else null,
             ).takeIf { it.id.isNotEmpty() && it.agentId.isNotEmpty() && it.text.isNotBlank() && it.minuteOfDay in 0..1439 }
         }
     }

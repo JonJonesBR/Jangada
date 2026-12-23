@@ -53,9 +53,31 @@ class ScheduledRunTest {
         ScheduleHost.arm(context)
         val log = ChatUi.waitLog("claude", "pedido agendado", timeoutMs = 120_000)
         assertTrue("o pedido não chegou. Tarefas: ${settings.scheduledTasks}\nLog:\n$log", log.contains("pedido agendado"))
+        // Enviada e, quando o agente falso termina, terminada.
+        val end = System.currentTimeMillis() + 20_000
+        while (settings.scheduledTasks.single().lastResult != ScheduleResult.DONE && System.currentTimeMillis() < end) Thread.sleep(200)
         val task = settings.scheduledTasks.single()
-        assertEquals(ScheduleResult.STARTED, task.lastResult)
+        assertEquals(ScheduleResult.DONE, task.lastResult)
         assertFalse("a tarefa de uma vez só continuou ligada", task.enabled)
+    }
+
+    @Test
+    fun aprovarTudoDaTarefaValeSoNaConversaDela() {
+        settings.scheduledTasks = listOf(
+            ScheduledTask(
+                id = "aprova", agentId = TerminalService.CLAUDE, agentName = "Claude", folder = "", text = "rode um comando",
+                minuteOfDay = 0, nextRunMs = System.currentTimeMillis() + 5_000, approveAll = true,
+            ),
+        )
+        ScheduleHost.arm(context)
+        val log = ChatUi.waitLog("claude", "ANSWERED Bash", timeoutMs = 120_000)
+        assertTrue("a permissão não foi dada sozinha. Tarefas: ${settings.scheduledTasks}\nLog:\n$log", log.contains("ANSWERED Bash"))
+        val key = TerminalService.chatKey(TerminalService.CLAUDE, "")
+        ChatUi.withService { service ->
+            assertTrue("a conversa da tarefa não ficou em Aprovar tudo", ChatUi.onMain { service.chats.getValue(key).chat.autoApprove })
+            val next = ChatUi.onMain { service.openChat(TerminalService.CLAUDE, "", restart = true).autoApprove }
+            assertFalse("a conversa seguinte herdou o Aprovar tudo da tarefa", next)
+        }
     }
 
     @Test

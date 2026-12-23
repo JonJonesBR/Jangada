@@ -237,15 +237,15 @@ class LinuxEnv(context: Context) {
      * costumam pôr o PATH) e, ao terminar, continua com um shell normal.
      * [secrets] deve ser false para scripts de instalação/desinstalação de terceiros.
      */
-    fun sessionScriptCommand(script: String, secrets: Boolean = true): List<String> =
-        guestEnv(secrets = secrets) + listOf("/bin/bash", "--login", "-i", "-c", script + "\nexec /bin/bash --login")
+    fun sessionScriptCommand(script: String, secrets: Boolean = true, agentId: String? = null): List<String> =
+        guestEnv(secrets = secrets, agentId = agentId) + listOf("/bin/bash", "--login", "-i", "-c", script + "\nexec /bin/bash --login")
 
     /**
      * Igual ao anterior, mas sem terminal: para consultas rápidas do app.
      * Sem as chaves de API por padrão: quem roda aqui são scripts de instalação de terceiros.
      */
-    fun bashCommand(script: String, secrets: Boolean = false, agentEnv: Boolean = false): List<String> =
-        guestEnv(secrets = secrets, agentEnv = agentEnv) + listOf("/bin/bash", "--login", "-i", "-c", script)
+    fun bashCommand(script: String, secrets: Boolean = false, agentEnv: Boolean = false, agentId: String? = null): List<String> =
+        guestEnv(secrets, agentEnv, agentId) + listOf("/bin/bash", "--login", "-i", "-c", script)
 
     /** Script não interativo (usado na instalação). Sem as chaves de API. */
     fun scriptCommand(script: String): List<String> =
@@ -254,16 +254,17 @@ class LinuxEnv(context: Context) {
     /**
      * Ambiente limpo do Debian. As chaves de API (SecretStore) só entram se [secrets] for true.
      * [agentEnv] acrescenta as guardas de [AgentEnv] (só para os processos dos agentes: no
-     * terminal interativo o usuário precisa do prompt de credencial do git/gh).
+     * terminal interativo o usuário precisa do prompt de credencial do git/gh). Com [agentId], só as chaves
+     * que esse agente pode receber.
      */
-    private fun guestEnv(secrets: Boolean, agentEnv: Boolean = false): List<String> = listOf(
+    private fun guestEnv(secrets: Boolean, agentEnv: Boolean = false, agentId: String? = null): List<String> = listOf(
         "/usr/bin/env", "-i",
         "HOME=/root", "USER=root", "LOGNAME=root",
         "LANG=C.UTF-8", "TERM=xterm-256color", "COLORTERM=truecolor", "TMPDIR=/tmp",
         "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
         "BROWSER=/usr/local/bin/jangada-open",
     ) + (if (agentEnv) AgentEnv.GUARDS else emptyList()) + if (secrets) {
-        runCatching { io.github.jonjonesbr.jangada.SecretStore(app).environment() }.getOrDefault(emptyList())
+        runCatching { io.github.jonjonesbr.jangada.SecretStore(app).environment(agentId) }.getOrDefault(emptyList())
     } else {
         emptyList()
     }
@@ -281,8 +282,9 @@ class LinuxEnv(context: Context) {
         onStart: ((Process) -> Unit)? = null,
         secrets: Boolean = false,
         agentEnv: Boolean = false,
+        agentId: String? = null,
         onLine: (String) -> Unit,
-    ): Int = runArgv(bashCommand(script, secrets = secrets, agentEnv = agentEnv), onStart, onLine)
+    ): Int = runArgv(bashCommand(script, secrets, agentEnv, agentId), onStart, onLine)
 
     /**
      * Inicia [script] num bash de login dentro do Debian e devolve o processo
@@ -296,6 +298,7 @@ class LinuxEnv(context: Context) {
         login: Boolean = true,
         secrets: Boolean = true,
         agentEnv: Boolean = false,
+        agentId: String? = null,
     ): Process {
         // interactive: lê o ~/.bashrc inteiro, onde alguns instaladores põem o PATH.
         // login = false: shell "limpo", para quando a saída precisa ser só a do comando (backup).
@@ -304,7 +307,7 @@ class LinuxEnv(context: Context) {
             interactive -> listOf("/bin/bash", "--login", "-i", "-c", script)
             else -> listOf("/bin/bash", "--login", "-c", script)
         }
-        val builder = ProcessBuilder(*prootArgv(guestEnv(secrets, agentEnv) + bash))
+        val builder = ProcessBuilder(*prootArgv(guestEnv(secrets, agentEnv, agentId) + bash))
             .directory(files)
         builder.environment().apply {
             clear()

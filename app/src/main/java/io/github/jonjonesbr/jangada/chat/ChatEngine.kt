@@ -141,7 +141,7 @@ class ChatEngine(
         val previousItems = previous?.items?.toList().orEmpty()
         if (resume != null) sessionId = resume
         var mcp: String? = null
-        launch(interactive = false, cleanup = { mcp?.let { runCatching { dropMcpConfig(it) } } }) {
+        launch(LIMITS_AGENT_ID, interactive = false, cleanup = { mcp?.let { runCatching { dropMcpConfig(it) } } }) {
             runCatching { linux.refreshIntegration(trustFolder = cwd) }.onFailure { Log.w(TAG, "integração", it) }
             // "Continuar a última" vira o id da conversa mais recente: mais seguro que
             // o --continue do Claude, que nem sempre enxerga conversas do outro modo.

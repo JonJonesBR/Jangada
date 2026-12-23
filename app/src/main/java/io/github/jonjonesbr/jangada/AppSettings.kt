@@ -177,6 +177,12 @@ class AppSettings(context: Context) {
         get() = Schedules.fromJson(prefs.getString(KEY_SCHEDULED_TASKS, "") ?: "")
         set(value) = prefs.edit().putString(KEY_SCHEDULED_TASKS, Schedules.toJson(value)).apply()
 
+    /** Agentes que recebem a chave de API [name]; null = todos (ver [SecretStore.environment]). */
+    fun keyAgents(name: String): Set<String>? = prefs.getStringSet("$KEY_KEY_AGENTS$name", null)?.toSet()
+
+    fun setKeyAgents(name: String, agents: Set<String>?) =
+        prefs.edit().putStringSet("$KEY_KEY_AGENTS$name", agents?.toSet()).apply()
+
     /** Servidores MCP ligados aos chats (ver [McpServers]); os segredos ficam no [SecretStore], citados pelo nome. */
     var mcpServers: List<McpServer>
         get() = McpServers.fromJson(prefs.getString(KEY_MCP_SERVERS, "") ?: "")
@@ -629,6 +635,7 @@ class AppSettings(context: Context) {
         private const val KEY_SAVE_POINTS = "save_points"
         private const val KEY_SCHEDULED_TASKS = "scheduled_tasks"
         private const val KEY_MCP_SERVERS = "mcp_servers"
+        private const val KEY_KEY_AGENTS = "key_agents|"
         private const val KEY_CONCISENESS = "conciseness"
         private const val KEY_OPEN_CODE_ECONOMY = "open_code_economy"
         private const val KEY_AGY_ECONOMY = "agy_economy"

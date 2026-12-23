@@ -13,7 +13,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.ComponentActivity
+import io.github.jonjonesbr.jangada.agents.AgentCatalog
 
 /**
  * Chaves de API (Modo Pro): para quem usa os agentes com chave em vez de
@@ -92,7 +92,12 @@ class ApiKeysActivity : JangadaActivity() {
         val description: String,
         val stored: Boolean,
         val readable: Boolean,
+        /** Texto de quem recebe a chave; null sem chave salva. */
+        val agents: String?,
     )
+
+    private val settings by lazy { AppSettings(this) }
+    private val agents by lazy { AgentCatalog.load(this) }
 
     private var renderSeq = 0
 
@@ -104,7 +109,7 @@ class ApiKeysActivity : JangadaActivity() {
             val unreadable = store.unreadableNames()
             val rows = (presets + custom.map { it to customLabel }).map { (name, description) ->
                 // "Salva" só quando dá para ler: um blob que não decifra (ex.: Keystore apagado) não conta.
-                KeyRowState(name, description, stored = store.has(name), readable = store.get(name) != null)
+                KeyRowState(name, description, stored = store.has(name), readable = store.get(name) != null, agents = if (store.has(name)) agentsText(name) else null)
             }
             runOnUiThread {
                 if (isDestroyed || isFinishing || renderSeq != seq) return@runOnUiThread
@@ -135,7 +140,7 @@ class ApiKeysActivity : JangadaActivity() {
             setPadding(0, 0, 0, dp(12))
         })
         for (item in rows) {
-            list.addView(row(item.name, item.description, item.stored, item.readable))
+            list.addView(row(item))
         }
         list.addView(Button(this, null, android.R.attr.borderlessButtonStyle).apply {
             setText(R.string.keys_add_custom)
@@ -146,7 +151,33 @@ class ApiKeysActivity : JangadaActivity() {
         })
     }
 
-    private fun row(name: String, description: String, stored: Boolean, readable: Boolean): View {
+    /** Quem recebe a chave [name]: todos, os escolhidos ou só o terminal. */
+    private fun agentsText(name: String): String {
+        val chosen = settings.keyAgents(name) ?: return getString(R.string.keys_agents_all)
+        val names = agents.filter { it.id in chosen }.map { it.name }
+        return if (names.isEmpty()) getString(R.string.keys_agents_none) else names.joinToString(", ")
+    }
+
+    /** Escolhe os agentes que recebem a chave [name]. O terminal aberto pela pessoa sempre recebe. */
+    private fun chooseAgents(name: String) {
+        val chosen = (settings.keyAgents(name) ?: agents.map { it.id }.toSet()).toMutableSet()
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.keys_agents_title, name))
+            .setMultiChoiceItems(
+                agents.map { it.name }.toTypedArray(),
+                agents.map { it.id in chosen }.toBooleanArray(),
+            ) { _, which, checked -> if (checked) chosen += agents[which].id else chosen -= agents[which].id }
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                // Todos marcados é o padrão: um agente que entrar no catálogo depois também recebe.
+                settings.setKeyAgents(name, chosen.takeUnless { it.containsAll(agents.map { agent -> agent.id }) })
+                render()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun row(item: KeyRowState): View {
+        val (name, description, stored, readable) = item
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.card_bg)
@@ -165,6 +196,17 @@ class ApiKeysActivity : JangadaActivity() {
             setTextColor(getColor(R.color.setup_muted_text))
             textSize = 13f
         })
+        item.agents?.let { who ->
+            card.addView(Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+                text = getString(R.string.keys_agents, who)
+                isAllCaps = false
+                minHeight = dp(48)
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                setPadding(0, 0, 0, 0)
+                setTextColor(getColor(R.color.accent_text))
+                setOnClickListener { chooseAgents(name) }
+            })
+        }
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val (statusText, statusColor) = when {
             readable -> R.string.keys_saved to R.color.setup_done_text

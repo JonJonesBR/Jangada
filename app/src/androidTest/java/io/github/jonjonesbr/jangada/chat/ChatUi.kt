@@ -52,7 +52,22 @@ object ChatUi {
      * Fecha todos os chats do serviço e espera os processos acabarem: cada teste começa sem agentes
      * rodando (senão o limite de agentes do emulador poderia pedir para fechar um, e o teste travaria).
      */
-    fun closeAllChats() {
+    fun closeAllChats() = withService { svc ->
+        val slots = onMain { svc.chats.values.toList() }
+        val closed = CountDownLatch(slots.size)
+        onMain { for (slot in slots) svc.closeChat(slot.agentId, slot.folder) { closed.countDown() } }
+        closed.await(30, TimeUnit.SECONDS)
+    }
+
+    /** Roda [block] na thread principal e devolve o resultado (uma falha de teste lá dentro derrubaria o app). */
+    fun <T> onMain(block: () -> T): T {
+        var result: Result<T>? = null
+        instrumentation.runOnMainSync { result = runCatching(block) }
+        return result!!.getOrThrow()
+    }
+
+    /** Liga-se ao serviço do app enquanto [block] roda. */
+    fun <T> withService(block: (TerminalService) -> T): T {
         val bound = CountDownLatch(1)
         var service: TerminalService? = null
         val connection = object : ServiceConnection {
@@ -65,12 +80,7 @@ object ChatUi {
         assertTrue(context.bindService(Intent(context, TerminalService::class.java), connection, Context.BIND_AUTO_CREATE))
         try {
             assertTrue("o serviço não ligou", bound.await(20, TimeUnit.SECONDS))
-            val svc = service ?: return
-            val slots = mutableListOf<TerminalService.ChatSlot>()
-            instrumentation.runOnMainSync { slots += svc.chats.values }
-            val closed = CountDownLatch(slots.size)
-            instrumentation.runOnMainSync { for (slot in slots) svc.closeChat(slot.agentId, slot.folder) { closed.countDown() } }
-            closed.await(30, TimeUnit.SECONDS)
+            return block(checkNotNull(service) { "sem o serviço do app" })
         } finally {
             context.unbindService(connection)
         }
