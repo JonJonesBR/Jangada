@@ -1,6 +1,7 @@
 package io.github.jonjonesbr.jangada
 
 import android.app.ActivityManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.PowerManager
@@ -634,6 +635,9 @@ class SettingsActivity : JangadaActivity() {
 
         // ---- Backup e Sobre ----
         findViewById<View>(R.id.settings_backup_export).setOnClickListener { backupFlow.chooseBackup() }
+        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_BACKUP, false)) {
+            findViewById<View>(R.id.settings_backup_export).post { if (!isFinishing) backupFlow.chooseBackup() }
+        }
         findViewById<View>(R.id.settings_backup_import).setOnClickListener { backupFlow.pickBackup() }
         findViewById<View>(R.id.settings_device_backup_export).setOnClickListener { backupFlow.startDeviceBackupExport() }
         findViewById<View>(R.id.settings_device_backup_import).setOnClickListener { backupFlow.startDeviceBackupImport() }
@@ -830,17 +834,22 @@ class SettingsActivity : JangadaActivity() {
             .show()
     }
 
-    private companion object {
-        const val STATE_SHOW_ALL = "show_all_settings"
+    companion object {
+        private const val STATE_SHOW_ALL = "show_all_settings"
+        private const val EXTRA_BACKUP = "backup"
+
+        /** Abre os ajustes já com a escolha do backup. */
+        internal fun backupIntent(context: Context): Intent =
+            Intent(context, SettingsActivity::class.java).putExtra(EXTRA_BACKUP, true)
 
         /** Controles avançados dentro de seções que o Modo Simples mostra. */
-        val ADVANCED_VIEWS = setOf(
+        private val ADVANCED_VIEWS = setOf(
             R.id.settings_chat_stall, R.id.settings_cpu_awake, R.id.settings_extra_keys,
             R.id.settings_attachment_retention, R.id.settings_claude_retention, R.id.settings_reinstall,
         )
 
         /** Nome de cada escolha do tamanho do chat, na mesma ordem de [AppSettings.CHAT_TEXT_SCALES]. */
-        val CHAT_TEXT_NAMES = listOf(
+        private val CHAT_TEXT_NAMES = listOf(
             R.string.settings_chat_text_small, R.string.settings_chat_text_normal, R.string.settings_chat_text_large,
             R.string.settings_chat_text_larger, R.string.settings_chat_text_huge,
         )

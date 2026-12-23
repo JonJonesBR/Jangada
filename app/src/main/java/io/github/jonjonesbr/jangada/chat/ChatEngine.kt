@@ -45,6 +45,8 @@ class ChatEngine(
     private val callerKey: String = "",
     /** Prepara os servidores MCP do app e devolve o arquivo deles no Debian (null = nenhum); roda fora da thread principal. */
     private val mcpConfig: () -> String? = { null },
+    /** Apaga o arquivo de [mcpConfig] quando o agente que o leu fecha. */
+    private val dropMcpConfig: (String) -> Unit = {},
 ) : ProcessChat(linux, TAG) {
 
     @Volatile override var sessionId: String? = null
@@ -136,7 +138,8 @@ class ChatEngine(
         val previousId = previous?.sessionId
         val previousItems = previous?.items?.toList().orEmpty()
         if (resume != null) sessionId = resume
-        launch(interactive = false) {
+        var mcp: String? = null
+        launch(interactive = false, cleanup = { mcp?.let { runCatching { dropMcpConfig(it) } } }) {
             runCatching { linux.refreshIntegration(trustFolder = cwd) }.onFailure { Log.w(TAG, "integração", it) }
             // "Continuar a última" vira o id da conversa mais recente: mais seguro que
             // o --continue do Claude, que nem sempre enxerga conversas do outro modo.
@@ -167,20 +170,21 @@ class ChatEngine(
                     }
                 }
             }
-            command(id)
+            mcp = runCatching(mcpConfig).getOrNull()
+            command(id, mcp)
         }
         send(JSONObject().put("type", "control_request").put("request_id", nextRequestId())
             .put("request", JSONObject().put("subtype", "initialize").put("hooks", JSONObject.NULL)))
     }
 
-    private fun command(resume: String?): String {
+    private fun command(resume: String?, mcp: String?): String {
         // O prefixo põe a variável de ambiente antes do cd e do exec: o Claude a lê ao iniciar.
         val args = StringBuilder(AutoCompact.claudeEnvPrefix(autoCompact) + AgentRecipe.claudeIn(cwd, exec = true, job = jobId))
         if (callerKey.isNotEmpty()) args.insert(0, "export JANGADA_CHAT=${AgentRecipe.q(callerKey)}; ")
         args.append(" --output-format stream-json --verbose --input-format stream-json")
         args.append(" --include-partial-messages")
         args.append(" --permission-prompt-tool stdio --permission-mode ").append(permissionMode)
-        runCatching(mcpConfig).getOrNull()?.let { args.append(" --mcp-config=").append(AgentRecipe.q(it)) }
+        mcp?.let { args.append(" --mcp-config=").append(AgentRecipe.q(it)) }
         if (modelAlias.isNotEmpty()) args.append(" --model ").append(AgentRecipe.q(modelAlias))
         if (effort.isNotEmpty()) args.append(" --effort ").append(AgentRecipe.q(effort))
         args.append(CodeMode.chatArg(codeModeActive))

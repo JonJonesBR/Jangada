@@ -53,7 +53,20 @@ class EncryptedBackupTest {
     @Test
     fun rejeitaSenhaCurta() {
         assertThrows(IllegalArgumentException::class.java) {
-            EncryptedBackup.encrypt(EncryptedBackup.Payload(emptyMap(), emptyMap()), "123")
+            EncryptedBackup.encrypt(EncryptedBackup.Payload(emptyMap(), emptyMap()), "senha-123")
         }
+    }
+
+    /** Arquivo no formato de antes, com senha de 6 caracteres: o mínimo novo só vale para criar. */
+    @Test
+    fun backupAntigoComSenhaCurtaContinuaAbrindo() {
+        val old = java.util.Base64.getDecoder().decode(
+            "SkdCSwAAAAEAAdTAAAAAEA8eLTxLWml4h5altMPS4fAAAAAMABEiM0RVZneImaq7AAAAZg29w/tHMSKScBU9RSSRcMeMlqvquOpi" +
+                "THZNjS1ZNBMqEjQQ4QmQ7CwavNHSGEyJAygWSLS1T1VWBvDS7cbXQo8M2jVSB9kMATILFcGa087NNpPlDCn1HQ2ZiBj7MN9EGfUD" +
+                "E/XI6A==",
+        )
+        val restored = EncryptedBackup.decrypt(old, "abc123")
+        assertEquals(14, restored.settings["chat_font"])
+        assertEquals("valor-de-exemplo", restored.secrets["CHAVE_TESTE"])
     }
 }

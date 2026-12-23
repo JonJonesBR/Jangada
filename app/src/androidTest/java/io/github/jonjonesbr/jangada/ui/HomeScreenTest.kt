@@ -95,6 +95,30 @@ class HomeScreenTest {
         }
     }
 
+    /** Depois de duas quedas seguidas ao abrir, vem a tela de recuperação; tentar de novo volta à inicial. */
+    @Test
+    fun duasQuedasAoAbrirMostramARecuperacao() {
+        val contagem = File(context.filesDir, "startup_crashes.txt")
+        contagem.writeText("2")
+        try {
+            context.startActivity(
+                Intent(context, HomeActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+            )
+            ChatUi.waitText(context.getString(R.string.recovery_title), FAKE)
+            ChatUi.waitText(context.getString(R.string.recovery_save_projects), FAKE)
+            ChatUi.tap(R.string.recovery_retry, FAKE)
+            assertTrue(
+                "a tela inicial não voltou.\nNa tela: ${ChatUi.screenTexts()}",
+                device.wait(Until.hasObject(By.res(ChatUi.PKG, "home_new_job")), 60_000),
+            )
+            assertFalse("a contagem não zerou", contagem.exists())
+        } finally {
+            contagem.delete()
+            device.pressHome()
+        }
+    }
+
     @Test
     fun novaConversaEscolheProjetoEHistoricoPermiteRetomar() {
         ChatUi.closeAllChats()

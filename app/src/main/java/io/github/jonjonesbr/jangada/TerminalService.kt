@@ -482,6 +482,7 @@ class TerminalService : Service() {
                 concisionArg = Conciseness.chatArg(settings.conciseness, settings.concisenessOfJob(key)),
                 callerKey = callToken,
                 mcpConfig = { linux.writeMcpConfig(McpServers.claudeConfig(settings.mcpServers, SecretStore(this)::get)) },
+                dropMcpConfig = linux::dropMcpConfig,
             )
         } else {
             // O catálogo já é guardado pelo AgentCatalog (uma leitura por processo).
@@ -632,10 +633,13 @@ class TerminalService : Service() {
         super.onCreate()
         diagnosticChats = java.lang.ref.WeakReference(chats)
         // Limpeza de restos de versões antigas: em segundo plano, sem atrasar o serviço.
+        // Dois segundos de folga: há sistemas de arquivo que arredondam a hora para baixo.
+        val startedAt = System.currentTimeMillis() - 2_000
         legacyCleanup = thread(name = "jangada-legacy") {
             runCatching {
                 val linux = LinuxEnv(this)
                 if (linux.isReady) {
+                    linux.clearMcpConfigs(olderThanMs = startedAt)
                     // Só há o que devolver se o app fechou no meio de uma reinstalação.
                     linux.restoreKeptProjects()
                     linux.cleanupLegacy()
@@ -1331,6 +1335,26 @@ class TerminalService : Service() {
     private fun activeSessions(): Int {
         val now = android.os.SystemClock.elapsedRealtime()
         return sessions.count { it.isRunning && now - (lastOutputAt[it.mHandle] ?: 0L) < TERMINAL_ACTIVE_MS }
+    }
+
+    /**
+     * Pastas em que algo pode estar trabalhando agora: chat no meio de um turno ou com tarefa em segundo plano,
+     * terminal aberto na pasta e clone. "" é a pasta geral, de onde se mexe em qualquer projeto. Thread principal.
+     */
+    fun workingFolders(): Set<String> = buildSet {
+        chats.values.filter { it.chat.needsCpu }.forEach { add(it.folder) }
+        val now = android.os.SystemClock.elapsedRealtime()
+        for (session in sessions) {
+            val folder = sessionFolder[session.mHandle].orEmpty()
+            // Um terminal parado na pasta geral não prende os projetos todos; escrevendo, sim.
+            val writing = now - (lastOutputAt[session.mHandle] ?: 0L) < TERMINAL_ACTIVE_MS
+            if (session.isRunning && (folder.isNotEmpty() || writing)) add(folder)
+        }
+        clones.values.filter { it.state == CloneTask.State.RUNNING }.forEach { clone ->
+            add(clone.folder)
+            clone.source?.let { add(it) }
+        }
+        if (agentCallHost.hasActiveCall) add("")
     }
 
     private fun hasWork() = isLanRunning || hasLocalWork()

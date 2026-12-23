@@ -37,7 +37,11 @@ object EncryptedBackup {
     private const val KEY_BITS = 256
     private const val GCM_TAG_BITS = 128
     private const val PBKDF2_ITERATIONS = 120_000
-    const val MIN_PASSWORD_LENGTH = 6
+    /**
+     * Mínimo para criar um backup: quem tem o arquivo pode testar senhas sem limite, e ele guarda logins e chaves.
+     * Abrir não confere o tamanho: até a 1.55.0 o mínimo era 6.
+     */
+    const val MIN_PASSWORD_LENGTH = 10
     private const val TYPE_LONG = "long"
     private const val TYPE_FLOAT = "float"
 
