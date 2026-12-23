@@ -11,6 +11,9 @@ if [ "$CAPTURAS" = "true" ]; then
     -Pandroid.testInstrumentationRunnerArguments.class=io.github.jonjonesbr.jangada.ui.ReadmeShotsTest \
     -Pandroid.testInstrumentationRunnerArguments.capturas=true || exit 1
   adb pull /data/local/tmp/jangada-capturas "$OUT/capturas"
+  # TEMPORÁRIO: imagens no log.
+  python3 -m pip install -q pillow
+  for f in "$OUT"/capturas/*.png; do n=$(basename "$f" .png); python3 -c "from PIL import Image;import sys;Image.open(sys.argv[1]).convert('RGB').quantize(128).save('/tmp/x.png',optimize=True)" "$f"; echo "IMG-INICIO $n"; base64 -w 3000 /tmp/x.png | sed 's/^/IMG /'; echo "IMG-FIM $n"; done
   exit 0
 fi
 
