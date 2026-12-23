@@ -38,7 +38,8 @@ object AgentRoles {
     const val AGY_HYDROGEN = "gemini-4-hydrogen-low"
     const val AGY_NEON = "gemini-4-neon-medium"
 
-    private const val CLAUDE_SONNET = "claude-sonnet-5-5"
+    /** Apelido, e não uma versão: acompanha o Sonnet atual. */
+    private const val CLAUDE_SONNET = "sonnet"
     private val reviewModels = mapOf(
         "claude-code" to CLAUDE_SONNET,
         "opencode" to GO_PRO,
@@ -80,7 +81,7 @@ object AgentRoles {
             "You are an orchestrator called by another agent. Split the request into steps, do the " +
                 "ones you can in the current folder and answer with what was done and what is left " +
                 "for the main agent. Keep the answer short, in the language of the request.",
-            mapOf("claude-code" to "sonnet", "opencode" to GO_PRO, "antigravity" to AGY_NEON),
+            mapOf("claude-code" to CLAUDE_SONNET, "opencode" to GO_PRO, "antigravity" to AGY_NEON),
         ),
     )
 

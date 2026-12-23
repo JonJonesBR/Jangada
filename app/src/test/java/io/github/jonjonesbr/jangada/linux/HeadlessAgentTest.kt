@@ -30,11 +30,11 @@ class HeadlessAgentTest {
         assertTrue(read.contains("--permission-mode plan"))
         assertTrue(read.contains("--output-format text"))
         assertTrue(read.contains("--append-system-prompt"))
-        assertTrue(read.contains("--model 'claude-sonnet-5-5' --effort 'high'"))
+        assertTrue(read.contains("--model 'sonnet' --effort 'high'"))
         val write = HeadlessAgent.command("claude-code", role(AgentRoles.IMPLEMENTADOR), "faça isto", null)!!
         assertTrue(write.contains("env IS_SANDBOX=1 claude -p"))
         assertTrue(write.contains("--dangerously-skip-permissions"))
-        assertTrue(write.contains("--model 'claude-sonnet-5-5' --effort 'low'"))
+        assertTrue(write.contains("--model 'sonnet' --effort 'low'"))
     }
 
     @Test

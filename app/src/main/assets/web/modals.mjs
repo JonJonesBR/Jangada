@@ -504,6 +504,9 @@ export function renderSettingsBody(ctx, cfg) {
   }
 
   const gEconomy = addGroup(tr("Economia & Agentes", "Economy & Agents"));
+  addSelect(gEconomy, tr("Economia do Claude Code", "Claude Code Economy"), "claudeEconomy", cfg.claudeEconomy, [
+    ["off", tr("Desligada", "Off")], ["on", tr("Ligada", "On")],
+  ]);
   addSelect(gEconomy, tr("Economia do OpenCode", "OpenCode Economy"), "openCodeEconomy", cfg.openCodeEconomy, [
     ["off", tr("Desligada", "Off")], ["on", tr("Ligada", "On")],
   ]);

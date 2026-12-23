@@ -28,7 +28,7 @@ class AgentRolesTest {
     @Test
     fun cadaAgenteTemModeloQuandoFazSentido() {
         val implementador = AgentRoles.byId(AgentRoles.IMPLEMENTADOR)!!
-        assertEquals("claude-sonnet-5-5", implementador.model("claude-code"))
+        assertEquals("sonnet", implementador.model("claude-code"))
         assertEquals("low", implementador.effort("claude-code"))
         assertEquals("gpt-6.1-terra", implementador.model("codex"))
         assertEquals("medium", implementador.effort("codex"))
@@ -37,7 +37,7 @@ class AgentRolesTest {
         val revisor = AgentRoles.byId(AgentRoles.REVISOR)!!
         val planejador = AgentRoles.byId(AgentRoles.PLANEJADOR)!!
         for (role in listOf(revisor, planejador)) {
-            assertEquals("claude-sonnet-5-5", role.model("claude-code"))
+            assertEquals("sonnet", role.model("claude-code"))
             assertEquals("high", role.effort("claude-code"))
             assertEquals("gpt-6.2-sol", role.model("codex"))
             assertEquals("medium", role.effort("codex"))

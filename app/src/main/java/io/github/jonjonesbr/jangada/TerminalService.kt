@@ -472,6 +472,7 @@ class TerminalService : Service() {
             ChatEngine(
                 linux, settings.askPermissions, settings.chatModel, settings.chatEffort, Workspace.path(folder),
                 autoCompact = settings.autoCompactFor(key),
+                economy = settings.claudeEconomyFor(key),
                 savedMode = settings.claudeMode,
                 onModeChosen = { settings.claudeMode = it },
                 savedWindow = { settings.claudeWindow(it) },
