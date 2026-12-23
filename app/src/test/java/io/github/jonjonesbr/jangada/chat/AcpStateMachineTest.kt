@@ -539,6 +539,20 @@ class AcpStateMachineTest {
         assertTrue(sentByMethod(after3, "session/prompt").isEmpty())
     }
 
+    /** A economia ligada de fábrica não troca o modelo nem o esforço que o Google escolheu. */
+    @Test
+    fun economiaDoAgyNaoTrocaOModeloSozinha() {
+        val sm = AcpStateMachine(cwd = "/p", appVersion = "1.0", agentId = AcpStateMachine.AGY_ID, agyEconomy = { true })
+        val session = JSONObject().put("sessionId", "sess-1").put(
+            "configOptions",
+            JSONArray()
+                .put(configOptionJson("model", "model", "gemini-4-neon-high", listOf("gemini-4-neon-high", "gemini-4-hydrogen-medium")))
+                .put(configOptionJson("effort", "thought_level", "high", listOf("medium", "high"))),
+        )
+        val effects = handshakeReady(sm, loadSession = false, sessionResult = session)
+        assertTrue(sentByMethod(effects, "session/set_config_option").isEmpty())
+    }
+
     // ---- Cenário 4: Permissões, deduplicação, subagente e interrupt() ----
 
     @Test

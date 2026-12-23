@@ -84,5 +84,7 @@ class OpenCodeEconomyTest {
         val freeJson = JSONObject(OpenCodeEconomy.configJson(OpenCodeEconomy.FREE_MODEL))
         assertEquals(OpenCodeEconomy.FREE_MODEL, freeJson.getString("model"))
         assertEquals(OpenCodeEconomy.FREE_MODEL, freeJson.getJSONObject("agents").getJSONObject("title").getString("model"))
+        // Janela de 200 mil e sem gastar a cota do Go: compactar em 30% só repetiria resumos. Vale o padrão do OpenCode.
+        assertFalse(freeJson.has("compaction"))
     }
 }
