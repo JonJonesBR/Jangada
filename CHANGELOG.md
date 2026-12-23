@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.56.1
+
+- Painel do computador: os botões de permissão do Claude Code agora dizem o que fazem, e o pedido respondido mostra se você permitiu ou recusou.
+- Painel do computador: pedido de alto risco traz o motivo e pede um segundo clique, como no celular. "Sempre permitir" não aparece nele. Perguntas do agente também podem ser puladas.
+- Mais comandos são reconhecidos como de alto risco: formas menos diretas de enviar ao remoto, descartar trabalho, apagar arquivos, publicar pacotes e rodar o que acabou de ser baixado.
+- Painel do computador: o código aparece como o agente escreveu, em qualquer linguagem, também enquanto a resposta chega.
+
 ## 1.56.0
 
 - Primeiro uso guiado: o app pergunta que conta de IA você tem, instala o agente certo e abre um projeto de exemplo com um pedido pronto para enviar. O catálogo diz que conta cada agente pede.
