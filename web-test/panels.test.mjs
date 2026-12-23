@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   TERM_KEYS,
   closeTerminalPanel,
+  createTerminalJob,
   currentGitFolder,
   gitCommitPaths,
   loadGitDiff,
@@ -346,6 +347,20 @@ test("loadMetadata preserva seleção existente, descarta seleção removida e t
     assert.equal(ctx.dom.agentSelect.children.length, 1);
     assert.equal(ctx.dom.agentSelect.children[0].disabled, true);
     assert.equal(ctx.dom.agentSelect.children[0].textContent, "Nenhum agente instalado no celular");
+  } finally {
+    env.restore();
+  }
+});
+
+test("createTerminalJob diz por que não abriu outro terminal", async () => {
+  const env = installDomStub();
+  try {
+    const { ctx } = makePanelsCtx({
+      apiHandler: async () => ({ ok: true, json: async () => ({ ok: false, error: "max_terminals_reached" }) }),
+    });
+    assert.equal(await createTerminalJob(ctx, "app"), false);
+    assert.match(env.alerts[0], /Feche um para abrir outro/);
+    assert.equal(ctx.state.activeTermHandle, null);
   } finally {
     env.restore();
   }

@@ -461,6 +461,31 @@ export async function sleepChatJob(ctx, key) {
   return true;
 }
 
+/** Abre um terminal novo na pasta e mostra a tela dele. */
+export async function createTerminalJob(ctx, folder) {
+  const { i18n: { tr }, client } = ctx;
+  const res = await client.api("/api/terminals/create", {
+    method: "POST",
+    body: JSON.stringify({ folder }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (data.ok && data.handle) {
+    openTerminalPanel(ctx, data.handle);
+    return true;
+  }
+  if (data.error === "max_terminals_reached") {
+    alert(tr("Há terminais demais rodando. Feche um para abrir outro.", "Too many terminals are running. Close one to open another."));
+  } else if (data.error === "backup_busy") {
+    alert(tr("Há um backup ou restauração em andamento.", "A backup or restore is currently in progress."));
+  } else {
+    alert(tr(
+      `Não foi possível abrir o terminal (${data.error || `HTTP ${res.status}`}).`,
+      `Could not open the terminal (${data.error || `HTTP ${res.status}`}).`,
+    ));
+  }
+  return false;
+}
+
 export async function closeTerminalJob(ctx, handle) {
   const { state, i18n: { tr }, client } = ctx;
   const res = await client.api("/api/terminals/close", {

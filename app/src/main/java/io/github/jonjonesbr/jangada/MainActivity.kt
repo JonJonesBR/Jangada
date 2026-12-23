@@ -377,15 +377,24 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra(EXTRA_FOLDER)
         intent.removeExtra(EXTRA_SECRETS)
         val target = when {
-            script != null -> svc.createSession(title, script, folder, secrets).also { created ->
+            script != null -> svc.createSession(title, script, folder, secrets).orLimitNotice()?.also { created ->
                 if (agent != null) svc.sessionAgent[created.mHandle] = agent
                 if (conversation != null) svc.sessionConversation[created.mHandle] = conversation
             }
-            newShell -> svc.createSession()
+            newShell -> svc.createSession().orLimitNotice()
             handle != null -> svc.session(handle)
             else -> null
         } ?: session?.takeIf { it in svc.sessions } ?: svc.sessions.lastOrNull() ?: svc.createSession()
-        show(target)
+        if (target != null) show(target)
+    }
+
+    /** Sem lugar para outro terminal: diz por quê, em vez de fechar um que está trabalhando. */
+    private fun TerminalSession?.orLimitNotice(): TerminalSession? {
+        if (this == null) {
+            val text = getString(R.string.terminal_limit, TerminalService.MAX_SESSIONS)
+            Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
+        }
+        return this
     }
 
     private val tabsListener: () -> Unit = { renderTabs() }
@@ -456,7 +465,7 @@ class MainActivity : ComponentActivity() {
             minHeight = dp(48f)
             setTextColor(getColor(R.color.key_active))
             setPadding(sp(12f), sp(2f), sp(12f), sp(2f))
-            setOnClickListener { show(svc.createSession()) }
+            setOnClickListener { svc.createSession().orLimitNotice()?.let(::show) }
         })
     }
 
@@ -498,7 +507,8 @@ class MainActivity : ComponentActivity() {
     fun startSession() {
         val svc = service ?: return
         val old = session
-        show(if (old != null) svc.replaceSession(old) else svc.createSession())
+        val created = if (old != null) svc.replaceSession(old) else svc.createSession()
+        created.orLimitNotice()?.let(::show)
     }
 
     private fun setComposeVisible(visible: Boolean, focus: Boolean) {

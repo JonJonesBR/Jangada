@@ -214,7 +214,7 @@ object OpenCodeAuth {
             false
         } finally {
             // Sempre encerra o processo (ex.: se a escrita/leitura falhou ou a espera foi interrompida).
-            process?.destroy()
+            process?.let(ProcessEnd::later)
         }
         if (!exited) return false
         // Saiu com 0, mas a chave pode não ter chegado (o campo abriu depois da digitação): confere no SQLite,
@@ -321,7 +321,7 @@ object OpenCodeAuth {
             KeyCheck.UNKNOWN
         } finally {
             // Sempre encerra o processo (ex.: se a leitura falhou ou a espera foi interrompida).
-            process?.destroy()
+            process?.let(ProcessEnd::later)
         }
     }
 
