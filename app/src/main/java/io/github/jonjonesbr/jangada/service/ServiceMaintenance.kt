@@ -7,14 +7,18 @@ import android.util.Log
 import io.github.jonjonesbr.jangada.AppSettings
 import io.github.jonjonesbr.jangada.HomeJobsState
 import io.github.jonjonesbr.jangada.TerminalService
+import io.github.jonjonesbr.jangada.chat.AcpChat
 import io.github.jonjonesbr.jangada.chat.ChatDrafts
 import io.github.jonjonesbr.jangada.chat.LocalMessageEdits
 import io.github.jonjonesbr.jangada.linux.CACHE_CLEAN_SCRIPT
 import io.github.jonjonesbr.jangada.linux.CACHE_FREED_PREFIX
 import io.github.jonjonesbr.jangada.linux.DataRetention
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
+import io.github.jonjonesbr.jangada.linux.OpenCodeRetention
 import io.github.jonjonesbr.jangada.linux.SAFE_CACHE_CLEAN_SCRIPT
 import io.github.jonjonesbr.jangada.linux.Setup
+import java.io.File
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
@@ -223,6 +227,10 @@ internal class ServiceMaintenance(
                     linux.rootfs, now, attachmentDays, claudeDays, protected,
                     onClaudeDeleted = { edits.removeConversations(TerminalService.CLAUDE, listOf(it)) },
                 ) { !canExpire() }
+                if (claudeDays > 0) {
+                    val cutoff = now - TimeUnit.DAYS.toMillis(claudeDays.toLong())
+                    edits.removeConversations(AcpChat.OPENCODE_ID, expireOpenCode(linux, cutoff) { !canExpire() })
+                }
                 0L
             },
             done = {
@@ -231,6 +239,16 @@ internal class ServiceMaintenance(
             },
         )
         if (started) retentionCancellation = cancelled
+    }
+
+    /** Conversas do OpenCode atual, que ficam no banco dele. Devolve os ids das apagadas. */
+    private fun expireOpenCode(linux: LinuxEnv, cutoff: Long, cancelled: () -> Boolean): List<String> {
+        // Sem o banco, não há o que apagar: nem abre o OpenCode.
+        if (!File(linux.rootfs, "root/.local/share/opencode/opencode.db").isFile) return emptyList()
+        return OpenCodeRetention.clean(cutoff, cancelled) { command ->
+            val output = StringBuilder()
+            linux.runBash(command) { output.append(it).append('\n') } to output.toString()
+        }
     }
 
     companion object {

@@ -1,5 +1,6 @@
 package io.github.jonjonesbr.jangada.service
 
+import android.app.NotificationManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.jonjonesbr.jangada.AppSettings
@@ -14,6 +15,7 @@ import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.DayOfWeek
 
 /** Tarefa agendada de ponta a ponta: o alarme do Android acorda o app, que manda o pedido ao agente falso. */
 @RunWith(AndroidJUnit4::class)
@@ -54,5 +56,26 @@ class ScheduledRunTest {
         val task = settings.scheduledTasks.single()
         assertEquals(ScheduleResult.STARTED, task.lastResult)
         assertFalse("a tarefa de uma vez só continuou ligada", task.enabled)
+    }
+
+    @Test
+    fun horaPerdidaAvisaAoAbrir() {
+        val notices = context.getSystemService(NotificationManager::class.java)
+        notices.cancelAll()
+        settings.scheduledTasks = listOf(
+            ScheduledTask(
+                id = "perdida", agentId = TerminalService.CLAUDE, agentName = "Claude", folder = "", text = "pedido perdido",
+                minuteOfDay = 0, days = DayOfWeek.values().toSet(), nextRunMs = System.currentTimeMillis() - 2 * 3_600_000L,
+            ),
+        )
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { ScheduleHost.refresh(context) }
+        val task = settings.scheduledTasks.single()
+        assertEquals(ScheduleResult.MISSED, task.lastResult)
+        assertTrue("a próxima vez não foi marcada", task.enabled && task.nextRunMs > System.currentTimeMillis())
+        val end = System.currentTimeMillis() + 10_000
+        fun warned() = notices.activeNotifications.any { it.notification.extras.getCharSequence("android.bigText")?.contains("pedido perdido") == true }
+        while (!warned() && System.currentTimeMillis() < end) Thread.sleep(200)
+        assertTrue("o aviso da tarefa perdida não apareceu", warned())
+        notices.cancelAll()
     }
 }

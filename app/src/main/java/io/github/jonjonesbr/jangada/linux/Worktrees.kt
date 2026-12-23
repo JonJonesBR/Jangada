@@ -53,6 +53,7 @@ object Worktrees {
         val folder = Workspace.worktreeFolder(repo, name) ?: return Result.Failed("")
         val made = Git.run(linux, Workspace.path(repo), "worktree", "add", "-b", "jangada/$name", Workspace.path(folder))
         if (made.code != 0) return Result.Failed(made.shown)
+        Checkpoints.forget(linux.rootfs, folder)
         inherit(linux, Workspace.path(repo), Workspace.path(folder))
         return Result.Created(folder)
     }

@@ -14,7 +14,17 @@ import io.github.jonjonesbr.jangada.chat.claudeLaunchScript as wrapClaudeLaunchS
  * Troca da tela de chat para o terminal e fluxo de login pelo navegador ou terminal.
  */
 internal class ChatTerminalFlow(private val activity: ChatActivity) {
+    /** Pergunta antes quando a troca interrompe o agente ou a conversa não continua no terminal. */
     fun switchToTerminal() {
+        val engine = activity.engine
+        SwitchWarning.toTerminal(
+            resumes = activity.isClaude,
+            busy = engine?.busy == true,
+            talked = engine?.items?.any { it is ChatItem.User } == true,
+        ).ask(activity, activity.agentName, ::openInTerminal)
+    }
+
+    private fun openInTerminal() {
         val svc = activity.service ?: return
         val recipe = activity.recipe
         val id = activity.engine?.sessionId
@@ -31,7 +41,6 @@ internal class ChatTerminalFlow(private val activity: ChatActivity) {
             script = claudeLaunchScript(model + effort + resume)
         } else {
             script = recipe?.launchScript(Workspace.path(activity.folder)) ?: return
-            Toast.makeText(activity, activity.getString(R.string.chat_terminal_note, activity.agentName), Toast.LENGTH_LONG).show()
         }
         openTerminal(svc, script, conversation = if (activity.isClaude) id else null)
     }

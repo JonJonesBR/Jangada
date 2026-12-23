@@ -325,7 +325,11 @@
     <string name="chat_attach_failed">Alguns arquivos não puderam ser anexados</string>
     <string name="chat_attach_too_large">Arquivos maiores que %1$d MB não podem ser anexados</string>
     <string name="chat_history_unsupported">O %s não compartilha as conversas anteriores com o app</string>
-    <string name="chat_terminal_note">No terminal, o %s abre a tela dele numa conversa nova</string>
+    <string name="switch_title">Trocar de tela?</string>
+    <string name="switch_stops_work">O %1$s parece estar trabalhando. Se você trocar agora, ele para no meio.</string>
+    <string name="switch_new_conversation">A conversa com o %1$s não continua do outro lado: a troca encerra esta e abre uma nova.</string>
+    <string name="switch_confirm">Trocar</string>
+    <string name="switch_stay">Ficar aqui</string>
     <string name="chat_copy_code">Copiar</string>
     <string name="chat_copy_answer">Copiar</string>
     <string name="chat_share_answer">Compartilhar</string>

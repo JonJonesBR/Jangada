@@ -30,6 +30,8 @@ import com.termux.terminal.TerminalEmulator
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import com.termux.view.TerminalView
+import io.github.jonjonesbr.jangada.agents.AgentCatalog
+import io.github.jonjonesbr.jangada.chat.SwitchWarning
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.terminal.ExtraKeysBar
 import io.github.jonjonesbr.jangada.terminal.JangadaViewClient
@@ -203,14 +205,29 @@ class MainActivity : ComponentActivity() {
      * Fecha esta sessão e abre o chat do mesmo agente. Para o Claude Code,
      * continua a mesma conversa: a que foi usada nesta sessão; se ela era
      * nova e ficou sem mensagens, o chat também abre numa conversa nova.
+     * Pergunta antes quando a troca interrompe o agente ou a conversa não continua no chat.
      */
     private fun switchToChat() {
         // Enquanto a conversa é procurada, um segundo toque não abre outro chat.
         if (switchingToChat) return
-        loginBanner.visibility = View.GONE
         val svc = service ?: return
         val current = session ?: return
         val agent = svc.sessionAgent[current.mHandle] ?: return
+        // No login guiado, a sessão só serviu para entrar na conta: não há conversa a perder.
+        val login = loginBanner.visibility == View.VISIBLE
+        SwitchWarning.toChat(
+            resumes = agent == TerminalService.CLAUDE || login,
+            running = current.isRunning,
+            busy = !login && svc.isWriting(current.mHandle),
+        ).ask(this, AgentCatalog.load(this).firstOrNull { it.id == agent }?.name ?: agent) {
+            // A aba pode ter sido trocada ou fechada com a pergunta aberta.
+            if (session === current && service === svc) leaveForChat(svc, current, agent)
+        }
+    }
+
+    private fun leaveForChat(svc: TerminalService, current: TerminalSession, agent: String) {
+        if (switchingToChat) return
+        loginBanner.visibility = View.GONE
         if (agent != TerminalService.CLAUDE) {
             openChatFromSession(svc, current.mHandle, agent, conversation = null)
             return
