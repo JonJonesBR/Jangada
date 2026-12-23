@@ -33,6 +33,7 @@ import androidx.core.widget.doAfterTextChanged
 import io.github.jonjonesbr.jangada.chat.CodeHighlight
 import io.github.jonjonesbr.jangada.chat.CodeSpans
 import io.github.jonjonesbr.jangada.linux.Cancellation
+import io.github.jonjonesbr.jangada.linux.Discard
 import io.github.jonjonesbr.jangada.linux.Fs
 import io.github.jonjonesbr.jangada.linux.Git
 import io.github.jonjonesbr.jangada.linux.Hosting
@@ -1111,12 +1112,13 @@ class ChangesActivity : JangadaActivity() {
 
     /** Descartar é destrutivo: confirma antes e só então roda o git fora da thread principal. */
     private fun confirmDiscard(change: Git.Change, close: () -> Unit) {
-        if (change.from != null || 'R' in change.code || 'C' in change.code) {
-            Toast.makeText(this, R.string.changes_discard_rename, Toast.LENGTH_LONG).show()
-            return
+        val refusal = when (Discard.refusal(change, hasHead)) {
+            Discard.Refusal.RENAME -> R.string.changes_discard_rename
+            Discard.Refusal.NO_HEAD -> R.string.changes_discard_no_head
+            null -> null
         }
-        if (change.code != "??" && !change.code.startsWith("A") && !hasHead) {
-            Toast.makeText(this, R.string.changes_discard_no_head, Toast.LENGTH_LONG).show()
+        if (refusal != null) {
+            Toast.makeText(this, refusal, Toast.LENGTH_LONG).show()
             return
         }
         AlertDialog.Builder(this)
@@ -1128,16 +1130,8 @@ class ChangesActivity : JangadaActivity() {
     }
 
     private fun discard(change: Git.Change, close: () -> Unit) {
-        val path = change.path
         thread(name = "changes-discard") {
-            val result = if (change.code == "??") {
-                deleteWorktreeFile(path)
-            } else if (change.code.startsWith("A")) {
-                val removed = Git.run(linux, cwd, "--literal-pathspecs", "rm", "-f", "--cached", "--", path)
-                if (removed.code == 0) deleteWorktreeFile(path) else removed
-            } else {
-                Git.run(linux, cwd, "--literal-pathspecs", "restore", "--source=HEAD", "--staged", "--worktree", "--", path)
-            }
+            val result = Discard.run(linux, cwd, change)
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
                 if (result.code == 0) {
@@ -1149,12 +1143,6 @@ class ChangesActivity : JangadaActivity() {
                 }
             }
         }
-    }
-
-    /** Apaga um arquivo (ou link) sem sair da pasta do projeto, sem seguir links. */
-    private fun deleteWorktreeFile(path: String): Git.Result {
-        val ok = deleteWorktreeFileOnHost(Workspace.hostPath(linux.rootfs, cwd), path)
-        return Git.Result(if (ok) 0 else 1, if (ok) "" else getString(R.string.changes_discard_failed))
     }
 
     /** Linha de código do diff (nova, tirada ou igual), e não um cabeçalho dele. */
@@ -1262,15 +1250,5 @@ class ChangesActivity : JangadaActivity() {
         private const val MAX_DIFF_LINES = 3000
         /** Arquivos mostrados de uma pasta não rastreada. */
         private const val MAX_FOLDER_FILES = 500
-
-        /** Apaga um arquivo (ou link) dentro de [hostRoot], sem sair da pasta nem seguir links. */
-        internal fun deleteWorktreeFileOnHost(hostRoot: File, path: String): Boolean {
-            if (path.isEmpty() || File(path).isAbsolute) return false
-            val root = hostRoot.canonicalFile
-            val file = File(root, path)
-            val parent = file.parentFile?.canonicalFile ?: return false
-            if (parent.path != root.path && !parent.path.startsWith(root.path + File.separator)) return false
-            return runCatching { Fs.deleteTree(file.toPath()) }.isSuccess
-        }
     }
 }

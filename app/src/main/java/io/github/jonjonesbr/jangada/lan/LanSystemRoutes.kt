@@ -14,6 +14,7 @@ import kotlin.concurrent.thread
  * Rotas HTTP da API LAN para agentes, catálogo, configurações, segredos, sistema, backup e Linux.
  */
 internal object LanSystemRoutes {
+    private const val TOOLS = "/api/tools/"
 
     fun handle(
         method: String,
@@ -52,6 +53,12 @@ internal object LanSystemRoutes {
                 val agentId = json.optString("agentId", "")
                 if (agentId.isEmpty()) return ctx.badRequest(out)
                 ctx.writeActionResult(out, ctx.bridge.clearAcpDefaults(agentId))
+            }
+            method == "POST" && path.startsWith(TOOLS) -> {
+                val json = ctx.parseBodyJson(req) ?: return ctx.badRequest(out)
+                // A configuração de um servidor MCP costuma trazer a senha dele.
+                if (path == TOOLS + "mcp-add" && ctx.refusesSecrets(socket, out)) return true
+                LanHttp.writeJson(out, 200, "OK", ctx.bridge.runTool(path.removePrefix(TOOLS), json))
             }
             method == "POST" && path == "/api/secrets" -> {
                 if (ctx.refusesSecrets(socket, out)) return true

@@ -810,6 +810,25 @@ details > summary { cursor: pointer; font-weight: 600; }
 .mem-seg-free { background: var(--teal); }
 .inline-form { display: flex; gap: 6px; flex-wrap: wrap; }
 .inline-form input { flex: 1; min-width: 120px; }
+.inline-form input[type="checkbox"] { flex: none; min-width: 0; }
+.tool-form { display: flex; flex-direction: column; gap: 8px; }
+.modal-body textarea {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+  resize: vertical;
+}
+.setting-row > .btn { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.tool-text { overflow-wrap: anywhere; white-space: pre-wrap; }
+.tool-output { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.tool-output:empty { display: none; }
+.tool-risk { color: var(--coral); }
+.git-file-row > .btn { flex: none; }
 
 .mobile-only { display: none; }
 @media (max-width: 780px) {

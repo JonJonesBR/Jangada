@@ -66,6 +66,7 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
     private val settingsHandler by lazy {
         LanSettingsHandler(service, mainDispatcher, settings, secretStore, { agentNames }, ::listProjects)
     }
+    private val toolsHandler by lazy { LanToolsHandler(service, mainDispatcher, settings, secretStore) }
     private val historyHandler by lazy {
         LanHistoryHandler(service, main, mainDispatcher, backupRunning) { agentNames }
     }
@@ -635,6 +636,9 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         gitHandler.gitCommit(folder, message, paths)
 
     override fun gitSync(folder: String, action: String): JSONObject = gitHandler.gitSync(folder, action)
+
+    override fun runTool(action: String, request: JSONObject): JSONObject =
+        backupBusy() ?: toolsHandler.run(action, request)
 
     override fun createTerminal(folder: String): JSONObject {
         backupBusy()?.let { return it }

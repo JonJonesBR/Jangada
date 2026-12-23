@@ -14,7 +14,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import io.github.jonjonesbr.jangada.AppSettings
 import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.service.ScheduleHost
 import io.github.jonjonesbr.jangada.service.ScheduledTask
@@ -122,7 +121,7 @@ internal class ScheduleForm(private val activity: Activity, private val onSaved:
             val saved = task.copy(
                 text = text.text.toString().trim(), minuteOfDay = minute, days = days, enabled = true, approveAll = approveAll,
             )
-            save(activity, saved)
+            ScheduleHost.save(activity, saved)
             Toast.makeText(activity, R.string.schedule_saved, Toast.LENGTH_SHORT).show()
             dialog.dismiss()
             onSaved()
@@ -148,15 +147,6 @@ internal class ScheduleForm(private val activity: Activity, private val onSaved:
             text = text,
             minuteOfDay = LocalTime.now().plusHours(1).hour * 60,
         )
-
-        /** Grava a tarefa (nova ou editada) com a próxima vez calculada, e refaz o alarme. */
-        fun save(activity: Activity, task: ScheduledTask) {
-            val settings = AppSettings(activity)
-            val armed = Schedules.arm(task, System.currentTimeMillis(), ZoneId.systemDefault())
-            val tasks = settings.scheduledTasks
-            settings.scheduledTasks = if (tasks.any { it.id == task.id }) tasks.map { if (it.id == task.id) armed else it } else tasks + armed
-            ScheduleHost.arm(activity)
-        }
 
         fun time(activity: Activity, minuteOfDay: Int): String {
             val calendar = Calendar.getInstance().apply {

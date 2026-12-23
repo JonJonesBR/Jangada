@@ -85,7 +85,7 @@ class ScheduledTasksActivity : JangadaActivity() {
             setTextColor(getColor(R.color.setup_text))
             isChecked = task.enabled
             setOnCheckedChangeListener { _, checked ->
-                ScheduleForm.save(here, task.copy(enabled = checked))
+                ScheduleHost.save(here, task.copy(enabled = checked))
                 render()
             }
         })
@@ -145,8 +145,7 @@ class ScheduledTasksActivity : JangadaActivity() {
             .setTitle(R.string.schedule_delete_title)
             .setMessage(task.text.take(300))
             .setPositiveButton(R.string.chat_delete) { _, _ ->
-                settings.scheduledTasks = settings.scheduledTasks.filter { it.id != task.id }
-                ScheduleHost.arm(this)
+                ScheduleHost.delete(this, task.id)
                 render()
             }
             .setNegativeButton(android.R.string.cancel, null)

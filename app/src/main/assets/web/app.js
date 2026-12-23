@@ -44,6 +44,7 @@ import {
   showSettingsModal,
   showSystemModal,
 } from "./modals.mjs";
+import { showExtrasModal, showPointsModal, showReviewModal, showSchedulesModal } from "./tools.mjs";
 
 const dom = {
   authScreen: document.getElementById("auth-screen"),
@@ -55,6 +56,10 @@ const dom = {
   catalogBtn: document.getElementById("catalog-btn"),
   projectsBtn: document.getElementById("projects-btn"),
   systemBtn: document.getElementById("system-btn"),
+  schedulesBtn: document.getElementById("schedules-btn"),
+  extrasBtn: document.getElementById("extras-btn"),
+  pointsBtn: document.getElementById("points-btn"),
+  gitReviewBtn: document.getElementById("git-review-btn"),
   settingsBtn: document.getElementById("settings-btn"),
   storedAttachmentsBtn: document.getElementById("stored-attachments-btn"),
   sidebar: document.getElementById("sidebar"),
@@ -406,6 +411,10 @@ dom.catalogBtn.addEventListener("click", () => showCatalogModal(ctx));
 dom.projectsBtn.addEventListener("click", () => showProjectsModal(ctx));
 dom.systemBtn.addEventListener("click", () => showSystemModal(ctx));
 dom.settingsBtn.addEventListener("click", () => showSettingsModal(ctx));
+dom.schedulesBtn.addEventListener("click", () => showSchedulesModal(ctx));
+dom.extrasBtn.addEventListener("click", () => showExtrasModal(ctx, currentGitFolder(ctx)));
+dom.pointsBtn.addEventListener("click", () => showPointsModal(ctx, currentGitFolder(ctx)));
+dom.gitReviewBtn.addEventListener("click", () => showReviewModal(ctx, currentGitFolder(ctx)));
 dom.storedAttachmentsBtn.addEventListener("click", () => showAttachmentsModal(ctx));
 dom.modalClose.addEventListener("click", () => closeModal(ctx));
 dom.modalBackdrop.addEventListener("click", (e) => {
