@@ -56,17 +56,52 @@ object PermissionRisk {
         return out
     }
 
-    private val PUSH = Regex("""\bgit\s+push\b""")
-    private val MERGE = Regex("""\bgit\s+merge\b""")
-    private val PR_MERGE = Regex("""\bgh\s+pr\s+merge\b""")
-    private val TAG = Regex("""\bgit\s+tag\b""")
-    private val RELEASE = Regex("""\bgh\s+release\b""")
+    // `git` com as opções globais antes do subcomando ("git -C pasta push", "git -c a=b push").
+    private const val GIT =
+        """\bgit(?:\s+(?:-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|--(?:git-dir|work-tree|namespace)\s+\S+|-\S+))*\s+"""
+
+    // Resto do mesmo comando, sem passar por um operador do shell.
+    private const val REST = """[^\n;&|]*"""
+
+    private const val DOWNLOAD = """(?:curl|wget)\b"""
+    private const val SHELL = """(?:/\S*/)?(?:ba|z|da|k|a)?sh\b"""
+    private const val INTERPRETER = """(?:/\S*/)?(?:(?:ba|z|da|k|a)?sh|python3?|node|perl|ruby)\b"""
+
+    private val PUSH = Regex("""${GIT}push\b""")
+    private val MERGE = Regex("""${GIT}merge\b|\bgh\s+pr\s+merge\b""")
+    private val TAG = Regex("""${GIT}tag\b""")
+    private val RELEASE = Regex("""\bgh\s+release\b|\b(?:npm|pnpm|yarn|bun|cargo)\s+publish\b|\btwine\s+upload\b""")
     private val API = Regex("""\bgh\s+api\b""")
     private val WORKFLOW = Regex("""\bgh\s+workflow\s+run\b""")
-    private val RM = Regex("""\brm\b""")
-    private val CLEAN = Regex("""\bgit\s+clean\b""")
-    private val RESET_HARD = Regex("""\bgit\s+reset\s+--hard\b""")
-    private val SHELL_PIPE = Regex("""(curl|wget)[^\n]*\|\s*(ba|z)?sh\b""")
+
+    /** O que apaga arquivo, ou descarta mudança que o Git ainda não guardou. */
+    private val DELETE = listOf(
+        """\brm\b""",
+        """\b(?:shred|unlink|mkfs(?:\.\w+)?)\b""",
+        """\btruncate\s+-""",
+        """\bdd\b$REST\bof=""",
+        """\bfind\b[^\n;&]*\s-delete\b""",
+        """\brsync\b$REST\s--delete""",
+        """\bgh\s+[\w-]+\s+delete\b""",
+        """${GIT}clean\b""",
+        """${GIT}reset\b$REST\s--(?:hard|merge)\b""",
+        // Só tirar da área de commit (--staged) não mexe nos arquivos.
+        """${GIT}restore\b(?!$REST\s(?:--staged|-S)\b(?!$REST\s(?:--worktree|-W)\b))""",
+        """${GIT}checkout\b$REST\s(?:--(?=\s|$)|\.(?=\s|$)|-f\b|--force\b)""",
+        """${GIT}switch\b$REST\s(?:-f\b|--force\b|--discard-changes\b)""",
+        """${GIT}stash\s+(?:drop|clear)\b""",
+        """${GIT}branch\b$REST\s-D\b""",
+        """${GIT}worktree\s+remove\b$REST\s(?:-f\b|--force\b)""",
+    ).map { Regex(it) }
+
+    /** Rodar direto o que acabou de baixar: pelo pipe, por `<(...)` ou por `$(...)`. */
+    private val SHELL_PIPE = listOf(
+        """$DOWNLOAD[^\n]*\|\s*(?:sudo\s+(?:-\S+\s+)*)?(?:env\s+)?$SHELL""",
+        // Sem argumento, o interpretador roda o que recebe; "| python3 -m json.tool" só formata.
+        """$DOWNLOAD[^\n]*\|\s*(?:sudo\s+(?:-\S+\s+)*)?(?:env\s+)?$INTERPRETER\s*-?\s*(?:$|[\n;&|])""",
+        """(?:$INTERPRETER|\bsource|(?:^|\s)\.)\s+(?:-\S+\s+)*<\(\s*$DOWNLOAD""",
+        """(?:$INTERPRETER\s+-c|\beval)\s+["']?(?:\$\(|`)\s*$DOWNLOAD""",
+    ).map { Regex(it) }
 
     /**
      * Caminho normalizado para comparar: separa por "/", ignora "." e vazios e resolve ".." com
@@ -97,15 +132,13 @@ object PermissionRisk {
     fun analyze(command: String, workdir: String?, project: String?): Analysis {
         val reasons = mutableListOf<Reason>()
         if (PUSH.containsMatchIn(command)) reasons += Reason.PUSH
-        if (MERGE.containsMatchIn(command) || PR_MERGE.containsMatchIn(command)) reasons += Reason.MERGE
+        if (MERGE.containsMatchIn(command)) reasons += Reason.MERGE
         if (TAG.containsMatchIn(command)) reasons += Reason.TAG
         if (RELEASE.containsMatchIn(command)) reasons += Reason.RELEASE
         if (API.containsMatchIn(command)) reasons += Reason.API
         if (WORKFLOW.containsMatchIn(command)) reasons += Reason.WORKFLOW
-        if (RM.containsMatchIn(command) || CLEAN.containsMatchIn(command) || RESET_HARD.containsMatchIn(command)) {
-            reasons += Reason.DELETE
-        }
-        if (SHELL_PIPE.containsMatchIn(command)) reasons += Reason.SHELL_PIPE
+        if (DELETE.any { it.containsMatchIn(command) }) reasons += Reason.DELETE
+        if (SHELL_PIPE.any { it.containsMatchIn(command) }) reasons += Reason.SHELL_PIPE
         if (!workdir.isNullOrBlank() && !project.isNullOrBlank()) {
             val base = normalize(project).trimEnd('/')
             val dir = normalize(workdir).trimEnd('/')
