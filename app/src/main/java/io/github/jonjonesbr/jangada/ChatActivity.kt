@@ -75,6 +75,7 @@ import io.github.jonjonesbr.jangada.chat.WorktreeFlow
 import io.github.jonjonesbr.jangada.chat.ChatView
 import io.github.jonjonesbr.jangada.chat.Markdown
 import io.github.jonjonesbr.jangada.chat.PermissionOption
+import io.github.jonjonesbr.jangada.chat.PermissionCard
 import io.github.jonjonesbr.jangada.chat.PermissionRisk
 import io.github.jonjonesbr.jangada.chat.SlashCommand
 import io.github.jonjonesbr.jangada.chat.ToolText
@@ -1624,42 +1625,12 @@ class ChatActivity : JangadaActivity() {
         TypedValue().also { theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId
     }
 
-    /** Texto do botão. "Sempre permitir" diz o que libera; só o Claude Code (com ferramenta) muda. */
-    internal fun optionLabel(item: ChatItem.Permission, option: PermissionOption): String = when {
-        item.toolName == ChatEngine.PLAN_TOOL && option.kind == PermissionOption.Kind.ALLOW_ONCE -> getString(R.string.chat_plan_approve)
-        item.toolName == ChatEngine.PLAN_TOOL && option.kind == PermissionOption.Kind.REJECT_ONCE -> getString(R.string.chat_plan_keep)
-        item.questions.isNotEmpty() && option.kind == PermissionOption.Kind.ALLOW_ONCE -> getString(R.string.chat_question_answer)
-        item.questions.isNotEmpty() && option.kind == PermissionOption.Kind.REJECT_ONCE -> getString(R.string.chat_question_skip)
-        else -> optionLabelDefault(item, option)
-    }
-
-    private fun optionLabelDefault(item: ChatItem.Permission, option: PermissionOption): String = when (option.kind) {
-        PermissionOption.Kind.ALLOW_ONCE -> getString(R.string.chat_allow)
-        PermissionOption.Kind.ALLOW_ALWAYS -> when {
-            ChatEngine.isShellTool(item.toolName) -> getString(R.string.chat_allow_always_command)
-            item.toolName.isNotEmpty() -> getString(R.string.chat_allow_always_tool, item.title)
-            else -> getString(R.string.chat_allow_always)
-        }
-        PermissionOption.Kind.REJECT_ONCE -> getString(R.string.chat_deny)
-        PermissionOption.Kind.REJECT_ALWAYS -> getString(R.string.chat_deny_always)
-        // Tipo desconhecido: o nome que o agente deu (o app não sabe o que a opção faz).
-        PermissionOption.Kind.OTHER -> option.label.ifEmpty { option.id }
-    }
+    /** Texto do botão (a mesma regra vale no painel do computador). */
+    internal fun optionLabel(item: ChatItem.Permission, option: PermissionOption): String =
+        PermissionCard.label(item, option).resolve(this)
 
     /** Motivo de risco do pedido, traduzido (linha "⚠ Alto risco: …"). */
-    internal fun riskReason(reason: PermissionRisk.Reason): String = getString(
-        when (reason) {
-            PermissionRisk.Reason.PUSH -> R.string.chat_risk_push
-            PermissionRisk.Reason.MERGE -> R.string.chat_risk_merge
-            PermissionRisk.Reason.TAG -> R.string.chat_risk_tag
-            PermissionRisk.Reason.RELEASE -> R.string.chat_risk_release
-            PermissionRisk.Reason.API -> R.string.chat_risk_api
-            PermissionRisk.Reason.WORKFLOW -> R.string.chat_risk_workflow
-            PermissionRisk.Reason.DELETE -> R.string.chat_risk_delete
-            PermissionRisk.Reason.OUTSIDE -> R.string.chat_risk_outside
-            PermissionRisk.Reason.SHELL_PIPE -> R.string.chat_risk_shell_pipe
-        },
-    )
+    internal fun riskReason(reason: PermissionRisk.Reason): String = getString(PermissionCard.riskLabel(reason))
 
     /** Pedidos de permissão ainda sem resposta (cópia da lista: ela muda na thread principal). */
     internal fun pendingPermissions(): List<ChatItem.Permission> =

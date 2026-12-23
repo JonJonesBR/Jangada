@@ -16,8 +16,8 @@ import io.github.jonjonesbr.jangada.ReturnActivity
 import io.github.jonjonesbr.jangada.TerminalService
 import io.github.jonjonesbr.jangada.chat.ChatEngine
 import io.github.jonjonesbr.jangada.chat.ChatItem
+import io.github.jonjonesbr.jangada.chat.PermissionCard
 import io.github.jonjonesbr.jangada.chat.PermissionOption
-import io.github.jonjonesbr.jangada.chat.PermissionRisk
 import io.github.jonjonesbr.jangada.linux.Setup
 
 /** Construtor de canais, notificações e ações do [TerminalService]. */
@@ -168,13 +168,7 @@ internal class ServiceNotifications(private val service: TerminalService) {
     fun permissionActions(key: String, pending: ChatItem.Permission, project: String?): List<Notification.Action> {
         // Pergunta e plano: o aviso só abre o chat (a resposta é nos campos do cartão; o plano se lê antes de aprovar).
         if (pending.questions.isNotEmpty() || pending.toolName == ChatEngine.PLAN_TOOL) return emptyList()
-        val command = pending.summary.ifBlank { pending.title }
-        // Edição/escrita não traz cwd: o próprio comando é o caminho do arquivo (vale para "fora do projeto").
-        val risk = PermissionRisk.analyze(
-            command,
-            PermissionRisk.workPath(pending.workdir, pending.toolName, command),
-            project,
-        )
+        val risk = PermissionCard.risk(pending, project)
         val actions = mutableListOf<Notification.Action>()
         val requestId = pending.requestId.toString()
         if (!risk.high && pending.options.any { it.kind == PermissionOption.Kind.ALLOW_ONCE }) {
