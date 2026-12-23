@@ -1,0 +1,146 @@
+[
+  {
+    "index": 0,
+    "type": "permission",
+    "requestId": "r0",
+    "title": "Rodar comando",
+    "summary": "ls",
+    "detail": "",
+    "toolName": "Bash",
+    "diff": null,
+    "markdown": false,
+    "workdir": null,
+    "options": [
+      {
+        "id": "allow",
+        "label": "Permitir",
+        "kind": "ALLOW_ONCE",
+        "allows": true
+      },
+      {
+        "id": "deny",
+        "label": "Recusar",
+        "kind": "REJECT_ONCE",
+        "allows": false
+      },
+      {
+        "id": "always",
+        "label": "Sempre permitir este comando nesta conversa",
+        "kind": "ALLOW_ALWAYS",
+        "allows": true
+      }
+    ],
+    "risks": [],
+    "questions": [],
+    "chosen": null,
+    "answers": null
+  },
+  {
+    "index": 1,
+    "type": "permission",
+    "requestId": "r1",
+    "title": "Rodar comando",
+    "summary": "git -C app push",
+    "detail": "",
+    "toolName": "Bash",
+    "diff": null,
+    "markdown": false,
+    "workdir": null,
+    "options": [
+      {
+        "id": "allow",
+        "label": "Permitir",
+        "kind": "ALLOW_ONCE",
+        "allows": true
+      },
+      {
+        "id": "deny",
+        "label": "Recusar",
+        "kind": "REJECT_ONCE",
+        "allows": false
+      }
+    ],
+    "risks": [
+      "enviar ao remoto (push)"
+    ],
+    "questions": [],
+    "chosen": null,
+    "answers": null
+  },
+  {
+    "index": 2,
+    "type": "permission",
+    "requestId": "r2",
+    "title": "Plano",
+    "summary": "1. Ler\n2. git push",
+    "detail": "",
+    "toolName": "ExitPlanMode",
+    "diff": null,
+    "markdown": true,
+    "workdir": null,
+    "options": [
+      {
+        "id": "allow",
+        "label": "Aprovar plano",
+        "kind": "ALLOW_ONCE",
+        "allows": true
+      },
+      {
+        "id": "deny",
+        "label": "Continuar planejando",
+        "kind": "REJECT_ONCE",
+        "allows": false
+      }
+    ],
+    "risks": [],
+    "questions": [],
+    "chosen": null,
+    "answers": null
+  },
+  {
+    "index": 3,
+    "type": "permission",
+    "requestId": "r3",
+    "title": "Pergunta",
+    "summary": "",
+    "detail": "",
+    "toolName": "AskUserQuestion",
+    "diff": null,
+    "markdown": false,
+    "workdir": null,
+    "options": [
+      {
+        "id": "allow",
+        "label": "Responder",
+        "kind": "ALLOW_ONCE",
+        "allows": true
+      },
+      {
+        "id": "deny",
+        "label": "Pular",
+        "kind": "REJECT_ONCE",
+        "allows": false
+      }
+    ],
+    "risks": [],
+    "questions": [
+      {
+        "text": "Qual ambiente?",
+        "header": "Ambiente",
+        "multiSelect": false,
+        "options": [
+          {
+            "label": "Teste",
+            "description": "Sem usuários"
+          },
+          {
+            "label": "Produção",
+            "description": ""
+          }
+        ]
+      }
+    ],
+    "chosen": null,
+    "answers": null
+  }
+]

@@ -935,6 +935,24 @@
     <string name="changes_discard_failed">Could not discard the changes.</string>
     <string name="changes_discard_no_head">There is no commit yet to go back to.</string>
     <string name="changes_discard_rename">Renames are undone in the terminal.</string>
+    <string name="branch_open">Branch %1$s, tap to switch or see the history</string>
+    <string name="branch_none">unnamed</string>
+    <string name="branch_title">Branches and history</string>
+    <string name="branch_log">Latest commits</string>
+    <string name="branch_log_desc">What changed on this branch, newest first</string>
+    <string name="branch_log_empty">There are no commits here yet</string>
+    <string name="branch_commit">Commit</string>
+    <string name="branch_new">New branch</string>
+    <string name="branch_new_desc">Starts from where the project is, with the current changes</string>
+    <string name="branch_name_hint">Name, like better-screen</string>
+    <string name="branch_name_invalid">Use letters, numbers, hyphens and slashes, without spaces</string>
+    <string name="branch_create">Create</string>
+    <string name="branch_elsewhere">Open in another copy of this project</string>
+    <string name="branch_switch_title">Switch to %1$s?</string>
+    <string name="branch_switch_message">The project files change to the ones on this branch. Uncommitted changes come along; if any could be lost, git refuses the switch and nothing changes.</string>
+    <string name="branch_switch">Switch</string>
+    <string name="branch_done">Done, the project is on the chosen branch</string>
+    <string name="branch_failed">Git did not make the change</string>
     <string name="changes_diff_cut">… the rest is not shown here</string>
     <string name="changes_list_cut">list cut short</string>
     <!-- Repositório remoto (origin) na tela de Mudanças -->

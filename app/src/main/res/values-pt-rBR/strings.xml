@@ -933,6 +933,24 @@
     <string name="changes_discard_failed">Não consegui descartar as mudanças.</string>
     <string name="changes_discard_no_head">Ainda não há commit para voltar.</string>
     <string name="changes_discard_rename">Renomeações são desfeitas pelo terminal.</string>
+    <string name="branch_open">Branch %1$s, toque para trocar ou ver o histórico</string>
+    <string name="branch_none">sem nome</string>
+    <string name="branch_title">Branches e histórico</string>
+    <string name="branch_log">Últimos commits</string>
+    <string name="branch_log_desc">O que mudou nesta branch, do mais novo ao mais antigo</string>
+    <string name="branch_log_empty">Ainda não há commits aqui</string>
+    <string name="branch_commit">Commit</string>
+    <string name="branch_new">Nova branch</string>
+    <string name="branch_new_desc">Começa de onde o projeto está, com as mudanças de agora</string>
+    <string name="branch_name_hint">Nome, como melhoria-da-tela</string>
+    <string name="branch_name_invalid">Use letras, números, hífen e barra, sem espaços</string>
+    <string name="branch_create">Criar</string>
+    <string name="branch_elsewhere">Aberta em outra cópia deste projeto</string>
+    <string name="branch_switch_title">Trocar para %1$s?</string>
+    <string name="branch_switch_message">Os arquivos do projeto mudam para os desta branch. Mudanças sem commit vão junto; se alguma puder se perder, o git recusa a troca e nada muda.</string>
+    <string name="branch_switch">Trocar</string>
+    <string name="branch_done">Pronto, o projeto está na branch escolhida</string>
+    <string name="branch_failed">O git não fez a troca</string>
     <string name="changes_diff_cut">… o resto não aparece aqui</string>
     <string name="changes_list_cut">lista cortada</string>
     <!-- Repositório remoto (origin) na tela de Mudanças -->

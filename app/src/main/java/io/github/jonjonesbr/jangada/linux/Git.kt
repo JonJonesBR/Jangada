@@ -43,7 +43,7 @@ object Git {
     private const val MAX_OUTPUT = 200 * 1024
 
     /** Comandos só de leitura: ganham tempo limite (ver [run]). Os que mudam o repositório nunca são cortados. */
-    private val READ_ONLY = setOf("status", "diff", "rev-parse", "rev-list", "symbolic-ref", "ls-files", "log", "show")
+    private val READ_ONLY = setOf("status", "diff", "rev-parse", "rev-list", "symbolic-ref", "ls-files", "log", "show", "for-each-ref")
     private const val READ_TIMEOUT_S = 120
     /** Código de saída do `timeout` quando o comando passou do limite. */
     const val TIMED_OUT = 124
