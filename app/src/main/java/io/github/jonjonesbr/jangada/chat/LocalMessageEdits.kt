@@ -109,7 +109,6 @@ internal class MessageKeys {
     private val cache = WeakHashMap<ChatItem, Pair<String, String>>()
     /** O cache também é lido fora da main (exportação da conversa): toda visita passa por aqui. */
     private val cacheLock = Any()
-    private val promptPrefixes = Conciseness.GENERAL.map { Conciseness.instruction(it) + "\n\n" }
 
     fun entries(items: List<ChatItem>): Sequence<Pair<ChatItem, String>> = sequence {
         val counts = HashMap<String, Int>()
@@ -137,7 +136,7 @@ internal class MessageKeys {
 
     /** O replay pode incluir o prefixo e os caminhos acrescentados pelo app no envio. */
     private fun userText(text: String): String {
-        val prefix = promptPrefixes.firstOrNull { text.startsWith(it) }.orEmpty()
+        val prefix = Conciseness.knownPrefixes.firstOrNull { text.startsWith(it) }.orEmpty()
         val body = text.removePrefix(prefix)
         return if (body.endsWith(')')) body.substringBeforeLast("\n\n(Anexos: ${Workspace.ATTACHMENTS}/") else body
     }

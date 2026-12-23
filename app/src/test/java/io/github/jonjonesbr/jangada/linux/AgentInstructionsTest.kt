@@ -19,13 +19,14 @@ class AgentInstructionsTest {
     private val begin = AgentInstructions.BEGIN
     private val end = AgentInstructions.END
     private val block = AgentInstructions.block()
+    private val codexBlock = AgentInstructions.block("codex")
     private val oldBlock = "$begin\ntexto antigo\n$end"
 
     @Test
     fun blocoTemMarcasETexto() {
         assertTrue(block.startsWith(begin + "\n"))
         assertTrue(block.endsWith("\n" + end))
-        assertTrue(block.contains(AgentInstructions.TEXT))
+        assertTrue(block.contains(AgentInstructions.text()))
     }
 
     @Test
@@ -192,7 +193,7 @@ class AgentInstructionsTest {
         val root = rootfs()
         val file = root.resolve("root/.codex/AGENTS.md")
         AgentInstructions.apply(root, listOf("codex" to codex), enabled = true)
-        assertEquals(block + "\n", file.text())
+        assertEquals(codexBlock + "\n", file.text())
         assertFalse(file.tempLeft())
         AgentInstructions.apply(root, listOf("codex" to codex), enabled = false)
         assertFalse(Files.exists(file))
@@ -272,7 +273,7 @@ class AgentInstructionsTest {
         assertTrue(onlyConcision.startsWith(begin + "\n"))
         assertTrue(onlyConcision.endsWith("\n" + end))
         assertTrue(onlyConcision.contains(short))
-        assertFalse(onlyConcision.contains(AgentInstructions.TEXT))
+        assertFalse(onlyConcision.contains(AgentInstructions.text()))
         // Normal sem memória não tem nada a escrever.
         assertNull(AgentInstructions.block(memoryTips = false, concision = Conciseness.NORMAL))
     }
@@ -284,7 +285,7 @@ class AgentInstructionsTest {
         assertEquals(block, AgentInstructions.block(memoryTips = true, concision = "breve"))
         // Com memória ligada, a concisão entra depois dela, separada por uma linha em branco.
         val short = Conciseness.instruction(Conciseness.SHORT)
-        assertEquals("$begin\n${AgentInstructions.TEXT}\n\n$short\n$end", AgentInstructions.block(true, Conciseness.SHORT))
+        assertEquals("$begin\n${AgentInstructions.text()}\n\n$short\n$end", AgentInstructions.block(true, Conciseness.SHORT))
     }
 
     @Test
@@ -318,10 +319,54 @@ class AgentInstructionsTest {
         val file = root.resolve("root/.codex/AGENTS.md")
         AgentInstructions.apply(root, listOf("codex" to codex), enabled = true, concision = Conciseness.SHORT)
         val text = file.text()
-        assertTrue(text.contains(AgentInstructions.TEXT))
+        assertTrue(text.contains(AgentInstructions.text("codex")))
         assertTrue(text.contains(Conciseness.instruction(Conciseness.SHORT)))
         // Voltar ao normal tira só a concisão; a memória continua.
         AgentInstructions.apply(root, listOf("codex" to codex), enabled = true, concision = Conciseness.NORMAL)
-        assertEquals(block + "\n", file.text())
+        assertEquals(codexBlock + "\n", file.text())
+    }
+
+    // ---- O texto de cada agente ----
+
+    /** O que o app grava para um agente, com o arquivo próprio dele. */
+    private fun textFor(id: String): String {
+        val root = tmp.newFolder().toPath().also { Files.createDirectories(it.resolve("root")) }
+        val spec = Instructions(files = listOf("~/$id.md"), create = "~/$id.md", blockedBy = emptyList())
+        AgentInstructions.apply(root, listOf(id to spec), enabled = true)
+        return root.resolve("root/$id.md").text()
+    }
+
+    @Test
+    fun soFalaDeFerramentaQueOAgenteTem() {
+        // ctx_search só existe no Antigravity; o chop só entra no Claude, no Codex e no Antigravity.
+        assertTrue(textFor("antigravity").contains("ctx_search"))
+        for (id in listOf("claude-code", "codex", "opencode", "command-code")) {
+            assertFalse(id, textFor(id).contains("ctx_search"))
+        }
+        for (id in listOf("claude-code", "codex", "antigravity")) assertTrue(id, textFor(id).contains("chop"))
+        for (id in listOf("opencode", "command-code")) assertFalse(id, textFor(id).contains("chop"))
+    }
+
+    @Test
+    fun naoContaComORipgrepInstalado() {
+        // O Debian do app não traz o rg: o agente perderia uma chamada com "command not found".
+        assertTrue(textFor("codex").contains("if it is installed"))
+        assertTrue(textFor("codex").contains("grep -rn"))
+    }
+
+    @Test
+    fun subagenteSoEmTarefaLongaESeparada() {
+        val text = textFor("claude-code")
+        // Cada subagente começa do zero e gasta a mesma quota.
+        assertFalse(text.contains("Prefer lightweight subagents"))
+        assertTrue(text.contains("subagents only for"))
+    }
+
+    @Test
+    fun textoContinuaCurto() {
+        // Vai em toda conversa: uns 400 tokens no máximo.
+        for (id in listOf("claude-code", "codex", "antigravity", "opencode")) {
+            assertTrue("$id: ${textFor(id).length}", textFor(id).length < 1800)
+        }
     }
 }

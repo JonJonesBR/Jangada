@@ -88,4 +88,12 @@ class ConcisenessTest {
         assertTrue(prefix.startsWith(Conciseness.instruction(Conciseness.TINY)))
         assertTrue(prefix.endsWith("\n\n"))
     }
+
+    @Test
+    fun muitoConcisoAindaContaOQueFalhou() {
+        // Resposta de uma a três linhas não pode esconder uma falha nem algo que não foi testado.
+        val tiny = Conciseness.instruction(Conciseness.TINY)
+        assertTrue(tiny.contains("failed"))
+        assertTrue(tiny.contains("not verify"))
+    }
 }
