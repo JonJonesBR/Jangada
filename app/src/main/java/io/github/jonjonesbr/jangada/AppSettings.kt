@@ -108,7 +108,7 @@ class AppSettings(context: Context) {
         edit.apply()
     }
 
-    /** Esforço do Claude no chat: "" = padrão, ou low, medium, high, xhigh, max. */
+    /** Esforço do Claude no chat: um de [CHAT_EFFORTS]. */
     var chatEffort: String
         get() = prefs.getString(KEY_CHAT_EFFORT, "") ?: ""
         set(value) = prefs.edit().putString(KEY_CHAT_EFFORT, value).apply()
@@ -553,6 +553,8 @@ class AppSettings(context: Context) {
         if (channel == UPDATE_CHANNEL_NIGHTLY) UPDATE_CHANNEL_NIGHTLY else UPDATE_CHANNEL_STABLE
 
     companion object {
+        /** Níveis de esforço do Claude, no app e no painel do computador ("" = padrão). */
+        val CHAT_EFFORTS = listOf("", "low", "medium", "high", "xhigh", "max")
         /** Escolhas do tamanho do texto do chat (multiplicam o tamanho padrão). */
         val CHAT_TEXT_SCALES = listOf(0.85f, 1f, 1.15f, 1.3f, 1.5f)
         /** Escolhas de [chatStallSeconds], em segundos (1, 2, 5 e 10 minutos). */

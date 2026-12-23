@@ -73,6 +73,7 @@ internal class LanSettingsHandler(
             .put("rememberApproveAll", settings.rememberApproveAll)
             .put("chatModel", settings.chatModel)
             .put("chatEffort", settings.chatEffort)
+            .put("chatEffortOptions", JSONArray(AppSettings.CHAT_EFFORTS))
             .put("chatView", settings.chatView)
             .put("autoCompact", settings.autoCompact)
             .put("codeMode", settings.codeMode)
@@ -114,7 +115,7 @@ internal class LanSettingsHandler(
         }
         if (patch.has("chatEffort")) {
             val v = patch.optString("chatEffort", "").trim().lowercase()
-            if (v in CHAT_EFFORTS) settings.chatEffort = v
+            if (v in AppSettings.CHAT_EFFORTS) settings.chatEffort = v
         }
         if (patch.has("chatView")) {
             val v = patch.optString("chatView", settings.chatView)
@@ -322,7 +323,6 @@ internal class LanSettingsHandler(
     companion object {
         private const val STORAGE_CACHE_MS = 30_000L
         private val CHAT_MODEL_RE = Regex("""^[A-Za-z0-9._:/\-\[\]]{0,120}$""")
-        private val CHAT_EFFORTS = setOf("", "low", "medium", "high", "max")
         private val CHAT_VIEWS = setOf(AppSettings.VIEW_DETAILED, AppSettings.VIEW_NORMAL, AppSettings.VIEW_SUMMARY)
     }
 }

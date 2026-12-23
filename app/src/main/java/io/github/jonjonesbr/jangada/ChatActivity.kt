@@ -1729,6 +1729,5 @@ class ChatActivity : JangadaActivity() {
         private const val ANNOUNCE_MAX = 120
 
         internal val MODELS = arrayOf("", "opus", "sonnet", "haiku")
-        internal val EFFORTS = arrayOf("", "low", "medium", "high", "xhigh", "max")
     }
 }
