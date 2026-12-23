@@ -97,6 +97,7 @@ open class JangadaActivity : ComponentActivity() {
             else -> null
         }
         val lang = settings.appLanguage
+        JangadaApp.applyDefaultLocale(lang)
         if (night == null && lang.isEmpty()) {
             super.attachBaseContext(newBase)
             return

@@ -758,6 +758,7 @@
     <string name="backup_error_unsafe">Backup inseguro: contém “%1$s”, fora da pasta pessoal.</string>
     <string name="backup_validating">Conferindo o backup…</string>
     <string name="backup_error_tar_exit">tar terminou com código %1$d</string>
+    <string name="backup_error_damaged">Este backup está danificado ou incompleto. Tente outra cópia do arquivo.</string>
     <string name="backup_error_invalid">Este arquivo não é um backup válido (truncado ou não é .tar.gz).</string>
     <string name="backup_error_space">Espaço livre insuficiente para conferir o backup antes de restaurar.</string>
     <string name="chat_permission_agent_stopped">O agente parou; envie uma mensagem para retomar.</string>

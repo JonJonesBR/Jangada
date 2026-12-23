@@ -27,6 +27,9 @@ internal object SealedStream {
     /** A senha não abre este arquivo (ou o começo dele foi alterado). */
     class WrongPassword : IOException("senha errada")
 
+    /** Formato desconhecido, conteúdo alterado ou arquivo cortado: quem mostra o erro escolhe o texto. */
+    class Damaged(message: String, cause: Throwable? = null) : IOException(message, cause)
+
     /** Escreve em [out] depois do cabeçalho de [EncryptedBackup]. Quem chamou fecha [out]. */
     fun seal(out: OutputStream, password: String): OutputStream {
         val salt = ByteArray(SALT_BYTES).also { SecureRandom().nextBytes(it) }
@@ -44,11 +47,11 @@ internal object SealedStream {
     fun open(input: InputStream, password: String): Opener {
         val data = DataInputStream(input)
         if (data.readInt() != EncryptedBackup.MAGIC || data.readInt() != EncryptedBackup.VERSION_STREAM) {
-            throw IOException("formato de backup inválido")
+            throw Damaged("formato de backup inválido")
         }
         val iterations = data.readInt()
         val saltSize = data.readInt()
-        if (iterations !in 10_000..2_000_000 || saltSize !in 8..64) throw IOException("formato de backup inválido")
+        if (iterations !in 10_000..2_000_000 || saltSize !in 8..64) throw Damaged("formato de backup inválido")
         val salt = ByteArray(saltSize).also { data.readFully(it) }
         return Opener(data, EncryptedBackup.deriveKey(password, salt, iterations))
     }
@@ -131,16 +134,16 @@ internal object SealedStream {
             try {
                 val last = input.readByte().toInt() == 1
                 val size = input.readInt()
-                if (size !in TAG_BYTES..CHUNK + TAG_BYTES) throw IOException("backup corrompido")
+                if (size !in TAG_BYTES..CHUNK + TAG_BYTES) throw Damaged("backup corrompido")
                 val sealed = ByteArray(size).also { input.readFully(it) }
                 chunk = cipher(Cipher.DECRYPT_MODE, key, index, last).doFinal(sealed)
                 position = 0
                 index++
                 finished = last
             } catch (e: GeneralSecurityException) {
-                throw (if (index == 0L) WrongPassword() else IOException("backup corrompido", e)).also { failure = it }
+                throw (if (index == 0L) WrongPassword() else Damaged("backup corrompido", e)).also { failure = it }
             } catch (e: EOFException) {
-                throw IOException("backup incompleto", e).also { failure = it }
+                throw Damaged("backup incompleto", e).also { failure = it }
             } catch (e: IOException) {
                 failure = e
                 throw e
