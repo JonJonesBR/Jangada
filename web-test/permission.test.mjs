@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { choosePermission, renderChat } from "../app/src/main/assets/web/chat.mjs";
+import { choosePermission } from "../app/src/main/assets/web/cards.mjs";
+import { renderChat } from "../app/src/main/assets/web/chat.mjs";
 import { createI18n } from "../app/src/main/assets/web/i18n.mjs";
 import { FakeElement, installDomStub } from "./dom-stub.mjs";
 
@@ -31,6 +32,7 @@ function setup(permission) {
     state: { snapshot: { chats: [chat] }, selectedKey: chat.key, viewMode: "normal" },
     i18n: createI18n("pt"),
     client: { api: async (path, opts) => { calls.push(JSON.parse(opts.body)); return { ok: true }; } },
+    renderChat: () => renderChat(ctx),
   };
   renderChat(ctx);
   return {

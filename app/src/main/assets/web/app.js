@@ -319,6 +319,7 @@ const ctx = {
   client,
   copyToClipboard,
   renderAll,
+  renderChat: () => renderChat(ctx),
   loadMetadata: () => loadMetadata(ctx),
   loadHistory: (agentId, folder, query) => loadHistory(ctx, agentId, folder, query),
 };

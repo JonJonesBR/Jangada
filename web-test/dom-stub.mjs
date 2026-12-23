@@ -27,6 +27,8 @@ export class FakeElement {
   constructor(tag = "div") {
     this.tagName = tag.toUpperCase();
     this.children = [];
+    // Tudo que já passou por aqui, mesmo o que saiu depois (um formulário enviado e removido).
+    this.appended = [];
     this.classList = new FakeClassList();
     this.style = {};
     this.dataset = {};
@@ -53,13 +55,26 @@ export class FakeElement {
     if (val === "") this.children = [];
   }
   appendChild(child) {
-    this.children.push(child);
+    return this.insertBefore(child, null);
+  }
+  insertBefore(child, next) {
+    child.parentNode?.detach(child);
+    this.appended.push(child);
+    const at = next ? this.children.indexOf(next) : -1;
+    this.children.splice(at < 0 ? this.children.length : at, 0, child);
+    child.parentNode = this;
     return child;
   }
+  detach(child) {
+    this.children = this.children.filter((node) => node !== child);
+  }
   replaceChildren(...nodes) {
-    this.children = [...nodes];
+    this.children = [];
+    for (const node of nodes) this.appendChild(node);
   }
   remove() {
+    this.parentNode?.detach(this);
+    this.parentNode = null;
     this.removed = true;
   }
   setAttribute(k, v) {

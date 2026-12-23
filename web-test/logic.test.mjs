@@ -7,7 +7,6 @@ import {
   appCommandsFor,
   arrangeVisibleItems,
   currentChat,
-  escapeHtml,
   filterSlashCommands,
   formatBytes,
   formatClock,
@@ -17,14 +16,15 @@ import {
   latestUnseenNotice,
   limitKindLabel,
   renderDiff,
-  renderMarkdown,
   scalesMatch,
   sleepLabel,
   totalPendingPermissions,
 } from "../app/src/main/assets/web/logic.mjs";
+import { escapeHtml, renderMarkdown } from "../app/src/main/assets/web/markdown.mjs";
 
-test("logic.mjs não referencia globais do navegador", () => {
-  const src = readFileSync(new URL("../app/src/main/assets/web/logic.mjs", import.meta.url), "utf8")
+test("logic.mjs e markdown.mjs não referenciam globais do navegador", () => {
+  const src = ["logic.mjs", "markdown.mjs"]
+    .map((file) => readFileSync(new URL(`../app/src/main/assets/web/${file}`, import.meta.url), "utf8")).join("\n")
     .replace(/\/\/.*$/gm, "")
     .replace(/\/\*[\s\S]*?\*\//g, "");
   for (const forbidden of ["window", "document", "localStorage", "navigator"]) {
@@ -105,6 +105,41 @@ test("renderMarkdown mostra como código o bloco que ainda está chegando e o re
   assert.match(nested, /<li>outro<\/li>/);
   // Quatro crases guardam um bloco de três dentro.
   assert.match(renderMarkdown("````md\n```js\na\n```\n````"), /<code>```js\na\n```\n<\/code>/);
+});
+
+test("renderMarkdown monta tabelas, com alinhamento e código nas células", () => {
+  const html = renderMarkdown("| Nome | Valor |\n|:-----|------:|\n| `a|b` | **1** |\n| c \\| d | |\n\nfim");
+  assert.equal(
+    html,
+    '<div class="table-wrap"><table><thead><tr><th>Nome</th><th class="al-right">Valor</th></tr></thead>'
+      + '<tbody><tr><td><code>a|b</code></td><td class="al-right"><strong>1</strong></td></tr>'
+      + '<tr><td>c | d</td><td class="al-right"></td></tr></tbody></table></div>\n\n<p>fim</p>',
+  );
+  // Uma barra no meio do texto não é tabela.
+  assert.equal(renderMarkdown("a | b\n\nc"), "<p>a | b</p>\n\n<p>c</p>");
+});
+
+test("renderMarkdown monta listas numeradas, aninhadas e de tarefas", () => {
+  assert.equal(renderMarkdown("1. um\n2. dois"), "<ol>\n<li>um</li>\n<li>dois</li>\n</ol>");
+  assert.equal(renderMarkdown("3. três"), '<ol start="3">\n<li>três</li>\n</ol>');
+  assert.equal(
+    renderMarkdown("- a\n  - b\n    1. c\n- d").replace(/\n/g, ""),
+    "<ul><li>a<ul><li>b<ol><li>c</li></ol></li></ul></li><li>d</li></ul>",
+  );
+  assert.equal(renderMarkdown("- [x] feito\n- [ ] falta").replace(/\n/g, ""), "<ul><li>☑ feito</li><li>☐ falta</li></ul>");
+  // O bloco de código do passo fica dentro dele, e a numeração segue.
+  const steps = renderMarkdown("1. instale\n\n   ```sh\n   npm i\n   ```\n\n2. rode");
+  assert.equal((steps.match(/<ol/g) || []).length, 1);
+  assert.match(steps, /<li>instale\s*<div class="code-wrap">[\s\S]*npm i[\s\S]*<\/li>\n<li>rode<\/li>/);
+});
+
+test("renderMarkdown monta citação, linha, títulos menores e não confunde asteriscos soltos", () => {
+  assert.equal(renderMarkdown("> aviso\n> **forte**"), "<blockquote><p>aviso</p>\n<p><strong>forte</strong></p></blockquote>");
+  assert.equal(renderMarkdown("---"), "<hr>");
+  assert.equal(renderMarkdown("#### menor"), "<h4>menor</h4>");
+  assert.equal(renderMarkdown("2 * 3 * 4"), "<p>2 * 3 * 4</p>");
+  assert.equal(renderMarkdown("**a *b* c** e ~~d~~"), "<p><strong>a <em>b</em> c</strong> e <del>d</del></p>");
+  assert.equal(renderMarkdown("> <b>x</b>"), "<blockquote><p>&lt;b&gt;x&lt;/b&gt;</p></blockquote>");
 });
 
 test("renderDiff aplica classes de adição, remoção e hunk com escape", () => {

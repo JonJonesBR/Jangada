@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   clearComposerForCommand,
+  renderChat,
   renderPendingAttachments,
   runAppCommand,
   showHistoryFor,
@@ -172,6 +173,47 @@ test("updateSlashPopover lista comandos correspondentes e preenche comando do ag
 
     clearComposerForCommand(ctx, ctx.state.snapshot.chats[0]);
     assert.equal(ctx.dom.messageInput.value, "");
+  } finally {
+    env.restore();
+  }
+});
+
+test("renderChat refaz só o cartão que mudou", () => {
+  const env = installDomStub();
+  try {
+    document.getElementById = () => null;
+    const dom = new Proxy({}, { get: (target, name) => (target[name] ??= new FakeElement("div")) });
+    const ctx = { dom, state: { selectedKey: "k", viewMode: "normal" }, i18n: createI18n("pt"), client: {} };
+    ctx.renderChat = () => renderChat(ctx);
+    const show = (items, extra = {}) => {
+      ctx.state.snapshot = { chats: [{ key: "k", agentName: "Claude", folder: "", state: "READY", items, ...extra }] };
+      renderChat(ctx);
+      return [...dom.messagesEl.children];
+    };
+    assert.equal(show([])[0].className, "empty-state");
+    const user = { type: "user", index: 0, text: "oi" };
+    const [first, partial] = show([user, { type: "assistant", index: 1, text: "Ol", streaming: true }]);
+    assert.equal(dom.messagesEl.children.length, 2);
+    // O estado chega inteiro a cada pedaço, sempre com objetos novos.
+    const [sameFirst, full, tool] = show([
+      { ...user },
+      { type: "assistant", index: 1, text: "Olá", streaming: false },
+      { type: "tool", index: 2, id: "t1", name: "Bash", state: "RUNNING" },
+    ]);
+    assert.equal(sameFirst, first);
+    assert.notEqual(full, partial);
+    assert.match(full.innerHTML, /<p>Olá<\/p>/);
+    // O detalhe que a pessoa abriu continua aberto quando a ferramenta termina.
+    tool.querySelector("details").open = true;
+    const after = show([{ ...user }, { type: "tool", index: 2, id: "t1", name: "Bash", state: "DONE", output: "ok" }]);
+    assert.equal(after.length, 2);
+    assert.equal(after[0], first);
+    assert.match(after[1].innerHTML, /<details open>/);
+    // Outro trabalho não reaproveita cartões.
+    ctx.state.selectedKey = "outro";
+    ctx.state.snapshot = { chats: [{ key: "outro", agentName: "Claude", folder: "", state: "READY", items: [{ ...user }] }] };
+    renderChat(ctx);
+    assert.notEqual(dom.messagesEl.children[0], first);
   } finally {
     env.restore();
   }

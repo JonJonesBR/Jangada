@@ -1,6 +1,7 @@
 // Barra lateral (trabalhos, histórico, metadados), painel Git e painel Terminal.
 
-import { currentChat, escapeHtml, renderDiff } from "./logic.mjs";
+import { currentChat, renderDiff } from "./logic.mjs";
+import { escapeHtml } from "./markdown.mjs";
 
 export const TERM_KEYS = {
   ctrlc: "\x03",

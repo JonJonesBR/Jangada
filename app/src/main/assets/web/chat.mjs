@@ -3,13 +3,12 @@
 import {
   arrangeVisibleItems,
   currentChat,
-  escapeHtml,
   filterSlashCommands,
   formatDuration,
   isContextWarning,
-  renderDiff,
-  renderMarkdown,
 } from "./logic.mjs";
+import { cardKey, cardSignature, renderCard } from "./cards.mjs";
+import { escapeHtml } from "./markdown.mjs";
 
 export function renderPendingAttachments(ctx) {
   const { dom, state, i18n: { tr } } = ctx;
@@ -133,41 +132,13 @@ export function renderStatusStrip(ctx, chat) {
   }
 }
 
-/** Quanto tempo o Permitir de um pedido de alto risco espera o segundo clique (igual ao celular). */
-export const CONFIRM_PERMISSION_MS = 10_000;
-
-const needsConfirm = (item, opt) => opt.allows && (item.risks || []).length > 0;
-
-// O pedido armado fica no estado, não no botão: a conversa é redesenhada a cada mudança.
-function isConfirming(state, chat, item, now = Date.now()) {
-  const armed = state.confirmingPermission;
-  return !!armed && armed.key === chat.key && armed.requestId === item.requestId && now < armed.until;
-}
-
-function answerPermission(ctx, chat, item, opt) {
-  return ctx.client.api("/api/chats/permission", {
-    method: "POST",
-    body: JSON.stringify({ key: chat.key, requestId: item.requestId, optionId: opt.id }),
+/** Deixa os filhos de [parent] iguais a [wanted], mexendo só no que saiu do lugar. */
+function syncChildren(parent, wanted) {
+  const keep = new Set(wanted);
+  for (const child of [...parent.children]) if (!keep.has(child)) child.remove();
+  wanted.forEach((el, idx) => {
+    if (parent.children[idx] !== el) parent.insertBefore(el, parent.children[idx] ?? null);
   });
-}
-
-/** Clique numa opção: em alto risco, o primeiro clique no Permitir só arma a confirmação. */
-export async function choosePermission(ctx, chat, item, opt) {
-  const { state } = ctx;
-  if (needsConfirm(item, opt) && !isConfirming(state, chat, item)) {
-    const armed = { key: chat.key, requestId: item.requestId, until: Date.now() + CONFIRM_PERMISSION_MS };
-    state.confirmingPermission = armed;
-    renderChat(ctx);
-    const timer = setTimeout(() => {
-      if (state.confirmingPermission !== armed) return;
-      state.confirmingPermission = null;
-      renderChat(ctx);
-    }, CONFIRM_PERMISSION_MS);
-    timer?.unref?.();
-    return;
-  }
-  state.confirmingPermission = null;
-  await answerPermission(ctx, chat, item, opt);
 }
 
 export function renderChat(ctx) {
@@ -198,8 +169,8 @@ export function renderChat(ctx) {
     chatQuickbar.classList.add("hidden");
     composerWrap.classList.add("hidden");
     statusStrip.classList.add("hidden");
-    messagesEl.innerHTML = "";
-    messagesEl.appendChild(emptyState);
+    state.cards = null;
+    messagesEl.replaceChildren(emptyState);
     return;
   }
 
@@ -252,13 +223,18 @@ export function renderChat(ctx) {
   }
 
   if (chat.modeChoices && chat.modeChoices.length > 0) {
-    modeSelect.innerHTML = "";
-    for (const m of chat.modeChoices) {
-      const opt = document.createElement("option");
-      opt.value = m.id;
-      opt.textContent = m.label;
-      if (m.id === chat.currentMode) opt.selected = true;
-      modeSelect.appendChild(opt);
+    // Refazer a lista fecharia o menu aberto na mão da pessoa a cada pedaço de resposta.
+    const modes = JSON.stringify([chat.key, chat.currentMode, chat.modeChoices]);
+    if (modeSelect.dataset.modes !== modes) {
+      modeSelect.dataset.modes = modes;
+      modeSelect.innerHTML = "";
+      for (const m of chat.modeChoices) {
+        const opt = document.createElement("option");
+        opt.value = m.id;
+        opt.textContent = m.label;
+        if (m.id === chat.currentMode) opt.selected = true;
+        modeSelect.appendChild(opt);
+      }
     }
     modeSelect.classList.remove("hidden");
   } else {
@@ -270,219 +246,25 @@ export function renderChat(ctx) {
   renderStatusStrip(ctx, chat);
 
   const nearBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 120;
-  const openDetailsKeys = new Set();
-  messagesEl.querySelectorAll("[data-details-key]").forEach((cardEl) => {
-    const det = cardEl.querySelector("details");
-    if (det && det.open) openDetailsKeys.add(cardEl.dataset.detailsKey);
+  const prompt = (chat.items || []).length === 0 && chat.state === "READY"
+    ? [{ type: "prompt", text: tr("Envie uma mensagem para começar a conversa.", "Send a message to start the conversation.") }]
+    : [];
+  const visibleItems = [...prompt, ...arrangeVisibleItems(chat.items || [], state.viewMode)];
+  // Só o cartão que mudou é refeito: a resposta chegando não desfaz a seleção de texto, o foco nem a rolagem.
+  const before = state.cards ?? new Map();
+  state.cards = new Map();
+  const shown = [];
+  visibleItems.forEach((item, idx) => {
+    let key = cardKey(chat, item, idx);
+    if (state.cards.has(key)) key = `${key}#${idx}`;
+    const signature = cardSignature(ctx, chat, item);
+    const old = before.get(key);
+    const el = old?.signature === signature ? old.el : renderCard(ctx, chat, item, old?.el);
+    if (!el) return;
+    state.cards.set(key, { signature, el });
+    shown.push(el);
   });
-  const questionDrafts = new Map();
-  messagesEl.querySelectorAll("[data-perm-id]").forEach((cardEl) => {
-    const reqId = cardEl.dataset.permId;
-    const checkedByQ = {};
-    const otherByQ = {};
-    cardEl.querySelectorAll("input.question-other[data-qi]").forEach((inp) => {
-      const qi = inp.dataset.qi;
-      if (inp.value) otherByQ[qi] = inp.value;
-    });
-    cardEl.querySelectorAll('input[type="radio"]:checked, input[type="checkbox"]:checked').forEach((inp) => {
-      const qi = inp.dataset.qi;
-      if (qi !== undefined) {
-        if (!checkedByQ[qi]) checkedByQ[qi] = new Set();
-        checkedByQ[qi].add(inp.value);
-      }
-    });
-    if (Object.keys(checkedByQ).length > 0 || Object.keys(otherByQ).length > 0) {
-      questionDrafts.set(reqId, { checkedByQ, otherByQ });
-    }
-  });
-  messagesEl.innerHTML = "";
-
-  const visibleItems = arrangeVisibleItems(chat.items || [], state.viewMode);
-  if ((chat.items || []).length === 0 && chat.state === "READY") {
-    const prompt = document.createElement("div");
-    prompt.className = "empty-state";
-    prompt.textContent = tr("Envie uma mensagem para começar a conversa.", "Send a message to start the conversation.");
-    messagesEl.appendChild(prompt);
-  }
-  for (let itemIdx = 0; itemIdx < visibleItems.length; itemIdx++) {
-    const item = visibleItems[itemIdx];
-    const card = document.createElement("div");
-    const detailsKey = `${chat.key}:${item.type}:${item.id || item.requestId || item.index || itemIdx}`;
-    if (item.type === "user") {
-      card.className = "msg msg-user";
-      const suffix = item.queued ? tr(" · na fila", " · queued") : item.dropped ? tr(" · descartada", " · dropped") : "";
-      const attHtml = item.attachments && item.attachments.length > 0
-        ? `<div class="msg-attachments">${item.attachments.map((a) => `<span class="badge">📎 ${escapeHtml(a)}</span>`).join("")}</div>`
-        : "";
-      card.innerHTML = `<div class="msg-meta">${tr("Você", "You")}${suffix}</div><div>${escapeHtml(item.text).replace(/\n/g, "<br>")}</div>${attHtml}`;
-    } else if (item.type === "assistant") {
-      card.className = "msg msg-assistant";
-      const badge = item.streaming ? tr(" · escrevendo…", " · writing…") : "";
-      card.innerHTML = `<div class="msg-meta">${escapeHtml(chat.agentName)}${badge}</div><div class="md">${renderMarkdown(item.text, tr)}</div>`;
-    } else if (item.type === "tool") {
-      if (item.hiddenByChild) continue;
-      card.className = "msg msg-tool";
-      card.dataset.detailsKey = detailsKey;
-      const openAttr = openDetailsKeys.has(detailsKey) ? " open" : "";
-      const summary = item.summary ? ` — <span class="muted">${escapeHtml(item.summary)}</span>` : "";
-      const outHtml = item.output ? `<pre class="tool-output">${escapeHtml(item.output)}</pre>` : "";
-      card.innerHTML = `<details${openAttr}><summary>[${escapeHtml(item.state)}] ${escapeHtml(item.name)}${summary}</summary>${outHtml}</details>`;
-    } else if (item.type === "tool_group") {
-      card.className = "msg msg-tool";
-      const groupKey = `${chat.key}:tool_group:${item.tools[0]?.id || item.tools[0]?.index || itemIdx}`;
-      card.dataset.detailsKey = groupKey;
-      const openAttr = openDetailsKeys.has(groupKey) ? " open" : "";
-      const rows = item.tools.map((t) => `<li>[${escapeHtml(t.state)}] ${escapeHtml(t.name)} ${t.summary ? `— ${escapeHtml(t.summary)}` : ""}</li>`).join("");
-      card.innerHTML = `<details${openAttr}><summary>${tr(`${item.tools.length} ações executadas`, `${item.tools.length} actions executed`)}</summary><ul>${rows}</ul></details>`;
-    } else if (item.type === "permission") {
-      card.className = "msg msg-permission";
-      card.dataset.permId = String(item.requestId);
-      const header = `<div class="msg-meta">${tr("Permissão", "Permission")} · ${escapeHtml(item.title)}</div>`;
-      const body = item.markdown
-        ? `<div class="md">${renderMarkdown(item.summary, tr)}</div>`
-        : `<div><strong>${escapeHtml(item.summary)}</strong></div>`;
-      const detail = item.detail ? `<div class="muted">${escapeHtml(item.detail)}</div>` : "";
-      const diff = item.diff ? renderDiff(item.diff) : "";
-      const risks = item.risks || [];
-      const risk = risks.length > 0
-        ? `<div class="perm-risk">⚠ ${tr("Alto risco", "High risk")}: ${escapeHtml(risks.join(", "))}</div>`
-        : "";
-      card.innerHTML = `${header}${body}${detail}${diff}${risk}`;
-
-      if (item.chosen) {
-        const chosenInfo = document.createElement("div");
-        chosenInfo.className = item.chosen.allows ? "perm-answer allowed" : "perm-answer denied";
-        chosenInfo.textContent = `${tr("Respondido", "Answered")}: ${item.chosen.label}`;
-        card.appendChild(chosenInfo);
-      } else if (item.questions && item.questions.length > 0) {
-        const draft = questionDrafts.get(String(item.requestId));
-        const qForm = document.createElement("div");
-        item.questions.forEach((q, qi) => {
-          const qiKey = String(qi);
-          const savedSet = draft?.checkedByQ?.[qiKey];
-          const block = document.createElement("div");
-          block.className = "question-block";
-          block.innerHTML = `<div><strong>${escapeHtml(q.header || `${tr("Pergunta", "Question")} ${qi + 1}`)}</strong>: ${escapeHtml(q.text)}</div>`;
-          const optsDiv = document.createElement("div");
-          optsDiv.className = "question-opts";
-          (q.options || []).forEach((qo) => {
-            const lbl = document.createElement("label");
-            lbl.className = "question-opt";
-            const inp = document.createElement("input");
-            inp.type = q.multiSelect ? "checkbox" : "radio";
-            inp.name = `q_${item.requestId}_${qi}`;
-            inp.dataset.qi = qiKey;
-            inp.value = qo.label;
-            if (savedSet && savedSet.has(qo.label)) inp.checked = true;
-            lbl.appendChild(inp);
-            const span = document.createElement("span");
-            span.innerHTML = `<strong>${escapeHtml(qo.label)}</strong>${qo.description ? ` — <span class="muted">${escapeHtml(qo.description)}</span>` : ""}`;
-            lbl.appendChild(span);
-            optsDiv.appendChild(lbl);
-          });
-          const other = document.createElement("input");
-          other.type = "text";
-          other.className = "question-other";
-          other.placeholder = tr("Outra resposta (opcional)", "Other answer (optional)");
-          other.dataset.qi = qiKey;
-          if (draft?.otherByQ?.[qiKey]) other.value = draft.otherByQ[qiKey];
-          block.appendChild(optsDiv);
-          block.appendChild(other);
-          qForm.appendChild(block);
-        });
-        const qErr = document.createElement("div");
-        qErr.className = "auth-error hidden";
-        qErr.style.marginTop = "8px";
-        qForm.appendChild(qErr);
-        const sendQ = document.createElement("button");
-        sendQ.type = "button";
-        sendQ.className = "btn primary small";
-        sendQ.style.marginTop = "10px";
-        sendQ.textContent = tr("Enviar respostas", "Send answers");
-        sendQ.onclick = async () => {
-          const answers = {};
-          let missing = false;
-          item.questions.forEach((q, qi) => {
-            const checked = [...qForm.querySelectorAll(`input[name="q_${item.requestId}_${qi}"]:checked`)].map((el) => el.value);
-            const otherVal = qForm.querySelector(`input.question-other[data-qi="${qi}"]`)?.value?.trim();
-            if (otherVal) checked.push(otherVal);
-            if (checked.length === 0) missing = true;
-            answers[q.text] = checked.join(", ");
-          });
-          if (missing) {
-            qErr.textContent = tr("Responda todas as perguntas antes de enviar.", "Answer all questions before sending.");
-            qErr.classList.remove("hidden");
-            return;
-          }
-          qErr.classList.add("hidden");
-          await client.api("/api/chats/permission", {
-            method: "POST",
-            body: JSON.stringify({ key: chat.key, requestId: item.requestId, answers }),
-          });
-        };
-        qForm.appendChild(sendQ);
-        const skip = (item.options || []).find((opt) => opt.kind === "REJECT_ONCE");
-        if (skip) {
-          const skipBtn = document.createElement("button");
-          skipBtn.type = "button";
-          skipBtn.className = "btn danger small";
-          skipBtn.style.marginLeft = "8px";
-          skipBtn.textContent = skip.label;
-          skipBtn.onclick = () => answerPermission(ctx, chat, item, skip);
-          qForm.appendChild(skipBtn);
-        }
-        card.appendChild(qForm);
-      } else {
-        const actions = document.createElement("div");
-        actions.className = "perm-actions";
-        for (const opt of item.options || []) {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          const confirming = needsConfirm(item, opt) && isConfirming(state, chat, item);
-          btn.className = opt.kind === "ALLOW_ONCE" ? "btn primary small" : opt.allows ? "btn small" : "btn danger small";
-          btn.textContent = confirming ? tr("Confirmar permissão", "Confirm permission") : opt.label;
-          btn.onclick = () => choosePermission(ctx, chat, item, opt);
-          actions.appendChild(btn);
-        }
-        card.appendChild(actions);
-      }
-    } else if (item.type === "plan") {
-      card.className = "msg msg-plan";
-      const rows = (item.entries || []).map((e) => `<li>[${escapeHtml(e.status)}] ${escapeHtml(e.text)}</li>`).join("");
-      card.innerHTML = `<div class="msg-meta">${tr("Plano", "Plan")}</div><ul>${rows}</ul>`;
-    } else if (item.type === "thinking") {
-      card.className = "msg msg-thinking";
-      card.dataset.detailsKey = detailsKey;
-      const openAttr = openDetailsKeys.has(detailsKey) ? " open" : "";
-      card.innerHTML = `<details${openAttr}><summary>${tr("Raciocínio", "Thinking")}</summary><div class="md" style="margin-top:6px">${renderMarkdown(item.text, tr)}</div></details>`;
-    } else if (item.type === "child") {
-      card.className = "msg msg-child";
-      card.dataset.detailsKey = detailsKey;
-      const openAttr = openDetailsKeys.has(detailsKey) ? " open" : "";
-      card.innerHTML = `<details${openAttr}><summary>${tr("Subagente", "Subagent")} ${escapeHtml(item.agent || item.title)} [${escapeHtml(item.state)}]</summary><div class="muted">${escapeHtml(item.description || "")}</div>${item.result ? `<div class="md" style="margin-top:6px">${renderMarkdown(item.result, tr)}</div>` : ""}</details>`;
-    } else if (item.type === "login") {
-      card.className = "msg msg-info";
-      card.innerHTML = `<strong>${tr("Login necessário", "Sign-in required")}</strong><div class="muted">${tr("Conclua o login deste agente diretamente no celular.", "Complete sign-in for this agent directly on your phone.")}</div>`;
-    } else if (item.type === "info") {
-      card.className = `msg msg-info ${item.isError ? "error" : ""}`;
-      card.dataset.detailsKey = detailsKey;
-      const openAttr = openDetailsKeys.has(detailsKey) ? " open" : "";
-      card.innerHTML = `<div>${escapeHtml(item.text).replace(/\n/g, "<br>")}</div>${item.details ? `<details style="margin-top:6px"${openAttr}><summary>${tr("Detalhes", "Details")}</summary><pre class="tool-output">${escapeHtml(item.details)}</pre></details>` : ""}`;
-    } else {
-      continue;
-    }
-    messagesEl.appendChild(card);
-  }
-
-  messagesEl.querySelectorAll(".copy-code-btn").forEach((btn) => {
-    btn.onclick = async () => {
-      const code = btn.closest(".code-wrap").querySelector("pre").textContent;
-      const ok = await ctx.copyToClipboard(code);
-      btn.textContent = ok ? tr("Copiado!", "Copied!") : tr("Falhou", "Failed");
-      setTimeout(() => { btn.textContent = tr("Copiar", "Copy"); }, 1200);
-    };
-  });
-
+  syncChildren(messagesEl, shown);
   if (nearBottom) {
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }

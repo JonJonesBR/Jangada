@@ -1,4 +1,5 @@
-import { escapeHtml, formatBytes } from "./logic.mjs";
+import { formatBytes } from "./logic.mjs";
+import { escapeHtml } from "./markdown.mjs";
 
 export function renderStoredAttachments({ client, i18n: { tr } }, body) {
   const view = document.createElement("div");

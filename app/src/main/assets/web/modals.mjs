@@ -1,7 +1,6 @@
 // Modais da Web UI: modelo/esforço, limites, contexto, catálogo, configurações e sistema.
 
 import {
-  escapeHtml,
   formatBytes,
   formatReset,
   isContextWarning,
@@ -9,6 +8,7 @@ import {
   scalesMatch,
   sleepLabel,
 } from "./logic.mjs";
+import { escapeHtml } from "./markdown.mjs";
 import { renderProjectFiles } from "./project-files.mjs";
 import { renderStoredAttachments } from "./stored-attachments.mjs";
 
