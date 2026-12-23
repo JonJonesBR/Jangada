@@ -1,6 +1,8 @@
 package io.github.jonjonesbr.jangada.service
 
 import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -19,7 +21,7 @@ import java.time.ZoneId
  * Manda aos agentes os pedidos agendados. Cada vez abre uma conversa nova naquele agente e naquela pasta;
  * a anterior continua no histórico. Só na thread principal.
  */
-internal class ScheduleHost(private val service: TerminalService, private val notifications: ServiceNotifications) {
+internal class ScheduleHost(private val service: TerminalService) {
 
     fun runDue() {
         val settings = AppSettings(service)
@@ -32,7 +34,7 @@ internal class ScheduleHost(private val service: TerminalService, private val no
             // A lista é relida: a tarefa pode ter sido mudada ou apagada pela tela.
             settings.scheduledTasks = settings.scheduledTasks.map { if (it.id == task.id) after else it }
             // Adiada ainda não é notícia; iniciada avisa pelo próprio chat, quando o agente termina.
-            if (result != ScheduleResult.STARTED && after.lastRunMs == now) warn(task, result)
+            if (result != ScheduleResult.STARTED && after.lastRunMs == now) warn(service, task, result)
         }
         arm(service)
     }
@@ -49,17 +51,20 @@ internal class ScheduleHost(private val service: TerminalService, private val no
         return ScheduleResult.STARTED
     }
 
-    private fun warn(task: ScheduledTask, result: ScheduleResult) {
-        val open = Intent(service, ScheduledTasksActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        notifications.notifyAttention(
-            NOTIFICATION, NOTIFICATION, service.getString(R.string.schedule_notify_title), message(service, result), open,
-            big = message(service, result) + "\n" + task.text.take(200),
-        )
-    }
-
     companion object {
         private const val TAG = "JangadaSchedule"
         private const val NOTIFICATION = 9002
+
+        /** Já refeito desde que o processo do app nasceu (ver [refreshOnOpen]). Só na thread principal. */
+        private var refreshed = false
+
+        private fun warn(context: Context, task: ScheduledTask, result: ScheduleResult) {
+            val open = Intent(context, ScheduledTasksActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val text = message(context, result)
+            val notice = ServiceNotifications.attention(context, NOTIFICATION, context.getString(R.string.schedule_notify_title), text, open)
+                .setStyle(Notification.BigTextStyle().bigText(text + "\n" + task.text.take(200)))
+            context.getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION, notice.build())
+        }
 
         fun message(context: Context, result: ScheduleResult): String = context.getString(
             when (result) {
@@ -86,12 +91,32 @@ internal class ScheduleHost(private val service: TerminalService, private val no
             }
         }
 
-        /** Refaz as horas e o alarme: celular ligado de novo, app atualizado, hora ou fuso trocado, backup restaurado. */
-        fun refresh(context: Context) {
+        /**
+         * Refaz as horas e o alarme: celular ligado de novo, app atualizado, hora ou fuso trocado, backup
+         * restaurado. Com [warnMissed], avisa das tarefas cuja hora passou sem rodar.
+         */
+        fun refresh(context: Context, warnMissed: Boolean = true) {
+            refreshed = true
             val settings = AppSettings(context)
             val tasks = settings.scheduledTasks
-            if (tasks.isNotEmpty()) settings.scheduledTasks = Schedules.refresh(tasks, System.currentTimeMillis(), ZoneId.systemDefault())
+            if (tasks.isNotEmpty()) {
+                val now = System.currentTimeMillis()
+                settings.scheduledTasks = Schedules.refresh(tasks, now, ZoneId.systemDefault())
+                val missed = tasks.filter { Schedules.isMissed(it, now) }
+                if (warnMissed && missed.isNotEmpty()) {
+                    ServiceNotifications.createChannels(context)
+                    missed.forEach { warn(context, it, ScheduleResult.MISSED) }
+                }
+            }
             arm(context)
+        }
+
+        /**
+         * Uma tela do app abriu. Uma parada forçada apaga os alarmes do app e encerra o processo, sem avisar:
+         * na primeira tela de cada processo, o alarme é refeito.
+         */
+        fun refreshOnOpen(context: Context) {
+            if (!refreshed) refresh(context)
         }
     }
 }

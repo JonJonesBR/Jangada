@@ -517,6 +517,7 @@ class ChatActivity : JangadaActivity() {
     override fun onStart() {
         super.onStart()
         started = true
+        voice.onStart()
         val intent = Intent(this, TerminalService::class.java)
         startService(intent)
         // Mesmo quando bindService devolve false, a ligação fica registrada e precisa do unbindService.
@@ -542,7 +543,7 @@ class ChatActivity : JangadaActivity() {
 
     override fun onStop() {
         started = false
-        voice.release()
+        voice.onStop()
         lifecycleEpoch++
         opening = false
         jobSwitcher.onStop()
@@ -563,6 +564,7 @@ class ChatActivity : JangadaActivity() {
     override fun onDestroy() {
         // Nada que esperava a tela (instalação, por exemplo) roda depois que ela sai.
         handoff.destroy()
+        voice.release()
         stopStatusClock()
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()

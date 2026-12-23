@@ -40,12 +40,15 @@ data class AgentRecipe(
     val uninstall: String? = null,
     /** Onde o agente lê as instruções globais (ver AgentInstructions). Null: o app não mexe nele. */
     val instructions: Instructions? = null,
+    private val account: Map<String, String> = emptyMap(),
 ) {
     /** Tem chat no app (próprio ou via ACP). */
     val hasChat: Boolean get() = chat || acp != null
 
     fun description(): String = localized(description)
     fun note(): String? = localized(note).ifEmpty { null }
+    /** Que conta, assinatura ou chave o agente pede, para a pessoa saber antes de instalar. */
+    fun account(): String? = localized(account).ifEmpty { null }
 
     /** Instala (ou atualiza) e, dando certo, já abre o agente. Os avisos saem no idioma do app. */
     fun installScript(context: Context, updating: Boolean): String =
@@ -215,6 +218,7 @@ data class AgentRecipe(
                 homepage = json.optString("homepage").ifEmpty { null },
                 description = strings("description"),
                 note = strings("note"),
+                account = strings("account"),
                 npm = json.optString("npm").ifEmpty { null },
                 size = json.optJSONArray("size")?.let { arr -> (0 until arr.length()).map { arr.getString(it) } } ?: emptyList(),
                 uninstall = json.optString("uninstall").ifEmpty { null },

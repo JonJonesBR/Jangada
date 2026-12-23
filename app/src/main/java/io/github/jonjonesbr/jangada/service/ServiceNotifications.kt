@@ -56,6 +56,19 @@ internal class ServiceNotifications(private val service: TerminalService) {
             ),
         )
 
+        /** Um aviso no canal de atenção que, ao toque, abre [target] e some; pode ser usado fora do serviço. */
+        fun attention(context: Context, requestCode: Int, title: String, text: String, target: Intent): Notification.Builder =
+            Notification.Builder(context, TerminalService.CHANNEL_ATTENTION)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setContentIntent(
+                    PendingIntent.getActivity(
+                        context, requestCode, target, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    ),
+                )
+                .setAutoCancel(true)
+
         /** Cria (ou atualiza) os canais do app; pode ser chamado fora do serviço. */
         fun createChannels(context: Context) {
             val mgr = context.getSystemService(NotificationManager::class.java) ?: return
@@ -233,15 +246,7 @@ internal class ServiceNotifications(private val service: TerminalService) {
         big: String? = null,
         actions: List<Notification.Action> = emptyList(),
     ) {
-        val pending = PendingIntent.getActivity(
-            service, requestCode, target, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val builder = Notification.Builder(service, TerminalService.CHANNEL_ATTENTION)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setContentIntent(pending)
-            .setAutoCancel(true)
+        val builder = attention(service, requestCode, title, text, target)
         if (tag != null) {
             val dismiss = Intent(TerminalService.ACTION_DISMISS_NOTICE)
                 .setPackage(service.packageName)

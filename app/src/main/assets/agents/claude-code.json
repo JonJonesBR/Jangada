@@ -17,5 +17,9 @@
     "pt": "Agente de programação da Anthropic.",
     "en": "Anthropic's coding agent."
   },
+  "account": {
+    "pt": "Pede uma assinatura paga do Claude ou créditos de API da Anthropic. A conta gratuita do Claude não inclui o Claude Code.",
+    "en": "Needs a paid Claude subscription or Anthropic API credits. The free Claude account does not include Claude Code."
+  },
   "uninstall": "rm -rf ~/.local/share/claude"
 }

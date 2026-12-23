@@ -267,7 +267,7 @@ internal class SettingsBackupFlow(
     }
 
     private fun settingsRestored() {
-        ScheduleHost.refresh(activity)
+        ScheduleHost.refresh(activity, warnMissed = false)
         activity.recreate()
     }
 

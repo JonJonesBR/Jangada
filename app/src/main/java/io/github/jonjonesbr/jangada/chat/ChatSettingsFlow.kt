@@ -8,7 +8,6 @@ import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.OpenCodeAuth
 import io.github.jonjonesbr.jangada.linux.Workspace
-import io.github.jonjonesbr.jangada.service.ScheduledTask
 import io.github.jonjonesbr.jangada.ui.ScheduleForm
 import io.github.jonjonesbr.jangada.ui.Sheet
 import kotlin.concurrent.thread
@@ -131,17 +130,8 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
 
     /** Agenda um pedido para este agente nesta pasta; o que já foi digitado na caixa vira o pedido. */
     private fun newSchedule() {
-        val inAnHour = java.time.LocalTime.now().plusHours(1)
-        ScheduleForm(activity).show(
-            ScheduledTask(
-                id = java.util.UUID.randomUUID().toString(),
-                agentId = activity.agentId,
-                agentName = agentName,
-                folder = activity.folder,
-                text = activity.input.text.toString().trim(),
-                minuteOfDay = inAnHour.hour * 60,
-            ),
-        )
+        val draft = ScheduleForm.draft(activity.agentId, agentName, activity.folder, activity.input.text.toString().trim())
+        ScheduleForm(activity).show(draft)
     }
 
     /**

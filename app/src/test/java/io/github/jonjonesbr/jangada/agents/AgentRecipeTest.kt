@@ -31,10 +31,13 @@ class AgentRecipeTest {
             assertEquals("id diferente do nome do arquivo", file.name.removeSuffix(".json"), recipe.id)
             assertTrue("${recipe.id}: sem nome", recipe.name.isNotBlank())
             assertTrue("${recipe.id}: sem comando", recipe.command.isNotBlank())
-            val description = JSONObject(file.readText()).getJSONObject("description")
-            for (lang in listOf("en", "pt")) {
-                assertTrue("${recipe.id}: sem descrição em $lang", description.optString(lang).isNotBlank())
+            for (field in listOf("description", "account")) {
+                val texts = JSONObject(file.readText()).getJSONObject(field)
+                for (lang in listOf("en", "pt")) {
+                    assertTrue("${recipe.id}: sem $field em $lang", texts.optString(lang).isNotBlank())
+                }
             }
+            assertTrue("${recipe.id}: a receita não leu a conta pedida", recipe.account() != null)
         }
         assertEquals("ids repetidos", recipes.size, recipes.map { it.id }.toSet().size)
     }

@@ -106,7 +106,7 @@ class TerminalService : Service() {
             onLeaveForegroundIfIdle = { leaveForegroundIfIdle() },
         )
     }
-    private val scheduleHost by lazy { ScheduleHost(this, serviceNotifications) }
+    private val scheduleHost by lazy { ScheduleHost(this) }
     private val attentionHost by lazy {
         ServiceAttentionHost(
             service = this,
@@ -1164,6 +1164,8 @@ class TerminalService : Service() {
             }
             // Sem o clone, a pasta oculta pode ter ficado (o processo foi morto no meio): apaga.
             if (exit != 0) runCatching { LinuxEnv(this).run(Projects.cleanupScript(folder)) { } }
+            // A pasta é nova: pontos de um projeto antigo com o mesmo nome não são dela.
+            if (exit == 0) Checkpoints.forget(LinuxEnv(this).rootfs, folder)
             task.state = when {
                 // Cancelar tarde demais (o script já tinha renomeado a pasta): o clone vale.
                 exit == 0 -> CloneTask.State.OK
@@ -1332,6 +1334,10 @@ class TerminalService : Service() {
         val now = android.os.SystemClock.elapsedRealtime()
         return sessions.count { it.isRunning && now - (lastOutputAt[it.mHandle] ?: 0L) < TERMINAL_ACTIVE_MS }
     }
+
+    /** A sessão [handle] escreveu na tela agora há pouco: um agente trabalhando anima a tela sem parar. */
+    fun isWriting(handle: String): Boolean =
+        android.os.SystemClock.elapsedRealtime() - (lastOutputAt[handle] ?: 0L) < TERMINAL_WRITING_MS
 
     private fun hasWork() = isLanRunning || hasLocalWork()
 
@@ -1764,6 +1770,7 @@ class TerminalService : Service() {
 
         /** Sem saída por este tempo, o terminal parado não segura mais CPU/rádio (agente entre saídas tem folga). */
         private const val TERMINAL_ACTIVE_MS = 60_000L
+        private const val TERMINAL_WRITING_MS = 3_000L
         /** Intervalo mínimo entre as leituras baratas dos limites ao abrir a Home. */
         private const val CHEAP_LIMITS_EVERY_MS = 2 * 60_000L
         const val ACTION_EXIT = "io.github.jonjonesbr.jangada.EXIT"
