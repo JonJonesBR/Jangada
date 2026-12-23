@@ -56,3 +56,5 @@
 -keep class io.github.jonjonesbr.jangada.JangadaApp { *; }
 -keep class io.github.jonjonesbr.jangada.JangadaApp$Companion { *; }
 -keep class io.github.jonjonesbr.jangada.DiagnosticsKt { *; }
+# ScreensTest chama shareAccess direto para conferir o endereço enviado ao outro app.
+-keep class io.github.jonjonesbr.jangada.ui.LanAccessSheet { *; }
