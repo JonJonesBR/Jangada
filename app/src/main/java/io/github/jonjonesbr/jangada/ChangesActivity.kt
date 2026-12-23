@@ -38,6 +38,7 @@ import io.github.jonjonesbr.jangada.linux.Fs
 import io.github.jonjonesbr.jangada.linux.Git
 import io.github.jonjonesbr.jangada.linux.Hosting
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
+import io.github.jonjonesbr.jangada.linux.ProcessEnd
 import io.github.jonjonesbr.jangada.linux.Projects
 import io.github.jonjonesbr.jangada.linux.ReviewRequests
 import io.github.jonjonesbr.jangada.linux.Workspace
@@ -757,7 +758,7 @@ class ChangesActivity : JangadaActivity() {
         val activeProcess = java.util.concurrent.atomic.AtomicReference<Process?>()
         val progress = busyDialog(getString(R.string.remote_pushing)) {
             cancelled.set(true)
-            runCatching { activeProcess.getAndSet(null)?.destroyForcibly() }
+            runCatching { activeProcess.getAndSet(null)?.let(ProcessEnd::force) }
             remoteBusy = false
             pushDialog = null
         }
@@ -795,7 +796,7 @@ class ChangesActivity : JangadaActivity() {
         val activeProcess = java.util.concurrent.atomic.AtomicReference<Process?>()
         val progress = busyDialog(getString(R.string.remote_pulling)) {
             cancelled.set(true)
-            runCatching { activeProcess.getAndSet(null)?.destroyForcibly() }
+            runCatching { activeProcess.getAndSet(null)?.let(ProcessEnd::force) }
             remoteBusy = false
             pushDialog = null
         }

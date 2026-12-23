@@ -15,13 +15,13 @@ internal class Cancellation {
     @Synchronized
     fun track(started: Process) {
         process = started
-        if (cancelled) started.destroyForcibly()
+        if (cancelled) ProcessEnd.force(started)
     }
 
     @Synchronized
     fun cancel() {
         cancelled = true
-        process?.destroyForcibly()
+        process?.let(ProcessEnd::force)
         process = null
     }
 }
