@@ -73,11 +73,32 @@ class ChopHooksTest {
 
         val outCodex = ChopHooks.ensureCodex(root)
         assertNotNull(outCodex)
+        // O Codex lê os hooks de ~/.codex/hooks.json e chama o terminal de "Bash"; settings.json ele ignora.
+        assertEquals(root.resolve("root/.codex/hooks.json"), outCodex)
+        assertFalse(Files.exists(root.resolve("root/.codex/settings.json")))
         val codexJson = JSONObject(outCodex!!.text())
         val preCodex = codexJson.getJSONObject("hooks").getJSONArray("PreToolUse")
         assertEquals(1, preCodex.length())
-        assertEquals("bash", preCodex.getJSONObject(0).getString("matcher"))
+        assertEquals("^Bash\$", preCodex.getJSONObject(0).getString("matcher"))
         assertEquals(ChopHooks.CODEX_COMMAND, preCodex.getJSONObject(0).getJSONArray("hooks").getJSONObject(0).getString("command"))
+    }
+
+    @Test
+    fun codexPreservaHooksDoUsuarioENaoRegrava() {
+        val root = rootfs(true, ChopHooks.CODEX_DIR)
+        val file = root.resolve("root/.codex/hooks.json")
+        file.write("""{"description":"meus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo fim"}]}]}}""")
+
+        assertEquals(file, ChopHooks.ensureCodex(root))
+        val first = file.text()
+        val json = JSONObject(first)
+        assertEquals("meus", json.getString("description"))
+        assertEquals(1, json.getJSONObject("hooks").getJSONArray("Stop").length())
+        assertEquals(1, json.getJSONObject("hooks").getJSONArray("PreToolUse").length())
+
+        // Mudar o arquivo faria o Codex pedir a aprovação de novo.
+        assertEquals(file, ChopHooks.ensureCodex(root))
+        assertEquals(first, file.text())
     }
 
     @Test
