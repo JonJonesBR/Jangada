@@ -324,4 +324,48 @@ class AgentInstructionsTest {
         AgentInstructions.apply(root, listOf("codex" to codex), enabled = true, concision = Conciseness.NORMAL)
         assertEquals(block + "\n", file.text())
     }
+
+    // ---- O texto de cada agente ----
+
+    /** O que o app grava para um agente, com o arquivo próprio dele. */
+    private fun textFor(id: String): String {
+        val root = tmp.newFolder("rootfs-$id").toPath().also { Files.createDirectories(it.resolve("root")) }
+        val spec = Instructions(files = listOf("~/$id.md"), create = "~/$id.md", blockedBy = emptyList())
+        AgentInstructions.apply(root, listOf(id to spec), enabled = true)
+        return root.resolve("root/$id.md").text()
+    }
+
+    @Test
+    fun soFalaDeFerramentaQueOAgenteTem() {
+        // ctx_search só existe no Antigravity; o chop só entra no Claude, no Codex e no Antigravity.
+        assertTrue(textFor("antigravity").contains("ctx_search"))
+        for (id in listOf("claude-code", "codex", "opencode", "command-code")) {
+            assertFalse(id, textFor(id).contains("ctx_search"))
+        }
+        for (id in listOf("claude-code", "codex", "antigravity")) assertTrue(id, textFor(id).contains("chop"))
+        for (id in listOf("opencode", "command-code")) assertFalse(id, textFor(id).contains("chop"))
+    }
+
+    @Test
+    fun naoContaComORipgrepInstalado() {
+        // O Debian do app não traz o rg: o agente perderia uma chamada com "command not found".
+        assertTrue(textFor("codex").contains("if it is installed"))
+        assertTrue(textFor("codex").contains("grep -rn"))
+    }
+
+    @Test
+    fun subagenteSoEmTarefaLongaESeparada() {
+        val text = textFor("claude-code")
+        // Cada subagente começa do zero e gasta a mesma quota.
+        assertFalse(text.contains("Prefer lightweight subagents"))
+        assertTrue(text.contains("subagents only for"))
+    }
+
+    @Test
+    fun textoContinuaCurto() {
+        // Vai em toda conversa: uns 400 tokens no máximo.
+        for (id in listOf("claude-code", "codex", "antigravity", "opencode")) {
+            assertTrue("$id: ${textFor(id).length}", textFor(id).length < 1800)
+        }
+    }
 }

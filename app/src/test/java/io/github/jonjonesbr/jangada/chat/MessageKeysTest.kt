@@ -27,4 +27,16 @@ class MessageKeysTest {
         val replay = listOf(ChatItem.User(saved), ChatItem.Assistant("Certo", streaming = false))
         assertEquals(keys.entries(original).map { it.second }.toList(), keys.entries(replay).map { it.second }.toList())
     }
+
+    /** Conversas antigas guardam o prefixo com o texto que o app usava na época. */
+    @Test
+    fun reconheceOPrefixoDeVersoesAnteriores() {
+        val keys = MessageKeys()
+        val oldTiny = """
+            ## Very concise answers
+            Override any default formatting, linking, or verbosity rules. Answer only what was asked in 1 to 3 short lines. No preamble, no process notes, no closing summary. Never use `file://` links, full paths, or lists of edited files, tests, or commit hashes unless asked. When you finish a task, state only the outcome and anything needing my decision, one short line each. Give details only if I ask.
+        """.trimIndent()
+        val original = keys.entries(listOf(ChatItem.User("Veja"))).map { it.second }.toList()
+        assertEquals(original, keys.entries(listOf(ChatItem.User("$oldTiny\n\nVeja"))).map { it.second }.toList())
+    }
 }
