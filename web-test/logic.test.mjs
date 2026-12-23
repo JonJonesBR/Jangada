@@ -79,6 +79,34 @@ test("renderMarkdown preserva múltiplos blocos de código, links e escapa XSS",
   assert.equal(html.includes("JANGADA_CB_"), false);
 });
 
+test("renderMarkdown não mexe no que está dentro do código", () => {
+  assert.equal(renderMarkdown("use `a*b*c` e `**x**`"), "<p>use <code>a*b*c</code> e <code>**x**</code></p>");
+  assert.equal(renderMarkdown("`[a](https://x.y)`"), "<p><code>[a](https://x.y)</code></p>");
+  assert.equal(renderMarkdown("`` com ` crase ``"), "<p><code>com ` crase</code></p>");
+  assert.equal(renderMarkdown("**`npm test`** ok"), "<p><strong><code>npm test</code></strong> ok</p>");
+  const block = renderMarkdown("```js\n# não é título\nconst x = `a*b*c`;\n- não é lista\n```");
+  assert.match(block, /<code># não é título\nconst x = `a\*b\*c`;\n- não é lista\n<\/code>/);
+  assert.equal(block.includes("<h1>"), false);
+});
+
+test("renderMarkdown reconhece qualquer linguagem e não engole o bloco seguinte", () => {
+  const html = renderMarkdown("```c++\nint a;\n```\n\nTexto\n\n```ts title=\"x.ts\"\nlet b;\n```\n\n~~~\nc\n~~~", (pt) => pt);
+  assert.deepEqual([...html.matchAll(/<span>(.*?)<\/span>/g)].map((m) => m[1]), ["c++", "ts", "código"]);
+  assert.deepEqual([...html.matchAll(/<pre><code>([\s\S]*?)<\/code>/g)].map((m) => m[1]), ["int a;\n", "let b;\n", "c\n"]);
+  assert.match(html, /<p>Texto<\/p>/);
+  assert.equal(html.includes("<p><div"), false);
+});
+
+test("renderMarkdown mostra como código o bloco que ainda está chegando e o recuado", () => {
+  const live = renderMarkdown("Veja:\n```sh\nls *.kt *.xml", (pt) => pt);
+  assert.match(live, /<pre><code>ls \*\.kt \*\.xml<\/code>/);
+  const nested = renderMarkdown("- passo\n  ```sh\n  cd app\n    ls\n  ```\n- outro", (pt) => pt);
+  assert.match(nested, /<pre><code>cd app\n  ls\n<\/code>/);
+  assert.match(nested, /<li>outro<\/li>/);
+  // Quatro crases guardam um bloco de três dentro.
+  assert.match(renderMarkdown("````md\n```js\na\n```\n````"), /<code>```js\na\n```\n<\/code>/);
+});
+
 test("renderDiff aplica classes de adição, remoção e hunk com escape", () => {
   const html = renderDiff("@@ -1,2 +1,2 @@\n-old <tag>\n+new <tag>\n ctx");
   assert.match(html, /class="diff-hunk">@@ -1,2 \+1,2 @@/);
