@@ -23,26 +23,13 @@ import java.net.URLEncoder
  */
 object LanAccessSheet {
 
-    private val IPV4_HOST = Regex("""^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$""")
-
-    /**
-     * Converte URL com IP local (ex.: `http://192.168.0.103:8765`) para `sslip.io`
-     * (`http://192-168-0-103.sslip.io:8765`), que o WhatsApp reconhece como link clicável inteiro.
-     */
-    fun toShareableUrl(url: String): String {
-        val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return url
-        val host = uri.host ?: return url
-        if (!IPV4_HOST.matches(host)) return url
-        val sslipHost = host.replace('.', '-') + ".sslip.io"
-        val scheme = uri.scheme ?: "http"
-        val portPart = if (uri.port > 0) ":${uri.port}" else ""
-        return "$scheme://$sslipHost$portPart"
-    }
-
     /**
      * Link que abre o painel já conectado: o PIN vai no fragmento da URL (`#pin=`), que o navegador
      * não envia ao servidor, e a página o troca por uma sessão com POST. Assim o PIN não aparece em
      * histórico, referrer nem no log de quem pedir a URL antes de abrir no navegador.
+     *
+     * O endereço é sempre o IP do celular, também no link compartilhado: o painel recusa qualquer
+     * outro nome (ver LanAuth.isHostAllowed).
      */
     fun directLink(status: TerminalService.LanStatus, chatKey: String? = null): String? {
         val url = status.url ?: return null
@@ -51,17 +38,6 @@ object LanAccessSheet {
             "$url/#pin=$pin"
         } else {
             "$url/?chat=${URLEncoder.encode(chatKey, "UTF-8")}#pin=$pin"
-        }
-    }
-
-    fun shareLink(status: TerminalService.LanStatus, chatKey: String? = null): String? {
-        val url = status.url ?: return null
-        val pin = status.pin ?: return null
-        val shareUrl = toShareableUrl(url)
-        return if (chatKey.isNullOrEmpty()) {
-            "$shareUrl/#pin=$pin"
-        } else {
-            "$shareUrl/?chat=${URLEncoder.encode(chatKey, "UTF-8")}#pin=$pin"
         }
     }
 
@@ -83,7 +59,7 @@ object LanAccessSheet {
     }
 
     fun shareAccess(activity: Activity, status: TerminalService.LanStatus, chatKey: String? = null) {
-        val link = shareLink(status, chatKey) ?: return
+        val link = directLink(status, chatKey) ?: return
         val text = activity.getString(R.string.lan_share_text, link)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
