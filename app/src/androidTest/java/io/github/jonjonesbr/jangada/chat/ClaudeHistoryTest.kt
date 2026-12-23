@@ -46,6 +46,7 @@ class ClaudeHistoryTest {
     private val context = ChatUi.context
     private val device = ChatUi.device
     private val conversasRaiz: File get() = File(LinuxFixture.rootfs, "root/.claude/projects/$PASTA_RAIZ")
+    private val longa: File get() = File(conversasRaiz, "conversa-longa.jsonl")
     private val outraPasta: File get() = File(LinuxFixture.rootfs, "root/.claude/projects/${Workspace.claudeProjectKey("/root/outro")}")
     private val busca: File get() = File(conversasRaiz, "busca-1.jsonl")
     private val sessoesFixture: List<File>
@@ -74,6 +75,7 @@ class ClaudeHistoryTest {
     fun limparFixtures() {
         if (conversasRaiz.exists()) runCatching { Fs.setMode(conversasRaiz.toPath(), 0b111_101_101) }
         Fs.deleteTree(busca.toPath())
+        Fs.deleteTree(longa.toPath())
         fixturesApagar.forEach { Fs.deleteTree(it.toPath()) }
     }
 
@@ -300,6 +302,27 @@ class ClaudeHistoryTest {
         val label = context.getString(R.string.batch_delete_selection, count)
         val exact = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(label), java.util.regex.Pattern.CASE_INSENSITIVE)
         return achar(By.text(exact), "O botão para apagar a seleção")
+    }
+
+    @Test
+    fun voltarAConversaLongaDepoisDeUmaHoraPerguntaAntes() {
+        conversasRaiz.mkdirs()
+        val resposta = """{"type":"assistant","timestamp":"2026-01-01T12:00:00Z","message":{"content":[{"type":"text","text":"resposta antiga"}],""" +
+            """"usage":{"input_tokens":10,"cache_read_input_tokens":230000,"output_tokens":5}}}"""
+        longa.writeText(linha("pergunta antiga") + "\n" + resposta + "\n")
+        val intent = Intent(context, ChatActivity::class.java)
+            .putExtra(ChatActivity.EXTRA_AGENT_ID, TerminalService.CLAUDE)
+            .putExtra(ChatActivity.EXTRA_FOLDER, "")
+            .putExtra(ChatActivity.EXTRA_RESUME, "conversa-longa")
+        ActivityScenario.launch<ChatActivity>(intent).use {
+            ChatUi.waitText("resposta antiga", FAKE)
+            ChatUi.send("mensagem da volta")
+            ChatUi.waitText(context.getString(R.string.cost_return_title), FAKE)
+            // Só a escolha envia: até lá o agente não recebeu nada.
+            assertFalse(LinuxFixture.fakeLog(FAKE).contains("mensagem da volta"))
+            ChatUi.tap(R.string.cost_send_anyway, FAKE)
+            ChatUi.waitLog(FAKE, "mensagem da volta")
+        }
     }
 
     @Test

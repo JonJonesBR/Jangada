@@ -11,6 +11,7 @@ import io.github.jonjonesbr.jangada.TerminalService
 import io.github.jonjonesbr.jangada.chat.AgyEconomy
 import io.github.jonjonesbr.jangada.chat.AutoCompact
 import io.github.jonjonesbr.jangada.chat.CodeMode
+import io.github.jonjonesbr.jangada.chat.ClaudeEconomy
 import io.github.jonjonesbr.jangada.chat.Conciseness
 import io.github.jonjonesbr.jangada.chat.OpenCodeEconomy
 import io.github.jonjonesbr.jangada.linux.HeadlessAgent
@@ -86,6 +87,7 @@ internal class LanSettingsHandler(
             .put("chatStallSeconds", settings.chatStallSeconds)
             .put("chatTextScale", settings.chatTextScale.toDouble())
             .put("conciseness", settings.conciseness)
+            .put("claudeEconomy", settings.claudeEconomy)
             .put("openCodeEconomy", settings.openCodeEconomy)
             .put("agyEconomy", settings.agyEconomy)
             .put("agentCalls", settings.agentCalls)
@@ -143,6 +145,9 @@ internal class LanSettingsHandler(
         if (patch.has("conciseness")) {
             settings.conciseness = Conciseness.normalizeGeneral(patch.optString("conciseness", Conciseness.NORMAL))
             needsIntegrationRefresh = true
+        }
+        if (patch.has("claudeEconomy")) {
+            settings.claudeEconomy = ClaudeEconomy.normalizeGeneral(patch.optString("claudeEconomy", ClaudeEconomy.OFF))
         }
         if (patch.has("openCodeEconomy")) {
             settings.openCodeEconomy =
