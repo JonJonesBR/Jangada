@@ -195,7 +195,7 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
      * processo, e devolve o script que o inicia (dentro do Linux). [cleanup] roda uma vez quando esse
      * processo terminou, ou se ele não chegou a abrir, também fora da thread principal.
      */
-    protected fun launch(interactive: Boolean, cleanup: () -> Unit = {}, prepare: () -> String) {
+    protected fun launch(agentId: String, interactive: Boolean, cleanup: () -> Unit = {}, prepare: () -> String) {
         val c = Connection()
         c.cleanup = cleanup
         connection = c
@@ -212,7 +212,7 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
         c.writer.execute {
             val proc = try {
                 val script = prepare()
-                linux.startProcess(script, interactive = interactive, agentEnv = true)
+                linux.startProcess(script, interactive = interactive, agentEnv = true, agentId = agentId)
             } catch (e: Exception) {
                 Log.w(tag, "falha ao iniciar", e)
                 c.cleanup()

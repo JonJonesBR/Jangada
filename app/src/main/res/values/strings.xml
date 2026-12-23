@@ -624,6 +624,10 @@
     <string name="keys_saved">Saved (encrypted)</string>
     <string name="keys_unreadable">Couldn’t read this key. Remove it and add it again.</string>
     <string name="keys_not_set">Not set</string>
+    <string name="keys_agents">Who gets it: %1$s</string>
+    <string name="keys_agents_all">all agents</string>
+    <string name="keys_agents_none">only the terminal</string>
+    <string name="keys_agents_title">Agents that get %1$s</string>
     <string name="keys_set">Set</string>
     <string name="keys_change">Change</string>
     <string name="keys_save">Save</string>
@@ -1628,6 +1632,11 @@
     <string name="schedule_next">Next: %1$s</string>
     <string name="schedule_last">Last: %1$s. %2$s</string>
     <string name="schedule_note">Each time opens a new conversation. If the agent asks for permission, it waits for your answer, as in any chat.</string>
+    <string name="schedule_note_approves">Each time opens a new conversation, and the agent does everything without asking: it runs commands and changes and deletes files.</string>
+    <string name="schedule_permissions">Permissions: %1$s</string>
+    <string name="schedule_permissions_wait">wait for my answer</string>
+    <string name="schedule_permissions_all">approve everything by itself</string>
+    <string name="schedule_approves_all">⚠ Approves everything by itself, without asking</string>
     <string name="schedule_battery_note">With battery saving on for Jangada, Android can cut the network while the phone is idle. You can turn it off in Settings › Advanced.</string>
     <string name="schedule_saved">Scheduled</string>
     <string name="schedule_delete_title">Delete this task?</string>
@@ -1636,4 +1645,7 @@
     <string name="schedule_result_missed">The phone was off or Jangada couldn’t start at that time.</string>
     <string name="schedule_result_busy">The agent or the chat was in use for an hour.</string>
     <string name="schedule_result_not_ready">The agent, the project or Linux wasn’t available.</string>
+    <string name="schedule_result_done">The agent finished.</string>
+    <string name="schedule_result_waiting">The agent is waiting for your answer in the chat.</string>
+    <string name="schedule_result_failed">The agent stopped with an error.</string>
 </resources>

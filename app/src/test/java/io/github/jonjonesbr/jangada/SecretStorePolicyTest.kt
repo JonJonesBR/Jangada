@@ -1,10 +1,22 @@
 package io.github.jonjonesbr.jangada
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SecretStorePolicyTest {
+
+    @Test
+    fun cadaAgenteRecebeSoAsChavesDele() {
+        val all = listOf("ANTHROPIC_API_KEY=a=b", "OPENAI_API_KEY=o", "GITHUB_TOKEN=g")
+        val rules = mapOf("OPENAI_API_KEY" to setOf("codex"), "GITHUB_TOKEN" to emptySet())
+        // Sem escolha salva, a chave vai para todos.
+        assertEquals(listOf(all[0]), SecretStore.forAgent(all, "claude-code", { rules[it] }))
+        assertEquals(all.take(2), SecretStore.forAgent(all, "codex", { rules[it] }))
+        // No terminal que a pessoa abre, todas.
+        assertEquals(all, SecretStore.forAgent(all, null, { rules[it] }))
+    }
 
     @Test
     fun validaNomesPermitidosParaChaves() {

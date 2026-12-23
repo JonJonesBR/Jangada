@@ -208,7 +208,7 @@ class AcpChat(
     }
 
     private fun launchAgent(refreshIntegration: Boolean) {
-        launch(interactive = true) {
+        launch(agentId, interactive = true) {
             if (refreshIntegration) {
                 runCatching { linux.refreshIntegration(trustFolder = cwd) }.onFailure { Log.w(TAG, "integração", it) }
             }

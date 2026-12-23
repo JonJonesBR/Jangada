@@ -14,6 +14,8 @@ import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.ScheduledTasksActivity
 import io.github.jonjonesbr.jangada.TerminalService
 import io.github.jonjonesbr.jangada.agents.AgentCatalog
+import io.github.jonjonesbr.jangada.chat.AgentChat
+import io.github.jonjonesbr.jangada.chat.ChatAttention
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.Workspace
 import java.time.ZoneId
@@ -23,6 +25,9 @@ import java.time.ZoneId
  * a anterior continua no histórico. Só na thread principal.
  */
 internal class ScheduleHost(private val service: TerminalService) {
+
+    /** Conversas abertas por uma tarefa, enquanto o pedido dela não terminou: chat -> id da tarefa. */
+    private val working = HashMap<AgentChat, String>()
 
     fun runDue() {
         val settings = AppSettings(service)
@@ -50,8 +55,21 @@ internal class ScheduleHost(private val service: TerminalService) {
         // Com o chat aberto na tela, uma conversa nova tiraria a que a pessoa está lendo ou escrevendo.
         if (service.visibleChat == TerminalService.chatKey(task.agentId, task.folder)) return ScheduleResult.BUSY
         if (!service.makeRoomFor(task.agentId, task.folder)) return ScheduleResult.BUSY
-        service.openChat(task.agentId, task.folder, restart = true).sendMessage(task.text)
+        val chat = service.openChat(task.agentId, task.folder, restart = true, scheduledApproval = approvesAll(service, task))
+        working.values.remove(task.id)
+        working[chat] = task.id
+        chat.sendMessage(task.text)
         return ScheduleResult.STARTED
+    }
+
+    /** O agente de uma conversa avisou algo: se ela veio de uma tarefa, a lista passa a mostrar como o pedido ficou. */
+    fun onAttention(chat: AgentChat, attention: ChatAttention) {
+        val id = working[chat] ?: return
+        val result = Schedules.resultOf(attention) ?: return
+        // Depois do primeiro fim, o que a pessoa continuar na conversa não é mais da tarefa.
+        if (result != ScheduleResult.WAITING) working.remove(chat)
+        val settings = AppSettings(service)
+        settings.scheduledTasks = settings.scheduledTasks.map { if (it.id == id) it.copy(lastResult = result) else it }
     }
 
     companion object {
@@ -70,12 +88,19 @@ internal class ScheduleHost(private val service: TerminalService) {
             context.getSystemService(NotificationManager::class.java)?.notify(task.id, NOTIFICATION, notice.build())
         }
 
+        /** Se o agente vai fazer tudo sem perguntar quando a tarefa rodar. */
+        fun approvesAll(context: Context, task: ScheduledTask): Boolean =
+            task.approveAll ?: AppSettings(context).approveAllFor(task.agentId)
+
         fun message(context: Context, result: ScheduleResult): String = context.getString(
             when (result) {
                 ScheduleResult.STARTED -> R.string.schedule_result_started
                 ScheduleResult.MISSED -> R.string.schedule_result_missed
                 ScheduleResult.BUSY -> R.string.schedule_result_busy
                 ScheduleResult.NOT_READY -> R.string.schedule_result_not_ready
+                ScheduleResult.DONE -> R.string.schedule_result_done
+                ScheduleResult.WAITING -> R.string.schedule_result_waiting
+                ScheduleResult.FAILED -> R.string.schedule_result_failed
             },
         )
 

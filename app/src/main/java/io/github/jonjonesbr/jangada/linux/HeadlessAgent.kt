@@ -151,7 +151,7 @@ object HeadlessAgent {
             if (agentId == "opencode" && role.scope == AgentRoles.Scope.READ) readOnlyConfig(linux) else null
         },
         execute = { script, startCb, onLine ->
-            linux.runBash(script, onStart = startCb, secrets = true, agentEnv = true, onLine = onLine)
+            linux.runBash(script, onStart = startCb, secrets = true, agentEnv = true, agentId = agentId, onLine = onLine)
         },
     )
 

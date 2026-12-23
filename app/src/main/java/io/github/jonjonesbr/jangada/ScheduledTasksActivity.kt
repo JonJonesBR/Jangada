@@ -91,6 +91,9 @@ class ScheduledTasksActivity : JangadaActivity() {
         })
         addView(text("${task.agentName} · ${task.folder.ifEmpty { "~/projetos" }}", 13f, R.color.setup_muted_text))
         addView(text(task.text, 14f, R.color.setup_text).apply { maxLines = 4 })
+        if (ScheduleHost.approvesAll(here, task)) {
+            addView(text(getString(R.string.schedule_approves_all), 13f, R.color.setup_error_text))
+        }
         if (task.enabled && task.nextRunMs > 0) {
             addView(text(getString(R.string.schedule_next, ScheduleForm.date(here, task.nextRunMs)), 13f, R.color.setup_muted_text))
         }

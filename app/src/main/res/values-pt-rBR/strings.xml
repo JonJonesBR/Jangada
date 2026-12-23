@@ -622,6 +622,10 @@
     <string name="keys_saved">Salva (com criptografia)</string>
     <string name="keys_unreadable">Não foi possível ler esta chave. Remova e cadastre de novo.</string>
     <string name="keys_not_set">Não definida</string>
+    <string name="keys_agents">Quem recebe: %1$s</string>
+    <string name="keys_agents_all">todos os agentes</string>
+    <string name="keys_agents_none">só o terminal</string>
+    <string name="keys_agents_title">Agentes que recebem %1$s</string>
     <string name="keys_set">Definir</string>
     <string name="keys_change">Trocar</string>
     <string name="keys_save">Salvar</string>
@@ -1624,6 +1628,11 @@
     <string name="schedule_next">Próxima: %1$s</string>
     <string name="schedule_last">Última: %1$s. %2$s</string>
     <string name="schedule_note">Cada vez abre uma conversa nova. Se o agente pedir permissão, ele espera a sua resposta, como em qualquer chat.</string>
+    <string name="schedule_note_approves">Cada vez abre uma conversa nova, e o agente faz tudo sem perguntar: roda comandos, muda e apaga arquivos.</string>
+    <string name="schedule_permissions">Permissões: %1$s</string>
+    <string name="schedule_permissions_wait">esperar a minha resposta</string>
+    <string name="schedule_permissions_all">aprovar tudo sozinho</string>
+    <string name="schedule_approves_all">⚠ Aprova tudo sozinho, sem perguntar</string>
     <string name="schedule_battery_note">Com a economia de bateria ligada para o Jangada, o Android pode cortar a rede com o celular parado. Dá para desligar em Ajustes › Avançado.</string>
     <string name="schedule_saved">Agendado</string>
     <string name="schedule_delete_title">Apagar esta tarefa?</string>
@@ -1632,4 +1641,7 @@
     <string name="schedule_result_missed">O celular estava desligado ou o Jangada não pôde abrir na hora.</string>
     <string name="schedule_result_busy">O agente ou o chat ficou em uso por uma hora.</string>
     <string name="schedule_result_not_ready">O agente, o projeto ou o Linux não estava disponível.</string>
+    <string name="schedule_result_done">O agente terminou.</string>
+    <string name="schedule_result_waiting">O agente está esperando a sua resposta no chat.</string>
+    <string name="schedule_result_failed">O agente parou com um erro.</string>
 </resources>

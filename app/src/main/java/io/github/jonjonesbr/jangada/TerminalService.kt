@@ -333,6 +333,8 @@ class TerminalService : Service() {
         val folder: String,
         val chat: AgentChat,
         val callToken: String = newCallToken(),
+        /** O "Aprovar tudo" veio de uma tarefa agendada: vale nesta conversa e não passa à seguinte. */
+        val scheduledApproval: Boolean = false,
     )
 
     /** Trabalhos de chat abertos, por [chatKey] (um por par agente + pasta). Só a thread principal mexe. */
@@ -446,7 +448,8 @@ class TerminalService : Service() {
      * Abre (ou devolve) o chat do agente [agentId], na pasta [folder] ("" = a raiz).
      * [continueLast] retoma a conversa mais recente; [resume] uma conversa específica;
      * [restart] força reabrir mesmo com o chat rodando. Só mexe no trabalho desse par:
-     * os de outros agentes e pastas seguem rodando. Não recusa nada: quem chama confere [canOpenChat].
+     * [scheduledApproval] é a escolha de "Aprovar tudo" da tarefa agendada que abre a conversa.
+     * Os de outros agentes e pastas seguem rodando. Não recusa nada: quem chama confere [canOpenChat].
      */
     fun openChat(
         agentId: String = CLAUDE,
@@ -454,9 +457,11 @@ class TerminalService : Service() {
         continueLast: Boolean = false,
         resume: String? = null,
         restart: Boolean = false,
+        scheduledApproval: Boolean? = null,
     ): AgentChat {
         val key = chatKey(agentId, folder)
-        val current = chats[key]?.chat
+        val slot = chats[key]
+        val current = slot?.chat
         if (!restart && current != null && (current.running || resume == null && !continueLast)) return current
         maintenance.cancelRetention()
         // O chat anterior deste par é substituído: ele não pode mais mandar avisos.
@@ -515,16 +520,22 @@ class TerminalService : Service() {
         }
         // O agente que dormiu (ou foi reiniciado) volta num chat novo: Aprovar tudo e, no Claude, o modo
         // de permissão escolhidos nesta pasta não podem se perder nessa troca.
-        if (current?.autoApprove == true || settings.approveAllFor(agentId)) chat.setAutoApprove(true)
+        val inherited = current?.autoApprove == true && slot?.scheduledApproval != true
+        if (scheduledApproval ?: (inherited || settings.approveAllFor(agentId))) chat.setAutoApprove(true)
         if (chat is ChatEngine) current?.currentMode?.let { chat.setMode(it) }
         if (folder.isNotEmpty() && chat is ProcessChat) {
             chat.beforeMessage = { message -> if (settings.savePoints) Checkpoints.save(linux, folder, message) }
         }
         // Para o chat anterior deste par (se havia) antes de o novo começar.
         current?.stop()
-        chats[key] = ChatSlot(agentId, folder, chat, callToken)
+        chats[key] = ChatSlot(agentId, folder, chat, callToken, scheduledApproval == true)
         // Só avisa enquanto for o chat deste par (um substituído ou fechado fica calado).
-        chat.onAttention = { attention -> if (chats[key]?.chat === chat) attentionHost.onChatAttention(agentId, folder, attention) }
+        chat.onAttention = { attention ->
+            if (chats[key]?.chat === chat) {
+                scheduleHost.onAttention(chat, attention)
+                attentionHost.onChatAttention(agentId, folder, attention)
+            }
+        }
         // Aviso efêmero: guarda para o painel da LAN mesmo que o chat saia da memória depois.
         chat.onNotice = { info -> chatNotices.record(key, agentId, folder, info.text, info.isError) }
         // O turno começa e termina sem passar por aqui: o WakeLock é reavaliado a cada mudança.
@@ -796,7 +807,7 @@ class TerminalService : Service() {
     /**
      * Cria uma sessão: Debian quando instalado, shell do Android como reserva.
      * Com [script], roda o script primeiro (ex.: abrir um agente) e depois
-     * deixa um shell aberto na mesma sessão.
+     * deixa um shell aberto na mesma sessão. Com [agentId], ela recebe só as chaves de API desse agente.
      * Devolve null com [MAX_SESSIONS] terminais rodando: nenhum trabalho aberto é fechado para dar lugar.
      */
     fun createSession(
@@ -804,6 +815,7 @@ class TerminalService : Service() {
         script: String? = null,
         folder: String = "",
         secrets: Boolean = true,
+        agentId: String? = null,
     ): TerminalSession? {
         if (sessions.size >= MAX_SESSIONS) {
             val ended = sessions.firstOrNull { !it.isRunning } ?: return null
@@ -852,7 +864,7 @@ class TerminalService : Service() {
                 pending?.let { waitForFile(it.name) }.orEmpty()
             val inner = when {
                 // Depois da espera, relê o PATH do Debian (o login já o leu antes do sinal).
-                script != null -> linux.sessionScriptCommand(waits + LinuxEnv.PROFILE_RELOAD + script, secrets = secrets)
+                script != null -> linux.sessionScriptCommand(waits + LinuxEnv.PROFILE_RELOAD + script, secrets = secrets, agentId = agentId)
                 waits.isEmpty() -> linux.loginCommand()
                 // Login sem script, mas com a integração ainda pendente: espera e depois abre o shell de login.
                 else -> linux.sessionScriptCommand(waits)

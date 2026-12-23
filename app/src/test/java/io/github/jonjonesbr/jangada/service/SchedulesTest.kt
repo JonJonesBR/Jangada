@@ -3,6 +3,7 @@ package io.github.jonjonesbr.jangada.service
 import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.time.ZoneId
+import io.github.jonjonesbr.jangada.chat.ChatAttention
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -90,10 +91,21 @@ class SchedulesTest {
         val tasks = listOf(
             task(setOf(DayOfWeek.SUNDAY, DayOfWeek.MONDAY)).copy(nextRunMs = 5, attempts = 2, lastRunMs = 3, lastResult = ScheduleResult.BUSY),
             task().copy(id = "2", enabled = false),
+            task().copy(id = "3", approveAll = true, lastResult = ScheduleResult.WAITING),
+            task().copy(id = "4", approveAll = false),
         )
         assertEquals(tasks, Schedules.fromJson(Schedules.toJson(tasks)))
         assertEquals(emptyList<ScheduledTask>(), Schedules.fromJson("estragado"))
         assertEquals(emptyList<ScheduledTask>(), Schedules.fromJson("""[{"id":"1","agentId":"a","text":" ","minute":5}]"""))
+    }
+
+    @Test
+    fun avisoDoAgenteDizComoOPedidoFicou() {
+        assertEquals(ScheduleResult.DONE, Schedules.resultOf(ChatAttention.FINISHED))
+        assertEquals(ScheduleResult.WAITING, Schedules.resultOf(ChatAttention.PERMISSION))
+        assertEquals(ScheduleResult.WAITING, Schedules.resultOf(ChatAttention.LOGIN))
+        assertEquals(ScheduleResult.FAILED, Schedules.resultOf(ChatAttention.FAILED))
+        assertNull(Schedules.resultOf(ChatAttention.LIMIT))
     }
 
     @Test
