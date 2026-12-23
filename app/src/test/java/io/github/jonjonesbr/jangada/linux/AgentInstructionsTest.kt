@@ -330,7 +330,7 @@ class AgentInstructionsTest {
 
     /** O que o app grava para um agente, com o arquivo próprio dele. */
     private fun textFor(id: String): String {
-        val root = tmp.newFolder("rootfs-$id").toPath().also { Files.createDirectories(it.resolve("root")) }
+        val root = tmp.newFolder().toPath().also { Files.createDirectories(it.resolve("root")) }
         val spec = Instructions(files = listOf("~/$id.md"), create = "~/$id.md", blockedBy = emptyList())
         AgentInstructions.apply(root, listOf(id to spec), enabled = true)
         return root.resolve("root/$id.md").text()
