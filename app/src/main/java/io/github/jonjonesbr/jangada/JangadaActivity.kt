@@ -96,6 +96,8 @@ open class JangadaActivity : ComponentActivity() {
     }
 
     override fun attachBaseContext(newBase: Context) {
+        // Os ajustes podem ser a causa das quedas: a tela inicial só passa adiante para a de recuperação.
+        if (StartupGuard.isRecovering(newBase)) return super.attachBaseContext(newBase)
         val settings = AppSettings(newBase)
         val night = when (settings.appTheme) {
             AppSettings.THEME_LIGHT -> Configuration.UI_MODE_NIGHT_NO

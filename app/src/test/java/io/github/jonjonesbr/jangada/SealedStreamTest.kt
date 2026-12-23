@@ -62,7 +62,7 @@ class SealedStreamTest {
 
     @Test
     fun reconheceOTipoDoArquivo() {
-        val device = EncryptedBackup.encrypt(EncryptedBackup.Payload(emptyMap(), emptyMap()), "segredo")
+        val device = EncryptedBackup.encrypt(EncryptedBackup.Payload(emptyMap(), emptyMap()), "segredo-comprido")
         assertEquals(EncryptedBackup.Kind.DEVICE, EncryptedBackup.kindOf(device.copyOf(8)))
         assertEquals(EncryptedBackup.Kind.PLAIN, EncryptedBackup.kindOf(byteArrayOf(0x1f, 0x8b.toByte(), 8, 0, 0, 0, 0, 0)))
         assertEquals(EncryptedBackup.Kind.PLAIN, EncryptedBackup.kindOf(ByteArray(0)))

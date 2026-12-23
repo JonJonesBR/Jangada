@@ -73,6 +73,7 @@
     <string name="home_system_open_description">System, expanded. Tap to collapse.</string>
     <string name="home_system_alert_memory">Low memory: Android may close agents.</string>
     <string name="home_system_alert_storage">Little space on the phone or no access to phone files.</string>
+    <string name="home_system_alert_backup">More than 30 days without a project backup</string>
     <string name="home_welcome_title">Welcome to Jangada</string>
     <string name="home_welcome_step">%1$d/%2$d</string>
     <string name="guide_choose_body">Here an AI agent creates and edits files on your phone, and you just talk to it. Tell us which account you already have and the app installs the right agent.</string>
@@ -197,6 +198,8 @@
     <string name="storage_space">Phone: %1$s free of %2$s.</string>
     <string name="storage_space_low">Phone: only %1$s free of %2$s. Free up space so agents don\'t fail.</string>
     <string name="storage_details">See what uses space</string>
+    <string name="storage_backup_never">You haven’t backed up your projects yet. Tap to do it.</string>
+    <string name="storage_backup_last">Last backup: %1$s</string>
     <string name="storage_details_title">Space in Linux</string>
     <string name="storage_measuring">Measuring… this may take a few seconds.</string>
     <string name="storage_legend_system">Linux and agents</string>
@@ -220,6 +223,8 @@
     <string name="storage_clean_artifacts">Clear project build caches</string>
     <string name="storage_clean_artifacts_desc">%1$s in %2$d folders (node_modules, .gradle, build, target, .venv…). Source code and .git are kept.</string>
     <string name="storage_clean_artifacts_confirm">Delete %2$d dependency/build folders (%1$s) across ~/projetos? Source code and .git will not be touched; dependencies can be reinstalled later.</string>
+    <string name="storage_clean_artifacts_some">Delete %1$d dependency/build folders across ~/projetos? Another %2$d stay, because an agent or terminal is open in their project. Source code and .git will not be touched.</string>
+    <string name="storage_artifacts_in_use">An agent or terminal is working on the projects. Wait for it to finish or close it to clean up.</string>
     <string name="storage_clean_artifacts_action">Delete</string>
     <string name="storage_cleaning_artifacts">Clearing build caches…</string>
     <string name="storage_artifacts_cleaned">Cleared %1$s in project build caches.</string>
@@ -308,6 +313,13 @@
     <string name="crash_title">Jangada closed unexpectedly</string>
     <string name="crash_message">Copy the details and send them to the developer, or open an issue on GitHub.</string>
     <string name="crash_copy">Copy details</string>
+    <string name="recovery_title">Jangada is having trouble opening</string>
+    <string name="recovery_message">It closed on its own twice in a row while opening. Your projects are still on the phone. Try again; if that fails, save your projects and reset the settings.</string>
+    <string name="recovery_retry">Try opening again</string>
+    <string name="recovery_save_projects">Save projects to a file</string>
+    <string name="recovery_reset">Reset settings</string>
+    <string name="recovery_reset_message">Theme, models, scheduled tasks, MCP servers and the other settings go back to default. Projects, conversations, logins and API keys stay.</string>
+    <string name="recovery_reset_confirm">Reset</string>
 
     <string name="chat_continue">↻ Continue where it stopped</string>
     <string name="chat_continue_prompt">Continue from where you stopped.</string>
@@ -1476,8 +1488,8 @@
     <string name="env_repair_debian_update">Update Debian packages</string>
     <string name="device_backup_export">Export settings &amp; keys (encrypted)</string>
     <string name="device_backup_import">Import settings &amp; keys (encrypted)</string>
-    <string name="device_backup_password_hint">Password (min. 6 characters)</string>
-    <string name="device_backup_password_short">Password must have at least 6 characters.</string>
+    <string name="device_backup_password_hint">Password (min. 10 characters)</string>
+    <string name="device_backup_password_short">Password must have at least 10 characters.</string>
     <string name="device_backup_exported">Encrypted backup saved.</string>
     <string name="device_backup_imported">Settings and API keys restored.</string>
     <string name="device_backup_failed">Could not process encrypted backup.</string>

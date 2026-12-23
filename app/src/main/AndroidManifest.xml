@@ -97,6 +97,13 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
             android:theme="@style/Theme.Jangada.Setup" />
 
+        <!-- No lugar da tela inicial quando o app fecha sozinho ao abrir. -->
+        <activity
+            android:name=".RecoveryActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
+            android:theme="@style/Theme.Jangada.Setup" />
+
         <!-- Tarefas agendadas: lista e edição. -->
         <activity
             android:name=".ScheduledTasksActivity"

@@ -120,6 +120,8 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
         val stderrTail = ArrayDeque<String>()
         /** Mensagens recebidas e ainda não entregues na thread principal. */
         val pending = BatchQueue<JSONObject>()
+        /** Limpeza do que só servia a esta execução (ver [launch]). */
+        var cleanup: () -> Unit = {}
     }
 
     /** Execução atual do agente (só a thread principal mexe). */
@@ -189,10 +191,12 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
 
     /**
      * Inicia o agente. [prepare] roda fora da thread principal, antes do
-     * processo, e devolve o script que o inicia (dentro do Linux).
+     * processo, e devolve o script que o inicia (dentro do Linux). [cleanup] roda uma vez quando esse
+     * processo terminou, ou se ele não chegou a abrir, também fora da thread principal.
      */
-    protected fun launch(interactive: Boolean, prepare: () -> String) {
+    protected fun launch(interactive: Boolean, cleanup: () -> Unit = {}, prepare: () -> String) {
         val c = Connection()
+        c.cleanup = cleanup
         connection = c
         failedStderr = ""
         asleep = false
@@ -210,6 +214,7 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
                 linux.startProcess(script, interactive = interactive, agentEnv = true)
             } catch (e: Exception) {
                 Log.w(tag, "falha ao iniciar", e)
+                c.cleanup()
                 main.post {
                     if (connection !== c) return@post
                     finish(c)
@@ -228,6 +233,7 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
                 // Fecharam o chat enquanto o agente subia.
                 runCatching { proc.outputStream.close() }
                 proc.destroy()
+                c.cleanup()
                 return@execute
             }
             thread(name = "$tag-stdout") { readOutput(c, proc) }
@@ -380,6 +386,7 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
             // Leitura interrompida porque o chat foi fechado: normal.
         } finally {
             val code = runCatching { proc.waitFor() }.getOrDefault(-1)
+            c.cleanup()
             main.post {
                 if (connection !== c) return@post
                 // Drena todo o restante da fila antes de fechar a conexão: um burst > MAX_JSON_PER_POST

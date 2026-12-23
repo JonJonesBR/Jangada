@@ -1,5 +1,6 @@
 package io.github.jonjonesbr.jangada.lan
 
+import io.github.jonjonesbr.jangada.EncryptedBackup
 import org.json.JSONObject
 import java.io.InputStream
 import java.io.OutputStream
@@ -76,6 +77,12 @@ internal object LanSystemRoutes {
             method == "POST" && path == "/api/system/clean-caches" -> {
                 LanHttp.writeJson(out, 200, "OK", ctx.bridge.cleanCaches())
             }
+            method == "POST" && path == "/api/backup/password" -> {
+                val json = ctx.parseBodyJson(req) ?: return ctx.badRequest(out)
+                val password = json.optString("password", "")
+                if (password.length < EncryptedBackup.MIN_PASSWORD_LENGTH) return ctx.badRequest(out)
+                LanHttp.writeJson(out, 200, "OK", JSONObject().put("ok", true).put("ticket", ctx.backupTickets.issue(password)))
+            }
             method == "GET" && path == "/api/backup/export" -> return handleBackupExport(req, socket, out, ctx)
             method == "POST" && path == LanServer.RESTORE_PATH -> return handleBackupRestore(req, socket, input, out, ctx)
             method == "POST" && path == "/api/linux/repair" -> {
@@ -107,6 +114,13 @@ internal object LanSystemRoutes {
             LanHttp.writeJson(out, 409, "Conflict", JSONObject().put("error", "backup_busy"))
             return true
         }
+        // Tudo inclui os logins dos agentes: só sai cifrado, com a senha que veio antes por POST.
+        val password = if (everything) ctx.backupTickets.take(req.query["ticket"]) else null
+        if (everything && password == null) {
+            ctx.bridge.endBackup()
+            LanHttp.writeJson(out, 400, "Bad Request", JSONObject().put("error", "backup_password"))
+            return true
+        }
         var watcher: Thread? = null
         try {
             val watched = LastWriteOutputStream(out)
@@ -114,9 +128,10 @@ internal object LanSystemRoutes {
                 ctx.watchBackupStall(socket, watched)
             }
             val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
-            LanHttp.writeChunkedHeaders(watched, "application/gzip", "jangada-backup-$stamp.tar.gz")
+            if (password == null) LanHttp.writeChunkedHeaders(watched, "application/gzip", "jangada-backup-$stamp.tar.gz")
+            else LanHttp.writeChunkedHeaders(watched, "application/octet-stream", "jangada-completo-$stamp.jgbk")
             val chunked = LanHttp.ChunkedOutputStream(watched)
-            ctx.bridge.exportBackup(chunked, everything)
+            ctx.bridge.exportBackup(chunked, password)
             chunked.close()
         } catch (_: Exception) {
             // Sem o chunk final o navegador vê o download truncado; o socket fecha no finally.

@@ -35,7 +35,7 @@ export function closeModal(ctx) {
 
 // Download por formulário GET num iframe oculto: se o servidor recusar (409 JSON), a página
 // não é substituída e o arquivo nunca é carregado na memória. O cookie da sessão vai junto.
-export function downloadBackup(ctx, scope, msgEl) {
+export function downloadBackup(ctx, scope, msgEl, ticket = "") {
   const { state, i18n } = ctx;
   const { tr } = i18n;
   if (!state.backupFrame) {
@@ -75,9 +75,47 @@ export function downloadBackup(ctx, scope, msgEl) {
   input.name = "scope";
   input.value = scope;
   form.appendChild(input);
+  if (ticket) {
+    const proof = document.createElement("input");
+    proof.type = "hidden";
+    proof.name = "ticket";
+    proof.value = ticket;
+    form.appendChild(proof);
+  }
   document.body.appendChild(form);
   form.submit();
   form.remove();
+}
+
+export const BACKUP_PASSWORD_MIN = 10;
+
+// "Tudo" leva os logins dos agentes, então sai cifrado. A senha vai por POST e o endereço do download leva
+// só o bilhete que volta, para ela não ficar no histórico do navegador. Devolve true se o download começou.
+export async function downloadSealedBackup(ctx, password, repeat, msgEl) {
+  const { i18n, client } = ctx;
+  const { tr } = i18n;
+  if (password.length < BACKUP_PASSWORD_MIN) {
+    msgEl.textContent = tr("A senha precisa ter pelo menos 10 caracteres.", "Password must have at least 10 characters.");
+    return false;
+  }
+  if (password !== repeat) {
+    msgEl.textContent = tr("As senhas não são iguais.", "The passwords don’t match.");
+    return false;
+  }
+  try {
+    const r = await client.api("/api/backup/password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data.ticket) throw new Error(data.error || "password");
+    downloadBackup(ctx, "everything", msgEl, data.ticket);
+    return true;
+  } catch {
+    msgEl.textContent = tr("Não foi possível exportar. Tente de novo.", "Could not export. Try again.");
+    return false;
+  }
 }
 
 export function showModelModal(ctx, chat) {
@@ -521,15 +559,23 @@ export function renderSettingsBody(ctx, cfg) {
   const gBackup = addGroup(tr("Backup e Linux", "Backup & Linux"));
   gBackup.insertAdjacentHTML(
     "beforeend",
-    `<div class="muted small-text">${tr("Salve os projetos (e, se quiser, as configurações e logins dos agentes) num .tar.gz para restaurar depois de reinstalar o Linux ou trocar de celular.", "Save your projects (and optionally agent settings and logins) in a .tar.gz to restore after reinstalling Linux or switching phones.")}</div>`,
+    `<div class="muted small-text">${tr("Salve os projetos (e, se quiser, as configurações e logins dos agentes) num arquivo para restaurar depois de reinstalar o Linux ou trocar de celular.", "Save your projects (and optionally agent settings and logins) in a file to restore after reinstalling Linux or switching phones.")}</div>`,
   );
   const backupActions = document.createElement("div");
   backupActions.className = "catalog-actions";
   backupActions.innerHTML = `
     <button id="web-backup-projects" type="button" class="btn small">${tr("Só projetos", "Projects only")}</button>
-    <button id="web-backup-everything" type="button" class="btn primary small">${tr("Tudo", "Everything")}</button>
+    <button id="web-backup-everything" type="button" class="btn primary small">${tr("Tudo, com senha", "Everything, with password")}</button>
   `;
   gBackup.appendChild(backupActions);
+  const sealRow = document.createElement("form");
+  sealRow.className = "inline-form hidden";
+  sealRow.innerHTML = `
+    <input id="web-backup-password" class="compact-input" type="password" autocomplete="new-password" placeholder="${tr("Senha (mín. 10 caracteres)", "Password (min. 10 characters)")}" />
+    <input id="web-backup-repeat" class="compact-input" type="password" autocomplete="new-password" placeholder="${tr("Repita a senha", "Repeat the password")}" />
+    <button type="submit" class="btn primary small">${tr("Baixar", "Download")}</button>
+  `;
+  gBackup.appendChild(sealRow);
   const backupMsg = document.createElement("div");
   backupMsg.className = "muted small-text";
   gBackup.appendChild(backupMsg);
@@ -537,11 +583,23 @@ export function renderSettingsBody(ctx, cfg) {
     downloadBackup(ctx, "projects", backupMsg);
   };
   backupActions.querySelector("#web-backup-everything").onclick = () => {
-    downloadBackup(ctx, "everything", backupMsg);
+    sealRow.classList.toggle("hidden");
+    if (!sealRow.classList.contains("hidden")) sealRow.querySelector("#web-backup-password").focus();
+  };
+  sealRow.onsubmit = async (event) => {
+    event.preventDefault();
+    const password = sealRow.querySelector("#web-backup-password");
+    const repeat = sealRow.querySelector("#web-backup-repeat");
+    if (await downloadSealedBackup(ctx, password.value, repeat.value, backupMsg)) {
+      password.value = "";
+      repeat.value = "";
+      sealRow.classList.add("hidden");
+      backupMsg.textContent = tr("Guarde bem a senha: sem ela, não há como abrir este arquivo.", "Keep the password safe: without it, this file can’t be opened.");
+    }
   };
   gBackup.insertAdjacentHTML(
     "beforeend",
-    `<div class="muted small-text">${tr('"Tudo" inclui configurações e logins dos agentes. Guarde o arquivo em local seguro e não o compartilhe.', '"Everything" includes agent settings and logins. Keep the file in a safe place and do not share it.')}</div>`,
+    `<div class="muted small-text">${tr('"Tudo" inclui configurações e logins dos agentes num arquivo cifrado, que se restaura no celular, em Ajustes. Os ajustes e as chaves de API do app só entram no backup completo feito no celular.', '"Everything" includes agent settings and logins in an encrypted file, restored on the phone, in Settings. App settings and API keys are only in the complete backup made on the phone.')}</div>`,
   );
 
   const restoreRow = document.createElement("div");

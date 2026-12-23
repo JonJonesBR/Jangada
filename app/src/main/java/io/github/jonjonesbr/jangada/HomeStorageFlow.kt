@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.StatFs
 import android.provider.Settings
+import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.view.View
 import android.widget.Button
@@ -18,6 +19,7 @@ import io.github.jonjonesbr.jangada.linux.Breakdown
 import io.github.jonjonesbr.jangada.linux.Fs
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.ProjectSize
+import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.linux.measure
 import io.github.jonjonesbr.jangada.ui.Sheet
 import io.github.jonjonesbr.jangada.ui.SpaceBar
@@ -63,6 +65,28 @@ internal class HomeStorageFlow(private val activity: HomeActivity) {
         val lowSpace = phoneStat()?.let { spaceLine(it).second } == true
         activity.storageShort = linux.isReady && (!granted || lowSpace)
         activity.renderSystem()
+        if (linux.isReady) renderBackup()
+    }
+
+    /** A data do último backup, e o lembrete quando já faz tempo. Sem projetos, não há o que lembrar. */
+    private fun renderBackup() {
+        AppExecutors.io.execute {
+            val hasProjects = runCatching { Workspace.list(activity.linux).isNotEmpty() }.getOrDefault(false)
+            val state = if (hasProjects) BackupReminder.check(activity) else null
+            activity.runOnUiThread {
+                if (activity.isDestroyed || activity.isFinishing) return@runOnUiThread
+                val view = activity.findViewById<TextView>(R.id.storage_backup)
+                view.visibility = if (state == null) View.GONE else View.VISIBLE
+                view.setOnClickListener { activity.startActivity(SettingsActivity.backupIntent(activity)) }
+                if (state != null) {
+                    view.text = if (state.lastMs == 0L) getString(R.string.storage_backup_never)
+                    else getString(R.string.storage_backup_last, DateUtils.formatDateTime(activity, state.lastMs, DateUtils.FORMAT_SHOW_DATE))
+                    view.setTextColor(activity.getColor(if (state.due) R.color.setup_error_text else R.color.accent_text))
+                }
+                activity.backupDue = state?.due == true
+                activity.renderSystem()
+            }
+        }
     }
 
     /** Espaço livre do celular (o Linux fica na memória interna). Abaixo de 1 GiB, aviso em vermelho. */
@@ -209,23 +233,34 @@ internal class HomeStorageFlow(private val activity: HomeActivity) {
         sheet.show()
     }
 
-    /** Confirma e remove pastas de dependências/build dos projetos (sem seguir links nem tocar no código). */
+    /**
+     * Confirma e remove pastas de dependências/build dos projetos (sem seguir links nem tocar no código). As dos
+     * projetos com um agente ou terminal trabalhando ficam: apagá-las quebraria o comando no meio.
+     */
     private fun confirmCleanArtifacts(artifacts: ProjectSize.WorkspaceArtifacts) {
-        val formatted = Formatter.formatShortFileSize(activity, artifacts.bytes)
+        val projects = activity.linux.rootfs.toPath().resolve("root/${LinuxEnv.WORKSPACE}")
+        fun cleanable() = activity.service?.let { ProjectSize.cleanable(artifacts.dirs, projects, it.workingFolders()) }.orEmpty()
+        val free = cleanable()
+        if (free.isEmpty()) {
+            Toast.makeText(activity, R.string.storage_artifacts_in_use, Toast.LENGTH_LONG).show()
+            return
+        }
+        val kept = artifacts.dirs.size - free.size
+        val question = getString(R.string.storage_clean_artifacts_confirm, Formatter.formatShortFileSize(activity, artifacts.bytes), free.size)
         AlertDialog.Builder(activity)
             .setTitle(R.string.storage_clean_artifacts)
-            .setMessage(getString(R.string.storage_clean_artifacts_confirm, formatted, artifacts.dirs.size))
+            .setMessage(if (kept == 0) question else getString(R.string.storage_clean_artifacts_some, free.size, kept))
             .setPositiveButton(R.string.storage_clean_artifacts_action) { _, _ ->
+                // Um agente pode ter começado com a pergunta na tela.
+                val now = cleanable()
                 Toast.makeText(activity, R.string.storage_cleaning_artifacts, Toast.LENGTH_SHORT).show()
                 thread(name = "jangada-limpa-builds") {
-                    for (dir in artifacts.dirs) {
-                        runCatching { Fs.deleteTree(dir) }
-                    }
+                    val freed = now.sumOf { dir -> ProjectSize.dirBytes(dir) { false }.also { runCatching { Fs.deleteTree(dir) } } }
                     activity.mainHandler.post {
                         if (!activity.isFinishing && !activity.isDestroyed) {
                             Toast.makeText(
                                 activity,
-                                getString(R.string.storage_artifacts_cleaned, formatted),
+                                getString(R.string.storage_artifacts_cleaned, Formatter.formatShortFileSize(activity, freed)),
                                 Toast.LENGTH_SHORT,
                             ).show()
                             renderStorage()

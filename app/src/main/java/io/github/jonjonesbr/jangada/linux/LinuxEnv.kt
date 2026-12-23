@@ -100,22 +100,31 @@ class LinuxEnv(context: Context) {
     }
 
     /**
-     * Grava a configuração de MCP do Claude Code e devolve o caminho dela no Debian; null apaga a anterior.
-     * Fica em /run, fora da pasta pessoal, porque pode ter chaves e não deve ir para o backup.
+     * Grava a configuração de MCP do Claude Code para uma execução dele e devolve o caminho no Debian (null = nada a
+     * gravar). Fica em /run, fora da pasta pessoal, porque pode ter chaves e não deve ir para o backup; quem abriu o
+     * agente a apaga com [dropMcpConfig] quando ele fecha.
      */
     fun writeMcpConfig(json: String?): String? {
-        val file = File(rootfs, MCP_CONFIG)
-        if (json == null) {
-            file.delete()
-            return null
-        }
+        if (json == null) return null
+        val file = File(rootfs, "$MCP_CONFIG-${java.util.UUID.randomUUID()}.json")
         file.parentFile?.mkdirs()
-        val temporary = File("${file.path}.${System.nanoTime()}")
-        if (!temporary.createNewFile()) throw IOException("mcp")
-        Fs.setMode(temporary.toPath(), 0b110_000_000)
-        temporary.writeText(json)
-        if (!temporary.renameTo(file)) throw IOException("mcp")
-        return "/$MCP_CONFIG"
+        if (!file.createNewFile()) throw IOException("mcp")
+        Fs.setMode(file.toPath(), 0b110_000_000)
+        file.writeText(json)
+        return "/" + file.relativeTo(rootfs).path
+    }
+
+    fun dropMcpConfig(guestPath: String) {
+        val file = File(rootfs, guestPath.removePrefix("/"))
+        if (file.name.startsWith(File(MCP_CONFIG).name) && file.parentFile == File(rootfs, MCP_CONFIG).parentFile) file.delete()
+    }
+
+    /** Apaga as que sobraram de um processo do app que morreu com o agente aberto (e a única das versões até a 1.55.0). */
+    fun clearMcpConfigs(olderThanMs: Long) {
+        val prefix = File(MCP_CONFIG).name
+        File(rootfs, MCP_CONFIG).parentFile
+            ?.listFiles { file -> file.name.startsWith(prefix) && file.lastModified() < olderThanMs }
+            ?.forEach { it.delete() }
     }
 
     /**
@@ -898,7 +907,7 @@ class LinuxEnv(context: Context) {
         const val BASE_PACKAGES = "ca-certificates curl git less nano procps unzip xz-utils"
         /** Pasta (dentro da home do Debian) onde os agentes trabalham. */
         const val WORKSPACE = "projetos"
-        private const val MCP_CONFIG = "run/jangada-mcp.json"
+        private const val MCP_CONFIG = "run/jangada-mcp"
         private const val SHARED_STORAGE = "/storage/emulated/0"
 
         /**

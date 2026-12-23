@@ -3,6 +3,7 @@ package io.github.jonjonesbr.jangada.lan
 import android.content.Intent
 import android.os.Handler
 import io.github.jonjonesbr.jangada.Backup
+import io.github.jonjonesbr.jangada.BackupReminder
 import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.SetupActivity
 import io.github.jonjonesbr.jangada.TerminalService
@@ -37,9 +38,11 @@ internal class LanBackupHandler(
         backupRunning.set(false)
     }
 
-    fun exportBackup(out: OutputStream, everything: Boolean) {
+    fun exportBackup(out: OutputStream, password: String?) {
         // A posse do slot já foi tomada por beginBackup (LanServer).
-        val unreadable = Backup.writeArchive(service, out, everything).unreadable
+        val result = if (password == null) Backup.writeArchive(service, out, everything = false).also { BackupReminder.done(service) }
+        else Backup.writeSealed(service, out, password)
+        val unreadable = result.unreadable
         // O navegador não tem como avisar depois: um download interrompido é melhor que um backup incompleto calado.
         if (unreadable.isNotEmpty()) throw IOException("${unreadable.size}: ${unreadable.first()}")
     }

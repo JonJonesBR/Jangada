@@ -139,6 +139,10 @@ object ProjectSize {
     /** Resultado da busca de dependências e caches de build em todos os projetos de ~/projetos. */
     class WorkspaceArtifacts(val dirs: List<Path>, val bytes: Long)
 
+    /** [dirs] que dá para apagar com agentes trabalhando nas pastas [working] ("" = na geral, que alcança todas). */
+    fun cleanable(dirs: List<Path>, projectsRoot: Path, working: Set<String>): List<Path> =
+        if ("" in working) emptyList() else dirs.filter { projectsRoot.relativize(it).getName(0).toString() !in working }
+
     /**
      * Encontra todas as pastas de dependências/build nos projetos dentro de [projectsRoot]
      * (ignorando `anexos` e links simbólicos) e soma o espaço ocupado.
@@ -164,7 +168,7 @@ object ProjectSize {
         return if (cancelled()) WorkspaceArtifacts(emptyList(), 0L) else WorkspaceArtifacts(dirs, bytes)
     }
 
-    private fun dirBytes(dir: Path, cancelled: () -> Boolean): Long {
+    internal fun dirBytes(dir: Path, cancelled: () -> Boolean): Long {
         var total = 0L
         runCatching {
             Files.walkFileTree(dir, object : SimpleFileVisitor<Path>() {
