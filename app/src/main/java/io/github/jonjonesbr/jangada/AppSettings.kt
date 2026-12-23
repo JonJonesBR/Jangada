@@ -76,7 +76,7 @@ class AppSettings(context: Context) {
     }
 
     /** Janela de contexto que o Claude informou para o modelo ([model] como no init), ou 0 se nunca informou. */
-    fun claudeWindow(model: String): Long = prefs.getLong("$KEY_CLAUDE_WINDOW$model", 0L)
+    fun claudeWindow(model: String): Long = prefs.longOf("$KEY_CLAUDE_WINDOW$model", 0L)
 
     fun setClaudeWindow(model: String, size: Long) = prefs.edit().putLong("$KEY_CLAUDE_WINDOW$model", size).apply()
 
@@ -177,6 +177,7 @@ class AppSettings(context: Context) {
     /** Exporta ajustes simples para o backup cifrado "novo aparelho". */
     fun exportPreferences(): Map<String, Any?> = LinkedHashMap<String, Any?>().apply {
         for ((k, v) in prefs.all) {
+            if (isUpdateState(k)) continue
             when (v) {
                 is Boolean, is Int, is Long, is Float, is String -> put(k, v)
                 is Set<*> -> put(k, v.filterIsInstance<String>().toSet())
@@ -184,16 +185,22 @@ class AppSettings(context: Context) {
         }
     }
 
+    /** O estado das atualizações do app é deste aparelho: não entra no backup, nem volta dos backups antigos que o têm. */
+    private fun isUpdateState(key: String): Boolean =
+        key == KEY_LAST_INSTALLED_UPDATE || key == KEY_PENDING_UPDATE_STAMP || key == KEY_PENDING_UPDATE_BASE_TIME_MS ||
+            key.startsWith(KEY_UPDATE_ETAG) || key.startsWith(KEY_UPDATE_JSON)
+
     /** Restaura ajustes importados do backup cifrado "novo aparelho". */
     fun importPreferences(values: Map<String, Any?>) {
         val editor = prefs.edit()
         for ((k, v) in values) {
+            if (isUpdateState(k)) continue
             when (v) {
                 is Boolean -> editor.putBoolean(k, v)
                 is Int -> editor.putInt(k, v)
                 is Long -> editor.putLong(k, v)
                 is Float -> editor.putFloat(k, v)
-                is Double -> editor.putFloat(k, v.toFloat())
+                is Number -> editor.putFloat(k, v.toFloat())
                 is String -> editor.putString(k, v)
                 is Collection<*> -> editor.putStringSet(k, v.filterIsInstance<String>().toSet())
             }
@@ -446,7 +453,7 @@ class AppSettings(context: Context) {
 
     /** Quando a última limpeza automática começou (millis; 0 = nunca). */
     var lastAutoCleanAt: Long
-        get() = prefs.getLong(KEY_LAST_AUTO_CLEAN, 0L)
+        get() = prefs.longOf(KEY_LAST_AUTO_CLEAN, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_AUTO_CLEAN, value).apply()
 
     var attachmentRetentionDays: Int
@@ -458,7 +465,7 @@ class AppSettings(context: Context) {
         set(value) = setRetentionDays(KEY_CLAUDE_RETENTION_DAYS, value)
 
     var lastAutoRetentionAt: Long
-        get() = prefs.getLong(KEY_LAST_AUTO_RETENTION, 0L)
+        get() = prefs.longOf(KEY_LAST_AUTO_RETENTION, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_AUTO_RETENTION, value).apply()
 
     private fun retentionDays(key: String): Int =
@@ -473,7 +480,7 @@ class AppSettings(context: Context) {
 
     /** Tamanho do texto do chat: um de [CHAT_TEXT_SCALES]; outro valor guardado volta a 1f. */
     var chatTextScale: Float
-        get() = prefs.getFloat(KEY_CHAT_TEXT_SCALE, 1f).takeIf { it in CHAT_TEXT_SCALES } ?: 1f
+        get() = prefs.floatOf(KEY_CHAT_TEXT_SCALE, 1f).takeIf { it in CHAT_TEXT_SCALES } ?: 1f
         set(value) = prefs.edit().putFloat(KEY_CHAT_TEXT_SCALE, value).apply()
 
     /**
@@ -522,7 +529,7 @@ class AppSettings(context: Context) {
 
     /** `lastUpdateTime` do pacote no momento em que o instalador foi aberto para [pendingUpdateStamp]. */
     var pendingUpdateBaseTimeMs: Long
-        get() = prefs.getLong(KEY_PENDING_UPDATE_BASE_TIME_MS, 0L)
+        get() = prefs.longOf(KEY_PENDING_UPDATE_BASE_TIME_MS, 0L)
         set(value) = prefs.edit().putLong(KEY_PENDING_UPDATE_BASE_TIME_MS, value).apply()
 
     /** ETag HTTP em cache para o canal de atualização [channel] (usado em `If-None-Match`). */
@@ -620,6 +627,24 @@ class AppSettings(context: Context) {
         private const val KEY_UPDATE_JSON = "update_json|"
     }
 }
+
+/**
+ * Como getLong e getFloat, mas aceita o número guardado com outro tipo. Restaurar um backup na 1.54.0 ou antes
+ * guardava 1.0 e 200000L como Int, e a leitura do Android lança ClassCastException.
+ */
+private fun SharedPreferences.longOf(key: String, default: Long): Long =
+    try {
+        getLong(key, default)
+    } catch (_: ClassCastException) {
+        (all[key] as? Number)?.toLong() ?: default
+    }
+
+private fun SharedPreferences.floatOf(key: String, default: Float): Float =
+    try {
+        getFloat(key, default)
+    } catch (_: ClassCastException) {
+        (all[key] as? Number)?.toFloat() ?: default
+    }
 
 /**
  * Regras puras das pastas com "Sempre direto" (ver AppSettings.directFolder). Nunca alteram o conjunto
