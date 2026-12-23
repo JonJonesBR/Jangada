@@ -463,3 +463,18 @@ test("renderSettingsBody oferece os níveis de esforço que o app aceita", () =>
     env.restore();
   }
 });
+
+test("renderSettingsBody oferece a compactação por tamanho e por percentual", () => {
+  const env = installRichDomStub();
+  try {
+    const { ctx } = makeModalsCtx();
+    renderSettingsBody(ctx, { autoCompact: "200k", autoCompactOptions: ["default", "off", "200k", "50"] });
+    const rows = ctx.dom.modalBody.children[1].children.filter((el) => el.children.some((c) => c.tagName === "SELECT"));
+    const sel = rows[2].children.find((c) => c.tagName === "SELECT");
+    assert.deepEqual(sel.children.map((o) => [o.value, o.textContent]), [
+      ["default", "Padrão do agente"], ["off", "Desligada"], ["200k", "200 mil tokens"], ["50", "50%"],
+    ]);
+  } finally {
+    env.restore();
+  }
+});

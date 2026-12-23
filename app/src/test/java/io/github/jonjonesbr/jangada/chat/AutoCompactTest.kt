@@ -61,6 +61,7 @@ class AutoCompactTest {
     fun prefixoDoAgyPorValor() {
         assertEquals("export AGY_CLI_AUTO_COMPACT_OVERRIDE=20%; ", AutoCompact.agyEnvPrefix("20"))
         assertEquals("export AGY_CLI_AUTO_COMPACT_OVERRIDE=80%; ", AutoCompact.agyEnvPrefix("80"))
+        assertEquals("export AGY_CLI_AUTO_COMPACT_OVERRIDE=200K; ", AutoCompact.agyEnvPrefix("200k"))
         assertEquals("", AutoCompact.agyEnvPrefix("default"))
         assertEquals("", AutoCompact.agyEnvPrefix("off"))
         assertEquals("", AutoCompact.agyEnvPrefix("global"))
@@ -70,17 +71,37 @@ class AutoCompactTest {
     @Test
     fun prefixoDoClaudePorValor() {
         assertEquals("export DISABLE_AUTO_COMPACT=1; ", AutoCompact.claudeEnvPrefix("off"))
-        assertEquals("export CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=70; ", AutoCompact.claudeEnvPrefix("70"))
+        assertEquals("export CLAUDE_CODE_AUTO_COMPACT_WINDOW=150000; ", AutoCompact.claudeEnvPrefix("150k"))
+        assertEquals("export CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000; ", AutoCompact.claudeEnvPrefix("300k"))
         assertEquals("", AutoCompact.claudeEnvPrefix("default"))
         assertEquals("", AutoCompact.claudeEnvPrefix("global"))
         assertEquals("", AutoCompact.claudeEnvPrefix("55"))
+        assertEquals("", AutoCompact.claudeEnvPrefix("1k; rm -rf /"))
+    }
+
+    /** O percentual conta sobre 1M no Claude: de 40% em diante ele compactaria depois do padrão (uns 367 mil tokens). */
+    @Test
+    fun percentualGuardadoNuncaFazOClaudeCompactarDepoisDoPadrao() {
+        assertEquals("export CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000; ", AutoCompact.claudeEnvPrefix("20"))
+        assertEquals("export CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000; ", AutoCompact.claudeEnvPrefix("30"))
+        for (value in listOf("40", "50", "60", "70", "80", "90")) assertEquals(value, "", AutoCompact.claudeEnvPrefix(value))
+    }
+
+    @Test
+    fun tamanhoValeNoGeralENoTrabalho() {
+        for (value in listOf("150k", "200k", "300k")) {
+            assertEquals(value, AutoCompact.normalizeGeneral(value))
+            assertEquals(value, AutoCompact.effectiveAutoCompact("80", value))
+        }
+        assertEquals("default", AutoCompact.normalizeGeneral("50k"))
     }
 
     @Test
     fun terminalTiraAsVariaveisQuandoForamPostas() {
-        assertEquals("; unset DISABLE_AUTO_COMPACT CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", AutoCompact.claudeEnvSuffix("off"))
-        assertEquals("; unset DISABLE_AUTO_COMPACT CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", AutoCompact.claudeEnvSuffix("80"))
+        assertEquals("; unset DISABLE_AUTO_COMPACT CLAUDE_CODE_AUTO_COMPACT_WINDOW", AutoCompact.claudeEnvSuffix("off"))
+        assertEquals("; unset DISABLE_AUTO_COMPACT CLAUDE_CODE_AUTO_COMPACT_WINDOW", AutoCompact.claudeEnvSuffix("200k"))
         assertEquals("", AutoCompact.claudeEnvSuffix("default"))
+        assertEquals("", AutoCompact.claudeEnvSuffix("80"))
     }
 
     @Test

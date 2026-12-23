@@ -7,6 +7,7 @@ import io.github.jonjonesbr.jangada.TerminalService
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Ajustes que o painel do computador manda para o app. */
@@ -36,5 +37,16 @@ class LanSettingsHandlerTest {
         settings.chatEffort = "xhigh"
         handler.updateSettings(JSONObject().put("chatEffort", "turbo"))
         assertEquals("xhigh", settings.chatEffort)
+    }
+
+    /** O painel monta a lista com o que o app aceita: toda opção enviada precisa valer de volta. */
+    @Test
+    fun todaCompactacaoOferecidaValeNoPainel() {
+        val options = handler.updateSettings(JSONObject()).getJSONArray("autoCompactOptions")
+        val values = (0 until options.length()).map { options.getString(it) }
+        assertTrue(values.toString(), values.containsAll(listOf("default", "off", "150k", "200k", "300k", "50")))
+        for (value in values) {
+            assertEquals(value, handler.updateSettings(JSONObject().put("autoCompact", value)).getString("autoCompact"))
+        }
     }
 }
