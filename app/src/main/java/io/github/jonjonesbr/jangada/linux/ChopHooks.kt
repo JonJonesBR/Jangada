@@ -22,7 +22,7 @@ object ChopHooks {
     const val CLAUDE_SETTINGS = ".claude/settings.json"
     private const val OLD_CLAUDE = "\"/root/.local/bin/chop\" hook"
     const val CODEX_DIR = ".codex"
-    const val CODEX_SETTINGS = ".codex/settings.json"
+    const val CODEX_HOOKS = ".codex/hooks.json"
     private const val OLD_CODEX = "$OLD_CLAUDE --codex"
     private const val SCRIPT = "/usr/local/lib/jangada/agy-chop-hook.mjs"
     const val CLAUDE_COMMAND =
@@ -42,9 +42,12 @@ object ChopHooks {
     internal fun ensureClaude(root: Path): Path? =
         ensureSettingsHook(root, CLAUDE_DIR, CLAUDE_SETTINGS, matcher = "Bash", command = CLAUDE_COMMAND)
 
-    /** Registra o hook PreToolUse do `chop` em `~/.codex/settings.json`. */
+    /**
+     * Registra o hook PreToolUse do `chop` em `~/.codex/hooks.json`. O Codex só o roda depois que a
+     * pessoa o aprova em `/hooks`, e pede de novo se a definição mudar: por isso o comando é fixo.
+     */
     internal fun ensureCodex(root: Path): Path? =
-        ensureSettingsHook(root, CODEX_DIR, CODEX_SETTINGS, matcher = "bash", command = CODEX_COMMAND)
+        ensureSettingsHook(root, CODEX_DIR, CODEX_HOOKS, matcher = "^Bash$", command = CODEX_COMMAND)
 
     internal fun ensureRealSubdir(home: Path, relative: String): Path? {
         var dir = home
