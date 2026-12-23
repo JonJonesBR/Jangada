@@ -16,13 +16,15 @@ class CheckpointsScriptTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
+    private lateinit var rootfs: File
     private lateinit var home: File
     private lateinit var project: File
     private val script = File("src/main/assets/linux/jangada-pontos").absolutePath
 
     @Before
     fun montar() {
-        home = tmp.newFolder("casa")
+        rootfs = tmp.newFolder("rootfs")
+        home = File(rootfs, "root")
         project = File(home, "projetos/app").apply { mkdirs() }
     }
 
@@ -170,5 +172,88 @@ class CheckpointsScriptTest {
         save("último")
         assertEquals(50, list().size)
         assertEquals("último", list().last().label)
+    }
+
+    // ---- Renomear, apagar e recriar um projeto ----
+
+    private val store get() = File(home, ".local/share/jangada/pontos")
+
+    private fun stored() = store.list().orEmpty().filterNot { it.endsWith(".lock") }.toSet()
+
+    @Test
+    fun renomearLevaOsPontosJunto() {
+        for (withGit in listOf(false, true)) {
+            if (withGit) git("init", "-q")
+            file("a.txt").writeText("antes")
+            save("mudar o a")
+            file("a.txt").writeText("depois")
+            // Sobra de um projeto apagado que tinha o nome novo.
+            File(store, "novo.tsv").writeText("1\tapart\t${"0".repeat(40)}\tde outro\n")
+            File(store, "novo.git").mkdirs()
+
+            val renamed = File(project.parentFile, "novo")
+            assertTrue(project.renameTo(renamed))
+            Checkpoints.move(rootfs, "app", "novo")
+            project = renamed
+
+            assertEquals(emptyList<Checkpoints.Point>(), Checkpoints.list(rootfs, "app"))
+            val point = Checkpoints.list(rootfs, "novo").single()
+            assertEquals("mudar o a", point.label)
+            assertEquals(listOf("a.txt"), goBack(point).changed)
+            assertEquals("antes", file("a.txt").readText())
+
+            // De volta ao começo para a outra rodada.
+            Checkpoints.forget(rootfs, "novo")
+            renamed.deleteRecursively()
+            project = File(home, "projetos/app").apply { mkdirs() }
+        }
+    }
+
+    @Test
+    fun projetoNovoNaoHerdaOsPontosDoApagado() {
+        file("antigo.txt").writeText("do projeto apagado")
+        save("mensagem antiga")
+        val other = File(home, "projetos/app2").apply { mkdirs() }
+        File(other, "b.txt").writeText("fica")
+        assertEquals(0 to "", points("salvar", other.path, "do outro"))
+
+        project.deleteRecursively()
+        Checkpoints.forget(rootfs, "app")
+        project.mkdirs()
+
+        assertEquals(emptyList<Checkpoints.Point>(), Checkpoints.list(rootfs, "app"))
+        // Só os do projeto apagado saem.
+        assertEquals(setOf("app2.tsv", "app2.git"), stored())
+        assertEquals("do outro", Checkpoints.list(rootfs, "app2").single().label)
+        // E o projeto novo começa do zero.
+        file("novo.txt").writeText("novo")
+        save("primeira")
+        assertEquals("primeira", Checkpoints.list(rootfs, "app").single().label)
+    }
+
+    @Test
+    fun vencidosDeProjetoQueNaoExisteMaisSaem() {
+        store.mkdirs()
+        val old = System.currentTimeMillis() - 20L * 24 * 60 * 60 * 1000
+        for (name in listOf("sumiu", "app", "recente")) {
+            File(store, "$name.git").mkdirs()
+            File(store, "$name.tsv").apply { writeText("x"); if (name != "recente") setLastModified(old) }
+        }
+        Checkpoints.forget(rootfs, "qualquer")
+        // "app" existe, e "recente" ainda pode voltar.
+        assertEquals(setOf("app.git", "app.tsv", "recente.git", "recente.tsv"), stored())
+    }
+
+    @Test
+    fun nuncaApagaAtravesDeLink() {
+        val outside = tmp.newFolder("fora").apply { resolve("app.tsv").writeText("de fora") }
+        store.parentFile!!.mkdirs()
+        java.nio.file.Files.createSymbolicLink(store.toPath(), outside.toPath())
+        Checkpoints.forget(rootfs, "app")
+        Checkpoints.move(rootfs, "app", "novo")
+        assertEquals("de fora", File(outside, "app.tsv").readText())
+        // Nome que sairia da pasta não vale.
+        Checkpoints.forget(rootfs, "../app")
+        assertTrue(File(outside, "app.tsv").exists())
     }
 }

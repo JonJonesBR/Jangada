@@ -64,6 +64,7 @@ object Projects {
         val folder = Workspace.hostPath(linux.rootfs, Workspace.path(name))
         if (Fs.exists(folder.toPath())) return Result.Exists
         if (!runCatching { folder.mkdir() }.getOrDefault(false)) return Result.Failed
+        Checkpoints.forget(linux.rootfs, name)
         if (!gitInit) return Result.Created(name)
         val init = Git.run(linux, Workspace.path(name), "init", "-b", "main")
         if (init.code != 0) return Result.Created(name, init.shown)
@@ -96,12 +97,14 @@ object Projects {
         if (base != null && Workspace.existing(linux.rootfs, base) == base) {
             val removed = Git.run(linux, Workspace.path(base), "worktree", "remove", "--force", Workspace.path(item.name))
             if (removed.code != 0) return Deleted.Failed(removed.shown)
+            Checkpoints.forget(linux.rootfs, item.name)
             // Só a branch que o próprio app criou (convenção dos trabalhos isolados).
             val branch = item.branch
             if (branch != null && branch.startsWith(WORKTREE_BRANCH)) Git.run(linux, Workspace.path(base), "branch", "-D", branch)
             return Deleted.Ok
         }
         return runCatching { Fs.deleteTree(dir) }
+            .onSuccess { Checkpoints.forget(linux.rootfs, item.name) }
             .fold({ Deleted.Ok }, { e -> Deleted.Failed(e.message.orEmpty()) })
     }
 
@@ -138,7 +141,8 @@ object Projects {
 
     /**
      * Renomeia o projeto [old] para [new] (num movimento só, sem sobrescrever) e leva junto a pasta
-     * de conversas do Claude Code, para o histórico e o "continuar" seguirem funcionando. Quem chama
+     * de conversas do Claude Code, para o histórico e o "continuar" seguirem funcionando, e os pontos do
+     * chat ([Checkpoints]). Quem chama
      * já fechou os chats e terminais (TerminalService.closeFolder) e conferiu [ProjectOps.renameRefusal].
      * As conversas de outros agentes ficam onde estão. Fora da thread principal.
      */
@@ -153,6 +157,7 @@ object Projects {
         if (Fs.exists(to) && !sameEntry) return Renamed.EXISTS
         val moved = runCatching { java.nio.file.Files.move(from, to, java.nio.file.StandardCopyOption.ATOMIC_MOVE) }.isSuccess
         if (!moved) return Renamed.FAILED
+        Checkpoints.move(linux.rootfs, old, new)
         val (oldKey, newKey) = ProjectOps.claudeHistoryMove(old, new)
         if (oldKey == newKey) return Renamed.OK
         val history = claudeHistoryDir(linux, old) ?: return Renamed.OK

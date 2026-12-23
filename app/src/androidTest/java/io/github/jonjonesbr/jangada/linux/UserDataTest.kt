@@ -27,6 +27,7 @@ class UserDataTest {
         private const val REPO = "dados-origem"
         private const val CLONE = "dados-clone"
         private const val LOOSE = "dados-soltos"
+        private const val RENAMED = "dados-renomeados"
 
         @JvmStatic
         @BeforeClass
@@ -62,7 +63,7 @@ class UserDataTest {
 
     @After
     fun apagarProjetos() {
-        env.run("cd ~/projetos && rm -rf $REPO $CLONE $LOOSE ~/.local/share/jangada/pontos") {}
+        env.run("cd ~/projetos && rm -rf $REPO $CLONE $LOOSE $RENAMED ~/.local/share/jangada/pontos") {}
     }
 
     private fun conferirProjetos() {
@@ -140,6 +141,26 @@ class UserDataTest {
             }
         }
         conferirProjetos()
+    }
+
+    @Test
+    fun pontosAcompanhamOProjeto() {
+        sh("cd $LOOSE; echo antes > meu.txt")
+        assertTrue(Checkpoints.save(env, LOOSE, "antes de renomear"))
+        sh("cd $LOOSE; echo depois > meu.txt")
+        assertEquals(Projects.Renamed.OK, Projects.rename(env, LOOSE, RENAMED))
+        assertEquals(emptyList<Checkpoints.Point>(), Checkpoints.list(env.rootfs, LOOSE))
+        val point = Checkpoints.list(env.rootfs, RENAMED).single()
+        val preview = Checkpoints.preview(env, RENAMED, point) as Checkpoints.Preview.Ready
+        assertNull(Checkpoints.restore(env, RENAMED, point, preview.changes.now, "desfazer"))
+        assertEquals("antes", sh("cat $RENAMED/meu.txt"))
+
+        // Apagado e criado de novo com o mesmo nome: nada do antigo aparece.
+        val folder = Workspace.list(env).first { it.name == RENAMED }
+        assertEquals(Projects.Deleted.Ok, Projects.delete(env, folder))
+        assertTrue(Projects.create(env, RENAMED, gitInit = false) is Projects.Result.Created)
+        assertEquals(emptyList<Checkpoints.Point>(), Checkpoints.list(env.rootfs, RENAMED))
+        assertEquals("", sh("ls ~/.local/share/jangada/pontos | grep $RENAMED || true"))
     }
 
     @Test

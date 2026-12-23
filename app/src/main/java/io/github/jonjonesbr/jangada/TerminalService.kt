@@ -1164,6 +1164,8 @@ class TerminalService : Service() {
             }
             // Sem o clone, a pasta oculta pode ter ficado (o processo foi morto no meio): apaga.
             if (exit != 0) runCatching { LinuxEnv(this).run(Projects.cleanupScript(folder)) { } }
+            // A pasta é nova: pontos de um projeto antigo com o mesmo nome não são dela.
+            if (exit == 0) Checkpoints.forget(LinuxEnv(this).rootfs, folder)
             task.state = when {
                 // Cancelar tarde demais (o script já tinha renomeado a pasta): o clone vale.
                 exit == 0 -> CloneTask.State.OK

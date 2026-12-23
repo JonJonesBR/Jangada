@@ -8,6 +8,7 @@ import android.widget.Toast
 import io.github.jonjonesbr.jangada.ChatActivity
 import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.TerminalService
+import io.github.jonjonesbr.jangada.linux.Checkpoints
 import io.github.jonjonesbr.jangada.linux.Git
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.ReviewRequests
@@ -315,6 +316,7 @@ internal class WorktreeFlow(private val activity: ChatActivity) {
         activity.onUi { progress(R.string.chat_worktree_removing) }
         thread(name = "chat-worktree-remove") {
             val removed = runCatching { Git.run(linux, basePath, *removeArgs.toTypedArray()) }
+            if (removed.getOrNull()?.code == 0) Checkpoints.forget(linux.rootfs, job.folder)
             val branch = job.branch
             val deleted = removed.getOrNull()?.takeIf { it.code == 0 }?.let {
                 if (branch == null) null else runCatching { Git.run(linux, basePath, "branch", if (force) "-D" else "-d", branch) }.getOrNull()

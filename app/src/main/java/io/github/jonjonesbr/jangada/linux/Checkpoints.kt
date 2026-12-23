@@ -2,6 +2,9 @@ package io.github.jonjonesbr.jangada.linux
 
 import io.github.jonjonesbr.jangada.agents.AgentRecipe
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -27,6 +30,10 @@ internal object Checkpoints {
 
     /** O git guarda por 14 dias o que nenhum commit usa; um dia a menos evita oferecer um ponto que acabou de vencer. */
     private const val MAX_AGE_MS = 13L * 24 * 60 * 60 * 1000
+    private const val STORE = "root/.local/share/jangada/pontos"
+    private const val LIST = ".tsv"
+    /** O que o script guarda para cada projeto, além do nome dele. */
+    private val SUFFIXES = listOf(LIST, "$LIST.new", ".lock", ".git")
     private const val SAVE_LIMIT_S = 12L
     private const val MAX_LABEL = 200
     private const val TOO_BIG = 3
@@ -56,9 +63,56 @@ internal object Checkpoints {
     }
 
     fun list(rootfs: File, folder: String, nowMs: Long = System.currentTimeMillis()): List<Point> {
-        val file = File(rootfs, "root/.local/share/jangada/pontos/$folder.tsv")
+        val file = File(rootfs, "$STORE/$folder$LIST")
         if (!Fs.exists(file.toPath()) || file.length() > MAX_LIST_BYTES) return emptyList()
         return parse(file.readText()).filter { nowMs - it.timeMs < MAX_AGE_MS }
+    }
+
+    /**
+     * Apaga os pontos de [folder]: o projeto saiu, ou um novo vai nascer com o nome dele e não pode herdar
+     * os pontos do outro. Aproveita e tira os já vencidos de projetos que não existem mais. Os que ficam no
+     * git do próprio projeto saem com a pasta.
+     */
+    fun forget(rootfs: File, folder: String) {
+        if (!Workspace.isListable(folder)) return
+        skipped -= folder
+        val store = store(rootfs) ?: return
+        SUFFIXES.forEach { runCatching { Fs.deleteTree(store.resolve(folder + it)) } }
+        val limit = System.currentTimeMillis() - MAX_AGE_MS
+        val expired = store.toFile().listFiles().orEmpty().filter {
+            it.name.endsWith(LIST) && it.lastModified() < limit &&
+                !Fs.exists(Workspace.hostPath(rootfs, Workspace.path(it.name.removeSuffix(LIST))).toPath())
+        }
+        for (list in expired) {
+            val name = list.name.removeSuffix(LIST)
+            SUFFIXES.forEach { runCatching { Fs.deleteTree(store.resolve(name + it)) } }
+        }
+    }
+
+    /** O projeto [old] agora se chama [new]: os pontos vão junto. O que houver no nome novo é de outro projeto e sai. */
+    fun move(rootfs: File, old: String, new: String) {
+        if (!Workspace.isListable(old) || !Workspace.isListable(new) || old == new) return
+        skipped -= old
+        skipped -= new
+        val store = store(rootfs) ?: return
+        for (suffix in SUFFIXES) runCatching {
+            val from = store.resolve(old + suffix)
+            val to = store.resolve(new + suffix)
+            // Num disco que não diferencia maiúsculas, "app" e "App" são o mesmo arquivo.
+            val same = Fs.exists(from) && Fs.exists(to) && Files.isSameFile(from, to)
+            if (Fs.exists(to) && !same) Fs.deleteTree(to)
+            if (Fs.exists(from)) Files.move(from, to, StandardCopyOption.ATOMIC_MOVE)
+        }
+    }
+
+    /** A pasta dos pontos, se ela e as de cima são pastas de verdade (nenhum link no caminho). */
+    private fun store(rootfs: File): Path? {
+        var dir = rootfs.toPath()
+        for (part in STORE.split('/')) {
+            dir = dir.resolve(part)
+            if (!Fs.isDir(dir)) return null
+        }
+        return dir
     }
 
     fun preview(linux: LinuxEnv, folder: String, point: Point): Preview {
