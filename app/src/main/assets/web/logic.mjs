@@ -23,19 +23,24 @@ let codeTokenCounter = 0;
 
 export function renderMarkdown(raw, tr = (pt) => pt) {
   const text = String(raw || "");
-  const codeBlocks = [];
+  // Blocos e trechos de código saem do texto antes do resto: nada neles é Markdown.
+  const codes = [];
   let token = `\u0000JANGADA_CB_${++codeTokenCounter}_`;
   while (text.includes(token)) {
     token = `\u0000JANGADA_CB_${++codeTokenCounter}_`;
   }
-  const withPlaceholders = text.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
-    const idx = codeBlocks.length;
-    codeBlocks.push({ lang: lang || "", code });
-    return `${token}${idx}\u0000`;
-  });
+  const hold = (entry) => `${token}${codes.push(entry) - 1}\u0000`;
+  // A linha de abertura aceita qualquer linguagem ("c++", "ts title=x"). Sem o fechamento (resposta
+  // ainda chegando), o bloco vai até o fim.
+  const withPlaceholders = text
+    .replace(/^([ \t]*)(`{3,}|~{3,})([^\n`]*)\n([\s\S]*?)(?:^[ \t]*\2[`~]*[ \t]*$|(?![\s\S]))/gm, (_, indent, fence, info, code) => {
+      const lang = info.trim().split(/\s+/)[0];
+      const body = indent ? code.replace(new RegExp(`^[ \\t]{1,${indent.length}}`, "gm"), "") : code;
+      return hold({ block: true, lang, code: body });
+    })
+    .replace(/``([^\n]+?)``|`([^`\n]+)`/g, (_, double, single) => hold({ code: single ?? double.trim() }));
 
   let html = escapeHtml(withPlaceholders);
-  html = html.replace(/`([^`\n]+)`/g, "<code>$1</code>");
   html = html.replace(/^### (.+)$/gm, "<h3>$1</h3>");
   html = html.replace(/^## (.+)$/gm, "<h2>$1</h2>");
   html = html.replace(/^# (.+)$/gm, "<h1>$1</h1>");
@@ -44,6 +49,8 @@ export function renderMarkdown(raw, tr = (pt) => pt) {
   html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
   html = html.replace(/\[([^\]]+)\]\(file:\/\/[^\s)]+\)/gi, "$1");
 
+  const tokenSrc = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const blockLine = new RegExp(`^\\s*${tokenSrc}(\\d+)\u0000\\s*$`);
   const lines = html.split("\n");
   const out = [];
   let inList = false;
@@ -56,7 +63,7 @@ export function renderMarkdown(raw, tr = (pt) => pt) {
       if (inList) { out.push("</ul>"); inList = false; }
       if (line.trim() === "") {
         out.push("");
-      } else if (/^<(h[1-3]|ul)/.test(line)) {
+      } else if (/^<(h[1-3]|ul)/.test(line) || codes[line.match(blockLine)?.[1]]?.block) {
         out.push(line);
       } else {
         out.push(`<p>${line}</p>`);
@@ -66,12 +73,12 @@ export function renderMarkdown(raw, tr = (pt) => pt) {
   if (inList) out.push("</ul>");
   html = out.join("\n");
 
-  const tokenRe = new RegExp(`${token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\d+)\u0000`, "g");
-  html = html.replace(tokenRe, (_, idxStr) => {
-    const block = codeBlocks[Number(idxStr)];
-    if (!block) return _;
-    const safeLang = escapeHtml(block.lang || tr("código", "code"));
-    const safeCode = escapeHtml(block.code);
+  html = html.replace(new RegExp(`${tokenSrc}(\\d+)\u0000`, "g"), (_, idxStr) => {
+    const entry = codes[Number(idxStr)];
+    if (!entry) return _;
+    const safeCode = escapeHtml(entry.code);
+    if (!entry.block) return `<code>${safeCode}</code>`;
+    const safeLang = escapeHtml(entry.lang || tr("código", "code"));
     return `<div class="code-wrap"><div class="code-bar"><span>${safeLang}</span><button type="button" class="btn ghost tiny copy-code-btn">${tr("Copiar", "Copy")}</button></div><pre><code>${safeCode}</code></pre></div>`;
   });
   return html;
