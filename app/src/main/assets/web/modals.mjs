@@ -8,6 +8,7 @@ import {
   scalesMatch,
   sleepLabel,
 } from "./logic.mjs";
+import { isPrivatePage } from "./api.mjs";
 import { escapeHtml } from "./markdown.mjs";
 import { renderProjectFiles } from "./project-files.mjs";
 import { renderStoredAttachments } from "./stored-attachments.mjs";
@@ -88,6 +89,11 @@ export function downloadBackup(ctx, scope, msgEl, ticket = "") {
 }
 
 export const BACKUP_PASSWORD_MIN = 10;
+
+const httpsNeeded = (tr) => tr(
+  "Para enviar senhas e chaves daqui, ative o HTTPS no celular: no Jangada, em Acesso pelo computador, toque em Ativar HTTPS (TLS). Sem ele, outra pessoa na mesma rede poderia ler.",
+  "To send passwords and keys from here, turn on HTTPS on the phone: in Jangada, under Computer access, tap Enable HTTPS (TLS). Without it, someone else on the same network could read them.",
+);
 
 // "Tudo" leva os logins dos agentes, então sai cifrado. A senha vai por POST e o endereço do download leva
 // só o bilhete que volta, para ela não ficar no histórico do navegador. Devolve true se o download começou.
@@ -586,6 +592,10 @@ export function renderSettingsBody(ctx, cfg) {
     downloadBackup(ctx, "projects", backupMsg);
   };
   backupActions.querySelector("#web-backup-everything").onclick = () => {
+    if (!isPrivatePage()) {
+      backupMsg.textContent = httpsNeeded(tr);
+      return;
+    }
     sealRow.classList.toggle("hidden");
     if (!sealRow.classList.contains("hidden")) sealRow.querySelector("#web-backup-password").focus();
   };
@@ -720,6 +730,13 @@ export function renderSettingsBody(ctx, cfg) {
       row.appendChild(del);
       gSecrets.appendChild(row);
     }
+  }
+  if (!isPrivatePage()) {
+    const why = document.createElement("div");
+    why.className = "muted small-text";
+    why.textContent = httpsNeeded(tr);
+    gSecrets.appendChild(why);
+    return;
   }
   const secForm = document.createElement("form");
   secForm.className = "inline-form";

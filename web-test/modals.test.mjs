@@ -518,3 +518,31 @@ test("renderSettingsBody oferece a compactação por tamanho e por percentual", 
     env.restore();
   }
 });
+
+test("sem HTTPS, a tela não mostra o formulário de chaves e explica como ativar", () => {
+  const env = installRichDomStub();
+  const before = Object.getOwnPropertyDescriptor(globalThis, "location");
+  const page = (protocol) => {
+    Object.defineProperty(globalThis, "location", { configurable: true, value: { protocol, hostname: "192.168.0.7" } });
+    const { ctx } = makeModalsCtx();
+    renderSettingsBody(ctx, {});
+    const all = [];
+    const walk = (el) => { all.push(el); for (const c of el.children ?? []) walk(c); };
+    walk(ctx.dom.modalBody);
+    return {
+      forms: all.filter((el) => el.tagName === "FORM").length,
+      explained: all.some((el) => String(el.textContent).includes("ative o HTTPS")),
+    };
+  };
+  try {
+    const open = page("http:");
+    const sealed = page("https:");
+    assert.equal(open.explained, true);
+    assert.equal(sealed.explained, false);
+    assert.equal(sealed.forms, open.forms + 1);
+  } finally {
+    if (before) Object.defineProperty(globalThis, "location", before);
+    else delete globalThis.location;
+    env.restore();
+  }
+});

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createClient } from "../app/src/main/assets/web/api.mjs";
+import { createClient, isPrivatePage } from "../app/src/main/assets/web/api.mjs";
 
 function makeJsonResponse(status, body) {
   return {
@@ -238,4 +238,12 @@ test("connectTerminalStream entrega chunks screen e trata 404 como encerrado", a
   es.onerror();
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(closedCount, 1);
+});
+
+test("isPrivatePage só aceita HTTPS ou o próprio aparelho", () => {
+  assert.equal(isPrivatePage({ protocol: "https:", hostname: "192.168.0.7" }), true);
+  assert.equal(isPrivatePage({ protocol: "http:", hostname: "127.0.0.1" }), true);
+  assert.equal(isPrivatePage({ protocol: "http:", hostname: "localhost" }), true);
+  assert.equal(isPrivatePage({ protocol: "http:", hostname: "192.168.0.7" }), false);
+  assert.equal(isPrivatePage({ protocol: "http:", hostname: "jangada.local" }), false);
 });
