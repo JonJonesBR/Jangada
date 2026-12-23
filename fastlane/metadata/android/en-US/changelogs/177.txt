@@ -1,0 +1,6 @@
+- Claude: automatic compaction by size (150K, 200K or 300K tokens).
+- Antigravity: the economy setting no longer changes the model. To use less quota, choose "On, with a light model".
+- OpenCode: conversations are no longer summarized too early on free models.
+- Agents see diffs of up to 30 KB in full.
+- Codex: to turn on the output compressor, use /hooks in the terminal.
+- "Very concise" always reports what failed.

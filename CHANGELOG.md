@@ -1,5 +1,16 @@
 # Novidades
 
+## 1.55.0
+
+- Claude Code: a compactação automática agora é por tamanho, em 150, 200 ou 300 mil tokens. Quem usava 20% ou 30% passa para 200 ou 300 mil; as porcentagens maiores seguem o padrão do Claude, que já compacta antes delas.
+- Antigravity: a economia ligada só compacta mais cedo e não troca mais o modelo. Para começar conversas novas num modelo leve, como antes, escolha "Ligada, com modelo leve". Sem isso, a cota dura menos.
+- OpenCode: a economia não resume mais a conversa cedo demais nos modelos gratuitos, e a descrição diz quando ela muda o modelo da conversa.
+- Compressor de saída: diffs de até 30 KB chegam inteiros ao agente; nos maiores, a lista de arquivos vem completa.
+- Codex: o compressor passa a funcionar depois que você o aprova. Abra o Codex no terminal do app e use `/hooks`. Ali ele age só em consultas, como `git diff`.
+- "Muito conciso" sempre conta o que falhou, o que ficou por fazer e o que não foi conferido.
+- As instruções que o app dá aos agentes ficaram mais curtas e só citam ferramentas que cada um tem.
+- O aviso da concisão no Claude diz quando ela passa a valer numa conversa já aberta.
+
 ## 1.54.1
 
 - Restaurar um backup com senha (o completo ou o de aparelho novo) não faz mais o app fechar ao abrir. Quem já ficou com o app fechando só precisa instalar esta versão por cima, sem limpar os dados. Backups feitos na 1.54.0 e antes restauram normalmente.

@@ -1,0 +1,6 @@
+- Claude: compactação automática por tamanho (150, 200 ou 300 mil tokens).
+- Antigravity: a economia não troca mais o modelo. Para gastar menos, escolha "Ligada, com modelo leve".
+- OpenCode: a conversa não é mais resumida cedo demais nos modelos gratuitos.
+- Os agentes veem inteiros os diffs de até 30 KB.
+- Codex: para ligar o compressor, use /hooks no terminal.
+- "Muito conciso" sempre conta o que falhou.
