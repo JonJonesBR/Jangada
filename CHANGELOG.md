@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.54.1
+
+- Restaurar um backup com senha (o completo ou o de aparelho novo) não faz mais o app fechar ao abrir. Quem já ficou com o app fechando só precisa instalar esta versão por cima, sem limpar os dados. Backups feitos na 1.54.0 e antes restauram normalmente.
+- O estado das atualizações do app não entra mais no backup: ele é de cada aparelho.
+- "Compartilhar acesso" envia o endereço do celular, o mesmo do "Copiar link". O link antigo passava por um serviço externo e o painel o recusava.
+- O painel aceita o esforço "Muito alto" e recebe do app a lista de níveis.
+
 ## 1.54.0
 
 - Segurança: mais proteção para pedidos que chegam de fora do app, que agora sempre pedem a sua confirmação.
