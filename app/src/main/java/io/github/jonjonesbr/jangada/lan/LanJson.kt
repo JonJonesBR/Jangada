@@ -3,6 +3,7 @@ package io.github.jonjonesbr.jangada.lan
 import io.github.jonjonesbr.jangada.chat.AgentChat
 import io.github.jonjonesbr.jangada.chat.ChatHistory
 import io.github.jonjonesbr.jangada.chat.ChatItem
+import io.github.jonjonesbr.jangada.chat.PermissionOption
 import io.github.jonjonesbr.jangada.chat.PlanLimits
 import io.github.jonjonesbr.jangada.chat.chatState
 import io.github.jonjonesbr.jangada.linux.Workspace
@@ -20,6 +21,16 @@ object LanJson {
         val category: String,
         val current: String,
         val choices: List<Pair<String, String>>,
+    )
+
+    /**
+     * O que o painel mostra de um pedido de permissão, já decidido pelo app: [offered] são as opções que
+     * viram botão, [label] o texto de cada uma e [risks] os motivos de alto risco (vazio = risco comum).
+     */
+    class PermissionView(
+        val offered: List<PermissionOption>,
+        val risks: List<String>,
+        val label: (PermissionOption) -> String,
     )
 
     fun limitsToJson(limits: PlanLimits): JSONObject {
@@ -52,6 +63,7 @@ object LanJson {
         agentName: String,
         folder: String,
         chat: AgentChat,
+        permissionView: (ChatItem.Permission) -> PermissionView,
         includeItems: Boolean = true,
         configOptions: List<ConfigOptionDto> = emptyList(),
         limits: PlanLimits? = null,
@@ -140,14 +152,14 @@ object LanJson {
         if (includeItems) {
             val arr = JSONArray()
             itemsList.forEachIndexed { index, item ->
-                arr.put(itemToJson(index, item))
+                arr.put(itemToJson(index, item, permissionView))
             }
             obj.put("items", arr)
         }
         return obj
     }
 
-    fun itemToJson(index: Int, item: ChatItem): JSONObject {
+    fun itemToJson(index: Int, item: ChatItem, permissionView: (ChatItem.Permission) -> PermissionView): JSONObject {
         val obj = JSONObject().put("index", index)
         when (item) {
             is ChatItem.User -> {
@@ -180,12 +192,13 @@ object LanJson {
                     .put("hiddenByChild", item.hiddenByChild)
             }
             is ChatItem.Permission -> {
+                val view = permissionView(item)
                 val optionsArr = JSONArray()
-                for (opt in item.options) {
+                for (opt in view.offered) {
                     optionsArr.put(
                         JSONObject()
                             .put("id", opt.id)
-                            .put("label", opt.label)
+                            .put("label", view.label(opt))
                             .put("kind", opt.kind.name)
                             .put("allows", opt.allows),
                     )
@@ -218,14 +231,16 @@ object LanJson {
                     .put("markdown", item.markdown)
                     .put("workdir", item.workdir ?: JSONObject.NULL)
                     .put("options", optionsArr)
+                    .put("risks", JSONArray(view.risks))
                     .put("questions", questionsArr)
                     .put(
                         "chosen",
                         item.chosen?.let {
                             JSONObject()
                                 .put("id", it.id)
-                                .put("label", it.label)
+                                .put("label", view.label(it))
                                 .put("kind", it.kind.name)
+                                .put("allows", it.allows)
                         } ?: JSONObject.NULL,
                     )
                     .put(

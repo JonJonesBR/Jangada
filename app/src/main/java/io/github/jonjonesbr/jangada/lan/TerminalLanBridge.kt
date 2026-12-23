@@ -17,6 +17,7 @@ import io.github.jonjonesbr.jangada.chat.Attachments
 import io.github.jonjonesbr.jangada.chat.ChatDrafts
 import io.github.jonjonesbr.jangada.chat.ChatEngine
 import io.github.jonjonesbr.jangada.chat.ChatItem
+import io.github.jonjonesbr.jangada.chat.PermissionCard
 import io.github.jonjonesbr.jangada.chat.noticeId
 import io.github.jonjonesbr.jangada.chat.readOnlyCopy
 import io.github.jonjonesbr.jangada.chat.PlanLimitsStore
@@ -109,7 +110,22 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         val agentId: String,
         val json: JSONObject,
         val items: List<ChatItem>,
+        val permissionView: (ChatItem.Permission) -> LanJson.PermissionView,
     )
+
+    /** Textos, opções e risco dos pedidos de [chat], iguais aos do cartão do celular. */
+    private fun permissionViewFor(chat: AgentChat): (ChatItem.Permission) -> LanJson.PermissionView {
+        val acp = chat is AcpChat
+        val project = chat.cwd
+        return { item ->
+            val risk = PermissionCard.risk(item, project)
+            LanJson.PermissionView(
+                offered = PermissionCard.offered(item, acp, risk.high),
+                risks = risk.reasons.map { service.getString(PermissionCard.riskLabel(it)) },
+                label = { option -> PermissionCard.label(item, option).resolve(service) },
+            )
+        }
+    }
 
     override fun snapshot(): JSONObject {
         val (chatEntries, termsArr) = onMain {
@@ -117,6 +133,7 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
             val entries = service.chats.map { (key, slot) ->
                 // O estado e os itens mutáveis do chat pertencem à thread principal: só a cópia da
                 // lista (referências) fica aqui; o JSON de todos os itens é montado no worker da LAN.
+                val permissionView = permissionViewFor(slot.chat)
                 ChatEntry(
                     key,
                     slot.agentId,
@@ -126,11 +143,13 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
                         agentName = agentNames[slot.agentId] ?: slot.agentId,
                         folder = slot.folder,
                         chat = slot.chat,
+                        permissionView = permissionView,
                         includeItems = false,
                         configOptions = configOptionsFor(slot.chat),
                         nowElapsedMs = now,
                     ),
                     slot.chat.items.toList().map { it.readOnlyCopy() },
+                    permissionView,
                 )
             }
             val terms = JSONArray()
@@ -155,7 +174,7 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
             val arr = JSONArray()
             for (index in start until entry.items.size) {
                 val item = entry.items[index]
-                arr.put(LanJson.itemToJson(index, item))
+                arr.put(LanJson.itemToJson(index, item, entry.permissionView))
                 if (item is ChatItem.Info) shownNotices += noticeId(entry.key, item.text, item.isError)
             }
             entry.json.put("pendingPermissions", entry.items.count { it is ChatItem.Permission && it.chosen == null })
@@ -322,6 +341,7 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
                 agentName = name,
                 folder = cleanFolder,
                 chat = opened,
+                permissionView = permissionViewFor(opened),
                 includeItems = true,
                 configOptions = configOptionsFor(opened),
                 limits = limits,
@@ -456,7 +476,8 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
             chat.answerQuestions(item, answers)
             return@onMain true
         }
-        val option = item.options.firstOrNull { it.id == optionId } ?: return@onMain false
+        // Só vale o que o cartão oferece: "Sempre permitir" num pedido de alto risco não passa por aqui.
+        val option = permissionViewFor(chat)(item).offered.firstOrNull { it.id == optionId } ?: return@onMain false
         chat.answer(item, option)
         true
     }

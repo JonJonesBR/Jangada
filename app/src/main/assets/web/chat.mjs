@@ -133,6 +133,43 @@ export function renderStatusStrip(ctx, chat) {
   }
 }
 
+/** Quanto tempo o Permitir de um pedido de alto risco espera o segundo clique (igual ao celular). */
+export const CONFIRM_PERMISSION_MS = 10_000;
+
+const needsConfirm = (item, opt) => opt.allows && (item.risks || []).length > 0;
+
+// O pedido armado fica no estado, não no botão: a conversa é redesenhada a cada mudança.
+function isConfirming(state, chat, item, now = Date.now()) {
+  const armed = state.confirmingPermission;
+  return !!armed && armed.key === chat.key && armed.requestId === item.requestId && now < armed.until;
+}
+
+function answerPermission(ctx, chat, item, opt) {
+  return ctx.client.api("/api/chats/permission", {
+    method: "POST",
+    body: JSON.stringify({ key: chat.key, requestId: item.requestId, optionId: opt.id }),
+  });
+}
+
+/** Clique numa opção: em alto risco, o primeiro clique no Permitir só arma a confirmação. */
+export async function choosePermission(ctx, chat, item, opt) {
+  const { state } = ctx;
+  if (needsConfirm(item, opt) && !isConfirming(state, chat, item)) {
+    const armed = { key: chat.key, requestId: item.requestId, until: Date.now() + CONFIRM_PERMISSION_MS };
+    state.confirmingPermission = armed;
+    renderChat(ctx);
+    const timer = setTimeout(() => {
+      if (state.confirmingPermission !== armed) return;
+      state.confirmingPermission = null;
+      renderChat(ctx);
+    }, CONFIRM_PERMISSION_MS);
+    timer?.unref?.();
+    return;
+  }
+  state.confirmingPermission = null;
+  await answerPermission(ctx, chat, item, opt);
+}
+
 export function renderChat(ctx) {
   const { dom, state, i18n, client } = ctx;
   const { tr } = i18n;
@@ -306,13 +343,16 @@ export function renderChat(ctx) {
         : `<div><strong>${escapeHtml(item.summary)}</strong></div>`;
       const detail = item.detail ? `<div class="muted">${escapeHtml(item.detail)}</div>` : "";
       const diff = item.diff ? renderDiff(item.diff) : "";
-      card.innerHTML = `${header}${body}${detail}${diff}`;
+      const risks = item.risks || [];
+      const risk = risks.length > 0
+        ? `<div class="perm-risk">⚠ ${tr("Alto risco", "High risk")}: ${escapeHtml(risks.join(", "))}</div>`
+        : "";
+      card.innerHTML = `${header}${body}${detail}${diff}${risk}`;
 
       if (item.chosen) {
         const chosenInfo = document.createElement("div");
-        chosenInfo.className = "muted";
-        chosenInfo.style.marginTop = "8px";
-        chosenInfo.textContent = `${tr("Respondido", "Answered")}: ${item.chosen.label || "ok"}`;
+        chosenInfo.className = item.chosen.allows ? "perm-answer allowed" : "perm-answer denied";
+        chosenInfo.textContent = `${tr("Respondido", "Answered")}: ${item.chosen.label}`;
         card.appendChild(chosenInfo);
       } else if (item.questions && item.questions.length > 0) {
         const draft = questionDrafts.get(String(item.requestId));
@@ -381,6 +421,16 @@ export function renderChat(ctx) {
           });
         };
         qForm.appendChild(sendQ);
+        const skip = (item.options || []).find((opt) => opt.kind === "REJECT_ONCE");
+        if (skip) {
+          const skipBtn = document.createElement("button");
+          skipBtn.type = "button";
+          skipBtn.className = "btn danger small";
+          skipBtn.style.marginLeft = "8px";
+          skipBtn.textContent = skip.label;
+          skipBtn.onclick = () => answerPermission(ctx, chat, item, skip);
+          qForm.appendChild(skipBtn);
+        }
         card.appendChild(qForm);
       } else {
         const actions = document.createElement("div");
@@ -388,14 +438,10 @@ export function renderChat(ctx) {
         for (const opt of item.options || []) {
           const btn = document.createElement("button");
           btn.type = "button";
-          btn.className = opt.allows ? "btn primary small" : "btn small";
-          btn.textContent = opt.label;
-          btn.onclick = async () => {
-            await client.api("/api/chats/permission", {
-              method: "POST",
-              body: JSON.stringify({ key: chat.key, requestId: item.requestId, optionId: opt.id }),
-            });
-          };
+          const confirming = needsConfirm(item, opt) && isConfirming(state, chat, item);
+          btn.className = opt.kind === "ALLOW_ONCE" ? "btn primary small" : opt.allows ? "btn small" : "btn danger small";
+          btn.textContent = confirming ? tr("Confirmar permissão", "Confirm permission") : opt.label;
+          btn.onclick = () => choosePermission(ctx, chat, item, opt);
           actions.appendChild(btn);
         }
         card.appendChild(actions);

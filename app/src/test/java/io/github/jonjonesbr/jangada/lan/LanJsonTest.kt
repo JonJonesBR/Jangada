@@ -80,6 +80,9 @@ class LanJsonTest {
             "Claude Code",
             "app",
             chat,
+            permissionView = { item ->
+                LanJson.PermissionView(item.options, listOf("apagar arquivos")) { option -> "texto de ${option.id}" }
+            },
             configOptions = configOptions,
             limits = limits,
             nowElapsedMs = 25_000L,
@@ -102,7 +105,26 @@ class LanJsonTest {
         assertEquals("permission", perm.getString("type"))
         assertEquals("42", perm.getString("requestId"))
         assertTrue(perm.getJSONArray("questions").length() == 1)
+        assertEquals("texto de allow", perm.getJSONArray("options").getJSONObject(0).getString("label"))
+        assertEquals("apagar arquivos", perm.getJSONArray("risks").getString(0))
         assertEquals("plan", items.getJSONObject(4).getString("type"))
+    }
+
+    @Test
+    fun painelRecebeTextoOpcoesERespostaDoPedido() {
+        // As opções do Claude Code chegam sem texto: quem dá o nome é o app.
+        val allow = PermissionOption("allow", "", PermissionOption.Kind.ALLOW_ONCE)
+        val always = PermissionOption("always", "", PermissionOption.Kind.ALLOW_ALWAYS)
+        val deny = PermissionOption("deny", "", PermissionOption.Kind.REJECT_ONCE)
+        val item = ChatItem.Permission("r1", "Rodar comando", "git push", listOf(allow, always, deny), toolName = "Bash")
+        item.chosen = deny
+        val json = LanJson.itemToJson(0, item) {
+            LanJson.PermissionView(listOf(allow, deny), emptyList()) { option -> if (option.allows) "Permitir" else "Recusar" }
+        }
+        val options = json.getJSONArray("options")
+        assertEquals(listOf("allow", "deny"), (0 until options.length()).map { options.getJSONObject(it).getString("id") })
+        assertEquals("Recusar", json.getJSONObject("chosen").getString("label"))
+        assertEquals(false, json.getJSONObject("chosen").getBoolean("allows"))
     }
 
     @Test

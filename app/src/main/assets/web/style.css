@@ -460,6 +460,10 @@ select {
 .diff-add { color: var(--teal); }
 .diff-del { color: var(--coral); }
 .diff-hunk { color: var(--accent); }
+.perm-risk { margin-top: 8px; color: var(--coral); font-weight: 600; }
+.perm-answer { margin-top: 8px; }
+.perm-answer.allowed { color: var(--teal); }
+.perm-answer.denied { color: var(--coral); }
 .perm-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 
 .question-block { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }

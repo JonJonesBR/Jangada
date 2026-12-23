@@ -77,12 +77,7 @@ internal class ChatInteractiveCards(
             setPadding(0, dp(2), 0, 0)
         })
         val command = item.summary.ifBlank { item.title }
-        // Edição/escrita não traz cwd: o próprio comando é o caminho do arquivo (vale para "fora do projeto").
-        val analysis = PermissionRisk.analyze(
-            command,
-            PermissionRisk.workPath(item.workdir, item.toolName, command),
-            activity.engine?.cwd,
-        )
+        val analysis = PermissionCard.risk(item, activity.engine?.cwd)
         val expanded = item.expanded
         // Leigo: só o essencial (o que o agente quer fazer, em até 2 linhas). Detalhes abre o resto.
         if (!expanded && command.isNotBlank()) {
@@ -235,16 +230,8 @@ internal class ChatInteractiveCards(
                 ),
             )
         }
-        val hideAlways = activity.engine is AcpChat || analysis.high
-        val extra = item.options.filter { option ->
-            when (option.kind) {
-                PermissionOption.Kind.ALLOW_ONCE, PermissionOption.Kind.REJECT_ONCE -> false
-                PermissionOption.Kind.ALLOW_ALWAYS -> !hideAlways
-                // Tipo fora do protocolo no ACP pode liberar amplo (allow_session), e em alto risco
-                // não passaria pelo segundo toque: não vira botão.
-                PermissionOption.Kind.OTHER -> activity.engine !is AcpChat && !analysis.high
-                PermissionOption.Kind.REJECT_ALWAYS -> true
-            }
+        val extra = PermissionCard.offered(item, acp = activity.engine is AcpChat, high = analysis.high).filter {
+            it.kind != PermissionOption.Kind.ALLOW_ONCE && it.kind != PermissionOption.Kind.REJECT_ONCE
         }
         if (extra.isEmpty()) return
         val more = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
