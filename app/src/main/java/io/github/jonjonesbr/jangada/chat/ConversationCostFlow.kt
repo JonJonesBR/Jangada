@@ -3,6 +3,7 @@ package io.github.jonjonesbr.jangada.chat
 import io.github.jonjonesbr.jangada.ChatActivity
 import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.linux.Workspace
+import io.github.jonjonesbr.jangada.ui.Sheet
 import kotlin.concurrent.thread
 
 /** Os avisos de [ConversationCost] na tela do chat, com as saídas mais baratas. */
