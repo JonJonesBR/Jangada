@@ -74,7 +74,7 @@ class CallServerTest {
     @Test
     fun stoppingOldInstanceDoesNotDeleteNewInstancesConfig() {
         val old = start { CallServer.Reply(200, "old") }
-        val current = CallServer { CallServer.Reply(200, "current") }
+        val current = CallServer({ id, _ -> "texto $id" }) { CallServer.Reply(200, "current") }
         assertTrue(current.start(root))
         server = current
         val currentToken = conf(root)["token"]
@@ -90,7 +90,7 @@ class CallServerTest {
         val lifecycle = io.github.jonjonesbr.jangada.CallServerLifecycle()
         val oldToken = lifecycle.begin()!!
         val enterStart = CountDownLatch(1)
-        val old = CallServer { CallServer.Reply(200, "old") }
+        val old = CallServer({ id, _ -> "texto $id" }) { CallServer.Reply(200, "old") }
         var oldStarted = true
         val worker = thread(isDaemon = true) {
             enterStart.await()
