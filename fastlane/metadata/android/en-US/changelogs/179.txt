@@ -1,0 +1,4 @@
+- Panel: Claude Code permission buttons have names again, and a request shows the answer you gave.
+- Panel: high-risk requests say why and need a second click.
+- More dangerous commands ask for confirmation, on the phone and in the panel.
+- Panel: code shows exactly as the agent wrote it.

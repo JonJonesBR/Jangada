@@ -1,0 +1,4 @@
+- Painel: os botões de permissão do Claude Code voltaram a ter nome, e o pedido mostra a resposta dada.
+- Painel: pedido de alto risco traz o motivo e pede um segundo clique.
+- Mais comandos perigosos pedem confirmação, no celular e no painel.
+- Painel: o código aparece como o agente escreveu.
