@@ -637,6 +637,7 @@
     <string name="keys_invalid_name">Use capital letters, numbers and _ (for example MY_API_KEY)</string>
 
     <string name="tab_close_title">Close this session?</string>
+    <string name="terminal_limit">There are %1$d terminals running. Close one to open another.</string>
     <string name="tab_new">New terminal</string>
 
     <string name="login_title">Sign in to %s</string>

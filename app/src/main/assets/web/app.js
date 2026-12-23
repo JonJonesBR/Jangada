@@ -17,6 +17,7 @@ import {
   TERM_KEYS,
   closeGitPanel,
   closeTerminalPanel,
+  createTerminalJob,
   currentGitFolder,
   loadHistory,
   refreshHistory,
@@ -429,12 +430,7 @@ dom.openTermBtn.addEventListener("click", async () => {
     openTerminalPanel(ctx, existing.handle);
     return;
   }
-  const res = await client.api("/api/terminals/create", {
-    method: "POST",
-    body: JSON.stringify({ folder }),
-  });
-  const data = await res.json();
-  if (data.ok && data.handle) openTerminalPanel(ctx, data.handle);
+  await createTerminalJob(ctx, folder);
 });
 
 dom.exportChatBtn.addEventListener("click", () => {
@@ -705,15 +701,7 @@ dom.gitPullBtn.addEventListener("click", () => runGitSync(ctx, "pull"));
 dom.gitPushBtn.addEventListener("click", () => runGitSync(ctx, "push"));
 
 dom.newTerminalBtn.addEventListener("click", async () => {
-  const res = await client.api("/api/terminals/create", {
-    method: "POST",
-    body: JSON.stringify({ folder: currentGitFolder(ctx) }),
-  });
-  const data = await res.json();
-  if (data.ok && data.handle) {
-    dom.sidebar.classList.remove("open");
-    openTerminalPanel(ctx, data.handle);
-  }
+  if (await createTerminalJob(ctx, currentGitFolder(ctx))) dom.sidebar.classList.remove("open");
 });
 
 dom.termBackBtn.addEventListener("click", () => closeTerminalPanel(ctx, true));

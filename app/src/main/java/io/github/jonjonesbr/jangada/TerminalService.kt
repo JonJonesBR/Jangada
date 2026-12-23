@@ -796,13 +796,19 @@ class TerminalService : Service() {
      * Cria uma sessão: Debian quando instalado, shell do Android como reserva.
      * Com [script], roda o script primeiro (ex.: abrir um agente) e depois
      * deixa um shell aberto na mesma sessão.
+     * Devolve null com [MAX_SESSIONS] terminais rodando: nenhum trabalho aberto é fechado para dar lugar.
      */
     fun createSession(
         title: String = DEFAULT_TITLE,
         script: String? = null,
         folder: String = "",
         secrets: Boolean = true,
-    ): TerminalSession {
+    ): TerminalSession? {
+        if (sessions.size >= MAX_SESSIONS) {
+            val ended = sessions.firstOrNull { !it.isRunning } ?: return null
+            sessions.remove(ended)
+            forgetSession(ended.mHandle)
+        }
         maintenance.cancelRetention()
         val linux = LinuxEnv(this)
         val session = if (linux.isReady) {
@@ -859,12 +865,6 @@ class TerminalService : Service() {
         sessionStartedAt[session.mHandle] = System.currentTimeMillis()
         lastOutputAt[session.mHandle] = android.os.SystemClock.elapsedRealtime()
         sessionFolder[session.mHandle] = folder
-        while (sessions.size >= MAX_SESSIONS) {
-            val victim = sessions.firstOrNull { !it.isRunning } ?: sessions.firstOrNull() ?: break
-            sessions.remove(victim)
-            forgetSession(victim.mHandle)
-            victim.finishIfRunning()
-        }
         sessions += session
         goForeground()
         sessionsChanged()
@@ -883,7 +883,7 @@ class TerminalService : Service() {
     }
 
     /** Troca uma sessão encerrada por uma nova (Enter depois de "exit"). */
-    fun replaceSession(old: TerminalSession): TerminalSession {
+    fun replaceSession(old: TerminalSession): TerminalSession? {
         finishTerminal(old)
         sessions.remove(old)
         // A nova é um shell limpo: não herda agente nem conversa da antiga (só o título).
@@ -1825,8 +1825,9 @@ class TerminalService : Service() {
         private const val NOTIFICATION_CLONE = 5
         /** Base do código do PendingIntent de cada aviso de clone (soma o hash da pasta). */
         private const val REQUEST_CLONE = 12
+        /** Terminais abertos ao mesmo tempo. */
+        const val MAX_SESSIONS = 12
         private const val TRANSCRIPT_ROWS = 2000
-        private const val MAX_SESSIONS = 12
         /** Limite de links abertos direto na tela: [MAX_DIRECT_LINKS] a cada [DIRECT_LINK_WINDOW_MS]. */
         private const val MAX_DIRECT_LINKS = 3
         private const val DIRECT_LINK_WINDOW_MS = 30_000L

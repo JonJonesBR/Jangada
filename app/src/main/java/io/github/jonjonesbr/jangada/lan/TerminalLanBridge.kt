@@ -641,6 +641,7 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
         val clean = if (linux.isReady) Workspace.existing(linux.rootfs, folder) else ""
         return onMain {
             val s = service.createSession(folder = clean)
+                ?: return@onMain JSONObject().put("ok", false).put("error", "max_terminals_reached")
             if (s.emulator == null) {
                 s.initializeEmulator(100, 32, 0, 0)
             }
