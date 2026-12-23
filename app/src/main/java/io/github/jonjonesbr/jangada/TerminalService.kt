@@ -1541,7 +1541,10 @@ class TerminalService : Service() {
      * isso fica com quem chama, na ordem que cada um precisa.
      */
     private fun finishTerminal(session: TerminalSession) {
-        if (session.isRunning) finishingTerminals += session.mHandle
+        if (session.isRunning) {
+            finishingTerminals += session.mHandle
+            ProcessEnd.inside(session.pid)
+        }
         session.finishIfRunning()
     }
 
