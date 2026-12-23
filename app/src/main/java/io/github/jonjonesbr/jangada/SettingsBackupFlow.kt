@@ -57,13 +57,6 @@ internal class SettingsBackupFlow(
         runDeviceExport(uri, pwd)
     }
 
-    private val deviceImportLauncher = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val pwd = pendingDeviceBackupPassword.also { pendingDeviceBackupPassword = null }
-        val uri = result.data?.data
-        if (result.resultCode != Activity.RESULT_OK || uri == null || pwd == null) return@registerForActivityResult
-        runDeviceImport(uri, pwd)
-    }
-
     fun restoreState(savedInstanceState: Bundle?) {
         // A escolha do backup sobrevive se o Android recriar a tela enquanto o seletor de arquivos está aberto.
         backupSealed = savedInstanceState?.getBoolean(STATE_BACKUP_SEALED) ?: false
@@ -84,6 +77,10 @@ internal class SettingsBackupFlow(
                         description = activity.getString(R.string.backup_complete_desc),
                     ) { askBackupPassword(R.string.backup_complete, creating = true, ::startSealedExport) },
                     Sheet.Row(title = activity.getString(R.string.backup_projects)) { startProjectsExport() },
+                    Sheet.Row(
+                        title = activity.getString(R.string.backup_device),
+                        description = activity.getString(R.string.backup_device_desc),
+                    ) { startDeviceExport() },
                 ),
             )
             .show()
@@ -94,8 +91,8 @@ internal class SettingsBackupFlow(
         runCatching { importLauncher.launch(intent) }
     }
 
-    fun startDeviceBackupExport() {
-        askBackupPassword(R.string.device_backup_export, creating = true) { pwd ->
+    private fun startDeviceExport() {
+        askBackupPassword(R.string.backup_device, creating = true) { pwd ->
             pendingDeviceBackupPassword = pwd
             val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
             val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
@@ -103,14 +100,6 @@ internal class SettingsBackupFlow(
                 .setType("application/octet-stream")
                 .putExtra(Intent.EXTRA_TITLE, "jangada-device-$stamp.jgbk")
             runCatching { deviceExportLauncher.launch(intent) }.onFailure { pendingDeviceBackupPassword = null }
-        }
-    }
-
-    fun startDeviceBackupImport() {
-        askBackupPassword(R.string.device_backup_import, creating = false) { pwd ->
-            pendingDeviceBackupPassword = pwd
-            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-            runCatching { deviceImportLauncher.launch(intent) }.onFailure { pendingDeviceBackupPassword = null }
         }
     }
 
@@ -147,7 +136,7 @@ internal class SettingsBackupFlow(
                 when (kind) {
                     EncryptedBackup.Kind.PLAIN -> confirmImportBackup(R.string.backup_restore_message, ArchiveSource(uri, null))
                     EncryptedBackup.Kind.DEVICE ->
-                        askBackupPassword(R.string.device_backup_import, creating = false) { runDeviceImport(uri, it) }
+                        askBackupPassword(R.string.backup_restore_title, creating = false) { runDeviceImport(uri, it) }
                     EncryptedBackup.Kind.COMPLETE ->
                         askBackupPassword(R.string.backup_restore_title, creating = false) { password ->
                             confirmImportBackup(R.string.backup_restore_complete_message, ArchiveSource(uri, password))

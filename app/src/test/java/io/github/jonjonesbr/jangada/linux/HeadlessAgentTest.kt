@@ -135,6 +135,7 @@ class HeadlessAgentTest {
             role = role(AgentRoles.REVISOR),
             cwd = "/root/projetos",
             prompt = "revise",
+            texts = { _, _ -> "erro" },
             readOnlyConfig = { null },
         ) { _, _, onLine ->
             onLine("""{"type":"item.completed","item":{"type":"agent_message","text":"analisando"}}""")
@@ -164,6 +165,7 @@ class HeadlessAgentTest {
             role = role(AgentRoles.REVISOR),
             cwd = "/root/projetos",
             prompt = "revise",
+            texts = { _, _ -> "erro" },
             readOnlyConfig = { "/root/.config/opencode/jangada-leitura.json" },
         ) { _, _, onLine ->
             repeat(200) { onLine(bigToolLine) }
@@ -182,6 +184,7 @@ class HeadlessAgentTest {
             role = role(AgentRoles.REVISOR),
             cwd = "/root/projetos",
             prompt = "revise",
+            texts = { _, _ -> "erro" },
             readOnlyConfig = { null },
         ) { _, _, onLine ->
             repeat(20) { onLine(line) }
@@ -206,6 +209,7 @@ class HeadlessAgentTest {
                 cwd = "/root/projetos",
                 prompt = "revise",
                 onStart = { callbackProcess = it },
+                texts = { _, _ -> "erro" },
                 readOnlyConfig = { null },
             ) { _, onStart, _ ->
                 val proc = ProcessBuilder("/bin/sh", "-c", "sleep 30").start()

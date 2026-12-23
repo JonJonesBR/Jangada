@@ -35,11 +35,16 @@ object Backup {
     /** [bytes]: tamanho gravado. [unreadable]: arquivos que não deu para ler e ficaram de fora. */
     data class Result(val bytes: Long, val unreadable: List<String>)
 
+    /** Com arquivos de fora, o backup não está completo: o lembrete continua valendo. */
+    private fun remember(context: Context, result: Result) {
+        if (result.unreadable.isEmpty()) BackupReminder.done(context)
+    }
+
     /** Grava só os projetos em [uri] (escolhido pelo usuário). Com logins, o arquivo é sempre cifrado: [exportSealed]. */
     fun export(context: Context, uri: Uri): Result {
         val target = context.contentResolver.openOutputStream(uri)
             ?: throw IOException(context.getString(R.string.backup_error_target))
-        return target.use { writeArchive(context, it, everything = false) }.also { BackupReminder.done(context) }
+        return target.use { writeArchive(context, it, everything = false) }.also { remember(context, it) }
     }
 
     /** Backup completo num arquivo só, cifrado com [password]: projetos, logins, ajustes e chaves de API. */
@@ -52,13 +57,13 @@ object Backup {
         val target = context.contentResolver.openOutputStream(uri)
             ?: throw IOException(context.getString(R.string.backup_error_target))
         return target.use { writeSealed(it.buffered(), payload, password) { sealed -> writeArchive(context, sealed, everything = true) } }
-            .also { BackupReminder.done(context) }
+            .also { remember(context, it) }
     }
 
     /** Projetos e logins cifrados com [password], sem os ajustes nem as chaves de API do app. Não fecha [out]. */
     fun writeSealed(context: Context, out: OutputStream, password: String): Result =
         writeSealed(out, EncryptedBackup.Payload(emptyMap(), emptyMap()), password) { writeArchive(context, it, everything = true) }
-            .also { BackupReminder.done(context) }
+            .also { remember(context, it) }
 
     private fun writeSealed(
         out: OutputStream,

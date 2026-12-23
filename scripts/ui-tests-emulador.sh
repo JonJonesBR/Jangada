@@ -14,6 +14,13 @@ if [ "$CAPTURAS" = "true" ]; then
   exit 0
 fi
 
+# O aviso "não está respondendo" do lançador do emulador (lento no Android 15) cobria a tela testada.
+# Sem o aviso, um app travado é encerrado: se for o Jangada, a suíte falha do mesmo jeito.
+adb shell settings put global hide_error_dialogs 1
+# O sistema só relê esse ajuste quando a configuração da tela muda: mexe na fonte e volta.
+adb shell settings put system font_scale 1.05; sleep 2
+adb shell settings put system font_scale 1.0; sleep 2
+
 ARGS=()
 [ -n "$CLASSE" ] && ARGS+=("-Pandroid.testInstrumentationRunnerArguments.class=$CLASSE")
 

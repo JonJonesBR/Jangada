@@ -1670,12 +1670,9 @@ class TerminalService : Service() {
                 // Falha ao criar o bloqueio do Wi-Fi não pode derrubar o serviço.
                 runCatching {
                     val wifi = applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
+                    // O modo de baixa latência só vale com a tela acesa, e aqui importa ela apagada.
                     @Suppress("DEPRECATION")
-                    val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-                    } else {
-                        android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
-                    }
+                    val mode = android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
                     wifiLock = wifi?.createWifiLock(mode, "jangada:wifi")?.apply {
                         setReferenceCounted(false)
                         acquire()

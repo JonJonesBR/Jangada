@@ -18,26 +18,22 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
-import java.text.SimpleDateFormat
 import java.util.Locale
-import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Consulta novas versões do Jangada no GitHub Releases (canal estável ou nightly), baixa o APK
+ * Consulta novas versões do Jangada no GitHub Releases, baixa o APK
  * conferindo o SHA-256 quando publicado e dispara o instalador do Android via FileProvider.
  */
 internal object AppUpdater {
 
     private const val API_LATEST = "https://api.github.com/repos/JonJonesBR/Jangada/releases/latest"
-    private const val API_NIGHTLY = "https://api.github.com/repos/JonJonesBR/Jangada/releases/tags/nightly"
     private const val APK_NAME = "Jangada.apk"
     private const val SHA_NAME = "Jangada.apk.sha256"
     private const val CONNECT_TIMEOUT_MS = 10_000
     private const val READ_TIMEOUT_MS = 20_000
     private const val DOWNLOAD_READ_TIMEOUT_MS = 30_000
     private const val MAX_REDIRECTS = 5
-    private const val NIGHTLY_TOLERANCE_MS = 2 * 60_000L
     internal const val MAX_TEXT_BYTES = 512 * 1024
 
     private val ALLOWED_HOSTS = setOf(
@@ -49,15 +45,14 @@ internal object AppUpdater {
     data class ReleaseInfo(
         val tag: String,
         val name: String,
-        val channel: String,
         val apkUrl: String,
         val apkSize: Long,
         val sha256Url: String?,
         val updatedAt: String,
         val htmlUrl: String,
     ) {
-        /** Identificador estável da build (usado no cache local e na detecção de nightly já instalada). */
-        val stamp: String get() = "$channel|$tag|$updatedAt|$apkSize"
+        /** Identificador da versão publicada, usado no cache do APK. */
+        val stamp: String get() = "$tag|$updatedAt|$apkSize"
     }
 
     sealed class CheckResult {
@@ -78,55 +73,21 @@ internal object AppUpdater {
         val etag: String?,
     )
 
-    /** Verifica se há atualização disponível no canal escolhido. Deve rodar fora da thread principal. */
+    /** Verifica se há versão nova publicada. Deve rodar fora da thread principal. */
     fun check(
-        channel: String,
         currentVersion: String,
-        installedAtMs: Long,
-        lastInstalledStamp: String,
         cachedEtag: String = "",
         cachedJson: String = "",
         onHttpCacheUpdate: ((etag: String, json: String) -> Unit)? = null,
     ): CheckResult {
-        val nightly = channel == AppSettings.UPDATE_CHANNEL_NIGHTLY
-        val url = if (nightly) API_NIGHTLY else API_LATEST
-        val result = checkWithFetcher(
-            channel = channel,
-            currentVersion = currentVersion,
-            installedAtMs = installedAtMs,
-            lastInstalledStamp = lastInstalledStamp,
-            cachedEtag = cachedEtag,
-            cachedJson = cachedJson,
-            onHttpCacheUpdate = onHttpCacheUpdate,
-        ) { ifNoneMatch ->
-            httpGetConditional(url, accept = "application/vnd.github+json", ifNoneMatch = ifNoneMatch)
+        return checkWithFetcher(currentVersion, cachedEtag, cachedJson, onHttpCacheUpdate) { ifNoneMatch ->
+            httpGetConditional(API_LATEST, accept = "application/vnd.github+json", ifNoneMatch = ifNoneMatch)
         }
-        if (!nightly) return result
-        // A versão de teste pode ficar parada por muito tempo: quem a escolheu também recebe as oficiais.
-        val official = checkWithFetcher(AppSettings.UPDATE_CHANNEL_STABLE, currentVersion, installedAtMs, lastInstalledStamp) {
-            httpGetConditional(API_LATEST, accept = "application/vnd.github+json", ifNoneMatch = it)
-        }
-        return newest(result, official)
-    }
-
-    /**
-     * No canal de teste, entre a versão de teste e a oficial, a publicada por último. Uma falha só aparece
-     * quando nenhuma das duas consultas trouxe novidade.
-     */
-    internal fun newest(nightly: CheckResult, official: CheckResult): CheckResult {
-        if (official !is CheckResult.Available) return nightly
-        if (nightly !is CheckResult.Available) return official
-        val nightlyMs = parseIsoUtc(nightly.release.updatedAt) ?: return official
-        val officialMs = parseIsoUtc(official.release.updatedAt) ?: return nightly
-        return if (officialMs >= nightlyMs) official else nightly
     }
 
     /** Núcleo testável de [check] com suporte a ETag / `304 Not Modified`. */
     internal fun checkWithFetcher(
-        channel: String,
         currentVersion: String,
-        installedAtMs: Long,
-        lastInstalledStamp: String,
         cachedEtag: String = "",
         cachedJson: String = "",
         onHttpCacheUpdate: ((etag: String, json: String) -> Unit)? = null,
@@ -159,13 +120,13 @@ internal object AppUpdater {
                 }
                 else -> return CheckResult.Error("HTTP error")
             }
-            val release = parseReleaseJson(body, channel) ?: run {
+            val release = parseReleaseJson(body) ?: run {
                 if (response.statusCode == HttpURLConnection.HTTP_NOT_MODIFIED) {
                     onHttpCacheUpdate?.invoke("", "")
                 }
                 return CheckResult.Error("Release asset missing")
             }
-            if (isNewer(release, currentVersion, installedAtMs, lastInstalledStamp)) {
+            if (isNewer(release, currentVersion)) {
                 CheckResult.Available(release)
             } else {
                 CheckResult.UpToDate(currentVersion)
@@ -178,7 +139,7 @@ internal object AppUpdater {
     }
 
     /** Analisa o JSON da API de Releases do GitHub e extrai o APK e o checksum. */
-    internal fun parseReleaseJson(json: String, channel: String): ReleaseInfo? {
+    internal fun parseReleaseJson(json: String): ReleaseInfo? {
         val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
         val tag = root.optString("tag_name", "").trim()
         if (tag.isEmpty()) return null
@@ -205,7 +166,6 @@ internal object AppUpdater {
         return ReleaseInfo(
             tag = tag,
             name = name,
-            channel = channel,
             apkUrl = finalApkUrl,
             apkSize = apkSize,
             sha256Url = shaUrl,
@@ -247,45 +207,14 @@ internal object AppUpdater {
     }
 
     /** Decide se [release] é mais nova do que a versão instalada no aparelho. */
-    internal fun isNewer(
-        release: ReleaseInfo,
-        currentVersion: String,
-        installedAtMs: Long,
-        lastInstalledStamp: String,
-    ): Boolean {
-        if (release.channel == AppSettings.UPDATE_CHANNEL_NIGHTLY) {
-            if (lastInstalledStamp.isNotEmpty() && lastInstalledStamp == release.stamp) return false
-            val remoteMs = parseIsoUtc(release.updatedAt) ?: return true
-            if (installedAtMs <= 0L) return true
-            return remoteMs > installedAtMs + NIGHTLY_TOLERANCE_MS
-        }
-        return compareSemver(release.tag, currentVersion) > 0
-    }
-
-    internal fun parseIsoUtc(iso: String): Long? {
-        if (iso.isBlank()) return null
-        val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }
-        return runCatching { fmt.parse(iso.trim())?.time }.getOrNull()
-    }
+    internal fun isNewer(release: ReleaseInfo, currentVersion: String): Boolean = compareSemver(release.tag, currentVersion) > 0
 
     /**
-     * Promove [pendingStamp] para `lastInstalledUpdateStamp` somente quando o pacote instalado no
-     * aparelho foi atualizado após a abertura do instalador ([currentInstalledAtMs] > [pendingBaseTimeMs]).
+     * A atualização pendente foi instalada? O pacote do aparelho precisa ter mudado depois da abertura do
+     * instalador ([currentInstalledAtMs] > [pendingBaseTimeMs]): cancelar o instalador não conta.
      */
-    internal fun resolveInstalledStamp(
-        currentInstalledAtMs: Long,
-        lastInstalledStamp: String,
-        pendingStamp: String,
-        pendingBaseTimeMs: Long,
-    ): Pair<String, Boolean> {
-        return if (pendingStamp.isNotEmpty() && pendingBaseTimeMs > 0L && currentInstalledAtMs > pendingBaseTimeMs) {
-            pendingStamp to true
-        } else {
-            lastInstalledStamp to false
-        }
-    }
+    internal fun pendingInstalled(currentInstalledAtMs: Long, pendingStamp: String, pendingBaseTimeMs: Long): Boolean =
+        pendingStamp.isNotEmpty() && pendingBaseTimeMs > 0L && currentInstalledAtMs > pendingBaseTimeMs
 
     /**
      * Obtém e valida o SHA-256 esperado em modo fail-closed: se [sha256Url] existir e o download

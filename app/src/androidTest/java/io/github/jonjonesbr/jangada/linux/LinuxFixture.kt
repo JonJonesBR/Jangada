@@ -1,5 +1,7 @@
 package io.github.jonjonesbr.jangada.linux
 
+import android.Manifest
+import android.os.Build
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -15,7 +17,10 @@ import java.util.concurrent.TimeUnit
 object LinuxFixture {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
-    val ready: Unit by lazy { install() }
+    val ready: Unit by lazy {
+        allowNotifications()
+        install()
+    }
 
     /** Linux instalado e os agentes falsos (assets/fakes do teste) em /usr/local/bin, no PATH do Debian. */
     val withFakes: Unit by lazy {
@@ -32,6 +37,16 @@ object LinuxFixture {
     /** Apaga os logs dos falsos (cada teste começa do zero). */
     fun clearFakeLogs() {
         File(rootfs, "var/log/jangada-fake").listFiles()?.forEach { it.delete() }
+    }
+
+    /**
+     * No Android 13 em diante o sistema pergunta sobre as notificações por cima da Home, e a tela testada fica
+     * atrás da pergunta. Aqui o emulador já responde que sim, como quem aceitou na instalação.
+     */
+    private fun allowNotifications() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
     }
 
     private fun installFakes() {

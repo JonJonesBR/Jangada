@@ -120,6 +120,8 @@ class ChangesActivity : JangadaActivity() {
     /** Um commit está rodando (não deixa mandar dois). */
     private var committing = false
 
+    private val branches by lazy { BranchFlow(this, linux, ::showText, ::load) }
+
     /** Fundo com o efeito de toque do tema, para as linhas da lista. */
     private val selectableBackground by lazy {
         TypedValue().also { theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId
@@ -153,6 +155,7 @@ class ChangesActivity : JangadaActivity() {
         findViewById<View>(R.id.changes_back).setOnClickListener { finish() }
         findViewById<View>(R.id.changes_refresh).setOnClickListener { load() }
         remoteRow.setOnClickListener { showRemote() }
+        summary.setOnClickListener { if (!warnBusy(remoteBusy || committing)) branches.show(folder, cwd) }
         commitButton.setOnClickListener { commit() }
         findViewById<View>(R.id.changes_projects).setOnClickListener {
             startActivity(Intent(this, ProjectsActivity::class.java))
@@ -290,7 +293,7 @@ class ChangesActivity : JangadaActivity() {
         val parts = mutableListOf(resources.getQuantityString(R.plurals.changes_count, changes.size, changes.size))
         if (read.cut) parts += getString(R.string.changes_list_cut)
         read.ahead?.let { parts += resources.getQuantityString(R.plurals.changes_ahead, it, it) }
-        summary.text = parts.joinToString(" · ")
+        summary.text = parts.joinToString(" · ") + "\n" + getString(R.string.branch_open, read.branch ?: getString(R.string.branch_none))
         summary.visibility = View.VISIBLE
         updateRemoteRow()
         commitBar.visibility = View.VISIBLE

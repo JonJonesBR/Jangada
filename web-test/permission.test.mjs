@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { choosePermission } from "../app/src/main/assets/web/cards.mjs";
 import { renderChat } from "../app/src/main/assets/web/chat.mjs";
 import { createI18n } from "../app/src/main/assets/web/i18n.mjs";
@@ -123,5 +124,27 @@ test("pergunta do agente também pode ser pulada no painel", async () => {
     assert.deepEqual(s.calls, [{ key: "claude-code|app", requestId: "r1", optionId: "deny" }]);
   } finally {
     s.env.restore();
+  }
+});
+
+test("os pedidos que o app manda aparecem com nome em todos os botões", async () => {
+  // O WebFixtureTest (Kotlin) confere que este arquivo é o que o app envia.
+  const sent = JSON.parse(readFileSync(new URL("./fixtures/pedidos-claude.json", import.meta.url), "utf8"));
+  const expected = [
+    ["Permitir", "Recusar", "Sempre permitir este comando nesta conversa"],
+    ["Permitir", "Recusar"],
+    ["Aprovar plano", "Continuar planejando"],
+    ["Enviar respostas", "Pular"],
+  ];
+  for (const [index, permission] of sent.entries()) {
+    const s = setup({ ...permission, index: 0 });
+    try {
+      assert.deepEqual(s.buttons().map((b) => b.textContent), expected[index]);
+      assert.equal(s.card().innerHTML.includes("Alto risco"), index === 1);
+      await s.buttons()[0].onclick?.();
+      if (index === 1) assert.equal(s.calls.length, 0, "alto risco pede o segundo clique");
+    } finally {
+      s.env.restore();
+    }
   }
 });

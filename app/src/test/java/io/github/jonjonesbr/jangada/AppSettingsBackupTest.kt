@@ -105,18 +105,16 @@ class AppSettingsBackupTest {
     @Test
     fun atualizacaoDoAppNaoVaiParaOOutroAparelho() {
         val old = AppSettings(FakePrefsContext()).apply {
-            lastInstalledUpdateStamp = "v1.54.0"
             pendingUpdateStamp = "v1.54.1"
             pendingUpdateBaseTimeMs = 0L
-            setUpdateHttpCache(AppSettings.UPDATE_CHANNEL_STABLE, "etag", "{}")
+            setUpdateHttpCache("etag", "{}")
         }
         val new = AppSettings(FakePrefsContext())
         restore(old, new)
         assertEquals(0L, new.pendingUpdateBaseTimeMs)
         assertEquals("", new.pendingUpdateStamp)
-        assertEquals("", new.lastInstalledUpdateStamp)
-        assertEquals("", new.updateCheckEtag(AppSettings.UPDATE_CHANNEL_STABLE))
-        assertEquals("", new.updateCachedJson(AppSettings.UPDATE_CHANNEL_STABLE))
+        assertEquals("", new.updateCheckEtag)
+        assertEquals("", new.updateCachedJson)
     }
 
     /** O arquivo feito até a 1.54.0 não diz o tipo dos números. */

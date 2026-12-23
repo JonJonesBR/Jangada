@@ -521,11 +521,6 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(KEY_UPDATE_CHECK_ON_OPEN, true)
         set(value) = prefs.edit().putBoolean(KEY_UPDATE_CHECK_ON_OPEN, value).apply()
 
-    /** Canal de atualização do app: [UPDATE_CHANNEL_STABLE] (tags v*) ou [UPDATE_CHANNEL_NIGHTLY] (versões de teste e tags v*). */
-    var updateChannel: String
-        get() = validUpdateChannel(prefs.getString(KEY_UPDATE_CHANNEL, UPDATE_CHANNEL_STABLE) ?: "")
-        set(value) = prefs.edit().putString(KEY_UPDATE_CHANNEL, validUpdateChannel(value)).apply()
-
     /** Baixa o APK automaticamente em segundo plano quando encontra uma versão nova ao abrir o app. */
     var updateAutoDownload: Boolean
         get() = prefs.getBoolean(KEY_UPDATE_AUTO_DOWNLOAD, false)
@@ -535,11 +530,6 @@ class AppSettings(context: Context) {
     var updateWifiOnly: Boolean
         get() = prefs.getBoolean(KEY_UPDATE_WIFI_ONLY, true)
         set(value) = prefs.edit().putBoolean(KEY_UPDATE_WIFI_ONLY, value).apply()
-
-    /** Identificador da última atualização efetivamente instalada pelo app (evita repetir nightly já instalada). */
-    var lastInstalledUpdateStamp: String
-        get() = prefs.getString(KEY_LAST_INSTALLED_UPDATE, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_LAST_INSTALLED_UPDATE, value).apply()
 
     /** Stamp da atualização cujo instalador foi aberto e aguarda confirmação de instalação efetiva. */
     var pendingUpdateStamp: String
@@ -551,25 +541,14 @@ class AppSettings(context: Context) {
         get() = prefs.longOf(KEY_PENDING_UPDATE_BASE_TIME_MS, 0L)
         set(value) = prefs.edit().putLong(KEY_PENDING_UPDATE_BASE_TIME_MS, value).apply()
 
-    /** ETag HTTP em cache para o canal de atualização [channel] (usado em `If-None-Match`). */
-    fun updateCheckEtag(channel: String): String =
-        prefs.getString("$KEY_UPDATE_ETAG${validUpdateChannel(channel)}", "") ?: ""
+    /** ETag da última resposta do GitHub sobre versões (usado em `If-None-Match`). */
+    val updateCheckEtag: String get() = prefs.getString("$KEY_UPDATE_ETAG$UPDATE_CACHE", "") ?: ""
 
-    /** JSON da última resposta de release em cache para o canal [channel] (reutilizado em `304`). */
-    fun updateCachedJson(channel: String): String =
-        prefs.getString("$KEY_UPDATE_JSON${validUpdateChannel(channel)}", "") ?: ""
+    /** JSON da última resposta sobre versões, reutilizado em `304`. */
+    val updateCachedJson: String get() = prefs.getString("$KEY_UPDATE_JSON$UPDATE_CACHE", "") ?: ""
 
-    /** Salva ETag e JSON de release em cache para o canal [channel]. */
-    fun setUpdateHttpCache(channel: String, etag: String, json: String) {
-        val valid = validUpdateChannel(channel)
-        prefs.edit()
-            .putString("$KEY_UPDATE_ETAG$valid", etag)
-            .putString("$KEY_UPDATE_JSON$valid", json)
-            .apply()
-    }
-
-    private fun validUpdateChannel(channel: String): String =
-        if (channel == UPDATE_CHANNEL_NIGHTLY) UPDATE_CHANNEL_NIGHTLY else UPDATE_CHANNEL_STABLE
+    fun setUpdateHttpCache(etag: String, json: String) =
+        prefs.edit().putString("$KEY_UPDATE_ETAG$UPDATE_CACHE", etag).putString("$KEY_UPDATE_JSON$UPDATE_CACHE", json).apply()
 
     companion object {
         private val JOB_FILES =
@@ -599,8 +578,6 @@ class AppSettings(context: Context) {
         const val VIEW_DETAILED = "detailed"
         const val VIEW_NORMAL = "normal"
         const val VIEW_SUMMARY = "summary"
-        const val UPDATE_CHANNEL_STABLE = "stable"
-        const val UPDATE_CHANNEL_NIGHTLY = "nightly"
         private const val KEY_CHAT_VIEW = "chat_view"
         private const val KEY_CHAT_FOLDER = "chat_folder"
         private const val KEY_APP_THEME = "app_theme"
@@ -652,12 +629,13 @@ class AppSettings(context: Context) {
         private const val KEY_APP_LANGUAGE = "app_language"
         private const val KEY_LAN_TLS = "lan_tls"
         private const val KEY_UPDATE_CHECK_ON_OPEN = "update_check_on_open"
-        private const val KEY_UPDATE_CHANNEL = "update_channel"
         private const val KEY_UPDATE_AUTO_DOWNLOAD = "update_auto_download"
         private const val KEY_UPDATE_WIFI_ONLY = "update_wifi_only"
         private const val KEY_LAST_INSTALLED_UPDATE = "last_installed_update"
         private const val KEY_PENDING_UPDATE_STAMP = "pending_update_stamp"
         private const val KEY_PENDING_UPDATE_BASE_TIME_MS = "pending_update_base_time_ms"
+        /** Fim do nome das chaves do cache: até a 1.56.x havia um por canal. */
+        private const val UPDATE_CACHE = "stable"
         private const val KEY_UPDATE_ETAG = "update_etag|"
         private const val KEY_UPDATE_JSON = "update_json|"
     }

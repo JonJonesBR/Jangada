@@ -1,5 +1,6 @@
 package io.github.jonjonesbr.jangada.linux
 
+import io.github.jonjonesbr.jangada.R
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,7 +29,7 @@ class CallServerTest {
 
     private fun start(handler: (CallServer.Call) -> CallServer.Reply): CallServer {
         Files.createDirectories(root.resolve("root/.config/jangada"))
-        val created = CallServer(handler)
+        val created = CallServer({ id, _ -> "texto $id" }, handler)
         assertTrue(created.start(root))
         server = created
         return created
@@ -73,7 +74,7 @@ class CallServerTest {
     @Test
     fun stoppingOldInstanceDoesNotDeleteNewInstancesConfig() {
         val old = start { CallServer.Reply(200, "old") }
-        val current = CallServer { CallServer.Reply(200, "current") }
+        val current = CallServer({ id, _ -> "texto $id" }) { CallServer.Reply(200, "current") }
         assertTrue(current.start(root))
         server = current
         val currentToken = conf(root)["token"]
@@ -89,7 +90,7 @@ class CallServerTest {
         val lifecycle = io.github.jonjonesbr.jangada.CallServerLifecycle()
         val oldToken = lifecycle.begin()!!
         val enterStart = CountDownLatch(1)
-        val old = CallServer { CallServer.Reply(200, "old") }
+        val old = CallServer({ id, _ -> "texto $id" }) { CallServer.Reply(200, "old") }
         var oldStarted = true
         val worker = thread(isDaemon = true) {
             enterStart.await()
@@ -185,7 +186,7 @@ class CallServerTest {
 
         val (secondCode, secondText) = request(created.port, "POST", "/call?agent=opencode&role=revisor", headers, "2")
         assertEquals(429, secondCode)
-        assertTrue(secondText.contains("andamento"))
+        assertEquals("texto ${R.string.call_error_busy}", secondText)
 
         release.countDown()
         t1.join(5_000)

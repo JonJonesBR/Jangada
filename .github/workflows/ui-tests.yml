@@ -1,7 +1,7 @@
 name: Testes no emulador
 
 # Roda sob demanda (botão "Run workflow"), quando chamado pelo build.yml e nas tags v* (o build.yml
-# chama na tag para só publicar com a suíte verde). Uma vez por semana roda uma fumaça em API 34.
+# chama na tag para só publicar com a suíte verde). Uma vez por semana roda uma fumaça em API 34 e 35.
 # Leva uns 15 minutos (a instalação do Debian no emulador é a maior parte) (o emulador sobe do zero
 # a cada vez), então não roda em cada push.
 on:
@@ -24,7 +24,7 @@ on:
         type: string
         default: ""
   schedule:
-    # Segunda de manhã: piso (API 30, nas tags) e topo (API 34) sem dobrar o tempo de toda release.
+    # Segunda de manhã: os Android mais novos (API 34 e 35), sem dobrar o tempo de toda release (API 30).
     - cron: '0 6 * * 1'
   workflow_dispatch:
     inputs:
@@ -42,7 +42,7 @@ on:
         type: boolean
         default: false
       api:
-        description: "Nível da API do emulador (30 ou 34)"
+        description: "Nível da API do emulador (30, 34 ou 35)"
         type: string
         default: "30"
       apk:
@@ -62,7 +62,7 @@ concurrency:
 jobs:
   ui:
     # Uma variante por job: "ambos" em sequência passava do timeout e cortava a segunda sem logcat.
-    name: Testes (${{ matrix.variante }})
+    name: Testes (${{ matrix.variante }}, API ${{ matrix.api }})
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     # O `matrix` não existe no `if` do job: as capturas e a fumaça semanal já entram só com "debug".
@@ -70,9 +70,10 @@ jobs:
       fail-fast: false
       matrix:
         variante: ${{ (inputs.capturas || github.event_name == 'schedule') && fromJSON('["debug"]') || (inputs.variante == 'ambos' && fromJSON('["debug","minificado"]')) || fromJSON(format('["{0}"]', inputs.variante)) }}
+        api: ${{ github.event_name == 'schedule' && fromJSON('["34","35"]') || fromJSON(format('["{0}"]', inputs.api || '30')) }}
     env:
       # No nível do job: o `with` do passo do emulador enxerga este valor.
-      API: ${{ github.event_name == 'schedule' && '34' || inputs.api || '30' }}
+      API: ${{ matrix.api }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -138,6 +139,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Relatorio-emulador-${{ matrix.variante }}
+          name: Relatorio-emulador-${{ matrix.variante }}-api${{ matrix.api }}
           path: app/build/reports/androidTests/
           retention-days: 14
