@@ -4,7 +4,7 @@ LOGDIR=${FAKE_LOGDIR:-/var/log/jangada-fake}; mkdir -p "$LOGDIR"; LOG=$LOGDIR/cl
 SID=fake-session-1
 for a in "$@"; do case "$a" in --resume=*) SID=${a#--resume=} ;; esac; done
 echo "ARGV $*" >> "$LOG"
-echo "ENV $(env | grep -E "^(DISABLE_AUTO_COMPACT|CLAUDE_AUTOCOMPACT_PCT_OVERRIDE)=" | tr "\n" " ")" >> "$LOG"
+echo "ENV $(env | grep -E "^(DISABLE_AUTO_COMPACT|CLAUDE_CODE_AUTO_COMPACT_WINDOW)=" | tr "\n" " ")" >> "$LOG"
 emit() { printf '%s\n' "$1"; }
 text() { emit '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"'"$1"'"}],"usage":{"input_tokens":100,"output_tokens":20}},"parent_tool_use_id":null,"session_id":"'$SID'"}'; }
 result() { emit '{"type":"result","subtype":"success","is_error":false,"result":"","session_id":"'$SID'","modelUsage":{}}'; }

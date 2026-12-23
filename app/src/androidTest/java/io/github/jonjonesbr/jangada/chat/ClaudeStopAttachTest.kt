@@ -112,12 +112,12 @@ class ClaudeStopAttachTest {
 
     @Test
     fun compactacaoDoTrabalhoChegaAoClaude() {
-        AppSettings(context).setAutoCompactOfJob(KEY, "70")
+        AppSettings(context).setAutoCompactOfJob(KEY, "200k")
         ChatUi.open(TerminalService.CLAUDE).use {
             send("oi")
             waitText("Eco: ok", FAKE)
             val log = LinuxFixture.fakeLog(FAKE)
-            assertTrue("a compactação a 70% não chegou ao Claude. Log:\n$log", log.contains("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=70"))
+            assertTrue("a compactação em 200 mil tokens não chegou ao Claude. Log:\n$log", log.contains("CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000"))
         }
     }
 }

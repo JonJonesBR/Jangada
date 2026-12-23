@@ -76,6 +76,7 @@ internal class LanSettingsHandler(
             .put("chatEffortOptions", JSONArray(AppSettings.CHAT_EFFORTS))
             .put("chatView", settings.chatView)
             .put("autoCompact", settings.autoCompact)
+            .put("autoCompactOptions", JSONArray(AutoCompact.GENERAL))
             .put("codeMode", settings.codeMode)
             .put("maxAgents", settings.maxAgents)
             .put("autoAgents", AgentLimit.auto(totalMemBytes()))

@@ -537,6 +537,16 @@ class AcpStateMachineTest {
         sm.handle(sessionUpdate(JSONObject().put("sessionUpdate", "usage_update").put("used", 120_000L).put("size", 1_000_000L)))
         val after3 = sm.handle(rpcResult(p3, JSONObject()))
         assertTrue(sentByMethod(after3, "session/prompt").isEmpty())
+
+        // Tamanho escolhido em tokens: dispara ao chegar nele, sem depender do percentual
+        setting = "200k"
+        val p4 = sentByMethod(sm.sendMessage("quarta"), "session/prompt").single().getInt("id")
+        sm.handle(sessionUpdate(JSONObject().put("sessionUpdate", "usage_update").put("used", 199_000L).put("size", 1_000_000L)))
+        assertTrue(sentByMethod(sm.handle(rpcResult(p4, JSONObject())), "session/prompt").isEmpty())
+        val p5 = sentByMethod(sm.sendMessage("quinta"), "session/prompt").single().getInt("id")
+        sm.handle(sessionUpdate(JSONObject().put("sessionUpdate", "usage_update").put("used", 200_000L).put("size", 1_000_000L)))
+        val compact = sentByMethod(sm.handle(rpcResult(p5, JSONObject())), "session/prompt").single()
+        assertEquals("/compact", compact.getJSONObject("params").getJSONArray("prompt").getJSONObject(0).getString("text"))
     }
 
     // ---- Cenário 4: Permissões, deduplicação, subagente e interrupt() ----
