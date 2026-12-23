@@ -414,9 +414,12 @@ export function renderSettingsBody(ctx, cfg) {
   addSelect(gChat, tr("Modelo padrão (Claude)", "Default model (Claude)"), "chatModel", cfg.chatModel, [
     ["", tr("Padrão da conta", "Account default")], ["opus", "Opus"], ["sonnet", "Sonnet"], ["haiku", "Haiku"],
   ]);
-  addSelect(gChat, tr("Esforço padrão (Claude)", "Default effort (Claude)"), "chatEffort", cfg.chatEffort, [
-    ["", tr("Padrão", "Default")], ["low", tr("Baixo", "Low")], ["medium", tr("Médio", "Medium")], ["high", tr("Alto", "High")], ["xhigh", tr("Muito alto", "Extra high")], ["max", tr("Máximo", "Maximum")],
-  ]);
+  // Os níveis vêm do app: um que ele não aceita não pode aparecer aqui.
+  const effortLabels = {
+    "": tr("Padrão", "Default"), low: tr("Baixo", "Low"), medium: tr("Médio", "Medium"), high: tr("Alto", "High"), xhigh: tr("Muito alto", "Extra high"), max: tr("Máximo", "Maximum"),
+  };
+  addSelect(gChat, tr("Esforço padrão (Claude)", "Default effort (Claude)"), "chatEffort", cfg.chatEffort,
+    (cfg.chatEffortOptions || Object.keys(effortLabels)).map((level) => [level, effortLabels[level] ?? level]));
   addSelect(gChat, tr("Compactação automática", "Auto-compaction"), "autoCompact", cfg.autoCompact, [
     ["default", tr("Padrão", "Default")], ["off", tr("Desligada", "Off")], ["20", "20%"], ["30", "30%"], ["40", "40%"], ["50", "50%"], ["60", "60%"], ["70", "70%"], ["80", "80%"], ["90", "90%"],
   ]);
