@@ -55,7 +55,7 @@ Jangada puts a full Debian Linux inside an app and turns your phone into a place
 ### 📁 Work on real projects
 - **New project:** creates the folder with git and, if you want, the repository on GitHub or GitLab (with your `gh` or `glab` login).
 - **Clone** a repository by its address (https or ssh), from GitHub, GitLab or elsewhere. Private ones ask for a login.
-- **Changes:** review the colored diff, commit and push the branch. You can also open GitHub pull requests and GitLab merge requests in the app.
+- **Changes:** review the colored diff, commit, push, switch or create branches and see the latest commits. You can also open GitHub pull requests and GitLab merge requests in the app.
 - **Isolated work:** use a separate branch in another folder (git worktree). When it is ready, review it from the home screen and merge, keep or discard the copy.
 - **Projects:** rename, duplicate or delete folders, and see the space each one uses and how many files are uncommitted.
 - **Site preview** in the phone's browser, and files you can open, save and share.
@@ -70,7 +70,7 @@ Jangada puts a full Debian Linux inside an app and turns your phone into a place
 - **Codex in your project:** if the Codex sandbox fails on Android with Debian under PRoot, shell commands may need manual approval. An automated call to Codex only starts if its sandbox passes a check.
 
 ### 🖥️ Use it from a computer
-- Open Jangada in the browser of a computer on the same network, protected by a PIN. Use the chat and the terminal, review Git changes and manage projects and backups while the work runs on the phone.
+- Open Jangada in the browser of a computer on the same network, protected by a PIN. Use the chat and the terminal, review Git changes, open pull requests, schedule tasks, go back to a point and manage projects and backups while the work runs on the phone. With HTTPS on, you can also save keys and download the complete backup there.
 
 ### ⌨️ Full terminal
 - The Termux terminal, with tabs, extra keys made for agents, a text box with your keyboard's autocorrect and dictation, clickable links and color schemes.
@@ -79,7 +79,7 @@ Jangada puts a full Debian Linux inside an app and turns your phone into a place
 ### 🔒 Yours only
 - **No ads and no tracking in Jangada.** Each agent has its own terms and may offer an ad-supported plan.
 - Your conversations go only to the AI service you choose, with your own account or key.
-- API keys are stored encrypted (Android Keystore). The backup can hold just your projects or everything, in a password-protected file, and the app reminds you when it has been a while.
+- API keys are stored encrypted (Android Keystore), and you choose which agents get each one. The backup can hold just your projects or everything, in a password-protected file, and the app reminds you when it has been a while.
 - Open source (GPL-3.0).
 
 ## Agents

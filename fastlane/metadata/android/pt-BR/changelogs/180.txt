@@ -1,0 +1,7 @@
+- Painel do computador mais completo: tarefas agendadas, pontos, MCP, skills, descartar mudanças e abrir pull request
+- Trocar de branch e ver os commits na tela de mudanças
+- Escolha quais agentes recebem cada chave de API
+- Tarefa agendada: decida se o agente pergunta ou faz tudo
+- O backup com logins sem senha saiu; use o completo, com senha
+- No painel, chaves e backup completo agora pedem HTTPS
+- O canal Nightly saiu; todos recebem as versões oficiais

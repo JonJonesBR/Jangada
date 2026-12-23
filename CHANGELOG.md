@@ -1,5 +1,29 @@
 # Novidades
 
+## 1.57.0
+
+**O que muda para quem já usa**
+- O backup "Projetos + logins, sem senha" saiu. Logins e chaves só saem num arquivo com senha; os arquivos antigos continuam abrindo.
+- Painel do computador: salvar chave de API, adicionar servidor MCP e baixar "Tudo" agora pedem HTTPS, que se ativa em Acesso pelo computador.
+- O canal de testes (Nightly) saiu dos Ajustes. Quem estava nele passa a receber as versões oficiais.
+
+**Novidades**
+- Painel do computador: tarefas agendadas, voltar a um ponto, servidores MCP, skills, descartar a mudança de um arquivo e abrir pull request.
+- Mudanças: toque no resumo para trocar ou criar uma branch e ver os últimos commits. Uma troca que faria perder algo sem commit é recusada.
+- Chaves de API: escolha quais agentes recebem cada uma. As que já existem continuam indo para todos.
+- Tarefas agendadas: escolha se o agente pode fazer tudo sem perguntar ou se espera você. A lista mostra se a última vez terminou, falhou ou ficou esperando.
+- "Relatar um problema", nos Ajustes, abre um relato já preenchido no GitHub, depois de você revisar o texto.
+
+**Melhorias e correções**
+- Painel do computador: tabelas, listas e citações aparecem formatadas, e a conversa não pula mais enquanto o agente escreve.
+- Renomear ou apagar um projeto cuida das tarefas agendadas dele, e cada tarefa perdida tem o seu aviso.
+- Fechar um chat ou um terminal encerra de verdade o que ele deixou rodando, inclusive servidores.
+- Com 12 terminais em uso, o app avisa em vez de fechar o mais antigo.
+- Concisão, compactação e economia de cada projeto entram no backup.
+- Um botão faz qualquer backup, e outro restaura qualquer um. Se algum arquivo ficou de fora, o lembrete de backup continua.
+- A senha dos backups novos ficou mais difícil de adivinhar por tentativa.
+- As falhas na chamada entre agentes aparecem no idioma do app.
+
 ## 1.56.1
 
 - Painel do computador: os botões de permissão do Claude Code agora dizem o que fazem, e o pedido respondido mostra se você permitiu ou recusou.

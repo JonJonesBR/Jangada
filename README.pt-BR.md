@@ -55,7 +55,7 @@ O Jangada coloca um Linux Debian completo dentro do app e transforma o celular n
 ### 📁 Trabalhar em projetos de verdade
 - **Novo projeto:** cria a pasta com git e, se você quiser, o repositório no GitHub ou no GitLab (com o login do `gh` ou do `glab`).
 - **Clonar** um repositório pelo endereço (https ou ssh), do GitHub, do GitLab ou de outro site. Repositórios privados pedem login.
-- **Mudanças:** revise o diff colorido, faça commits e envie a branch ao remoto. Também dá para abrir pull requests no GitHub e merge requests no GitLab pelo app.
+- **Mudanças:** revise o diff colorido, faça commits e envie a branch ao remoto. Troque ou crie branches e veja os últimos commits. Também dá para abrir pull requests no GitHub e merge requests no GitLab pelo app.
 - **Trabalho isolado:** use uma branch própria em outra pasta (git worktree). Quando o trabalho estiver pronto para revisão, confira as mudanças pela tela inicial e decida se quer integrar, manter ou descartar a cópia.
 - **Projetos:** renomeie, duplique ou exclua pastas, veja o espaço de cada uma (git e dependências) e quantos arquivos estão sem commit.
 - **Prévia do site** do projeto no navegador do celular, e arquivos que você pode abrir, salvar e compartilhar.
@@ -71,7 +71,7 @@ O Jangada coloca um Linux Debian completo dentro do app e transforma o celular n
 - **Codex no seu projeto:** abra o Codex no chat ou no terminal para ler, editar e testar o código. Se o sandbox do Codex falhar no Android com Debian em PRoot, comandos do terminal podem exigir aprovação manual. Uma chamada automática ao Codex só começa se o sandbox dele passar na verificação.
 
 ### 🖥️ Acessar pelo computador
-- Abra o Jangada no navegador de um computador na mesma rede, com acesso protegido por PIN. Use o chat e o terminal, revise mudanças no Git e gerencie projetos e backups enquanto o trabalho continua no celular.
+- Abra o Jangada no navegador de um computador na mesma rede, com acesso protegido por PIN. Use o chat e o terminal, revise mudanças no Git, abra pull requests, agende tarefas, volte a um ponto e gerencie projetos e backups enquanto o trabalho continua no celular. Com HTTPS ativado, dá para salvar chaves e baixar o backup completo por lá.
 
 ### ⌨️ Terminal completo
 - O terminal do Termux, com abas, teclas extras pensadas para agentes, caixa de texto com o corretor e o ditado do teclado, links clicáveis, fontes com os símbolos que os agentes usam e esquemas de cores.
@@ -80,7 +80,7 @@ O Jangada coloca um Linux Debian completo dentro do app e transforma o celular n
 ### 🔒 Seu, e só seu
 - **Sem anúncios e sem rastreamento no Jangada.** Cada agente tem seus próprios termos e pode oferecer um plano com anúncios.
 - Suas conversas vão só para o serviço de IA que você escolher, com a sua conta ou chave.
-- As chaves de API ficam guardadas com criptografia (Android Keystore). O backup pode levar só os projetos ou tudo, num arquivo com senha, e o app lembra quando faz tempo que você não faz um.
+- As chaves de API ficam guardadas com criptografia (Android Keystore), e você escolhe quais agentes recebem cada uma. O backup pode levar só os projetos ou tudo, num arquivo com senha, e o app lembra quando faz tempo que você não faz um.
 - Código aberto (GPL-3.0).
 
 ## Agentes
