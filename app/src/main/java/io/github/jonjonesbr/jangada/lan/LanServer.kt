@@ -153,6 +153,7 @@ internal class LanRouteContext(
     val bridge: LanBridge,
     private val onScheduleBroadcast: () -> Unit,
     private val onWatchBackupStall: (Socket, LastWriteOutputStream) -> Unit,
+    private val tls: () -> Boolean,
 ) {
     val backupTickets = LanBackupTickets()
 
@@ -166,6 +167,16 @@ internal class LanRouteContext(
     /** Escreve resposta HTTP 400 e retorna `true` para indicar que a rota foi tratada. */
     fun badRequest(out: OutputStream): Boolean {
         LanHttp.writeJson(out, 400, "Bad Request", JSONObject().put("error", "bad_request"))
+        return true
+    }
+
+    /**
+     * Senha de backup e chave de API só chegam por HTTPS: sem ele, quem está na mesma rede leria as duas.
+     * O navegador do próprio celular não passa pela rede. Responde 403 e devolve `true` quando recusa.
+     */
+    fun refusesSecrets(socket: Socket, out: OutputStream): Boolean {
+        if (tls() || socket.inetAddress?.isLoopbackAddress == true) return false
+        LanHttp.writeJson(out, 403, "Forbidden", JSONObject().put("ok", false).put("error", "https_required"))
         return true
     }
 
@@ -304,7 +315,7 @@ class LanServer(
         }
     }
 
-    private val routeContext = LanRouteContext(bridge, ::scheduleBroadcast, ::watchBackupStall)
+    private val routeContext = LanRouteContext(bridge, ::scheduleBroadcast, ::watchBackupStall) { isTls }
     private val running = AtomicBoolean(false)
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
@@ -935,6 +946,8 @@ class LanServer(
             "/app.js" to ("web/app.js" to "application/javascript; charset=utf-8"),
             "/i18n.mjs" to ("web/i18n.mjs" to "application/javascript; charset=utf-8"),
             "/logic.mjs" to ("web/logic.mjs" to "application/javascript; charset=utf-8"),
+            "/markdown.mjs" to ("web/markdown.mjs" to "application/javascript; charset=utf-8"),
+            "/cards.mjs" to ("web/cards.mjs" to "application/javascript; charset=utf-8"),
             "/api.mjs" to ("web/api.mjs" to "application/javascript; charset=utf-8"),
             "/chat.mjs" to ("web/chat.mjs" to "application/javascript; charset=utf-8"),
             "/panels.mjs" to ("web/panels.mjs" to "application/javascript; charset=utf-8"),

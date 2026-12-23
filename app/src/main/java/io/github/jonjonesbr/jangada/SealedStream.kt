@@ -22,7 +22,7 @@ internal object SealedStream {
     private const val CHUNK = 64 * 1024
     private const val TAG_BYTES = 16
     private const val SALT_BYTES = 16
-    private const val ITERATIONS = 300_000
+    private const val ITERATIONS = 600_000
 
     /** A senha não abre este arquivo (ou o começo dele foi alterado). */
     class WrongPassword : IOException("senha errada")

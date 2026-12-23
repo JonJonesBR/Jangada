@@ -1,5 +1,7 @@
 // Lógica pura da Web UI: sem acesso a window, document, localStorage ou navigator.
 
+import { escapeHtml } from "./markdown.mjs";
+
 export const APP_COMMANDS = [
   { name: "new", pt: "Nova conversa", en: "New conversation", description: "Nova conversa" },
   { name: "clear", pt: "Limpar a conversa e começar uma nova", en: "Clear the conversation and start a new one", description: "Limpar a conversa e começar uma nova" },
@@ -9,80 +11,6 @@ export const APP_COMMANDS = [
 ];
 
 export const APP_COMMAND_NAMES = APP_COMMANDS.map((c) => c.name);
-
-export function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-let codeTokenCounter = 0;
-
-export function renderMarkdown(raw, tr = (pt) => pt) {
-  const text = String(raw || "");
-  // Blocos e trechos de código saem do texto antes do resto: nada neles é Markdown.
-  const codes = [];
-  let token = `\u0000JANGADA_CB_${++codeTokenCounter}_`;
-  while (text.includes(token)) {
-    token = `\u0000JANGADA_CB_${++codeTokenCounter}_`;
-  }
-  const hold = (entry) => `${token}${codes.push(entry) - 1}\u0000`;
-  // A linha de abertura aceita qualquer linguagem ("c++", "ts title=x"). Sem o fechamento (resposta
-  // ainda chegando), o bloco vai até o fim.
-  const withPlaceholders = text
-    .replace(/^([ \t]*)(`{3,}|~{3,})([^\n`]*)\n([\s\S]*?)(?:^[ \t]*\2[`~]*[ \t]*$|(?![\s\S]))/gm, (_, indent, fence, info, code) => {
-      const lang = info.trim().split(/\s+/)[0];
-      const body = indent ? code.replace(new RegExp(`^[ \\t]{1,${indent.length}}`, "gm"), "") : code;
-      return hold({ block: true, lang, code: body });
-    })
-    .replace(/``([^\n]+?)``|`([^`\n]+)`/g, (_, double, single) => hold({ code: single ?? double.trim() }));
-
-  let html = escapeHtml(withPlaceholders);
-  html = html.replace(/^### (.+)$/gm, "<h3>$1</h3>");
-  html = html.replace(/^## (.+)$/gm, "<h2>$1</h2>");
-  html = html.replace(/^# (.+)$/gm, "<h1>$1</h1>");
-  html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  html = html.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
-  html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-  html = html.replace(/\[([^\]]+)\]\(file:\/\/[^\s)]+\)/gi, "$1");
-
-  const tokenSrc = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const blockLine = new RegExp(`^\\s*${tokenSrc}(\\d+)\u0000\\s*$`);
-  const lines = html.split("\n");
-  const out = [];
-  let inList = false;
-  for (const line of lines) {
-    const li = line.match(/^\s*[-*]\s+(.+)$/);
-    if (li) {
-      if (!inList) { out.push("<ul>"); inList = true; }
-      out.push(`<li>${li[1]}</li>`);
-    } else {
-      if (inList) { out.push("</ul>"); inList = false; }
-      if (line.trim() === "") {
-        out.push("");
-      } else if (/^<(h[1-3]|ul)/.test(line) || codes[line.match(blockLine)?.[1]]?.block) {
-        out.push(line);
-      } else {
-        out.push(`<p>${line}</p>`);
-      }
-    }
-  }
-  if (inList) out.push("</ul>");
-  html = out.join("\n");
-
-  html = html.replace(new RegExp(`${tokenSrc}(\\d+)\u0000`, "g"), (_, idxStr) => {
-    const entry = codes[Number(idxStr)];
-    if (!entry) return _;
-    const safeCode = escapeHtml(entry.code);
-    if (!entry.block) return `<code>${safeCode}</code>`;
-    const safeLang = escapeHtml(entry.lang || tr("código", "code"));
-    return `<div class="code-wrap"><div class="code-bar"><span>${safeLang}</span><button type="button" class="btn ghost tiny copy-code-btn">${tr("Copiar", "Copy")}</button></div><pre><code>${safeCode}</code></pre></div>`;
-  });
-  return html;
-}
 
 export function renderDiff(diff) {
   const lines = String(diff).split("\n").map((line) => {

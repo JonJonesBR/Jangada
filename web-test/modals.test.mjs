@@ -168,7 +168,7 @@ test("downloadBackup submete formulário GET no iframe oculto e exibe erro JSON 
     assert.ok(ctx.state.backupFrame);
     assert.equal(ctx.state.backupFrame.name, "jangada-backup-download");
 
-    const form = env.body.children.find((el) => el.tagName === "FORM");
+    const form = env.body.appended.find((el) => el.tagName === "FORM");
     assert.ok(form);
     assert.equal(form.action, "/api/backup/export");
     assert.equal(form.submitted, true);
@@ -202,7 +202,7 @@ test("backup de tudo manda a senha por POST e só o bilhete no download", async 
     assert.equal(await downloadSealedBackup(ctx, "senha-comprida", "senha-comprida", msgEl), true);
     assert.equal(calls[0][0], "/api/backup/password");
     assert.equal(JSON.parse(calls[0][1].body).password, "senha-comprida");
-    const form = env.body.children.find((el) => el.tagName === "FORM");
+    const form = env.body.appended.find((el) => el.tagName === "FORM");
     assert.deepEqual(form.children.map((el) => [el.name, el.value]), [["scope", "everything"], ["ticket", "bilhete-1"]]);
   } finally {
     env.restore();
@@ -515,6 +515,34 @@ test("renderSettingsBody oferece a compactação por tamanho e por percentual", 
       ["default", "Padrão do agente"], ["off", "Desligada"], ["200k", "200 mil tokens"], ["50", "50%"],
     ]);
   } finally {
+    env.restore();
+  }
+});
+
+test("sem HTTPS, a tela não mostra o formulário de chaves e explica como ativar", () => {
+  const env = installRichDomStub();
+  const before = Object.getOwnPropertyDescriptor(globalThis, "location");
+  const page = (protocol) => {
+    Object.defineProperty(globalThis, "location", { configurable: true, value: { protocol, hostname: "192.168.0.7" } });
+    const { ctx } = makeModalsCtx();
+    renderSettingsBody(ctx, {});
+    const all = [];
+    const walk = (el) => { all.push(el); for (const c of el.children ?? []) walk(c); };
+    walk(ctx.dom.modalBody);
+    return {
+      forms: all.filter((el) => el.tagName === "FORM").length,
+      explained: all.some((el) => String(el.textContent).includes("ative o HTTPS")),
+    };
+  };
+  try {
+    const open = page("http:");
+    const sealed = page("https:");
+    assert.equal(open.explained, true);
+    assert.equal(sealed.explained, false);
+    assert.equal(sealed.forms, open.forms + 1);
+  } finally {
+    if (before) Object.defineProperty(globalThis, "location", before);
+    else delete globalThis.location;
     env.restore();
   }
 });

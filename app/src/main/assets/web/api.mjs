@@ -302,3 +302,8 @@ export function createClient({
     connectTerminalStream,
   };
 }
+
+/** A página veio por HTTPS (ou do próprio celular): só assim senha e chave de API não passam abertas pela rede. */
+export function isPrivatePage(loc = globalThis.location) {
+  return !loc || loc.protocol === "https:" || ["localhost", "127.0.0.1", "[::1]"].includes(loc.hostname);
+}

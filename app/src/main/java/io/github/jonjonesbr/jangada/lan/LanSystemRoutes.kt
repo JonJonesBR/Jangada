@@ -54,6 +54,7 @@ internal object LanSystemRoutes {
                 ctx.writeActionResult(out, ctx.bridge.clearAcpDefaults(agentId))
             }
             method == "POST" && path == "/api/secrets" -> {
+                if (ctx.refusesSecrets(socket, out)) return true
                 val json = ctx.parseBodyJson(req) ?: return ctx.badRequest(out)
                 val name = json.optString("name", "")
                 val value = json.optString("value", "")
@@ -78,6 +79,7 @@ internal object LanSystemRoutes {
                 LanHttp.writeJson(out, 200, "OK", ctx.bridge.cleanCaches())
             }
             method == "POST" && path == "/api/backup/password" -> {
+                if (ctx.refusesSecrets(socket, out)) return true
                 val json = ctx.parseBodyJson(req) ?: return ctx.badRequest(out)
                 val password = json.optString("password", "")
                 if (password.length < EncryptedBackup.MIN_PASSWORD_LENGTH) return ctx.badRequest(out)
