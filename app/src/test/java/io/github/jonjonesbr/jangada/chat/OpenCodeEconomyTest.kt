@@ -90,4 +90,14 @@ class OpenCodeEconomyTest {
         assertFalse(JSONObject(OpenCodeEconomy.configJson(OpenCodeEconomy.MODEL, "anthropic/claude-sonnet")).has("compaction"))
         assertTrue(JSONObject(OpenCodeEconomy.configJson(OpenCodeEconomy.MODEL, "opencode-go/outro")).has("compaction"))
     }
+
+    @Test
+    fun compactacaoSegueOModeloDaConversa() {
+        assertEquals(OpenCodeEconomy.MODEL, OpenCodeEconomy.chatModel(false, null))
+        assertEquals("opencode-go/outro", OpenCodeEconomy.chatModel(false, "opencode-go/outro"))
+        assertEquals("anthropic/claude-sonnet", OpenCodeEconomy.chatModel(true, "anthropic/claude-sonnet"))
+        // Com o Go esgotado, o modelo salvo do Go não responde: a conversa segue no gratuito.
+        assertEquals(OpenCodeEconomy.FREE_MODEL, OpenCodeEconomy.chatModel(true, "opencode-go/outro"))
+        assertEquals(OpenCodeEconomy.FREE_MODEL, OpenCodeEconomy.chatModel(true, null))
+    }
 }

@@ -223,8 +223,8 @@ class AcpChat(
             val exhausted = OpenCodeEconomy.isGoExhausted(limitsStore.load(OPENCODE_ID))
             val saved = appSettings.acpDefault(OPENCODE_ID, "model")?.first
             val presetModel = OpenCodeEconomy.modelFor(exhausted, saved)
-            // Sem modelo salvo, a conversa usa o do preset.
-            runCatching { OpenCodePreset.ensure(linux, presetModel, chatModel = saved ?: presetModel) }
+            val chatModel = OpenCodeEconomy.chatModel(exhausted, saved)
+            runCatching { OpenCodePreset.ensure(linux, presetModel, chatModel) }
                 .onFailure { Log.w(TAG, "preset de economia", it) }
                 .getOrNull()
                 ?.let { "export OPENCODE_CONFIG=${AgentRecipe.q(it)}; " }
