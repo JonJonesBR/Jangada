@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.ServiceTestRule
 import androidx.test.uiautomator.UiDevice
+import io.github.jonjonesbr.jangada.AppSettings
 import io.github.jonjonesbr.jangada.Backup
 import io.github.jonjonesbr.jangada.MainActivity
 import io.github.jonjonesbr.jangada.R
@@ -19,6 +20,7 @@ import io.github.jonjonesbr.jangada.lan.TerminalLanBridge
 import io.github.jonjonesbr.jangada.linux.LinuxFixture
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -62,14 +64,25 @@ class ServiceForegroundTest {
         return condition()
     }
 
-    /** Cada teste começa sem chats e sem abas de terminal (os testes de antes deixam abas abertas). */
+    /**
+     * Cada teste começa sem chats, sem abas de terminal (os testes de antes deixam abas abertas) e sem a limpeza
+     * diária de caches: ela começa sozinha depois de dois minutos de folga, segura o aviso com razão e passa de 10 s
+     * no emulador.
+     */
     @Before
     fun semTrabalhos() {
+        AppSettings(context).autoClean = false
         ChatUi.closeAllChats()
         val svc = (serviceRule.bindService(Intent(context, TerminalService::class.java)) as TerminalService.LocalBinder).service
         instrumentation.runOnMainSync { svc.sessions.map { it.mHandle }.forEach(svc::closeSession) }
+        assertTrue("a limpeza de caches não terminou", waitFor(120_000) { !svc.cleaningCaches() })
         serviceRule.unbindService()
         assertTrue("sobrou o aviso do serviço antes do teste", waitFor(10_000) { serviceNotice() == null })
+    }
+
+    @After
+    fun religarALimpeza() {
+        AppSettings(context).autoClean = true
     }
 
     @Test
