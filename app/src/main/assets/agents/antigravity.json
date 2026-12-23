@@ -15,6 +15,10 @@
     "pt": "Agente do Google, sucessor do Gemini CLI.",
     "en": "Google's agent, successor to Gemini CLI."
   },
+  "account": {
+    "pt": "Entra com a sua conta do Google. A gratuita tem uma cota por semana; os planos pagos do Google AI dão mais.",
+    "en": "Signs in with your Google account. The free one has a weekly quota; paid Google AI plans give more."
+  },
   "acp": {
     "command": "agy acp"
   },

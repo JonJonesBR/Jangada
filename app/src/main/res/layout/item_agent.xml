@@ -63,6 +63,16 @@
             android:textSize="22sp" />
     </LinearLayout>
 
+    <!-- Que conta o agente pede: só no cartão de quem ainda não está instalado. -->
+    <TextView
+        android:id="@+id/agent_account"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:textColor="@color/setup_muted_text"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
     <!-- Limites do plano (agentes que os informam): uma linha pequena, em destaque a partir de 80%. -->
     <TextView
         android:id="@+id/agent_limits"

@@ -322,7 +322,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:lineSpacingMultiplier="1.15"
-                android:text="@string/home_welcome_body"
+                android:text="@string/guide_choose_body"
                 android:textColor="@color/setup_muted_text"
                 android:textSize="14sp" />
 
@@ -339,7 +339,7 @@
                     android:layout_height="wrap_content"
                     android:minHeight="48dp"
                     android:backgroundTint="@color/key_active"
-                    android:text="@string/home_welcome_next"
+                    android:text="@string/guide_choose"
                     android:textAllCaps="false"
                     android:textColor="@color/setup_on_accent"
                     android:textStyle="bold" />

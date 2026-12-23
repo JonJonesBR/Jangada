@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -27,6 +28,10 @@ internal class ChatVoiceFlow(private val activity: ChatActivity, private val inp
     private var ready = false
     /** Texto pedido antes de a voz ficar pronta. */
     private var waiting: String? = null
+    /** A tela apagou no meio da leitura: a voz é solta quando ela terminar. */
+    private var releaseWhenDone = false
+    private var lastChunk: String? = null
+    private var reading = 0
 
     /** Há uma leitura em voz alta em andamento (ou esperando a voz ficar pronta). */
     val speaking: Boolean get() = waiting != null || tts?.isSpeaking == true
@@ -106,11 +111,16 @@ internal class ChatVoiceFlow(private val activity: ChatActivity, private val inp
         ready = true
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) = Unit
-            override fun onDone(utteranceId: String?) = Unit
+            override fun onDone(utteranceId: String?) {
+                main.post { if (utteranceId == lastChunk) finished() }
+            }
 
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-                activity.runOnUiThread { toast(R.string.chat_voice_no_speech) }
+                activity.runOnUiThread {
+                    toast(R.string.chat_voice_no_speech)
+                    finished()
+                }
             }
         })
         text?.let(::say)
@@ -118,20 +128,40 @@ internal class ChatVoiceFlow(private val activity: ChatActivity, private val inp
 
     private fun say(text: String) {
         val engine = tts ?: return
-        SpokenText.chunks(text, TextToSpeech.getMaxSpeechInputLength() - 1).forEachIndexed { index, chunk ->
-            engine.speak(chunk, if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "jangada-$index")
+        val chunks = SpokenText.chunks(text, TextToSpeech.getMaxSpeechInputLength() - 1)
+        // Um número por leitura: o fim atrasado de uma leitura interrompida não vale para a seguinte.
+        reading++
+        lastChunk = "jangada-$reading-${chunks.lastIndex}"
+        chunks.forEachIndexed { index, chunk ->
+            engine.speak(chunk, if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "jangada-$reading-$index")
         }
     }
 
     fun stopSpeaking() {
         waiting = null
         tts?.stop()
+        finished()
+    }
+
+    /** O chat saiu da frente. Com a tela apagada, a leitura vai até o fim; indo para outra tela, ela para. */
+    fun onStop() {
+        val screenOn = activity.getSystemService(PowerManager::class.java)?.isInteractive != false
+        if (!screenOn && speaking) releaseWhenDone = true else release()
+    }
+
+    fun onStart() {
+        releaseWhenDone = false
+    }
+
+    private fun finished() {
+        if (releaseWhenDone) release()
     }
 
     /** Solta o serviço de voz (ao sair da tela). */
     fun release() {
         waiting = null
         ready = false
+        releaseWhenDone = false
         tts?.shutdown()
         tts = null
     }

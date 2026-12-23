@@ -16,6 +16,10 @@
     "pt": "Agente de código aberto que funciona com vários provedores de IA.",
     "en": "Open-source agent that works with many AI providers."
   },
+  "account": {
+    "pt": "Tem modelos gratuitos, sem precisar de conta. Também aceita assinaturas e chaves de outros serviços.",
+    "en": "Has free models, no account needed. It also takes subscriptions and keys from other services."
+  },
   "acp": {
     "command": "opencode acp"
   },

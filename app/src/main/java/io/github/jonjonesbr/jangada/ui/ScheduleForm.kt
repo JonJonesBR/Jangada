@@ -20,10 +20,12 @@ import io.github.jonjonesbr.jangada.service.ScheduleHost
 import io.github.jonjonesbr.jangada.service.ScheduledTask
 import io.github.jonjonesbr.jangada.service.Schedules
 import java.time.DayOfWeek
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Calendar
 import java.util.Locale
+import java.util.UUID
 
 /** Cria ou edita uma tarefa agendada: o pedido, a hora e os dias. */
 internal class ScheduleForm(private val activity: Activity, private val onSaved: () -> Unit = {}) {
@@ -110,6 +112,16 @@ internal class ScheduleForm(private val activity: Activity, private val onSaved:
     }
 
     companion object {
+        /** Tarefa nova, ainda não gravada, para a próxima hora cheia depois de agora. */
+        fun draft(agentId: String, agentName: String, folder: String, text: String = "") = ScheduledTask(
+            id = UUID.randomUUID().toString(),
+            agentId = agentId,
+            agentName = agentName,
+            folder = folder,
+            text = text,
+            minuteOfDay = LocalTime.now().plusHours(1).hour * 60,
+        )
+
         /** Grava a tarefa (nova ou editada) com a próxima vez calculada, e refaz o alarme. */
         fun save(activity: Activity, task: ScheduledTask) {
             val settings = AppSettings(activity)

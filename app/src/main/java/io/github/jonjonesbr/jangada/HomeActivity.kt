@@ -15,7 +15,6 @@ import android.provider.Settings
 import android.text.format.Formatter
 import android.util.TypedValue
 import android.view.View
-import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.TextView
@@ -29,6 +28,7 @@ import io.github.jonjonesbr.jangada.chat.AgentChat
 import io.github.jonjonesbr.jangada.chat.ChatState
 import io.github.jonjonesbr.jangada.chat.CodeMode
 import io.github.jonjonesbr.jangada.chat.chatState
+import io.github.jonjonesbr.jangada.linux.FirstProject
 import io.github.jonjonesbr.jangada.linux.JobMemory
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.Workspace
@@ -49,9 +49,6 @@ class HomeActivity : JangadaActivity() {
     internal lateinit var recipes: List<AgentRecipe>
     private var uiReady = false
 
-    /** Cartão de boas-vindas; null depois de tirado da tela. */
-    private var welcomeCard: View? = null
-    private var welcomeStep = 0
     /** Aviso quando as notificações do app estão desligadas no Android. */
     private lateinit var notificationsCard: View
     private lateinit var lanStatusCard: View
@@ -90,8 +87,14 @@ class HomeActivity : JangadaActivity() {
     private val agentsController = HomeAgentsController(
         activity = this,
         newJobFlow = newJobFlow,
-        onJobsSectionChanged = { jobsController.renderJobsSection() },
+        onJobsSectionChanged = ::renderJobsAndGuide,
     )
+    private val guideFlow = HomeGuideFlow(this) { agentsController.startTask(it, updating = false) }
+
+    private fun renderJobsAndGuide() {
+        jobsController.renderJobsSection()
+        guideFlow.render()
+    }
 
     internal var installed: Set<String>?
         get() = agentsController.installed
@@ -216,22 +219,8 @@ class HomeActivity : JangadaActivity() {
         findViewById<View>(R.id.open_settings).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
-        // Tour de boas-vindas (3 cartões): só depois de instalar o Linux e até o usuário dispensar.
-        welcomeCard = findViewById<View>(R.id.welcome_card)
-        findViewById<Button>(R.id.welcome_dismiss).setOnClickListener {
-            AppSettings(this).welcomeDismissed = true
-            removeWelcome()
-        }
-        findViewById<Button>(R.id.welcome_next).setOnClickListener {
-            if (welcomeStep + 1 < WELCOME_STEPS.size) {
-                welcomeStep++
-                renderWelcome()
-            } else {
-                AppSettings(this).welcomeDismissed = true
-                removeWelcome()
-            }
-        }
-        if (!linux.isReady || AppSettings(this).welcomeDismissed) removeWelcome() else renderWelcome()
+        // Primeiro uso guiado: só depois de instalar o Linux e até a primeira conversa ou a dispensa.
+        guideFlow.bind(findViewById(R.id.welcome_card))
         if (!linux.isDeviceSupported) findViewById<View>(R.id.unsupported).visibility = View.VISIBLE
         // Abre com a última detecção gravada: os cartões já mostram instalado, versão e tamanho
         // sem ficar em "Verificando" enquanto o Debian responde.
@@ -276,25 +265,6 @@ class HomeActivity : JangadaActivity() {
                 Toast.makeText(this, R.string.notifications_off_open, Toast.LENGTH_SHORT).show()
             }
         }
-    }
-
-    /** Tira o cartão de boas-vindas da tela, sem recriar a tela. */
-    private fun removeWelcome() {
-        val card = welcomeCard ?: return
-        (card.parent as? ViewGroup)?.removeView(card)
-        welcomeCard = null
-    }
-
-    /** Atualiza título, texto, passo (1/3..3/3) e botões do tour de boas-vindas. */
-    private fun renderWelcome() {
-        if (welcomeCard == null) return
-        val idx = welcomeStep.coerceIn(0, WELCOME_STEPS.lastIndex)
-        val (titleRes, bodyRes) = WELCOME_STEPS[idx]
-        findViewById<TextView>(R.id.welcome_title).setText(titleRes)
-        findViewById<TextView>(R.id.welcome_body).setText(bodyRes)
-        findViewById<TextView>(R.id.welcome_step).text = getString(R.string.home_welcome_step, idx + 1, WELCOME_STEPS.size)
-        val last = idx == WELCOME_STEPS.lastIndex
-        findViewById<Button>(R.id.welcome_next).visibility = if (last) View.GONE else View.VISIBLE
     }
 
     /** Se o app fechou sozinho da última vez, mostra os detalhes para copiar (leitura fora da main). */
@@ -565,6 +535,18 @@ class HomeActivity : JangadaActivity() {
         return CodeMode.terminalPrefix(on) + script + CodeMode.terminalSuffix(on)
     }
 
+    /**
+     * Conversar pelo cartão do agente: continua na última pasta usada. Na primeira conversa de todas, cria um
+     * projeto e começa nele (ver FirstProject).
+     */
+    internal fun talk(agentId: String) {
+        if (AppSettings(this).chatFolderChosen) return openChat(agentId)
+        AppExecutors.io.execute {
+            val folder = runCatching { FirstProject.folderIfNeeded(this, linux) }.getOrNull()
+            runOnUiThread { if (!isDestroyed && !isFinishing) openChat(agentId, folder) }
+        }
+    }
+
     /** Abre a tela de chat de um agente; com [folder], a do trabalho dessa pasta (sem ela, a última usada). */
     internal fun openChat(agentId: String, folder: String? = null, fresh: Boolean = false, showHistory: Boolean = false) {
         val intent = Intent(this, ChatActivity::class.java).putExtra(ChatActivity.EXTRA_AGENT_ID, agentId)
@@ -671,12 +653,6 @@ class HomeActivity : JangadaActivity() {
         private const val REQUEST_NOTIFICATIONS = 3
         /** Chave em prefs: o bloco Sistema da Home está expandido (começa recolhido). */
         private const val SYSTEM_EXPANDED_KEY = "home_system_expanded"
-        /** Os 3 cartões do tour de boas-vindas (título e corpo), exibidos uma vez após o Setup. */
-        private val WELCOME_STEPS = listOf(
-            R.string.home_welcome_title to R.string.home_welcome_body,
-            R.string.home_welcome_title_2 to R.string.home_welcome_body_2,
-            R.string.home_welcome_title_3 to R.string.home_welcome_body_3,
-        )
     }
 }
 
