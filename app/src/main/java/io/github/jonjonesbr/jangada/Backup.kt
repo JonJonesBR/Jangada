@@ -35,11 +35,11 @@ object Backup {
     /** [bytes]: tamanho gravado. [unreadable]: arquivos que não deu para ler e ficaram de fora. */
     data class Result(val bytes: Long, val unreadable: List<String>)
 
-    /** Grava o backup em [uri] (escolhido pelo usuário). */
-    fun export(context: Context, uri: Uri, everything: Boolean): Result {
+    /** Grava só os projetos em [uri] (escolhido pelo usuário). Com logins, o arquivo é sempre cifrado: [exportSealed]. */
+    fun export(context: Context, uri: Uri): Result {
         val target = context.contentResolver.openOutputStream(uri)
             ?: throw IOException(context.getString(R.string.backup_error_target))
-        return target.use { writeArchive(context, it, everything) }.also { BackupReminder.done(context) }
+        return target.use { writeArchive(context, it, everything = false) }.also { BackupReminder.done(context) }
     }
 
     /** Backup completo num arquivo só, cifrado com [password]: projetos, logins, ajustes e chaves de API. */

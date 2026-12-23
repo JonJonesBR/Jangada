@@ -192,7 +192,7 @@ class ServiceForegroundTest {
             // O backup "só projetos" leva ~/projetos: um projeto pequeno para ter o que guardar.
             File(LinuxFixture.rootfs, "root/projetos/backup-teste").apply { mkdirs() }.resolve("a.txt").writeText("oi")
             val out = File(context.cacheDir, "backup-teste.tar.gz").apply { delete() }
-            val bytes = Backup.export(context, Uri.fromFile(out), false).bytes
+            val bytes = Backup.export(context, Uri.fromFile(out)).bytes
             assertTrue("o backup saiu vazio", bytes > 0 && out.length() > 0)
         } finally {
             instrumentation.runOnMainSync { svc.releaseForeground() }

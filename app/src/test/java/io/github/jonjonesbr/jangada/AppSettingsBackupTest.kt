@@ -1,7 +1,15 @@
 package io.github.jonjonesbr.jangada
 
+import io.github.jonjonesbr.jangada.chat.AgyEconomy
+import io.github.jonjonesbr.jangada.chat.AutoCompact
+import io.github.jonjonesbr.jangada.chat.ClaudeEconomy
+import io.github.jonjonesbr.jangada.chat.CodeMode
+import io.github.jonjonesbr.jangada.chat.Conciseness
+import io.github.jonjonesbr.jangada.chat.OpenCodeEconomy
+import io.github.jonjonesbr.jangada.service.ScheduledTask
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.DayOfWeek
 
 /** Os ajustes que vão no backup com senha e voltam em outro aparelho (ou depois de reinstalar). */
 class AppSettingsBackupTest {
@@ -38,6 +46,59 @@ class AppSettingsBackupTest {
             assertEquals(1_797_994_641_584L, new.lastAutoCleanAt)
             assertEquals(true, new.directFolder("demo"))
         }
+    }
+
+    /** Os ajustes de cada projeto ficam em arquivos próprios. */
+    private fun AppSettings.setAllOfJob(key: String) {
+        setAutoCompactOfJob(key, AutoCompact.JOB.last())
+        setCodeModeOfJob(key, CodeMode.ON)
+        setConcisenessOfJob(key, Conciseness.JOB.last())
+        setOpenCodeEconomyOfJob(key, OpenCodeEconomy.ON)
+        setAgyEconomyOfJob(key, AgyEconomy.JOB.last())
+        setClaudeEconomyOfJob(key, ClaudeEconomy.ON)
+    }
+
+    private fun AppSettings.allOfJob(key: String) = listOf(
+        autoCompactOfJob(key), codeModeOfJob(key), concisenessOfJob(key),
+        openCodeEconomyOfJob(key), agyEconomyOfJob(key), claudeEconomyOfJob(key),
+    )
+
+    @Test
+    fun ajustesDeCadaProjetoVaoNoBackup() {
+        val old = AppSettings(FakePrefsContext()).apply { setAllOfJob("claude-code|demo") }
+        val new = AppSettings(FakePrefsContext())
+        val untouched = new.allOfJob("claude-code|demo")
+        restore(old, new)
+        assertEquals(old.allOfJob("claude-code|demo"), new.allOfJob("claude-code|demo"))
+        assertEquals("algum ajuste não foi", 0, untouched.zip(new.allOfJob("claude-code|demo")).count { it.first == it.second })
+    }
+
+    @Test
+    fun voltarAoPadraoEsqueceOsAjustesDeCadaProjeto() {
+        val context = FakePrefsContext()
+        val fresh = AppSettings(FakePrefsContext()).allOfJob("claude-code|demo")
+        AppSettings(context).setAllOfJob("claude-code|demo")
+        AppSettings.reset(context)
+        assertEquals(fresh, AppSettings(context).allOfJob("claude-code|demo"))
+    }
+
+    @Test
+    fun ajustesETarefasSeguemOProjeto() {
+        fun task(id: String, folder: String) = ScheduledTask(
+            id, "claude-code", "Claude Code", folder, "testes", minuteOfDay = 60, days = setOf(DayOfWeek.MONDAY), nextRunMs = 5L,
+        )
+        val settings = AppSettings(FakePrefsContext()).apply {
+            setAllOfJob("claude-code|demo")
+            scheduledTasks = listOf(task("a", "demo"), task("b", "outro"), task("c", ""))
+        }
+        val before = settings.allOfJob("claude-code|demo")
+        settings.moveFolder("demo", "novo")
+        assertEquals(before, settings.allOfJob("claude-code|novo"))
+        assertEquals(listOf("novo", "outro", ""), settings.scheduledTasks.map { it.folder })
+        settings.forgetFolder("novo")
+        // Fica na lista, desligada, para a pessoa escolher outra pasta ou apagar.
+        assertEquals(listOf(false, true, true), settings.scheduledTasks.map { it.enabled })
+        assertEquals(listOf(0L, 5L, 5L), settings.scheduledTasks.map { it.nextRunMs })
     }
 
     /** Depois de atualizar pelo app, o horário pendente fica 0: era o que fechava o Jangada ao abrir. */

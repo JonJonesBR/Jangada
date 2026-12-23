@@ -696,7 +696,6 @@
     <string name="backup_import">Restaurar backup</string>
     <string name="backup_choose_title">O que vai no backup?</string>
     <string name="backup_projects">Só os projetos (~/projetos), sem senha</string>
-    <string name="backup_everything">Projetos + logins dos agentes, sem senha</string>
     <string name="backup_complete">Backup completo, com senha</string>
     <string name="backup_complete_desc">Projetos, logins, conversas, ajustes e chaves de API num arquivo cifrado</string>
     <string name="backup_password_warning">Guarde bem a senha: sem ela, não há como abrir este arquivo.</string>
@@ -706,7 +705,6 @@
     <string name="backup_unreadable">%1$d arquivos não puderam ser lidos e ficaram de fora. Os primeiros:\n%2$s</string>
     <string name="backup_error_nothing">Não encontrei a pasta dos projetos para guardar.</string>
     <string name="backup_restore_complete_message">Os arquivos do backup substituem os de mesmo nome dentro do Linux, e os ajustes e as chaves de API voltam como estavam nele. As sessões abertas são fechadas antes.</string>
-    <string name="backup_logins_warning">Este backup contém os logins dos seus agentes. Guarde num lugar seguro e não compartilhe.</string>
     <string name="backup_working">Fazendo o backup…</string>
     <string name="backup_restoring">Restaurando…</string>
     <string name="backup_done">Backup salvo (%1$s MB).</string>

@@ -18,21 +18,17 @@ import io.github.jonjonesbr.jangada.linux.ProjectOps
 /** Preferências do usuário (tela de configurações). */
 class AppSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    /** Compactação automática por trabalho: chave = TerminalService.chatKey; ausente = segue o geral. */
-    private val jobPrefs = context.applicationContext.getSharedPreferences("auto_compact", Context.MODE_PRIVATE)
-    /** Code Mode por trabalho (arquivo próprio, para não misturar com a compactação): chave = TerminalService.chatKey. */
-    private val codeModePrefs = context.applicationContext.getSharedPreferences("code_mode", Context.MODE_PRIVATE)
-    /** Concisão das respostas por trabalho (arquivo próprio): chave = TerminalService.chatKey. */
-    private val concisionPrefs = context.applicationContext.getSharedPreferences("conciseness", Context.MODE_PRIVATE)
-    /** Economia do OpenCode por trabalho (arquivo próprio): chave = TerminalService.chatKey. */
-    private val openCodeEconomyPrefs =
-        context.applicationContext.getSharedPreferences("open_code_economy", Context.MODE_PRIVATE)
-    /** Economia do agy por trabalho (arquivo próprio): chave = TerminalService.chatKey. */
-    private val agyEconomyPrefs =
-        context.applicationContext.getSharedPreferences("agy_economy", Context.MODE_PRIVATE)
-    /** Economia do Claude por trabalho (arquivo próprio): chave = TerminalService.chatKey. */
-    private val claudeEconomyPrefs =
-        context.applicationContext.getSharedPreferences("claude_economy", Context.MODE_PRIVATE)
+    /**
+     * Ajustes por trabalho, um arquivo por assunto: chave = TerminalService.chatKey; ausente = segue o geral.
+     * Todos entram no backup, na volta ao padrão e na troca de nome do projeto (ver [JOB_FILES]).
+     */
+    private val jobFiles = JOB_FILES.associateWith { context.applicationContext.getSharedPreferences(it, Context.MODE_PRIVATE) }
+    private val jobPrefs = jobFiles.getValue("auto_compact")
+    private val codeModePrefs = jobFiles.getValue("code_mode")
+    private val concisionPrefs = jobFiles.getValue("conciseness")
+    private val openCodeEconomyPrefs = jobFiles.getValue("open_code_economy")
+    private val agyEconomyPrefs = jobFiles.getValue("agy_economy")
+    private val claudeEconomyPrefs = jobFiles.getValue("claude_economy")
 
     /** Modo Simples: chat e caixa de texto por padrão. Modo Pro: terminal primeiro. */
     var simpleMode: Boolean
@@ -195,6 +191,9 @@ class AppSettings(context: Context) {
                 is Set<*> -> put(k, v.filterIsInstance<String>().toSet())
             }
         }
+        for ((name, file) in jobFiles) {
+            for ((k, v) in file.all) if (v is String) put("$JOB_KEY$name/$k", v)
+        }
     }
 
     /** O estado das atualizações do app é deste aparelho: não entra no backup, nem volta dos backups antigos que o têm. */
@@ -207,6 +206,11 @@ class AppSettings(context: Context) {
         val editor = prefs.edit()
         for ((k, v) in values) {
             if (isUpdateState(k)) continue
+            if (k.startsWith(JOB_KEY)) {
+                val file = jobFiles[k.removePrefix(JOB_KEY).substringBefore('/')]
+                if (v is String) file?.edit()?.putString(k.substringAfter('/'), v)?.apply()
+                continue
+            }
             when (v) {
                 is Boolean -> editor.putBoolean(k, v)
                 is Int -> editor.putInt(k, v)
@@ -395,83 +399,47 @@ class AppSettings(context: Context) {
         AutoCompact.effectiveAutoCompact(autoCompact, jobPrefs.getString(key, null))
 
     /**
-     * Projeto excluído: tira a compactação dos trabalhos da pasta [folder] e, se ela era a última
-     * pasta usada no chat, volta à raiz.
+     * Projeto excluído: tira os ajustes dos trabalhos da pasta [folder], desliga as tarefas agendadas nela
+     * e, se ela era a última pasta usada no chat, volta à raiz.
      */
     fun forgetFolder(folder: String) {
-        val editor = jobPrefs.edit()
-        jobPrefs.all.keys.filter { ProjectOps.isKeyOf(it, folder) }.forEach { editor.remove(it) }
-        editor.apply()
-        val codeEditor = codeModePrefs.edit()
-        codeModePrefs.all.keys.filter { ProjectOps.isKeyOf(it, folder) }.forEach { codeEditor.remove(it) }
-        codeEditor.apply()
-        val concisionEditor = concisionPrefs.edit()
-        concisionPrefs.all.keys.filter { ProjectOps.isKeyOf(it, folder) }.forEach { concisionEditor.remove(it) }
-        concisionEditor.apply()
-        val economyEditor = openCodeEconomyPrefs.edit()
-        openCodeEconomyPrefs.all.keys.filter { ProjectOps.isKeyOf(it, folder) }.forEach { economyEditor.remove(it) }
-        economyEditor.apply()
-        val agyEconomyEditor = agyEconomyPrefs.edit()
-        agyEconomyPrefs.all.keys.filter { ProjectOps.isKeyOf(it, folder) }.forEach { agyEconomyEditor.remove(it) }
-        agyEconomyEditor.apply()
-        val claudeEconomyEditor = claudeEconomyPrefs.edit()
-        claudeEconomyPrefs.all.keys.filter { ProjectOps.isKeyOf(it, folder) }.forEach { claudeEconomyEditor.remove(it) }
-        claudeEconomyEditor.apply()
+        for (file in jobFiles.values) {
+            val editor = file.edit()
+            file.all.keys.filter { ProjectOps.isKeyOf(it, folder) }.forEach { editor.remove(it) }
+            editor.apply()
+        }
+        // A tarefa continua na lista, desligada: sem a pasta, ela só falharia a cada hora marcada.
+        changeTasksOf(folder) { it.copy(enabled = false, nextRunMs = 0L, attempts = 0) }
         // A pasta não existe mais: a preferência de abrir direto nela também some.
         setDirectFolder(folder, false)
         if (chatFolder == folder) chatFolder = ""
     }
 
-    /** Projeto renomeado: os ajustes dos trabalhos e a última pasta usada passam de [old] para [new]. */
+    /** Projeto renomeado: ajustes dos trabalhos, tarefas agendadas e a última pasta usada passam de [old] para [new]. */
     fun moveFolder(old: String, new: String) {
-        val editor = jobPrefs.edit()
-        for ((key, value) in jobPrefs.all) {
-            val moved = ProjectOps.movedKey(key, old, new) ?: continue
-            if (value is String) editor.putString(moved, value)
-            editor.remove(key)
+        for (file in jobFiles.values) {
+            val editor = file.edit()
+            for ((key, value) in file.all) {
+                val moved = ProjectOps.movedKey(key, old, new) ?: continue
+                if (value is String) editor.putString(moved, value)
+                editor.remove(key)
+            }
+            editor.apply()
         }
-        editor.apply()
-        val codeEditor = codeModePrefs.edit()
-        for ((key, value) in codeModePrefs.all) {
-            val moved = ProjectOps.movedKey(key, old, new) ?: continue
-            if (value is String) codeEditor.putString(moved, value)
-            codeEditor.remove(key)
-        }
-        codeEditor.apply()
-        val concisionEditor = concisionPrefs.edit()
-        for ((key, value) in concisionPrefs.all) {
-            val moved = ProjectOps.movedKey(key, old, new) ?: continue
-            if (value is String) concisionEditor.putString(moved, value)
-            concisionEditor.remove(key)
-        }
-        concisionEditor.apply()
-        val economyEditor = openCodeEconomyPrefs.edit()
-        for ((key, value) in openCodeEconomyPrefs.all) {
-            val moved = ProjectOps.movedKey(key, old, new) ?: continue
-            if (value is String) economyEditor.putString(moved, value)
-            economyEditor.remove(key)
-        }
-        economyEditor.apply()
-        val agyEconomyEditor = agyEconomyPrefs.edit()
-        for ((key, value) in agyEconomyPrefs.all) {
-            val moved = ProjectOps.movedKey(key, old, new) ?: continue
-            if (value is String) agyEconomyEditor.putString(moved, value)
-            agyEconomyEditor.remove(key)
-        }
-        agyEconomyEditor.apply()
-        val claudeEconomyEditor = claudeEconomyPrefs.edit()
-        for ((key, value) in claudeEconomyPrefs.all) {
-            val moved = ProjectOps.movedKey(key, old, new) ?: continue
-            if (value is String) claudeEconomyEditor.putString(moved, value)
-            claudeEconomyEditor.remove(key)
-        }
-        claudeEconomyEditor.apply()
+        changeTasksOf(old) { it.copy(folder = new) }
         // A preferência de abrir direto acompanha o novo nome (sem cópia: putStringSet guarda o conjunto).
         val folders = directFolders()
         if (old != new && old in folders) {
             prefs.edit().putStringSet(KEY_DIRECT_FOLDERS, DirectFolders.renamed(folders, old, new)).apply()
         }
         if (chatFolder == old) chatFolder = new
+    }
+
+    /** Troca as tarefas agendadas da pasta [folder] ("" = a raiz, que não é um projeto). */
+    private fun changeTasksOf(folder: String, change: (ScheduledTask) -> ScheduledTask) {
+        val tasks = scheduledTasks
+        if (folder.isEmpty() || tasks.none { it.folder == folder }) return
+        scheduledTasks = tasks.map { if (it.folder == folder) change(it) else it }
     }
 
     /**
@@ -598,11 +566,15 @@ class AppSettings(context: Context) {
         if (channel == UPDATE_CHANNEL_NIGHTLY) UPDATE_CHANNEL_NIGHTLY else UPDATE_CHANNEL_STABLE
 
     companion object {
-        private val FILES = listOf("settings", "auto_compact", "code_mode", "conciseness", "open_code_economy", "agy_economy")
+        private val JOB_FILES =
+            listOf("auto_compact", "code_mode", "conciseness", "open_code_economy", "agy_economy", "claude_economy")
+
+        /** No backup, os ajustes por trabalho vão junto dos gerais, com este prefixo e o nome do arquivo. */
+        private const val JOB_KEY = "job:"
 
         /** Volta tudo ao padrão, sem ler nada antes: serve para quando um valor guardado derruba o app. */
         fun reset(context: Context) {
-            for (name in FILES) context.applicationContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
+            for (name in JOB_FILES + "settings") context.applicationContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
         }
 
         /** Níveis de esforço do Claude, no app e no painel do computador ("" = padrão). */

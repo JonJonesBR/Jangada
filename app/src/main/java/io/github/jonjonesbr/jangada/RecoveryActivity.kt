@@ -95,7 +95,7 @@ class RecoveryActivity : Activity() {
         val progress = AlertDialog.Builder(this).setMessage(R.string.backup_working).setCancelable(false).show()
         thread(name = "recovery-backup") {
             val message = runCatching {
-                val result = Backup.export(applicationContext, target, everything = false)
+                val result = Backup.export(applicationContext, target)
                 val size = String.format(Locale.getDefault(), "%.1f", result.bytes / 1_048_576.0)
                 val done = getString(R.string.backup_done, size)
                 if (result.unreadable.isEmpty()) done
