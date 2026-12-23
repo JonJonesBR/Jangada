@@ -142,6 +142,21 @@ test("openModal abre com título/conteúdo e closeModal limpa timer e corpo", ()
   }
 });
 
+test("renderSettingsBody oferece a economia do agy com e sem o modelo leve", () => {
+  const env = installRichDomStub();
+  try {
+    const { ctx } = makeModalsCtx();
+    renderSettingsBody(ctx, { agyEconomy: "light" });
+    const selects = [];
+    const walk = (el) => { if (el.tagName === "SELECT") selects.push(el); (el.children || []).forEach(walk); };
+    walk(ctx.dom.modalBody);
+    const values = selects.map((sel) => sel.children.map((o) => o.value));
+    assert.ok(values.some((v) => v.join() === "off,on,light"), JSON.stringify(values));
+  } finally {
+    env.restore();
+  }
+});
+
 test("downloadBackup submete formulário GET no iframe oculto e exibe erro JSON retornado", () => {
   const env = installDomStub();
   try {
@@ -459,21 +474,6 @@ test("renderSettingsBody oferece os níveis de esforço que o app aceita", () =>
     assert.deepEqual(efforts({ chatEffort: "xhigh", chatEffortOptions: ["", "low", "xhigh", "novo"] }), [
       ["", "Padrão"], ["low", "Baixo"], ["xhigh", "Muito alto"], ["novo", "novo"],
     ]);
-  } finally {
-    env.restore();
-  }
-});
-
-test("renderSettingsBody oferece a economia do agy com e sem o modelo leve", () => {
-  const env = installRichDomStub();
-  try {
-    const { ctx } = makeModalsCtx();
-    renderSettingsBody(ctx, { agyEconomy: "light" });
-    const selects = [];
-    const walk = (el) => { if (el.tagName === "SELECT") selects.push(el); (el.children || []).forEach(walk); };
-    walk(ctx.dom.modalBody);
-    const values = selects.map((sel) => sel.children.map((o) => o.value));
-    assert.ok(values.some((v) => v.join() === "off,on,light"), JSON.stringify(values));
   } finally {
     env.restore();
   }
