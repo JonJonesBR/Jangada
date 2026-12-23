@@ -50,6 +50,15 @@ object OpenCodeEconomy {
     fun modelFor(goExhausted: Boolean, savedModel: String?): String =
         if (goExhausted || isFreeModel(savedModel)) FREE_MODEL else MODEL
 
+    /**
+     * Modelo com que a conversa deve seguir: o salvo ou, sem nenhum, o do preset. Com o Go esgotado, o
+     * salvo do Go não responde e a pessoa passa ao gratuito, então vale o do preset.
+     */
+    fun chatModel(goExhausted: Boolean, savedModel: String?): String {
+        val preset = modelFor(goExhausted, savedModel)
+        return if (savedModel == null || goExhausted && savedModel.startsWith(GO_PREFIX)) preset else savedModel
+    }
+
     /** Modelo para `jangada-call` no OpenCode: usa o grátis salvo ou [FREE_MODEL] quando o Go acabou; null mantém o do papel. */
     fun callModel(goExhausted: Boolean, savedModel: String?): String? = when {
         isFreeModel(savedModel) -> savedModel
