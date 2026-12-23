@@ -227,12 +227,12 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
 
     /** Linha do modelo do Claude (ajustes e painel do chip de modelo). */
     private fun claudeModelRow() = Sheet.Row(title = getString(R.string.chat_setting_model), value = modelLabel(settings.chatModel), icon = "🧠") {
-        chooseClaude(R.string.chat_setting_model, ChatActivity.MODELS, settings.chatModel, ::modelLabel) { settings.chatModel = it }
+        chooseClaude(R.string.chat_setting_model, ChatActivity.MODELS.asList(), settings.chatModel, ::modelLabel) { settings.chatModel = it }
     }
 
     /** Linha do esforço do Claude (ajustes e painel do chip de modelo). */
     private fun claudeEffortRow() = Sheet.Row(title = getString(R.string.chat_setting_effort), value = effortLabel(settings.chatEffort), icon = "⚡") {
-        chooseClaude(R.string.chat_setting_effort, ChatActivity.EFFORTS, settings.chatEffort, ::effortLabel) { settings.chatEffort = it }
+        chooseClaude(R.string.chat_setting_effort, AppSettings.CHAT_EFFORTS, settings.chatEffort, ::effortLabel) { settings.chatEffort = it }
     }
 
     /** Linhas dos ajustes que o agente ACP oferece (modelo, raciocínio, modo...). */
@@ -349,7 +349,7 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
     }
 
     /** Escolha de modelo/esforço do Claude: reabre a mesma conversa com o novo ajuste. */
-    private fun chooseClaude(titleRes: Int, values: Array<String>, current: String, label: (String) -> String, save: (String) -> Unit) {
+    private fun chooseClaude(titleRes: Int, values: List<String>, current: String, label: (String) -> String, save: (String) -> Unit) {
         Sheet(activity)
             .title(getString(titleRes))
             .rows(values.map { value ->

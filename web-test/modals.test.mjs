@@ -444,3 +444,22 @@ test("renderSettingsBody salva alteração de select e reverte valor quando API 
     env.restore();
   }
 });
+
+test("renderSettingsBody oferece os níveis de esforço que o app aceita", () => {
+  const env = installRichDomStub();
+  try {
+    const { ctx } = makeModalsCtx();
+    const efforts = (cfg) => {
+      renderSettingsBody(ctx, cfg);
+      const rows = ctx.dom.modalBody.children[1].children.filter((el) => el.children.some((c) => c.tagName === "SELECT"));
+      const sel = rows[1].children.find((c) => c.tagName === "SELECT");
+      return sel.children.map((o) => [o.value, o.textContent]);
+    };
+    // Um nível que a página ainda não conhece aparece com o próprio nome.
+    assert.deepEqual(efforts({ chatEffort: "xhigh", chatEffortOptions: ["", "low", "xhigh", "novo"] }), [
+      ["", "Padrão"], ["low", "Baixo"], ["xhigh", "Muito alto"], ["novo", "novo"],
+    ]);
+  } finally {
+    env.restore();
+  }
+});
