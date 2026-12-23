@@ -1,0 +1,7 @@
+- Fuller computer panel: scheduled tasks, restore points, MCP, skills, discard changes and open pull requests
+- Switch branches and see commits on the changes screen
+- Choose which agents get each API key
+- Scheduled tasks: decide whether the agent asks or does everything
+- The backup with logins and no password is gone; use the complete one
+- In the panel, keys and the complete backup now need HTTPS
+- The Nightly channel is gone; everyone gets official releases
