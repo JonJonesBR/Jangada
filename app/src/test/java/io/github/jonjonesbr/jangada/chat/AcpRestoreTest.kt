@@ -6,6 +6,18 @@ import org.junit.Test
 
 class AcpRestoreTest {
 
+    @Test
+    fun retomaPlanoEmAndamentoOuFilhoInterrompidoSemRepetirResposta() {
+        val plan = ChatItem.Plan(listOf(PlanEntry("editar", "in_progress")))
+        val queued = ChatItem.User("depois").apply { queued = true }
+        assertTrue(listOf(plan, ChatItem.Thinking("..."), queued).hasInterruptedTurn())
+        assertTrue(!listOf(plan, ChatItem.Assistant("pronto", false), queued).hasInterruptedTurn())
+        plan.entries = listOf(PlanEntry("editar", "completed"))
+        assertTrue(!listOf(plan).hasInterruptedTurn())
+        val child = ChatItem.Child("teste", "a", "b", 1).apply { state = ChildState.INTERRUPTED }
+        assertTrue(listOf(child).hasInterruptedTurn())
+    }
+
     private fun opt(
         category: String,
         current: String,

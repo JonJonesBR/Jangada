@@ -390,9 +390,7 @@ internal class AcpStateMachine(
                     newSession(forgot = true)
                     return@request
                 }
-                val wasInterrupted = items
-                    .lastOrNull { it !is ChatItem.Thinking && (it !is ChatItem.User || !it.queued) }
-                    .let { it is ChatItem.Tool || it is ChatItem.User }
+                val wasInterrupted = items.hasInterruptedTurn()
                 interrupted = wasInterrupted
                 emit(AcpEffect.SetInterrupted(wasInterrupted))
                 becomeReady()

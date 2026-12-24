@@ -445,3 +445,16 @@ internal fun ChatItem.readOnlyCopy(): ChatItem = if (this !is ChatItem.Child) th
         copy.expanded = expanded
         copy.parentTool = parentTool
     }
+
+/** Ao reabrir o histórico, só sugere continuar. Nunca repete uma ação por conta própria. */
+internal fun List<ChatItem>.hasInterruptedTurn(): Boolean {
+    val last = lastOrNull {
+        it !is ChatItem.Thinking && (it !is ChatItem.User || (!it.queued && !it.dropped))
+    }
+    return when (last) {
+        is ChatItem.User, is ChatItem.Tool, is ChatItem.ToolGroup -> true
+        is ChatItem.Plan -> last.entries.any { it.status == "in_progress" }
+        is ChatItem.Child -> last.state == ChildState.RUNNING || last.state == ChildState.INTERRUPTED
+        else -> false
+    }
+}

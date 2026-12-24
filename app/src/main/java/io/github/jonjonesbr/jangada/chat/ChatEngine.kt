@@ -224,7 +224,7 @@ class ChatEngine(
         // Terminou numa ação ou numa mensagem sua, sem resposta depois: foi interrompida.
         // O raciocínio não conta (ele vem antes da ação ou da resposta, e pode ser a última coisa gravada).
         // Se o usuário já enviou algo antes deste histórico chegar, a conversa foi continuada: não é interrupção.
-        if (markInterrupted && !sentThisRun) interrupted = loaded.lastOrNull { it !is ChatItem.Thinking }.let { it is ChatItem.Tool || it is ChatItem.User }
+        if (markInterrupted && !sentThisRun) interrupted = loaded.hasInterruptedTurn()
         changed()
     }
 
