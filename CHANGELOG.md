@@ -1,5 +1,13 @@
 # Novidades
 
+## 1.57.1
+
+- Pontos: num projeto grande, um ponto que demora demais não é mais guardado depois de o agente começar. Antes, ele podia sair com arquivos já mudados.
+- Claude Code: a lista de tarefas volta a aparecer no chat. Com a economia do Claude ligada, ela fica de fora, para não gastar mais.
+- "Tentar de novo", no aviso de falha, reenvia também os anexos da mensagem.
+- Backup: as pastas node_modules e .venv ficam fora também do backup só dos projetos. Depois de restaurar, peça ao agente para instalar as dependências de novo.
+- Painel do computador: um backup em que algum arquivo não pôde ser lido não conta mais como feito.
+
 ## 1.57.0
 
 **O que muda para quem já usa**

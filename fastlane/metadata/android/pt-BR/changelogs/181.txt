@@ -1,0 +1,5 @@
+- Pontos de projetos grandes não saem mais com arquivos que o agente já mudou
+- A lista de tarefas do Claude volta a aparecer no chat
+- "Tentar de novo" reenvia também os anexos
+- Backup sem node_modules e .venv; peça ao agente para instalar de novo depois de restaurar
+- No painel, backup incompleto não conta mais como feito

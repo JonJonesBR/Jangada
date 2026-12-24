@@ -1,0 +1,5 @@
+- Restore points of large projects no longer include files the agent has already changed
+- Claude’s task list shows up in the chat again
+- "Try again" also resends the attachments
+- Backups without node_modules and .venv; ask the agent to install them again after restoring
+- In the panel, an incomplete backup no longer counts as done
