@@ -101,6 +101,17 @@ class ClaudeCardsTest {
     }
 
     @Test
+    fun listaDeTarefasApareceNoChat() {
+        ChatUi.open(TerminalService.CLAUDE).use {
+            send("faça em duas etapas")
+            waitText("Etapa de leitura", FAKE)
+            waitText("Etapas anotadas.", FAKE)
+            val log = LinuxFixture.fakeLog(FAKE)
+            assertTrue("o app não pediu a lista. Log:\n$log", log.contains("CLAUDE_CODE_ENABLE_TODO_TOOLS=1"))
+        }
+    }
+
+    @Test
     fun respostaEnormeCopiadaNaoDerrubaOApp() {
         ChatUi.open(TerminalService.CLAUDE).use { scenario ->
             send("resposta enorme")

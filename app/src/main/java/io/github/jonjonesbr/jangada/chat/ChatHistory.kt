@@ -174,6 +174,13 @@ object ChatHistory {
             if (loaded.size > max) loaded.removeFirst()
         }
         var plan: ChatItem.Plan? = null
+        val taskList = ClaudeTaskList()
+        // Um único plano, atualizado (se ainda estiver na lista). Uma lista nova ganha outro cartão.
+        fun showPlan() {
+            val current = plan
+            if (current != null && !taskList.restarted && loaded.any { it === current }) current.entries = taskList.entries
+            else plan = ChatItem.Plan(taskList.entries).also { add(it) }
+        }
         // Ações pelo id, para o resultado com erro (que vem depois) marcar a ação certa.
         val tools = HashMap<String, ChatItem.Tool>()
         for (line in lines) {
@@ -190,6 +197,11 @@ object ChatHistory {
                         for (i in 0 until content.length()) {
                             val block = content.optJSONObject(i) ?: continue
                             if (block.optString("type") == "tool_result") {
+                                val changed = taskList.onResult(
+                                    block.optString("tool_use_id"), block.optBoolean("is_error"),
+                                    json.optJSONObject("toolUseResult").takeIf { content.length() == 1 }, block.opt("content"),
+                                )
+                                if (changed) showPlan()
                                 // Resultado de uma ação: a saída fica na ação; erro de verdade é falha.
                                 tools[block.optString("tool_use_id")]?.let { tool ->
                                     tool.mark(
@@ -216,12 +228,11 @@ object ChatHistory {
                                 ?.let { add(ChatItem.Assistant(it, streaming = false, timestampMs = ts)) }
                             "thinking" -> block.optString("thinking").takeIf { it.isNotBlank() }
                                 ?.let { add(ChatItem.Thinking(it)) }
-                            "tool_use" -> if (block.optString("name") == ChatEngine.TODO_TOOL) {
-                                // Lista de tarefas: um único plano, atualizado (se ainda estiver na lista).
-                                val entries = ChatEngine.todoEntries(block.optJSONObject("input"))
-                                val current = plan
-                                if (current != null && loaded.any { it === current }) current.entries = entries
-                                else plan = ChatItem.Plan(entries).also { add(it) }
+                            "tool_use" -> if (ClaudeTaskList.handles(block.optString("name"))) {
+                                val changed = taskList.onCall(
+                                    block.optString("id"), block.optString("name"), block.optJSONObject("input"),
+                                )
+                                if (changed) showPlan()
                             } else {
                                 val tool = ChatItem.Tool(
                                     block.optString("id"), block.optString("name"),

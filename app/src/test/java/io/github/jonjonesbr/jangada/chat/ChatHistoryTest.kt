@@ -115,6 +115,28 @@ class ChatHistoryTest {
     }
 
     @Test
+    fun tarefasUmaDeCadaVezViramUmPlano() {
+        fun call(id: String, name: String, input: String) =
+            """{"type":"assistant","message":{"content":[{"type":"tool_use","id":"$id","name":"$name","input":$input}]}}"""
+        fun result(id: String, task: String) =
+            """{"type":"user","toolUseResult":{"task":{"id":"$task"}},"message":{"role":"user","content":""" +
+                """[{"type":"tool_result","tool_use_id":"$id","content":"Task #$task created successfully"}]}}"""
+        val lines = sequenceOf(
+            """{"type":"user","message":{"role":"user","content":"Faz duas coisas"}}""",
+            call("a", "TaskCreate", """{"subject":"Ler","description":"x"}"""), result("a", "1"),
+            call("b", "TaskCreate", """{"subject":"Escrever"}"""), result("b", "2"),
+            call("c", "TaskUpdate", """{"taskId":"1","status":"completed"}"""),
+            call("d", "TaskList", "{}"),
+        )
+
+        val items = ChatHistory.parse(lines, max = 100)
+
+        assertEquals(2, items.size)
+        val entries = (items[1] as ChatItem.Plan).entries
+        assertEquals(listOf("Ler" to "completed", "Escrever" to "pending"), entries.map { it.text to it.status })
+    }
+
+    @Test
     fun nomeAmigavelDoModelo() {
         assertEquals("Haiku 4.5", friendlyModel("claude-haiku-4-5-20251001"))
         assertEquals("Sonnet 4", friendlyModel("claude-sonnet-4-20250514"))

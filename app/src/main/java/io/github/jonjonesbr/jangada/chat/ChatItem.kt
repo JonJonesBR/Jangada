@@ -238,7 +238,8 @@ class PermissionOption(val id: String, val label: String, val kind: Kind) {
     val allows get() = kind == Kind.ALLOW_ONCE || kind == Kind.ALLOW_ALWAYS
 }
 
-class PlanEntry(val text: String, val status: String)
+/** [id]: número da tarefa, quando o agente muda uma de cada vez (ver [ClaudeTaskList]). */
+class PlanEntry(val text: String, val status: String, val id: String? = null)
 
 /** Uma pergunta do AskUserQuestion; [multiSelect] permite marcar mais de uma opção. */
 class Question(val text: String, val header: String, val options: List<QuestionOption>, val multiSelect: Boolean)
