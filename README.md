@@ -79,7 +79,7 @@ Jangada puts a full Debian Linux inside an app and turns your phone into a place
 ### 🔒 Yours only
 - **No ads and no tracking in Jangada.** Each agent has its own terms and may offer an ad-supported plan.
 - Your conversations go only to the AI service you choose, with your own account or key.
-- API keys are stored encrypted (Android Keystore), and you choose which agents get each one. The backup can hold just your projects or everything, in a password-protected file, and the app reminds you when it has been a while.
+- API keys are stored encrypted (Android Keystore), and you choose which agents get each one. The backup can hold just your projects or everything, in a password-protected file, the app can save your projects to a folder every week, and it reminds you when it has been a while.
 - Open source (GPL-3.0).
 
 ## Agents

@@ -702,6 +702,17 @@
     <string name="backup_intro">Guarde num arquivo o que é seu, para restaurar depois de reinstalar o Linux ou trocar de aparelho. O backup completo leva tudo de uma vez, protegido por senha. Os agentes em si são reinstalados pelo catálogo, e as pastas node_modules e .venv ficam de fora, porque cada projeto pode instalar as dele de novo.</string>
     <string name="backup_export">Fazer backup</string>
     <string name="backup_import">Restaurar backup</string>
+    <string name="auto_backup_turn_on">Ligar o backup automático</string>
+    <string name="auto_backup_on">Backup automático ligado</string>
+    <string name="auto_backup_desc">Toda semana, com o celular carregando e no Wi-Fi, o Jangada guarda os projetos numa pasta que você escolher e mantém os 3 últimos arquivos. Eles não têm senha.</string>
+    <string name="auto_backup_waiting">Pasta: %1$s. O primeiro é feito quando o celular estiver carregando e no Wi-Fi.</string>
+    <string name="auto_backup_last">Pasta: %1$s. Último: %2$s.</string>
+    <string name="auto_backup_change_folder">Trocar de pasta</string>
+    <string name="auto_backup_turn_off">Desligar</string>
+    <string name="auto_backup_turn_off_desc">Os arquivos que já estão na pasta ficam lá.</string>
+    <string name="auto_backup_folder_refused">Não consegui usar essa pasta. Escolha outra.</string>
+    <string name="auto_backup_failed_title">O backup automático não foi feito</string>
+    <string name="auto_backup_failed">Não consegui gravar na pasta escolhida. Tento de novo na semana que vem; se a pasta mudou de lugar, escolha outra nos Ajustes.</string>
     <string name="backup_choose_title">O que vai no backup?</string>
     <string name="backup_projects">Só os projetos (~/projetos), sem senha</string>
     <string name="backup_projects_desc">Sem node_modules e .venv, que dá para instalar de novo</string>

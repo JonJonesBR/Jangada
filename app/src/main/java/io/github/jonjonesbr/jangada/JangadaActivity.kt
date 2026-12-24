@@ -61,6 +61,7 @@ open class JangadaActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         ScheduleHost.refreshOnOpen(this)
+        AutoBackup.ensure(this)
     }
 
     override fun onResume() {
