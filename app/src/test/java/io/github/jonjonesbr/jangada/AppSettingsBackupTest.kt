@@ -83,6 +83,19 @@ class AppSettingsBackupTest {
     }
 
     @Test
+    fun voltarAoPadraoNaoLiberaAsChavesParaTodosOsAgentes() {
+        val context = FakePrefsContext()
+        AppSettings(context).apply {
+            setKeyAgents("CHAVE", setOf("claude-code"))
+            chatModel = "opus"
+        }
+        AppSettings.reset(context)
+        assertEquals("", AppSettings(context).chatModel)
+        assertEquals(setOf("claude-code"), AppSettings(context).keyAgents("CHAVE"))
+        assertEquals("chave sem escolha continua sem", null, AppSettings(context).keyAgents("OUTRA"))
+    }
+
+    @Test
     fun ajustesETarefasSeguemOProjeto() {
         fun task(id: String, folder: String) = ScheduledTask(
             id, "claude-code", "Claude Code", folder, "testes", minuteOfDay = 60, days = setOf(DayOfWeek.MONDAY), nextRunMs = 5L,

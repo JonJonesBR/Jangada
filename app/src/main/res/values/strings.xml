@@ -1692,4 +1692,5 @@
     <string name="schedule_result_done">The agent finished.</string>
     <string name="schedule_result_waiting">The agent is waiting for your answer in the chat.</string>
     <string name="schedule_result_failed">The agent stopped with an error.</string>
+    <string name="schedule_result_interrupted">Jangada closed before the agent finished. Open the chat to continue.</string>
 </resources>

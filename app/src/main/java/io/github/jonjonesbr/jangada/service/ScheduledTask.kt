@@ -10,9 +10,9 @@ import java.time.ZoneId
 
 /**
  * Como terminou a última vez de uma tarefa agendada. Enviada ([STARTED]), ela passa a [DONE], [WAITING]
- * (o agente espera a pessoa) ou [FAILED] conforme o agente avisa.
+ * (o agente espera a pessoa) ou [FAILED] conforme o agente avisa. [INTERRUPTED]: o app fechou antes disso.
  */
-enum class ScheduleResult { STARTED, MISSED, BUSY, NOT_READY, DONE, WAITING, FAILED }
+enum class ScheduleResult { STARTED, MISSED, BUSY, NOT_READY, DONE, WAITING, FAILED, INTERRUPTED }
 
 /**
  * Um pedido que o app manda a um agente na hora marcada. Sem [days], roda uma vez e se desliga.
@@ -69,6 +69,12 @@ object Schedules {
         ChatAttention.PERMISSION, ChatAttention.LOGIN -> ScheduleResult.WAITING
         ChatAttention.FAILED -> ScheduleResult.FAILED
         ChatAttention.LIMIT -> null
+    }
+
+    /** O app acabou de nascer: nenhum agente sobreviveu, então o que estava em andamento parou no meio. */
+    fun interrupted(tasks: List<ScheduledTask>): List<ScheduledTask> = tasks.map { task ->
+        val open = task.lastResult == ScheduleResult.STARTED || task.lastResult == ScheduleResult.WAITING
+        if (open) task.copy(lastResult = ScheduleResult.INTERRUPTED) else task
     }
 
     fun isDue(task: ScheduledTask, nowMs: Long): Boolean =

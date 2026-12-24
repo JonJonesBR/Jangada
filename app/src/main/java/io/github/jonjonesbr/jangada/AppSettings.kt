@@ -557,9 +557,20 @@ class AppSettings(context: Context) {
         /** No backup, os ajustes por trabalho vão junto dos gerais, com este prefixo e o nome do arquivo. */
         private const val JOB_KEY = "job:"
 
-        /** Volta tudo ao padrão, sem ler nada antes: serve para quando um valor guardado derruba o app. */
+        /**
+         * Volta tudo ao padrão: serve para quando um valor guardado derruba o app. Fica só a escolha de quais agentes
+         * recebem cada chave de API: as chaves continuam, e sem a escolha todas iriam para todos.
+         */
         fun reset(context: Context) {
-            for (name in JOB_FILES + "settings") context.applicationContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
+            fun prefs(name: String) = context.applicationContext.getSharedPreferences(name, Context.MODE_PRIVATE)
+            for (name in JOB_FILES) prefs(name).edit().clear().commit()
+            val settings = prefs("settings")
+            val keyAgents = runCatching { settings.all.filterKeys { it.startsWith(KEY_KEY_AGENTS) } }.getOrDefault(emptyMap())
+            val editor = settings.edit().clear()
+            for ((key, agents) in keyAgents) {
+                if (agents is Set<*>) editor.putStringSet(key, agents.filterIsInstance<String>().toSet())
+            }
+            editor.commit()
         }
 
         /** Níveis de esforço do Claude, no app e no painel do computador ("" = padrão). */

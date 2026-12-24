@@ -116,4 +116,18 @@ class SchedulesTest {
         val opened = Schedules.refresh(listOf(ran), at("2026-12-22T08:29:50"), zone).single()
         assertEquals(at("2026-12-23T08:30:00"), opened.nextRunMs)
     }
+
+    @Test
+    fun oQueEstavaEmAndamentoQuandoOAppFechouFicaInterrompido() {
+        val before = listOf(
+            ScheduleResult.STARTED, ScheduleResult.WAITING, ScheduleResult.DONE, ScheduleResult.FAILED, ScheduleResult.MISSED, null,
+        )
+        val after = Schedules.interrupted(before.map { task().copy(lastResult = it) }).map { it.lastResult }
+        assertEquals(
+            listOf(
+                ScheduleResult.INTERRUPTED, ScheduleResult.INTERRUPTED, ScheduleResult.DONE, ScheduleResult.FAILED, ScheduleResult.MISSED, null,
+            ),
+            after,
+        )
+    }
 }
