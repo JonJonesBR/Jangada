@@ -32,6 +32,9 @@ object Backup {
         ".local/share/jangada/pontos",
     )
 
+    /** Pastas de dependências, que o próprio projeto refaz: fora de todo backup, em qualquer lugar. */
+    private val REBUILT = setOf("node_modules", ".venv")
+
     /** [bytes]: tamanho gravado. [unreadable]: arquivos que não deu para ler e ficaram de fora. */
     data class Result(val bytes: Long, val unreadable: List<String>)
 
@@ -44,8 +47,12 @@ object Backup {
     fun export(context: Context, uri: Uri): Result {
         val target = context.contentResolver.openOutputStream(uri)
             ?: throw IOException(context.getString(R.string.backup_error_target))
-        return target.use { writeArchive(context, it, everything = false) }.also { remember(context, it) }
+        return target.use { writeProjects(context, it) }
     }
+
+    /** Só os projetos, sem senha. Não fecha [out]. */
+    fun writeProjects(context: Context, out: OutputStream): Result =
+        writeArchive(context, out, everything = false).also { remember(context, it) }
 
     /** Backup completo num arquivo só, cifrado com [password]: projetos, logins, ajustes e chaves de API. */
     fun exportSealed(context: Context, uri: Uri, password: String): Result {
@@ -103,9 +110,9 @@ object Backup {
         val tar = TarWriter(gzip, rootfs)
         val home = File(rootfs, "root").toPath()
         if (everything) {
-            tar.add(home, "") { relative, name -> relative in EXCLUDED || name == "node_modules" }
+            tar.add(home, "") { relative, name -> relative in EXCLUDED || name in REBUILT }
         } else {
-            tar.add(home, LinuxEnv.WORKSPACE) { _, _ -> false }
+            tar.add(home, LinuxEnv.WORKSPACE) { _, name -> name in REBUILT }
         }
         tar.finish()
         gzip.finish()
