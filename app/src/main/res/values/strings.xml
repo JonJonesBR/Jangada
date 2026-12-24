@@ -698,11 +698,12 @@
     <string name="settings_max_agents_auto_device">Automatic (%1$d on this device)</string>
     <string name="settings_nothing_to_clean">There was nothing to clean: caches are already empty.</string>
     <string name="settings_backup">Backup</string>
-    <string name="backup_intro">Save what is yours to a file, to restore after reinstalling Linux or switching phones. The complete backup takes everything at once, protected by a password. Agents themselves are reinstalled from the catalog.</string>
+    <string name="backup_intro">Save what is yours to a file, to restore after reinstalling Linux or switching phones. The complete backup takes everything at once, protected by a password. Agents themselves are reinstalled from the catalog, and the node_modules and .venv folders stay out, since each project can install them again.</string>
     <string name="backup_export">Make a backup</string>
     <string name="backup_import">Restore a backup</string>
     <string name="backup_choose_title">What goes into the backup?</string>
     <string name="backup_projects">Only projects (~/projetos), no password</string>
+    <string name="backup_projects_desc">Without node_modules and .venv, which can be installed again</string>
     <string name="backup_complete">Complete backup, with password</string>
     <string name="backup_complete_desc">Projects, logins, conversations, settings and API keys in one encrypted file</string>
     <string name="backup_device">Settings and API keys only, with password</string>
@@ -717,7 +718,7 @@
     <string name="backup_working">Making the backup…</string>
     <string name="backup_restoring">Restoring…</string>
     <string name="backup_done">Backup saved (%1$s MB).</string>
-    <string name="backup_restored">Backup restored. If an agent appears as not installed, install it again from the catalog: its settings and login are back.</string>
+    <string name="backup_restored">Backup restored. If an agent appears as not installed, install it again from the catalog: its settings and login are back. If a project uses node_modules or .venv, ask the agent to install its dependencies again.</string>
     <string name="backup_failed">It didn’t work: %1$s</string>
     <string name="backup_restore_title">Restore this backup?</string>
     <string name="backup_restore_message">Files in the backup replace files with the same name inside Linux. Open sessions are closed first.</string>

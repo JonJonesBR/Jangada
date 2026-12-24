@@ -568,7 +568,7 @@ export function renderSettingsBody(ctx, cfg) {
   const gBackup = addGroup(tr("Backup e Linux", "Backup & Linux"));
   gBackup.insertAdjacentHTML(
     "beforeend",
-    `<div class="muted small-text">${tr("Salve os projetos (e, se quiser, as configurações e logins dos agentes) num arquivo para restaurar depois de reinstalar o Linux ou trocar de celular.", "Save your projects (and optionally agent settings and logins) in a file to restore after reinstalling Linux or switching phones.")}</div>`,
+    `<div class="muted small-text">${tr("Salve os projetos (e, se quiser, as configurações e logins dos agentes) num arquivo para restaurar depois de reinstalar o Linux ou trocar de celular. As pastas node_modules e .venv ficam de fora: cada projeto pode instalar as dele de novo.", "Save your projects (and optionally agent settings and logins) in a file to restore after reinstalling Linux or switching phones. The node_modules and .venv folders stay out: each project can install them again.")}</div>`,
   );
   const backupActions = document.createElement("div");
   backupActions.className = "catalog-actions";
