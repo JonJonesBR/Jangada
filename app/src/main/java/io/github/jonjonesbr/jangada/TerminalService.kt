@@ -689,8 +689,7 @@ class TerminalService : Service() {
         if (intent != null && intent.action == ACTION_RETRY_CHAT) {
             // A ação usa getForegroundService no Android 8+: entra em primeiro plano antes de sair se ocioso.
             goForeground()
-            attentionHost.retryChatFromNotice(intent)
-            leaveForegroundIfIdle()
+            attentionHost.retryChatFromNotice(intent) { leaveForegroundIfIdle() }
             return START_NOT_STICKY
         }
         if (intent != null && intent.action == ACTION_DISMISS_NOTICE) {

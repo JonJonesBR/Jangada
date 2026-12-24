@@ -111,6 +111,44 @@ class ClaudeStopAttachTest {
     }
 
     @Test
+    fun tentarDeNovoNoAvisoReenviaOAnexo() {
+        val name = "reenvio.txt"
+        val file = File(Attachments.attachmentsDir(LinuxFixture.rootfs), name).apply { writeText("anexo") }
+        val sent = Attachment(name, "/root/projetos/anexos/$name", "text/plain")
+        fun received() = LinuxFixture.fakeLog(FAKE).lines().count { it.startsWith("RECV") && name in it }
+        fun retry() = context.startForegroundService(
+            Intent(context, TerminalService::class.java).setAction(TerminalService.ACTION_RETRY_CHAT)
+                .putExtra(TerminalService.EXTRA_CHAT_KEY, KEY),
+        )
+        fun waitReceived(times: Int) {
+            val end = System.currentTimeMillis() + 60_000
+            while (received() < times && System.currentTimeMillis() < end) Thread.sleep(200)
+            assertEquals("Log:\n${LinuxFixture.fakeLog(FAKE)}", times, received())
+        }
+        fun waitIdle() = ChatUi.withService { service ->
+            val end = System.currentTimeMillis() + 30_000
+            while (ChatUi.onMain { service.chats[KEY]?.chat?.busy } != false && System.currentTimeMillis() < end) Thread.sleep(200)
+        }
+        try {
+            ChatUi.open(TerminalService.CLAUDE).use {
+                ChatUi.withService { service -> ChatUi.onMain { service.openChat(TerminalService.CLAUDE, "").sendMessage("dá erro", listOf(sent)) } }
+                waitReceived(1)
+                waitIdle()
+                retry()
+                waitReceived(2)
+                waitIdle()
+                // Sem o arquivo, a mensagem não vai pela metade.
+                assertTrue(file.delete())
+                retry()
+                Thread.sleep(3_000)
+                assertEquals(2, received())
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun compactacaoDoTrabalhoChegaAoClaude() {
         AppSettings(context).setAutoCompactOfJob(KEY, "200k")
         ChatUi.open(TerminalService.CLAUDE).use {

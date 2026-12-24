@@ -76,7 +76,10 @@ internal class SettingsBackupFlow(
                         title = activity.getString(R.string.backup_complete),
                         description = activity.getString(R.string.backup_complete_desc),
                     ) { askBackupPassword(R.string.backup_complete, creating = true, ::startSealedExport) },
-                    Sheet.Row(title = activity.getString(R.string.backup_projects)) { startProjectsExport() },
+                    Sheet.Row(
+                        title = activity.getString(R.string.backup_projects),
+                        description = activity.getString(R.string.backup_projects_desc),
+                    ) { startProjectsExport() },
                     Sheet.Row(
                         title = activity.getString(R.string.backup_device),
                         description = activity.getString(R.string.backup_device_desc),
