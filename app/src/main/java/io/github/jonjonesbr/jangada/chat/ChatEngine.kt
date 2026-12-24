@@ -95,8 +95,9 @@ class ChatEngine(
     private val draftText = StringBuilder()
     private val tools = LinkedHashMap<String, ChatItem.Tool>()
     private var startGeneration = 0
-    /** Lista de tarefas (TodoWrite) da conversa: um único plano, atualizado a cada chamada. */
+    /** Lista de tarefas da conversa: um único plano, atualizado a cada mudança (ver [ClaudeTaskList]). */
     private var plan: ChatItem.Plan? = null
+    private val taskList = ClaudeTaskList()
     private var requestCounter = 0
     /** Maior janela de contexto que o Claude informou (0 = ainda não sabemos). */
     private var contextWindow = 0L
@@ -181,7 +182,10 @@ class ChatEngine(
 
     private fun command(resume: String?, mcp: String?): String {
         // O prefixo põe a variável de ambiente antes do cd e do exec: o Claude a lê ao iniciar.
-        val args = StringBuilder(ClaudeEconomy.envPrefix(economy, autoCompact, modelAlias) + AgentRecipe.claudeIn(cwd, exec = true, job = jobId))
+        val args = StringBuilder(
+            ClaudeEconomy.envPrefix(economy, autoCompact, modelAlias) + ClaudeTaskList.envPrefix(economy) +
+                AgentRecipe.claudeIn(cwd, exec = true, job = jobId),
+        )
         if (callerKey.isNotEmpty()) args.insert(0, "export JANGADA_CHAT=${AgentRecipe.q(callerKey)}; ")
         args.append(" --output-format stream-json --verbose --input-format stream-json")
         args.append(" --include-partial-messages")
@@ -211,7 +215,12 @@ class ChatEngine(
         items.addAll(0, loaded)
         // Continua atualizando o plano que já está na conversa, em vez de criar outro
         // (a menos que um plano novo já tenha chegado antes do histórico).
-        if (plan == null) loaded.filterIsInstance<ChatItem.Plan>().lastOrNull()?.let { plan = it }
+        if (plan == null) {
+            loaded.filterIsInstance<ChatItem.Plan>().lastOrNull()?.let {
+                plan = it
+                taskList.resume(it)
+            }
+        }
         // Terminou numa ação ou numa mensagem sua, sem resposta depois: foi interrompida.
         // O raciocínio não conta (ele vem antes da ação ou da resposta, e pode ser a última coisa gravada).
         // Se o usuário já enviou algo antes deste histórico chegar, a conversa foi continuada: não é interrupção.
@@ -418,7 +427,7 @@ class ChatEngine(
                 handleAssistant(json.optJSONObject("message"), fromSubagent)
                 if (!fromSubagent) updateUsage(json.optJSONObject("message")?.optJSONObject("usage"))
             }
-            "user" -> handleToolResults(json.optJSONObject("message"))
+            "user" -> handleToolResults(json.optJSONObject("message"), json.optJSONObject("tool_use_result"))
             "result" -> {
                 endStreaming()
                 val cancelled = cancelling
@@ -587,9 +596,9 @@ class ChatEngine(
                 is AssistantBlock.ToolUse -> {
                     // Chamada feita pelo código do Code Mode: a conversa confirma que o modo está ligado.
                     if (!codeModeConfirmed && CodeMode.isCodeModeToolId(block.id)) codeModeConfirmed = true
-                    if (block.name == TODO_TOOL) {
+                    if (ClaudeTaskList.handles(block.name)) {
                         // A lista de tarefas de um subagente não substitui a da conversa.
-                        if (!fromSubagent) updatePlan(todoEntries(block.input))
+                        if (!fromSubagent && taskList.onCall(block.id, block.name, block.input)) updatePlan(taskList.entries)
                         continue
                     }
                     if (tools.containsKey(block.id)) continue
@@ -631,16 +640,19 @@ class ChatEngine(
         current.text = draftText.toString()
     }
 
-    /** Põe o plano na conversa ou, se já existe, troca só as tarefas dele. */
+    /** Põe o plano na conversa ou, se já existe, troca só as tarefas dele. Uma lista nova ganha outro cartão. */
     private fun updatePlan(entries: List<PlanEntry>) {
         val current = plan
-        if (current != null && items.contains(current)) current.entries = entries
+        if (current != null && !taskList.restarted && items.contains(current)) current.entries = entries
         else plan = ChatItem.Plan(entries).also { items += it }
     }
 
-    private fun handleToolResults(message: JSONObject?) {
+    private fun handleToolResults(message: JSONObject?, structured: JSONObject?) {
         val results = ClaudeParse.toolResults(message) ?: return
         for (result in results) {
+            // O objeto vale para a mensagem toda: com mais de um resultado, não dá para saber de qual é.
+            val own = structured.takeIf { results.size == 1 }
+            if (taskList.onResult(result.toolUseId, result.isError, own, result.content)) updatePlan(taskList.entries)
             tools[result.toolUseId]?.let {
                 it.mark(if (result.isError) ToolState.FAILED else ToolState.DONE, SystemClock.elapsedRealtime())
                 it.output = ToolOutput.fromClaude(result.content)
@@ -793,9 +805,6 @@ class ChatEngine(
         private val SHELL_TOOLS = setOf("Bash", "BashOutput", "KillShell")
 
         fun isShellTool(name: String): Boolean = name in SHELL_TOOLS
-
-        /** Ferramenta de lista de tarefas do Claude Code: vira um [ChatItem.Plan], não um cartão. */
-        const val TODO_TOOL = "TodoWrite"
 
         /** Pergunta do agente com opções (cartão de perguntas). */
         const val QUESTION_TOOL = "AskUserQuestion"

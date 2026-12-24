@@ -1160,7 +1160,7 @@
     <string name="claude_economy_title">Claude Code economy</string>
     <string name="claude_economy_on">On</string>
     <string name="claude_economy_off">Off</string>
-    <string name="claude_economy_note">Applies when the agent starts: stop it and send the message again to apply now. Compaction happens at 200K tokens, unless you chose another size. Subagents with no model of their own use Sonnet; the conversation model does not change.</string>
+    <string name="claude_economy_note">Applies when the agent starts: stop it and send the message again to apply now. Compaction happens at 200K tokens, unless you chose another size. Subagents with no model of their own use Sonnet; the conversation model does not change. Claude also stops keeping the task list shown in the chat.</string>
     <string name="cost_return_title">Continue this long conversation?</string>
     <string name="cost_return_message">It has about %1$dK tokens and has been idle for more than an hour. The next message makes Claude reread all of it, which uses more of your plan than usual.</string>
     <string name="cost_compact_send">Compact, then send</string>
