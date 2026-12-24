@@ -80,7 +80,7 @@ O Jangada coloca um Linux Debian completo dentro do app e transforma o celular n
 ### 🔒 Seu, e só seu
 - **Sem anúncios e sem rastreamento no Jangada.** Cada agente tem seus próprios termos e pode oferecer um plano com anúncios.
 - Suas conversas vão só para o serviço de IA que você escolher, com a sua conta ou chave.
-- As chaves de API ficam guardadas com criptografia (Android Keystore), e você escolhe quais agentes recebem cada uma. O backup pode levar só os projetos ou tudo, num arquivo com senha, e o app lembra quando faz tempo que você não faz um.
+- As chaves de API ficam guardadas com criptografia (Android Keystore), e você escolhe quais agentes recebem cada uma. O backup pode levar só os projetos ou tudo, num arquivo com senha, o app pode guardar os projetos numa pasta toda semana, e lembra quando faz tempo que você não faz um.
 - Código aberto (GPL-3.0).
 
 ## Agentes
