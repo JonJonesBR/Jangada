@@ -1533,6 +1533,7 @@
     <string name="report_agent">Agente em uso, se for o caso</string>
     <string name="notify_action_changes">Ver mudanças</string>
     <string name="notify_action_retry">Tentar de novo</string>
+    <string name="notify_retry_no_files">Não achei os anexos daquela mensagem. Anexe e envie de novo.</string>
     <string name="shortcut_new_job">Novo trabalho</string>
     <string name="shortcut_terminal">Terminal</string>
     <string name="shortcut_projects">Projetos</string>

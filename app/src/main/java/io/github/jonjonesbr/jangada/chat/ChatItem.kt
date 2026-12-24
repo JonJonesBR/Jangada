@@ -29,6 +29,8 @@ sealed class ChatItem {
          * [ChatView.arrange]), nem entra em exportação ou handoff.
          */
         var auto = false
+        /** Os arquivos de [attachments], sem a imagem (ela é refeita do arquivo): servem para reenviar a mensagem. */
+        var files: List<Attachment> = emptyList()
     }
     /** Resposta do agente; [timestampMs] é época em ms (0 = desconhecido), atualizado ao fim do streaming. */
     class Assistant(var text: String, var streaming: Boolean, var timestampMs: Long = 0L) : ChatItem()
@@ -302,7 +304,9 @@ class Attachment(
     val mimeType: String,
     /** Imagem já reduzida, em base64, quando é foto/print. */
     val imageBase64: String? = null,
-)
+) {
+    fun withoutImage() = if (imageBase64 == null) this else Attachment(name, guestPath, mimeType)
+}
 
 /**
  * O que a tela de chat precisa de qualquer agente: hoje há duas

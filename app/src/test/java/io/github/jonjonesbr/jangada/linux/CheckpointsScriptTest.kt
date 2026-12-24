@@ -174,6 +174,31 @@ class CheckpointsScriptTest {
         assertEquals("último", list().last().label)
     }
 
+    @Test
+    fun quemDemoraDemaisEEncerradoAntesDeOAgenteComecar() {
+        val late = File(tmp.root, "tarde")
+        // Como o proot, ignora o pedido educado para sair.
+        val slow = ProcessBuilder("bash", "-c", "trap '' TERM; read -t 1 < <(sleep 2); touch '${late.path}'").start()
+        assertEquals(null, Checkpoints.exitWithin(slow, 200))
+        assertFalse("continuou vivo", slow.isAlive)
+        Thread.sleep(1500)
+        assertFalse("guardou depois de o app desistir", late.exists())
+
+        val quick = ProcessBuilder("bash", "-c", "exit 3").start()
+        assertEquals(3, Checkpoints.exitWithin(quick, 10_000))
+    }
+
+    @Test
+    fun sobraDeUmPontoInterrompidoNaoAtrapalha() {
+        file("a.txt").writeText("um")
+        File(store, "app.git.new/lixo").mkdirs()
+        save("primeiro")
+        file("a.txt").writeText("dois")
+        goBack(list().single())
+        assertEquals("um", file("a.txt").readText())
+        assertEquals(setOf("app.git", "app.tsv"), stored())
+    }
+
     // ---- Renomear, apagar e recriar um projeto ----
 
     private val store get() = File(home, ".local/share/jangada/pontos")

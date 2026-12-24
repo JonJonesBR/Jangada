@@ -546,6 +546,7 @@ internal class AcpStateMachine(
             catchUp.disarm()
             danglingRetries = 0
             val item = ChatItem.User(text, attachments.map { it.name }, timestampMs = nowEpochMs)
+            item.files = attachments.map { it.withoutImage() }
             addItem(item)
             if (busy || !ready || restoring > 0) {
                 item.queued = true

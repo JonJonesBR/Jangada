@@ -22,18 +22,26 @@ case $action in
   *) kind=$3 ;;
 esac
 if [ "$kind" = apart ]; then
-  export GIT_DIR="$store/$name.git" GIT_WORK_TREE="$folder"
-  if [ ! -d "$GIT_DIR" ]; then
+  final="$store/$name.git"
+  export GIT_DIR="$final" GIT_WORK_TREE="$folder"
+  if [ ! -d "$final" ]; then
     [ "$action" = salvar ] || exit 5
+    # Só ganha o nome definitivo depois de conferido: o app encerra quem demora demais, e o que sobrar não vale.
+    GIT_DIR="$final.new"
+    rm -rf -- "$GIT_DIR"
     git init -q >/dev/null 2>&1 || exit 2
     printf '%s\n' node_modules .venv venv __pycache__ .gradle .cache target > "$GIT_DIR/info/exclude"
     files=$(git ls-files -oz --exclude-standard | tr -cd '\0' | wc -c)
     size=$(git ls-files -oz --exclude-standard | du -kc --files0-from=- 2>/dev/null | tail -n 1 | cut -f 1)
     if [ "$files" -gt 8000 ] || [ "${size:-0}" -gt 307200 ]; then rm -rf -- "$GIT_DIR"; exit 3; fi
+    mv -- "$GIT_DIR" "$final" || exit 2
+    GIT_DIR="$final"
   fi
 fi
 index=$(git rev-parse --git-path index) || exit 2
 export GIT_INDEX_FILE
+# Índice temporário de quem foi encerrado no meio.
+find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'jangada-ponto.*' -mmin +60 -delete 2>/dev/null
 GIT_INDEX_FILE=$(mktemp "${TMPDIR:-/tmp}/jangada-ponto.XXXXXX") || exit 2
 trap 'rm -f -- "$GIT_INDEX_FILE" "$GIT_INDEX_FILE.lock"' EXIT
 if [ -s "$index" ]; then cp -- "$index" "$GIT_INDEX_FILE"; else rm -f -- "$GIT_INDEX_FILE"; fi
