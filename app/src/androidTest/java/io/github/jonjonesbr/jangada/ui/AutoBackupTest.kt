@@ -8,14 +8,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
-import androidx.test.uiautomator.Until
 import io.github.jonjonesbr.jangada.AutoBackup
 import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.SettingsActivity
 import io.github.jonjonesbr.jangada.chat.ChatUi
 import io.github.jonjonesbr.jangada.linux.LinuxFixture
 import org.junit.After
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.BeforeClass
@@ -65,21 +63,18 @@ class AutoBackupTest {
         ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
             scenario.onActivity { it.findViewById<View>(R.id.settings_auto_backup).performClick() }
             ChatUi.tap(R.string.auto_backup_change_folder, "")
-            // "Usar esta pasta" e, depois, "Permitir".
-            repeat(2) { step ->
-                val button = device.wait(Until.findObject(By.res(SELETOR).enabled(true)), 30_000)
-                assertTrue("passo $step do seletor não apareceu.\nNa tela: ${ChatUi.screenTexts()}", button != null)
-                button.click()
-                device.waitForIdle(3_000)
+            // "Usar esta pasta" e, depois, "Permitir": o mesmo botão, em janelas que se trocam no meio da busca.
+            val guardada = esperar {
+                val button = device.findObject(By.res(SELETOR).enabled(true))
+                if (button != null) runCatching { button.click() }
+                context.contentResolver.persistedUriPermissions.any { it.isWritePermission && it.uri == AutoBackup.folder(context) }
             }
-            assertTrue(
-                "a permissão da pasta não ficou guardada.\nNa tela: ${ChatUi.screenTexts()}",
-                esperar { context.contentResolver.persistedUriPermissions.any { it.isWritePermission && it.uri == AutoBackup.folder(context) } },
-            )
+            assertTrue("a permissão da pasta não ficou guardada.\nNa tela: ${ChatUi.screenTexts()}", guardada)
         }
         device.executeShellCommand("cmd jobscheduler run -f ${context.packageName} ${AutoBackup.JOB_ID}")
         assertTrue("o trabalho semanal não gravou o backup: ${arquivos()}", esperar { AutoBackup.lastMs(context) > 0 })
-        assertEquals("arquivos na pasta: ${arquivos()}", 1, arquivos().size)
+        // No carregador e no Wi-Fi, como no emulador, o Android também o roda por conta própria assim que é ligado.
+        assertTrue("arquivos na pasta: ${arquivos()}", arquivos().isNotEmpty())
     }
 
     private fun esperar(condicao: () -> Boolean): Boolean {
