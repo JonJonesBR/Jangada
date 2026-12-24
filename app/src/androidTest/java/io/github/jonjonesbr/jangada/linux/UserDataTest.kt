@@ -15,6 +15,7 @@ import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 /**
@@ -102,6 +103,23 @@ class UserDataTest {
         } finally {
             file.delete()
         }
+    }
+
+    @Test
+    fun soBackupInteiroZeraOLembrete() {
+        fun last() = context.getSharedPreferences("backup_state", 0).getLong("last", 0L)
+        val before = last()
+        val blocked = File(env.rootfs, "root/projetos/$LOOSE/a.txt")
+        assertTrue(blocked.setReadable(false, false))
+        try {
+            val partial = Backup.writeProjects(context, ByteArrayOutputStream())
+            assertEquals(1, partial.unreadable.size)
+            assertEquals("um backup com arquivo de fora não conta", before, last())
+        } finally {
+            blocked.setReadable(true, true)
+        }
+        assertEquals(emptyList<String>(), Backup.writeProjects(context, ByteArrayOutputStream()).unreadable)
+        assertTrue("o backup inteiro não contou", last() > before)
     }
 
     @Test
