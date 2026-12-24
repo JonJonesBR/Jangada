@@ -16,8 +16,11 @@ import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.service.ServiceNotifications
 import java.io.FilterOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.InterruptedIOException
 import java.io.OutputStream
+import java.security.DigestOutputStream
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -52,6 +55,7 @@ internal object AutoBackup {
         fun list(): List<Entry>
         fun create(name: String): Entry
         fun open(entry: Entry): OutputStream
+        fun read(entry: Entry): InputStream
         fun delete(entry: Entry)
     }
 
@@ -113,25 +117,50 @@ internal object AutoBackup {
         val target = TreeTarget(context, folder)
         prefs.getString(WRITING, null)?.let { half -> runCatching { target.delete(Entry("", half)) } }
         val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
-        save(target, stamp, writing = { prefs.edit().putString(WRITING, it).commit() }) { out ->
-            Backup.writeProjects(context, Stoppable(out, stopped))
+        save(target, stamp, stopped, writing = { prefs.edit().putString(WRITING, it).commit() }) { out ->
+            val result = Backup.writeArchive(context, Stoppable(out, stopped), everything = false)
+            if (result.unreadable.isNotEmpty()) throw IOException(context.getString(R.string.backup_error_damaged))
         }
+        BackupReminder.done(context)
         prefs.edit().putLong(LAST, System.currentTimeMillis()).apply()
     }
 
     /** Grava um backup novo em [target] e, só depois de ele estar inteiro, apaga os mais velhos além de [KEEP]. */
-    internal fun save(target: Target, stamp: String, writing: (String?) -> Unit = {}, write: (OutputStream) -> Unit) {
+    internal fun save(
+        target: Target,
+        stamp: String,
+        stopped: () -> Boolean = { false },
+        writing: (String?) -> Unit = {},
+        write: (OutputStream) -> Unit,
+    ) {
         val entry = target.create("$PREFIX$stamp.tar.gz")
         writing(entry.id)
         var whole = false
         try {
-            target.open(entry).use(write)
+            val digest = MessageDigest.getInstance("SHA-256")
+            DigestOutputStream(target.open(entry), digest).use(write)
+            verify(target, entry, digest.digest(), stopped)
             whole = true
         } finally {
             if (whole || runCatching { target.delete(entry) }.isSuccess) writing(null)
         }
         target.list().filter { OURS.matches(it.name) }.sortedByDescending { it.name }.drop(KEEP)
             .forEach { runCatching { target.delete(it) } }
+    }
+
+    // O provedor pode aceitar a escrita e persistir só parte dela. Releia antes de apagar qualquer cópia.
+    private fun verify(target: Target, entry: Entry, expected: ByteArray, stopped: () -> Boolean) {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(64 * 1024)
+        target.read(entry).use { input ->
+            while (true) {
+                if (stopped()) throw InterruptedIOException("parado pelo Android")
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        if (!expected.contentEquals(digest.digest())) throw IOException("backup divergente na releitura")
     }
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -166,6 +195,8 @@ internal object AutoBackup {
         }
 
         override fun open(entry: Entry): OutputStream = resolver.openOutputStream(uri(entry.id)) ?: throw IOException(noAnswer)
+
+        override fun read(entry: Entry): InputStream = resolver.openInputStream(uri(entry.id)) ?: throw IOException(noAnswer)
 
         override fun delete(entry: Entry) {
             DocumentsContract.deleteDocument(resolver, uri(entry.id))

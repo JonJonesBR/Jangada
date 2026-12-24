@@ -9,11 +9,13 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import io.github.jonjonesbr.jangada.AutoBackup
+import io.github.jonjonesbr.jangada.Backup
 import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.SettingsActivity
 import io.github.jonjonesbr.jangada.chat.ChatUi
 import io.github.jonjonesbr.jangada.linux.LinuxFixture
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.BeforeClass
@@ -74,7 +76,13 @@ class AutoBackupTest {
         device.executeShellCommand("cmd jobscheduler run -f ${context.packageName} ${AutoBackup.JOB_ID}")
         assertTrue("o trabalho semanal não gravou o backup: ${arquivos()}", esperar { AutoBackup.lastMs(context) > 0 })
         // No carregador e no Wi-Fi, como no emulador, o Android também o roda por conta própria assim que é ligado.
-        assertTrue("arquivos na pasta: ${arquivos()}", arquivos().isNotEmpty())
+        val tree = requireNotNull(AutoBackup.folder(context))
+        val name = arquivos().maxOrNull() ?: error("backup ausente")
+        val uri = DocumentsContract.buildDocumentUriUsingTree(tree, "primary:$PASTA/$name")
+        Backup.validate(context, uri)
+        assertTrue(projeto.deleteRecursively())
+        Backup.restore(context, uri)
+        assertEquals("um", File(projeto, "a.txt").readText())
     }
 
     private fun esperar(condicao: () -> Boolean): Boolean {

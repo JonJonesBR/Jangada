@@ -17,6 +17,7 @@ class AutoBackupTest {
         override fun list() = temp.root.listFiles().orEmpty().map { AutoBackup.Entry(it.name, it.path) }
         override fun create(name: String) = AutoBackup.Entry(name, File(temp.root, name).apply { createNewFile() }.path)
         override fun open(entry: AutoBackup.Entry): OutputStream = File(entry.id).outputStream()
+        override fun read(entry: AutoBackup.Entry) = File(entry.id).inputStream()
         override fun delete(entry: AutoBackup.Entry) = check(File(entry.id).delete())
     }
 
@@ -50,5 +51,20 @@ class AutoBackupTest {
         assertEquals(before, names())
         assertEquals("a metade fica anotada até ser apagada", 2, marks.size)
         assertEquals(null, marks.last())
+    }
+
+    @Test
+    fun corrupcaoMesmoComTamanhoIgualOuParadaNaReleituraPreservaAntigos() {
+        for (day in 1..3) AutoBackup.save(Folder(), "2026120$day-0300") { it.write(day) }
+        val before = names()
+        val corrupt = object : AutoBackup.Target by Folder() {
+            override fun read(entry: AutoBackup.Entry) = byteArrayOf(5).inputStream()
+        }
+        assertThrows(IOException::class.java) { AutoBackup.save(corrupt, "20261204-0300") { it.write(4) } }
+        assertEquals(before, names())
+        assertThrows(IOException::class.java) {
+            AutoBackup.save(Folder(), "20261204-0300", stopped = { true }) { it.write(4) }
+        }
+        assertEquals(before, names())
     }
 }
