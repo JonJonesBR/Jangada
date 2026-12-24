@@ -177,6 +177,12 @@
             android:name=".TerminalService"
             android:exported="false" />
 
+        <!-- Backup semanal dos projetos (ver AutoBackup); só o Android pode chamá-lo. -->
+        <service
+            android:name=".AutoBackupJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <service
             android:name=".LanTileService"
             android:exported="true"

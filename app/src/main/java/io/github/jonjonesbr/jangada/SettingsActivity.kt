@@ -41,6 +41,7 @@ class SettingsActivity : JangadaActivity() {
     private val storageFlow = SettingsStorageFlow(this)
     private val processLimitCard = ProcessLimitCard(this)
     private val backupFlow = SettingsBackupFlow(this) { storageFlow.showLinuxSize() }
+    private val autoBackupFlow = AutoBackupFlow(this)
 
     /** No Modo Simples, o usuário pediu para ver também os ajustes avançados. */
     private var showAllSettings = false
@@ -635,6 +636,7 @@ class SettingsActivity : JangadaActivity() {
             findViewById<View>(R.id.settings_backup_export).post { if (!isFinishing) backupFlow.chooseBackup() }
         }
         findViewById<View>(R.id.settings_backup_import).setOnClickListener { backupFlow.pickBackup() }
+        autoBackupFlow.render()
         findViewById<View>(R.id.settings_language).setOnClickListener { chooseLanguage(settings) }
         findViewById<View>(R.id.settings_env_repair).setOnClickListener { showEnvRepair() }
         findViewById<View>(R.id.settings_diagnostics).setOnClickListener { showDiagnostics() }

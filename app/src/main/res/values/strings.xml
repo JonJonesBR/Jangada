@@ -704,6 +704,17 @@
     <string name="backup_intro">Save what is yours to a file, to restore after reinstalling Linux or switching phones. The complete backup takes everything at once, protected by a password. Agents themselves are reinstalled from the catalog, and the node_modules and .venv folders stay out, since each project can install them again.</string>
     <string name="backup_export">Make a backup</string>
     <string name="backup_import">Restore a backup</string>
+    <string name="auto_backup_turn_on">Turn on automatic backup</string>
+    <string name="auto_backup_on">Automatic backup is on</string>
+    <string name="auto_backup_desc">Every week, while the phone is charging and on Wi-Fi, Jangada saves your projects to a folder you choose and keeps the last 3 files. They have no password.</string>
+    <string name="auto_backup_waiting">Folder: %1$s. The first one runs when the phone is charging and on Wi-Fi.</string>
+    <string name="auto_backup_last">Folder: %1$s. Last one: %2$s.</string>
+    <string name="auto_backup_change_folder">Change folder</string>
+    <string name="auto_backup_turn_off">Turn off</string>
+    <string name="auto_backup_turn_off_desc">The files already in the folder stay there.</string>
+    <string name="auto_backup_folder_refused">Couldn’t use that folder. Choose another one.</string>
+    <string name="auto_backup_failed_title">Automatic backup didn’t run</string>
+    <string name="auto_backup_failed">Couldn’t write to the chosen folder. It will try again next week; if the folder moved, choose another one in Settings.</string>
     <string name="backup_choose_title">What goes into the backup?</string>
     <string name="backup_projects">Only projects (~/projetos), no password</string>
     <string name="backup_projects_desc">Without node_modules and .venv, which can be installed again</string>
