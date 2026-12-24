@@ -1277,6 +1277,7 @@
     <string name="opencode_auth_busy">Wait for the current change to finish.</string>
     <string name="projects_title">Projects</string>
     <string name="projects_back">‹  Back</string>
+    <string name="projects_open">Manage projects</string>
     <string name="project_files">Files and folders</string>
     <string name="project_files_parent">Parent folder</string>
     <string name="project_files_previous_page">Previous page</string>
