@@ -1276,6 +1276,7 @@
     <string name="opencode_auth_busy">Espere a mudança atual terminar.</string>
     <string name="projects_title">Projetos</string>
     <string name="projects_back">‹  Voltar</string>
+    <string name="projects_open">Gerenciar projetos</string>
     <string name="project_files">Arquivos e pastas</string>
     <string name="project_files_parent">Pasta acima</string>
     <string name="project_files_previous_page">Página anterior</string>
