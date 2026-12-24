@@ -6,6 +6,7 @@
 -keep class io.github.jonjonesbr.jangada.AppSettings$* { *; }
 -keep class io.github.jonjonesbr.jangada.Backup { *; }
 -keep class io.github.jonjonesbr.jangada.Backup$* { *; }
+-keep class io.github.jonjonesbr.jangada.chat.Attachment { *; }
 -keep class io.github.jonjonesbr.jangada.chat.Attachments { *; }
 -keep class io.github.jonjonesbr.jangada.chat.Attachments$* { *; }
 -keep class io.github.jonjonesbr.jangada.chat.AutoCompact { *; }

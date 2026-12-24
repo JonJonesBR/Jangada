@@ -56,4 +56,15 @@ class ProcessEndTest {
             process.destroyForcibly()
         }
     }
+
+    @Test
+    fun pontoQueDemoraNaoEGuardadoDepois() {
+        val late = File(env.rootfs, "tmp/ponto-atrasado")
+        late.delete()
+        val process = env.startProcess("sleep 3; touch /tmp/ponto-atrasado", login = false, secrets = false)
+        assertEquals(null, Checkpoints.exitWithin(process, 1_000))
+        assertFalse("o proot continuou vivo", process.isAlive)
+        Thread.sleep(5_000)
+        assertFalse("o script seguiu depois de o app desistir", late.exists())
+    }
 }

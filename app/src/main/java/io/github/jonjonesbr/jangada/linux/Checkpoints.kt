@@ -33,8 +33,9 @@ internal object Checkpoints {
     private const val STORE = "root/.local/share/jangada/pontos"
     private const val LIST = ".tsv"
     /** O que o script guarda para cada projeto, além do nome dele. */
-    private val SUFFIXES = listOf(LIST, "$LIST.new", ".lock", ".git")
-    private const val SAVE_LIMIT_S = 12L
+    private val SUFFIXES = listOf(LIST, "$LIST.new", ".lock", ".git", ".git.new")
+    private const val SAVE_LIMIT_MS = 12_000L
+    private const val END_LIMIT_MS = 5_000L
     private const val MAX_LABEL = 200
     private const val TOO_BIG = 3
     private const val SCRIPT = "/usr/local/lib/jangada/jangada-pontos"
@@ -49,17 +50,21 @@ internal object Checkpoints {
     fun save(linux: LinuxEnv, folder: String, label: String): Boolean {
         if (folder.isEmpty() || isSkipped(folder)) return false
         val process = linux.startProcess(command("salvar", folder, label.take(MAX_LABEL)), login = false, secrets = false)
-        try {
-            process.outputStream.close()
-            if (!process.waitFor(SAVE_LIMIT_S, TimeUnit.SECONDS)) {
-                skipped += folder
-                return false
-            }
-            if (process.exitValue() == TOO_BIG) skipped += folder
-            return process.exitValue() == 0
-        } finally {
-            process.destroy()
-        }
+        process.outputStream.close()
+        val code = exitWithin(process)
+        if (code == null || code == TOO_BIG) skipped += folder
+        return code == 0
+    }
+
+    /**
+     * Espera [process] por [limitMs] e devolve o código dele, ou null se não terminou. Nesse caso só volta com ele
+     * encerrado: vivo, guardaria mais tarde, como "antes da mensagem", arquivos que o agente já mudou.
+     */
+    internal fun exitWithin(process: Process, limitMs: Long = SAVE_LIMIT_MS): Int? {
+        if (process.waitFor(limitMs, TimeUnit.MILLISECONDS)) return process.exitValue()
+        ProcessEnd.force(process)
+        process.waitFor(END_LIMIT_MS, TimeUnit.MILLISECONDS)
+        return null
     }
 
     fun list(rootfs: File, folder: String, nowMs: Long = System.currentTimeMillis()): List<Point> {

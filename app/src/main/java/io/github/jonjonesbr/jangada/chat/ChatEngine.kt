@@ -227,6 +227,7 @@ class ChatEngine(
         if (!running) start(resume = sessionId)
         sentThisRun = true
         val item = ChatItem.User(text, attachments.map { it.name }, timestampMs = System.currentTimeMillis())
+        item.files = attachments.map { it.withoutImage() }
         add(item)
         // Turno em andamento: a mensagem espera na fila e vai quando o turno acabar (ver "result").
         if (busy) {

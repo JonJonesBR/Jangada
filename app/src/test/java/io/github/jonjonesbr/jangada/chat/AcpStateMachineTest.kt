@@ -1187,4 +1187,16 @@ class AcpStateMachineTest {
         sm.flushPendingText()
         assertEquals("Olá, mundo!", assistant.text)
     }
+
+    @Test
+    fun mensagemGuardaOsArquivosParaReenviarSemAImagem() {
+        val sm = AcpStateMachine(cwd = "/p", appVersion = "1.0")
+        sm.sendMessage("veja", listOf(Attachment("foto.jpg", "/root/projetos/anexos/foto.jpg", "image/jpeg", "BASE64")))
+        val message = sm.items.filterIsInstance<ChatItem.User>().single()
+        assertEquals(listOf("foto.jpg"), message.attachments)
+        val file = message.files.single()
+        assertEquals("/root/projetos/anexos/foto.jpg", file.guestPath)
+        assertEquals("image/jpeg", file.mimeType)
+        assertEquals("a imagem ocuparia memória a conversa toda", null, file.imageBase64)
+    }
 }
