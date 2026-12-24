@@ -1,0 +1,2 @@
+- Automatic backup of your projects: every week, to a folder you choose, while the phone is charging and on Wi-Fi
+- Wi-Fi stays on with the screen off during terminal downloads, clones and installs too

@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.59.0
+
+- Backup automático dos projetos, nos Ajustes: você escolhe uma pasta, e o app guarda os projetos nela toda semana, com o celular carregando e no Wi-Fi. Ficam os 3 últimos arquivos, sem senha. Os logins e as chaves continuam só no backup completo, com senha.
+- Com a tela apagada, o Wi-Fi fica ativo também durante downloads pelo terminal, clones e instalações, e não só enquanto um agente responde.
+
 ## 1.58.0
 
 **Novidades**
