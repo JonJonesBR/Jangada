@@ -1,0 +1,6 @@
+- Novos modelos do Claude: Fable, e Opus para planejar com Sonnet para fazer
+- A tela inicial mostra a próxima tarefa agendada, ou a que não terminou
+- Tela inicial mais curta, com Projetos e Conversas numa linha
+- "Mudanças" no menu de cada projeto que é um repositório
+- Tarefa em andamento quando o app fechou aparece como interrompida
+- O campo de busca de projetos não aparece mais cortado
