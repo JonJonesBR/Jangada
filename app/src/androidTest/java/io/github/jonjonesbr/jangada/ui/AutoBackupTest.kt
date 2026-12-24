@@ -16,12 +16,14 @@ import io.github.jonjonesbr.jangada.chat.ChatUi
 import io.github.jonjonesbr.jangada.linux.LinuxFixture
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 
 /** O backup automático de ponta a ponta: a pasta escolhida no Android, o trabalho semanal e o arquivo gravado. */
 @RunWith(AndroidJUnit4::class)
@@ -83,6 +85,16 @@ class AutoBackupTest {
         assertTrue(projeto.deleteRecursively())
         Backup.restore(context, uri)
         assertEquals("um", File(projeto, "a.txt").readText())
+        arquivoIlegivelNaoTiraNadaEOAvisoDizQual()
+    }
+
+    private fun arquivoIlegivelNaoTiraNadaEOAvisoDizQual() {
+        val antes = arquivos()
+        assertTrue(File(projeto, "a.txt").setReadable(false, false))
+        val error = assertThrows(IOException::class.java) { AutoBackup.run(context) { false } }
+        assertTrue("sumiu um backup: $antes, agora ${arquivos()}", arquivos().containsAll(antes))
+        val text = AutoBackup.failureText(context, error)
+        assertTrue("o aviso não diz qual arquivo: $text", "$PROJETO/a.txt" in text)
     }
 
     private fun esperar(condicao: () -> Boolean): Boolean {
