@@ -461,7 +461,7 @@ test("renderSettingsBody salva alteração de select e reverte valor quando API 
       },
     });
 
-    renderSettingsBody(ctx, { simpleMode: false, chatTextScale: 1 });
+    renderSettingsBody(ctx, { simpleMode: false, chatTextScale: 1, chatModel: "", chatModelOptions: ["", "opus"] });
     const firstSelectGroup = ctx.dom.modalBody.children[1];
     const selectRow = firstSelectGroup.children.find((el) => el.children.some((c) => c.tagName === "SELECT"));
     assert.ok(selectRow);
@@ -499,6 +499,22 @@ test("renderSettingsBody oferece os níveis de esforço que o app aceita", () =>
     assert.deepEqual(efforts({ chatEffort: "xhigh", chatEffortOptions: ["", "low", "xhigh", "novo"] }), [
       ["", "Padrão"], ["low", "Baixo"], ["xhigh", "Muito alto"], ["novo", "novo"],
     ]);
+  } finally {
+    env.restore();
+  }
+});
+
+test("renderSettingsBody oferece os modelos do Claude que o app manda", () => {
+  const env = installRichDomStub();
+  try {
+    const { ctx } = makeModalsCtx();
+    renderSettingsBody(ctx, { chatModel: "opusplan", chatModelOptions: ["", "fable", "opusplan", "novo"] });
+    const row = ctx.dom.modalBody.children[1].children.find((el) => el.children.some((c) => c.tagName === "SELECT"));
+    const sel = row.children.find((c) => c.tagName === "SELECT");
+    assert.deepEqual(sel.children.map((o) => [o.value, o.textContent]), [
+      ["", "Padrão da conta"], ["fable", "Fable"], ["opusplan", "Opus para planejar, Sonnet para fazer"], ["novo", "novo"],
+    ]);
+    assert.equal(sel.children.find((o) => o.selected).value, "opusplan");
   } finally {
     env.restore();
   }

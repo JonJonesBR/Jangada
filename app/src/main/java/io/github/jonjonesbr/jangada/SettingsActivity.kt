@@ -182,7 +182,7 @@ class SettingsActivity : JangadaActivity() {
         permissions.setOnCheckedChangeListener { _, id -> settings.askPermissions = id == R.id.permissions_ask }
 
         val models = mapOf(
-            R.id.model_default to "", R.id.model_opus to "opus",
+            R.id.model_default to "", R.id.model_fable to "fable", R.id.model_opus to "opus", R.id.model_opusplan to "opusplan",
             R.id.model_sonnet to "sonnet", R.id.model_haiku to "haiku",
         )
         val model = findViewById<RadioGroup>(R.id.settings_model_group)

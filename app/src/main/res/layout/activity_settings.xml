@@ -199,9 +199,19 @@
                     android:text="@string/chat_model_default" />
 
                 <RadioButton
+                    android:id="@+id/model_fable"
+                    style="@style/SettingsOption"
+                    android:text="Fable" />
+
+                <RadioButton
                     android:id="@+id/model_opus"
                     style="@style/SettingsOption"
                     android:text="Opus" />
+
+                <RadioButton
+                    android:id="@+id/model_opusplan"
+                    style="@style/SettingsOption"
+                    android:text="@string/model_opusplan" />
 
                 <RadioButton
                     android:id="@+id/model_sonnet"
@@ -213,6 +223,13 @@
                     style="@style/SettingsOption"
                     android:text="Haiku" />
             </RadioGroup>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/model_fable_note"
+                android:textColor="@color/setup_muted_text"
+                android:textSize="13sp" />
 
             <TextView
                 style="@style/HomeSection"

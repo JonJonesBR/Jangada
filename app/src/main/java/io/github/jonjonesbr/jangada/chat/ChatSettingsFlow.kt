@@ -218,7 +218,11 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
 
     /** Linha do modelo do Claude (ajustes e painel do chip de modelo). */
     private fun claudeModelRow() = Sheet.Row(title = getString(R.string.chat_setting_model), value = modelLabel(settings.chatModel), icon = "🧠") {
-        chooseClaude(R.string.chat_setting_model, ChatActivity.MODELS.asList(), settings.chatModel, ::modelLabel, activity.costWarnings::beforeModelSwitch) { settings.chatModel = it }
+        chooseClaude(
+            R.string.chat_setting_model, ClaudeModels.ALIASES, settings.chatModel, ::modelLabel,
+            note = { ClaudeModels.noteRes(it)?.let { res -> getString(res) } },
+            confirm = activity.costWarnings::beforeModelSwitch,
+        ) { settings.chatModel = it }
     }
 
     /** Linha do esforço do Claude (ajustes e painel do chip de modelo). */
@@ -345,13 +349,14 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
         values: List<String>,
         current: String,
         label: (String) -> String,
+        note: (String) -> String? = { null },
         confirm: (() -> Unit) -> Unit = { it() },
         save: (String) -> Unit,
     ) {
         Sheet(activity)
             .title(getString(titleRes))
             .rows(values.map { value ->
-                Sheet.Row(title = label(value), checked = value == current) {
+                Sheet.Row(title = label(value), description = note(value), checked = value == current) {
                     if (value != current && !activity.busyBlocks()) confirm {
                         // O aviso pode ter ficado aberto enquanto um turno começava.
                         if (activity.busyBlocks()) return@confirm
@@ -668,10 +673,7 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
             .show()
     }
 
-    private fun modelLabel(alias: String) = when (alias) {
-        "" -> getString(R.string.chat_model_default)
-        else -> alias.replaceFirstChar { it.uppercase() }
-    }
+    private fun modelLabel(alias: String) = ClaudeModels.label(alias) { getString(it) }
 
     fun effortLabel(value: String) = getString(
         when (value) {

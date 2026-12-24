@@ -33,6 +33,16 @@ class LanSettingsHandlerTest {
     }
 
     @Test
+    fun todoModeloOferecidoValeNoPainel() {
+        val options = handler.updateSettings(JSONObject()).getJSONArray("chatModelOptions")
+        val values = (0 until options.length()).map { options.getString(it) }
+        assertTrue(values.toString(), values.containsAll(listOf("", "fable", "opusplan")))
+        for (value in values) {
+            assertEquals(value, handler.updateSettings(JSONObject().put("chatModel", value)).getString("chatModel"))
+        }
+    }
+
+    @Test
     fun esforcoDesconhecidoNaoMudaOAjuste() {
         settings.chatEffort = "xhigh"
         handler.updateSettings(JSONObject().put("chatEffort", "turbo"))
