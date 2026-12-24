@@ -100,6 +100,19 @@ class ServiceForegroundTest {
         }
     }
 
+    /** Um download ou uma instalação pelo terminal, com a tela apagada, não pode ficar sem o Wi-Fi. */
+    @Test
+    fun terminalTrabalhandoSeguraOWifi() {
+        val device = UiDevice.getInstance(instrumentation)
+        fun held() = device.executeShellCommand("dumpsys wifi").contains("WifiLock{jangada:wifi")
+        ActivityScenario.launch(MainActivity::class.java).use {
+            assertTrue("o terminal escreveu e o Wi-Fi não foi segurado", waitFor(30_000) { held() })
+            val svc = (serviceRule.bindService(Intent(context, TerminalService::class.java)) as TerminalService.LocalBinder).service
+            instrumentation.runOnMainSync { svc.sessions.map { it.mHandle }.forEach(svc::closeSession) }
+            assertTrue("sem terminal, o Wi-Fi continuou preso", waitFor(20_000) { !held() })
+        }
+    }
+
     @Test
     fun excluiAnexosPeloPainelComLanAtivaEPreservaRascunho() {
         val svc = (serviceRule.bindService(Intent(context, TerminalService::class.java)) as TerminalService.LocalBinder).service

@@ -1389,11 +1389,16 @@ class TerminalService : Service() {
      * usuário, não conta.
      */
     private fun hasAwakeWork() =
-        lanHost.connectedClients > 0 || activeSessions() > 0 ||
-            chats.values.any { it.chat.needsCpu } ||
-            hasRunningTasks() || taskQueue.isNotEmpty() || cleaningCaches() ||
-            Setup.state is Setup.State.Running || foregroundHolds > 0 ||
-            agentCallHost.hasActiveCall
+        lanHost.connectedClients > 0 || hasNetworkWork() || cleaningCaches() || foregroundHolds > 0
+
+    /**
+     * Trabalho que pode estar baixando ou conversando com um servidor: agente num turno, terminal com saída
+     * recente, clone, instalação de agente ou do Linux. A limpeza e o backup só mexem no disco.
+     */
+    private fun hasNetworkWork() =
+        activeSessions() > 0 || chats.values.any { it.chat.needsCpu } ||
+            hasRunningTasks() || taskQueue.isNotEmpty() ||
+            Setup.state is Setup.State.Running || agentCallHost.hasActiveCall
 
     /** Tarefas das telas que pediram o primeiro plano (backup, restauração). Só a thread principal mexe. */
     private var foregroundHolds = 0
@@ -1651,11 +1656,7 @@ class TerminalService : Service() {
      */
     private fun applyCpuAwake() {
         val wanted = foreground && AppSettings(this).keepCpuAwake && hasAwakeWork()
-        val wifiWanted = wanted && (
-            lanHost.isRunning ||
-                chats.values.any { it.chat.needsCpu } ||
-                agentCallHost.hasActiveCall
-            )
+        val wifiWanted = wanted && (lanHost.isRunning || hasNetworkWork())
         val held = wakeLock
         if (wanted) {
             if (held == null) {
