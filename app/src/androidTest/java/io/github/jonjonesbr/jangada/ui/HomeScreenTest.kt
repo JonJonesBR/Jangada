@@ -3,6 +3,7 @@ package io.github.jonjonesbr.jangada.ui
 import android.content.Context
 import android.content.Intent
 import android.view.View
+import android.widget.TextView
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -13,12 +14,15 @@ import androidx.test.uiautomator.Until
 import io.github.jonjonesbr.jangada.AppSettings
 import io.github.jonjonesbr.jangada.HomeActivity
 import io.github.jonjonesbr.jangada.R
+import io.github.jonjonesbr.jangada.ScheduledTasksActivity
 import io.github.jonjonesbr.jangada.SettingsActivity
 import io.github.jonjonesbr.jangada.TerminalService
 import io.github.jonjonesbr.jangada.chat.ChatDrafts
 import io.github.jonjonesbr.jangada.chat.ChatUi
 import io.github.jonjonesbr.jangada.linux.LinuxFixture
 import io.github.jonjonesbr.jangada.linux.Workspace
+import io.github.jonjonesbr.jangada.service.ScheduleResult
+import io.github.jonjonesbr.jangada.service.ScheduledTask
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -28,6 +32,7 @@ import org.junit.BeforeClass
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.time.DayOfWeek
 
 /**
  * Tela inicial com o Linux instalado e os agentes falsos (Claude Code e OpenCode instalados): a lista só com
@@ -63,7 +68,7 @@ class HomeScreenTest {
                 if (wasOpen) title.performClick()
                 try {
                     assertFalse(body.isShown)
-                    for (id in listOf(R.id.open_terminal, R.id.lan_access_open)) {
+                    for (id in listOf(R.id.open_terminal, R.id.open_lan_access)) {
                         val button = home.findViewById<View>(id)
                         assertTrue(button.isShown && button.isEnabled && button.hasOnClickListeners())
                     }
@@ -71,6 +76,39 @@ class HomeScreenTest {
                     if (wasOpen) title.performClick()
                 }
             }
+        }
+    }
+
+    @Test
+    fun tarefaAgendadaQueFalhouApareceAteSerVista() {
+        val settings = AppSettings(context)
+        settings.scheduledTasks = listOf(
+            ScheduledTask(
+                id = "home", agentId = TerminalService.CLAUDE, agentName = CLAUDE, folder = "", text = "pedido", minuteOfDay = 0,
+                days = DayOfWeek.values().toSet(), nextRunMs = System.currentTimeMillis() + 86_400_000L,
+                lastRunMs = 5L, lastResult = ScheduleResult.FAILED,
+            ),
+        )
+        settings.scheduleSeen = emptySet()
+        fun row(home: HomeActivity) = home.findViewById<TextView>(R.id.home_schedule)
+        try {
+            ActivityScenario.launch(HomeActivity::class.java).use { scenario ->
+                scenario.onActivity { home ->
+                    assertTrue(row(home).isShown)
+                    assertTrue(row(home).text.contains(context.getString(R.string.schedule_result_failed)))
+                }
+            }
+            // Cada tela numa partida: abrir outra pelo ActivityScenario encerra a tarefa da primeira.
+            ActivityScenario.launch(ScheduledTasksActivity::class.java).close()
+            ActivityScenario.launch(HomeActivity::class.java).use { scenario ->
+                scenario.onActivity { home ->
+                    assertTrue("a próxima tarefa não aparece", row(home).isShown)
+                    assertFalse("a falha já vista continua", row(home).text.contains(context.getString(R.string.schedule_result_failed)))
+                }
+            }
+        } finally {
+            settings.scheduledTasks = emptyList()
+            settings.scheduleSeen = emptySet()
         }
     }
 
@@ -156,7 +194,7 @@ class HomeScreenTest {
             assertFalse("A conversa anterior foi retomada", log.contains("--resume="))
             device.findObject(By.res(ChatUi.PKG, "chat_home")).click()
 
-            ChatUi.tap(R.string.home_chat_data, FAKE)
+            ChatUi.tap(R.string.projects_conversations, FAKE)
             ChatUi.tap(R.string.project_history_by_project, FAKE)
             ChatUi.waitText(context.getString(R.string.home_job_pick_folder), FAKE)
             ChatUi.waitText(nome, FAKE).click()

@@ -68,7 +68,10 @@ class HomeActivity : JangadaActivity() {
 
     internal val mainHandler = Handler(Looper.getMainLooper())
     private val prefs by lazy { AgentPrefs.prefs(this) }
-    private val sessionsListener: () -> Unit = { jobsController.renderSessions() }
+    private val sessionsListener: () -> Unit = {
+        jobsController.renderSessions()
+        scheduleRow.render()
+    }
     /** IP novo do painel: só esta tela limpa o aviso se ainda for dona do slot (ver onStop). */
     private val lanAddressListener: (String) -> Unit = { url ->
         io.github.jonjonesbr.jangada.ui.LanAccessSheet.notifyAddressChanged(this, url)
@@ -89,6 +92,7 @@ class HomeActivity : JangadaActivity() {
         newJobFlow = newJobFlow,
         onJobsSectionChanged = ::renderJobsAndGuide,
     )
+    private val scheduleRow = HomeScheduleRow(this)
     private val guideFlow = HomeGuideFlow(this) { agentsController.startTask(it, updating = false) }
 
     private fun renderJobsAndGuide() {
@@ -182,7 +186,6 @@ class HomeActivity : JangadaActivity() {
         findViewById<Button>(R.id.home_chat_data).setOnClickListener { dataFlow.show() }
         updateFlow.bind(
             HomeUpdateFlow.Views(
-                homeButton = findViewById(R.id.home_update_app),
                 card = findViewById(R.id.app_update_card),
                 title = findViewById(R.id.app_update_title),
                 body = findViewById(R.id.app_update_body),
@@ -221,7 +224,6 @@ class HomeActivity : JangadaActivity() {
             renderLanStatus()
         }
         findViewById<Button>(R.id.projects_open).setOnClickListener { startActivity(Intent(this, ProjectsActivity::class.java)) }
-        findViewById<Button>(R.id.lan_access_open).setOnClickListener { openLanSheet() }
         findViewById<View>(R.id.open_settings).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
@@ -355,6 +357,7 @@ class HomeActivity : JangadaActivity() {
         // O Android pode matar o processo sem aviso: conta o que estava aberto (só uma vez).
         showKillNotice()
         renderNotifications()
+        scheduleRow.render()
         updateFlow.onResume()
         if (storageFlow.askedStorage) storageFlow.afterStorageRequest() else storageFlow.renderStorage()
         // Sem serviço, não há o que mudar nos cartões: onServiceConnected desenha quando ligar.

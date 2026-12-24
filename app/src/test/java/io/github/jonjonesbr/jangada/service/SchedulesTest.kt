@@ -130,4 +130,20 @@ class SchedulesTest {
             after,
         )
     }
+
+    @Test
+    fun aTelaInicialMostraAProximaEOQueAindaNaoFoiVisto() {
+        fun ran(id: String, last: Long, result: ScheduleResult?) = task().copy(id = id, lastRunMs = last, lastResult = result)
+        val failed = ran("a", 10, ScheduleResult.FAILED)
+        val tasks = listOf(failed, ran("b", 30, ScheduleResult.DONE), ran("c", 20, ScheduleResult.MISSED), ran("d", 40, ScheduleResult.STARTED))
+        assertEquals("c", Schedules.unseenTrouble(tasks, emptySet())?.id)
+        val seen = tasks.map(Schedules::outcomeKey).toSet()
+        assertNull(Schedules.unseenTrouble(tasks, seen))
+        assertEquals("a mesma tarefa falhou de novo", "a", Schedules.unseenTrouble(listOf(failed.copy(lastRunMs = 50)), seen)?.id)
+
+        val later = task().copy(id = "depois", nextRunMs = 200)
+        val sooner = task().copy(id = "antes", nextRunMs = 100)
+        assertEquals("antes", Schedules.next(listOf(later, sooner, sooner.copy(id = "desligada", nextRunMs = 50, enabled = false)))?.id)
+        assertNull(Schedules.next(listOf(task())))
+    }
 }

@@ -1413,7 +1413,6 @@
     <string name="chat_auto_approve_desc">Faz tudo sem perguntar. Use só em projetos que você consegue desfazer.</string>
     <string name="chat_mode_ask">Pergunta antes</string>
     <string name="chat_auto_approved">Aprovado sem perguntar: %1$s.</string>
-    <string name="home_lan_access">Acesso pelo computador (LAN)</string>
     <string name="lan_status_title">Acesso pelo computador ativo</string>
     <string name="lan_status_no_ip">Porta %1$d (conecte ao Wi-Fi) · PIN %2$s</string>
     <string name="lan_status_no_network">Conecte-se a uma rede Wi-Fi</string>
@@ -1557,9 +1556,6 @@
     <string name="device_backup_exported">Backup cifrado salvo.</string>
     <string name="device_backup_imported">Ajustes e chaves de API restaurados.</string>
     <string name="device_backup_failed">Não foi possível processar o backup cifrado.</string>
-    <string name="app_update_button">Atualizar app</string>
-    <string name="app_update_button_available">Atualizar app (%1$s disponível)</string>
-    <string name="app_update_button_ready">Instalar atualização (%1$s pronta)</string>
     <string name="app_update_checking">Verificando atualizações…</string>
     <string name="app_update_downloading">Baixando atualização…</string>
     <string name="app_update_downloading_progress">Baixando atualização… %1$s de %2$s</string>
@@ -1654,6 +1650,8 @@
     <string name="points_failed">Não deu para voltar a este ponto</string>
 
     <!-- Tarefas agendadas -->
+    <string name="schedule_home_trouble">⚠ Tarefa agendada, %1$s: %2$s</string>
+    <string name="schedule_home_next">⏰ Próxima tarefa: %1$s, %2$s</string>
     <string name="schedule_title">Tarefas agendadas</string>
     <string name="schedule_intro">Pedidos que o Jangada manda a um agente na hora que você escolher. Também dá para criar dentro de um chat, em ⋮ › Agendar um pedido.</string>
     <string name="schedule_new">＋ Nova tarefa</string>
