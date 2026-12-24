@@ -1,0 +1,4 @@
+- Automatic backup: old files are only removed after the new one is read back and checked
+- Automatic backup: if a project file can’t be read, the notification says which one
+- When you reopen a conversation, an unfinished plan or subagent also offers to continue
+- On automatic, fewer agents run at the same time when free memory is low
