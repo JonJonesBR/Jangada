@@ -713,6 +713,7 @@
     <string name="auto_backup_folder_refused">Não consegui usar essa pasta. Escolha outra.</string>
     <string name="auto_backup_failed_title">O backup automático não foi feito</string>
     <string name="auto_backup_failed">Não consegui gravar na pasta escolhida. Tento de novo na semana que vem; se a pasta mudou de lugar, escolha outra nos Ajustes.</string>
+    <string name="auto_backup_unreadable">Não consegui ler %1$s nos projetos, e um backup sem ele sairia incompleto. Os anteriores continuam na pasta. Conserte ou apague esse arquivo; tento de novo na semana que vem.</string>
     <string name="backup_choose_title">O que vai no backup?</string>
     <string name="backup_projects">Só os projetos (~/projetos), sem senha</string>
     <string name="backup_projects_desc">Sem node_modules e .venv, que dá para instalar de novo</string>

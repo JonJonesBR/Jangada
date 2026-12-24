@@ -715,6 +715,7 @@
     <string name="auto_backup_folder_refused">Couldn’t use that folder. Choose another one.</string>
     <string name="auto_backup_failed_title">Automatic backup didn’t run</string>
     <string name="auto_backup_failed">Couldn’t write to the chosen folder. It will try again next week; if the folder moved, choose another one in Settings.</string>
+    <string name="auto_backup_unreadable">Couldn’t read %1$s in your projects, and a backup without it would be incomplete. The earlier ones are still in the folder. Fix or delete that file; it will try again next week.</string>
     <string name="backup_choose_title">What goes into the backup?</string>
     <string name="backup_projects">Only projects (~/projetos), no password</string>
     <string name="backup_projects_desc">Without node_modules and .venv, which can be installed again</string>

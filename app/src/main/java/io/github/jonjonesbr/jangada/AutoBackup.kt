@@ -50,6 +50,9 @@ internal object AutoBackup {
     /** Um arquivo da pasta escolhida; [id] só tem sentido para a [Target] que o devolveu. */
     data class Entry(val name: String, val id: String)
 
+    /** Um arquivo dos projetos que não deu para ler: o backup sairia sem ele, e por isso não vale. */
+    private class Unreadable(val file: String) : IOException("não deu para ler $file")
+
     /** A pasta de destino. */
     interface Target {
         fun list(): List<Entry>
@@ -119,11 +122,19 @@ internal object AutoBackup {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
         save(target, stamp, stopped, writing = { prefs.edit().putString(WRITING, it).commit() }) { out ->
             val result = Backup.writeArchive(context, Stoppable(out, stopped), everything = false)
-            if (result.unreadable.isNotEmpty()) throw IOException(context.getString(R.string.backup_error_damaged))
+            result.unreadable.firstOrNull()?.let { throw Unreadable(it) }
         }
         BackupReminder.done(context)
         prefs.edit().putLong(LAST, System.currentTimeMillis()).apply()
     }
+
+    /** O que o aviso diz de uma falha de [run]: trocar de pasta não resolve um arquivo que não dá para ler. */
+    fun failureText(context: Context, error: Throwable): String =
+        if (error is Unreadable) {
+            context.getString(R.string.auto_backup_unreadable, error.file)
+        } else {
+            context.getString(R.string.auto_backup_failed)
+        }
 
     /** Grava um backup novo em [target] e, só depois de ele estar inteiro, apaga os mais velhos além de [KEEP]. */
     internal fun save(
@@ -231,7 +242,7 @@ class AutoBackupJob : JobService() {
         Log.w("JangadaBackup", "backup automático falhou", error)
         ServiceNotifications.createChannels(this)
         val open = Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val text = getString(R.string.auto_backup_failed)
+        val text = AutoBackup.failureText(this, error)
         val notice = ServiceNotifications.attention(this, NOTIFICATION, getString(R.string.auto_backup_failed_title), text, open)
             .setStyle(android.app.Notification.BigTextStyle().bigText(text))
         notices?.notify(NOTIFICATION, notice.build())
