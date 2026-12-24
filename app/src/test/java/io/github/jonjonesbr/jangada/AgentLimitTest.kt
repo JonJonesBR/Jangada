@@ -45,4 +45,12 @@ class AgentLimitTest {
         assertEquals(AgentLimit.auto(3 * gib), AgentLimit.effective(9, 3 * gib))
         assertEquals(2, AgentLimit.effective(0, 0L))
     }
+
+    @Test
+    fun pressaoReduzSoOAutomaticoESemAumentarOTetoDoAparelho() {
+        assertEquals(2, AgentLimit.effective(0, 12 * gib, MemoryPolicy.Level.TIGHT))
+        assertEquals(1, AgentLimit.effective(0, 12 * gib, MemoryPolicy.Level.CRITICAL))
+        assertEquals(1, AgentLimit.effective(0, 3 * gib, MemoryPolicy.Level.TIGHT))
+        assertEquals(4, AgentLimit.effective(4, 12 * gib, MemoryPolicy.Level.CRITICAL))
+    }
 }

@@ -143,8 +143,6 @@ class TerminalService : Service() {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     /** Último aviso de progresso da instalação do Linux (no máximo 1 por segundo). */
     private var lastSetupNotify = 0L
-    /** Memória total do aparelho em bytes; -1 = ainda não lida (ver totalMem). */
-    private var totalMemBytes = -1L
 
     /**
      * O endereço do painel mudou (a tela avisa que o link/QR antigo não vale mais). Só a thread principal.
@@ -410,19 +408,15 @@ class TerminalService : Service() {
         }
     }
 
-    /** Agentes de chat rodando ao mesmo tempo: a escolha dos ajustes, ou o automático pela RAM (ver AgentLimit). */
-    fun maxChats(): Int = AgentLimit.effective(AppSettings(this).maxAgents, totalMem())
-
-    /** Memória total do aparelho em bytes (0 se o Android não informar). Lida uma vez e guardada. */
-    private fun totalMem(): Long {
-        if (totalMemBytes < 0L) {
-            totalMemBytes = runCatching {
-                val info = ActivityManager.MemoryInfo()
-                getSystemService(ActivityManager::class.java).getMemoryInfo(info)
-                info.totalMem
-            }.getOrDefault(0L)
-        }
-        return totalMemBytes
+    /** Em automático, consulta a pressão atual antes de admitir outro agente. Não encerra trabalhos ativos. */
+    fun maxChats(): Int {
+        val setting = AppSettings(this).maxAgents
+        if (setting in 1..AgentLimit.MAX) return setting
+        return runCatching {
+            val info = ActivityManager.MemoryInfo()
+            getSystemService(ActivityManager::class.java).getMemoryInfo(info)
+            AgentLimit.effective(setting, info.totalMem, MemoryPolicy.level(info.availMem, info.threshold, info.lowMemory))
+        }.getOrDefault(AgentLimit.auto(0L))
     }
 
     /**

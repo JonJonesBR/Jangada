@@ -37,6 +37,13 @@ object AgentLimit {
      * Limite em uso: a escolha do usuário se estiver entre 1 e [MAX]; qualquer outro valor
      * (0 = automático, ou algo fora da faixa) usa [auto].
      */
-    fun effective(setting: Int, totalMemBytes: Long): Int =
-        if (setting in 1..MAX) setting else auto(totalMemBytes)
+    fun effective(setting: Int, totalMemBytes: Long, pressure: MemoryPolicy.Level = MemoryPolicy.Level.OK): Int {
+        if (setting in 1..MAX) return setting
+        val ceiling = when (pressure) {
+            MemoryPolicy.Level.OK -> MAX
+            MemoryPolicy.Level.TIGHT -> 2
+            MemoryPolicy.Level.CRITICAL -> 1
+        }
+        return minOf(auto(totalMemBytes), ceiling)
+    }
 }
