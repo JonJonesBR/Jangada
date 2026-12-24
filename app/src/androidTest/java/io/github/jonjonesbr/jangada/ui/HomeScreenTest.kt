@@ -97,9 +97,10 @@ class HomeScreenTest {
                     assertTrue(row(home).isShown)
                     assertTrue(row(home).text.contains(context.getString(R.string.schedule_result_failed)))
                 }
-                ActivityScenario.launch(ScheduledTasksActivity::class.java).close()
-                scenario.moveToState(Lifecycle.State.STARTED)
-                scenario.moveToState(Lifecycle.State.RESUMED)
+            }
+            // Cada tela numa partida: abrir outra pelo ActivityScenario encerra a tarefa da primeira.
+            ActivityScenario.launch(ScheduledTasksActivity::class.java).close()
+            ActivityScenario.launch(HomeActivity::class.java).use { scenario ->
                 scenario.onActivity { home ->
                     assertTrue("a próxima tarefa não aparece", row(home).isShown)
                     assertFalse("a falha já vista continua", row(home).text.contains(context.getString(R.string.schedule_result_failed)))
