@@ -292,6 +292,9 @@
     <string name="home_settings">Ajustes</string>
 
     <string name="chat_model_default">Padrão da conta</string>
+    <string name="model_opusplan">Opus para planejar, Sonnet para fazer</string>
+    <string name="model_opusplan_note">Planeja com o Opus e passa para o Sonnet na hora de escrever o código, o que gasta menos do seu plano.</string>
+    <string name="model_fable_note">O Fable é para os trabalhos mais longos e difíceis. Dependendo do seu plano, ele pode gastar créditos à parte.</string>
     <string name="settings_model">Modelo do Claude no chat</string>
     <string name="settings_memory">Memória e desempenho</string>
     <string name="settings_haptic">Vibrar quando a resposta ficar pronta</string>

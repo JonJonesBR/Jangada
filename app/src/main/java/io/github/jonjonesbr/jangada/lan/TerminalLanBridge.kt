@@ -18,6 +18,7 @@ import io.github.jonjonesbr.jangada.chat.Attachments
 import io.github.jonjonesbr.jangada.chat.ChatDrafts
 import io.github.jonjonesbr.jangada.chat.ChatEngine
 import io.github.jonjonesbr.jangada.chat.ChatItem
+import io.github.jonjonesbr.jangada.chat.ClaudeModels
 import io.github.jonjonesbr.jangada.chat.PermissionCard
 import io.github.jonjonesbr.jangada.chat.noticeId
 import io.github.jonjonesbr.jangada.chat.readOnlyCopy
@@ -81,12 +82,7 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
                 name = service.getString(R.string.lan_model_label),
                 category = "model",
                 current = settings.chatModel,
-                choices = listOf(
-                    "" to service.getString(R.string.lan_default_label),
-                    "opus" to "Opus",
-                    "sonnet" to "Sonnet",
-                    "haiku" to "Haiku",
-                ),
+                choices = ClaudeModels.ALIASES.map { it to ClaudeModels.label(it) { res -> service.getString(res) } },
             ),
             LanJson.ConfigOptionDto(
                 id = "claude_effort",

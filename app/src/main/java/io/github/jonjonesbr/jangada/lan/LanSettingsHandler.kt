@@ -12,6 +12,7 @@ import io.github.jonjonesbr.jangada.chat.AgyEconomy
 import io.github.jonjonesbr.jangada.chat.AutoCompact
 import io.github.jonjonesbr.jangada.chat.CodeMode
 import io.github.jonjonesbr.jangada.chat.ClaudeEconomy
+import io.github.jonjonesbr.jangada.chat.ClaudeModels
 import io.github.jonjonesbr.jangada.chat.Conciseness
 import io.github.jonjonesbr.jangada.chat.OpenCodeEconomy
 import io.github.jonjonesbr.jangada.linux.HeadlessAgent
@@ -73,6 +74,7 @@ internal class LanSettingsHandler(
             .put("askPermissions", settings.askPermissions)
             .put("rememberApproveAll", settings.rememberApproveAll)
             .put("chatModel", settings.chatModel)
+            .put("chatModelOptions", JSONArray(ClaudeModels.ALIASES.map { JSONArray(listOf(it, ClaudeModels.label(it) { res -> service.getString(res) })) }))
             .put("chatEffort", settings.chatEffort)
             .put("chatEffortOptions", JSONArray(AppSettings.CHAT_EFFORTS))
             .put("chatView", settings.chatView)

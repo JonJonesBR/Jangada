@@ -1712,7 +1712,5 @@ class ChatActivity : JangadaActivity() {
         private const val STATE_PENDING_SEND = "pending_send"
         /** Tamanho máximo do pedido lido no anúncio do leitor de tela. */
         private const val ANNOUNCE_MAX = 120
-
-        internal val MODELS = arrayOf("", "opus", "sonnet", "haiku")
     }
 }
