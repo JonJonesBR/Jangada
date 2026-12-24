@@ -1688,4 +1688,5 @@
     <string name="schedule_result_done">O agente terminou.</string>
     <string name="schedule_result_waiting">O agente está esperando a sua resposta no chat.</string>
     <string name="schedule_result_failed">O agente parou com um erro.</string>
+    <string name="schedule_result_interrupted">O Jangada fechou antes de o agente terminar. Abra o chat para continuar.</string>
 </resources>

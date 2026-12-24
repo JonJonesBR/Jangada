@@ -31,6 +31,7 @@ internal class ScheduleHost(private val service: TerminalService) {
 
     fun runDue() {
         val settings = AppSettings(service)
+        settleInterrupted(settings)
         val zone = ZoneId.systemDefault()
         for (task in settings.scheduledTasks) {
             val now = System.currentTimeMillis()
@@ -78,6 +79,17 @@ internal class ScheduleHost(private val service: TerminalService) {
 
         /** Já refeito desde que o processo do app nasceu (ver [refreshOnOpen]). Só na thread principal. */
         private var refreshed = false
+        /** Já se marcou, neste processo, o que o anterior deixou pela metade. Só na thread principal. */
+        private var settled = false
+
+        /** Antes de qualquer tarefa deste processo rodar, senão ela mesma pareceria interrompida. */
+        private fun settleInterrupted(settings: AppSettings) {
+            if (settled) return
+            settled = true
+            val tasks = settings.scheduledTasks
+            val checked = Schedules.interrupted(tasks)
+            if (checked != tasks) settings.scheduledTasks = checked
+        }
 
         private fun warn(context: Context, task: ScheduledTask, result: ScheduleResult) {
             val open = Intent(context, ScheduledTasksActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -116,6 +128,7 @@ internal class ScheduleHost(private val service: TerminalService) {
                 ScheduleResult.DONE -> R.string.schedule_result_done
                 ScheduleResult.WAITING -> R.string.schedule_result_waiting
                 ScheduleResult.FAILED -> R.string.schedule_result_failed
+                ScheduleResult.INTERRUPTED -> R.string.schedule_result_interrupted
             },
         )
 
@@ -142,6 +155,7 @@ internal class ScheduleHost(private val service: TerminalService) {
         fun refresh(context: Context, warnMissed: Boolean = true) {
             refreshed = true
             val settings = AppSettings(context)
+            settleInterrupted(settings)
             val tasks = settings.scheduledTasks
             if (tasks.isNotEmpty()) {
                 val now = System.currentTimeMillis()
