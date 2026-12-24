@@ -1536,6 +1536,7 @@
     <string name="report_agent">Agent in use, if any</string>
     <string name="notify_action_changes">View changes</string>
     <string name="notify_action_retry">Try again</string>
+    <string name="notify_retry_no_files">I couldn’t find the attachments of that message. Attach them and send again.</string>
     <string name="shortcut_new_job">New job</string>
     <string name="shortcut_terminal">Terminal</string>
     <string name="shortcut_projects">Projects</string>

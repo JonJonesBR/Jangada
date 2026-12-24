@@ -5,7 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.text.format.Formatter
+import android.widget.Toast
+import io.github.jonjonesbr.jangada.AppExecutors
 import io.github.jonjonesbr.jangada.ChatActivity
 import io.github.jonjonesbr.jangada.HomeActivity
 import io.github.jonjonesbr.jangada.R
@@ -13,6 +17,8 @@ import io.github.jonjonesbr.jangada.SetupActivity
 import io.github.jonjonesbr.jangada.TerminalService
 import io.github.jonjonesbr.jangada.agents.AgentCatalog
 import io.github.jonjonesbr.jangada.chat.AgentChat
+import io.github.jonjonesbr.jangada.chat.Attachment
+import io.github.jonjonesbr.jangada.chat.Attachments
 import io.github.jonjonesbr.jangada.chat.ChatAttention
 import io.github.jonjonesbr.jangada.chat.ChatItem
 import io.github.jonjonesbr.jangada.chat.ChildAgents
@@ -20,6 +26,7 @@ import io.github.jonjonesbr.jangada.chat.LimitWindow
 import io.github.jonjonesbr.jangada.chat.PermissionOption
 import io.github.jonjonesbr.jangada.chat.formatLimitReset
 import io.github.jonjonesbr.jangada.chat.limitKindName
+import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.Setup
 
 /**
@@ -39,6 +46,7 @@ internal class ServiceAttentionHost(
     /** Trabalhos (chaves de [TerminalService.chatKey]) cujo aviso atual é de pedido de permissão com botões. */
     private val permissionNotices = HashSet<String>()
     private var dismissNoticeReceiver: BroadcastReceiver? = null
+    private val main = Handler(Looper.getMainLooper())
 
     fun registerDismissReceiver() {
         val receiver = object : BroadcastReceiver() {
@@ -221,18 +229,47 @@ internal class ServiceAttentionHost(
         }
     }
 
-    /** Executa o botão "Tentar de novo" do aviso de falha. */
-    fun retryChatFromNotice(intent: Intent) {
-        val key = intent.getStringExtra(TerminalService.EXTRA_CHAT_KEY) ?: return
+    /**
+     * Executa o botão "Tentar de novo" do aviso de falha: reenvia a última mensagem com os anexos dela. Se algum
+     * não estiver mais no celular, abre o chat para a pessoa decidir. [onDone]: na thread principal, ao terminar.
+     */
+    fun retryChatFromNotice(intent: Intent, onDone: () -> Unit) {
+        val key = intent.getStringExtra(TerminalService.EXTRA_CHAT_KEY) ?: return onDone()
         serviceNotifications.manager().cancel(key, NOTIFICATION_CHAT)
-        val slot = chatsProvider()[key] ?: return
-        val lastUser = slot.chat.items.toList().lastOrNull { it is ChatItem.User } as? ChatItem.User
-        if (lastUser != null && !slot.chat.busy) {
-            if (!slot.chat.running) {
-                onReopenChat(slot.agentId, slot.folder, slot.chat.sessionId)
-            }
-            chatsProvider()[key]?.chat?.sendMessage(lastUser.text)
+        val slot = chatsProvider()[key] ?: return onDone()
+        val message = slot.chat.items.toList().filterIsInstance<ChatItem.User>().lastOrNull { !it.auto }
+        if (message == null || slot.chat.busy) return onDone()
+        if (message.attachments.isEmpty()) {
+            resend(key, message.text, emptyList())
+            return onDone()
         }
+        AppExecutors.io.execute {
+            // A foto é lida e reduzida de novo: fora da thread principal.
+            val files = runCatching {
+                message.files.mapNotNull { Attachments.restore(LinuxEnv(service), it.name, it.guestPath, it.mimeType) }
+            }.getOrDefault(emptyList())
+            main.post {
+                if (files.size == message.attachments.size) resend(key, message.text, files) else openWithoutFiles(slot)
+                onDone()
+            }
+        }
+    }
+
+    private fun resend(key: String, text: String, files: List<Attachment>) {
+        val slot = chatsProvider()[key] ?: return
+        if (slot.chat.busy) return
+        if (!slot.chat.running) onReopenChat(slot.agentId, slot.folder, slot.chat.sessionId)
+        chatsProvider()[key]?.chat?.sendMessage(text, files)
+    }
+
+    private fun openWithoutFiles(slot: TerminalService.ChatSlot) {
+        Toast.makeText(service, R.string.notify_retry_no_files, Toast.LENGTH_LONG).show()
+        service.startActivity(
+            Intent(service, ChatActivity::class.java)
+                .putExtra(ChatActivity.EXTRA_AGENT_ID, slot.agentId)
+                .putExtra(ChatActivity.EXTRA_FOLDER, slot.folder)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        )
     }
 
     /** Aviso do fim de uma instalação, atualização ou desinstalação de agente. */
