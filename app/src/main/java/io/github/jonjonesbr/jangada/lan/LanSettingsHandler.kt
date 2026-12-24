@@ -74,7 +74,7 @@ internal class LanSettingsHandler(
             .put("askPermissions", settings.askPermissions)
             .put("rememberApproveAll", settings.rememberApproveAll)
             .put("chatModel", settings.chatModel)
-            .put("chatModelOptions", JSONArray(ClaudeModels.ALIASES.map { JSONArray(listOf(it, ClaudeModels.label(it) { res -> service.getString(res) })) }))
+            .put("chatModelOptions", JSONArray(ClaudeModels.ALIASES))
             .put("chatEffort", settings.chatEffort)
             .put("chatEffortOptions", JSONArray(AppSettings.CHAT_EFFORTS))
             .put("chatView", settings.chatView)
