@@ -1,0 +1,2 @@
+- Backup automático dos projetos: toda semana, numa pasta que você escolhe, com o celular carregando e no Wi-Fi
+- O Wi-Fi fica ativo com a tela apagada também em downloads pelo terminal, clones e instalações
