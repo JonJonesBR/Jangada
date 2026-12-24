@@ -1,0 +1,6 @@
+- New Claude models: Fable, and Opus to plan with Sonnet to do the work
+- Home shows the next scheduled task, or the one that didn't finish
+- Shorter Home, with Projects and Conversations in one row
+- "Changes" in the menu of each project that is a repository
+- A task that was running when the app closed shows as interrupted
+- The projects search field is no longer cut off

@@ -1,5 +1,18 @@
 # Novidades
 
+## 1.58.0
+
+**Novidades**
+- Modelos do Claude: o Fable, para os trabalhos mais longos e difíceis (dependendo do plano, pode gastar créditos à parte), e "Opus para planejar, Sonnet para fazer", que gasta menos do plano. No chat, nos Ajustes e no painel do computador.
+- Tela inicial: uma linha mostra a próxima tarefa agendada, ou a que não terminou e você ainda não viu.
+- Projetos: "Mudanças" no menu de cada projeto que é um repositório.
+
+**Melhorias e correções**
+- Tela inicial mais curta: Projetos e Conversas dividem uma linha. O acesso pelo computador fica no ícone do alto, e a busca por atualização, nos Ajustes.
+- Tarefas agendadas: se o app fechou com uma tarefa em andamento, a lista diz que ela foi interrompida. Antes, continuava como enviada.
+- Projetos: o campo de busca não aparece mais cortado.
+- Voltar os ajustes ao padrão, na tela de recuperação, mantém a escolha de quais agentes recebem cada chave de API.
+
 ## 1.57.1
 
 - Pontos: num projeto grande, um ponto que demora demais não é mais guardado depois de o agente começar. Antes, ele podia sair com arquivos já mudados.
