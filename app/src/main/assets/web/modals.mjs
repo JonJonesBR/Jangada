@@ -455,9 +455,12 @@ export function renderSettingsBody(ctx, cfg) {
   addToggle(gChat, tr("Enter envia no celular", "Enter sends on phone"), "enterSends", cfg.enterSends);
   addToggle(gChat, tr("Perguntar antes de agir (permissões)", "Ask before acting (permissions)"), "askPermissions", cfg.askPermissions);
   addToggle(gChat, tr("Lembrar 'Aprovar tudo' entre chats", "Remember 'Approve all' across chats"), "rememberApproveAll", cfg.rememberApproveAll);
-  addSelect(gChat, tr("Modelo padrão (Claude)", "Default model (Claude)"), "chatModel", cfg.chatModel, cfg.chatModelOptions || [
-    ["", tr("Padrão da conta", "Account default")],
-  ]);
+  const modelNames = {
+    "": tr("Padrão da conta", "Account default"), fable: "Fable", opus: "Opus",
+    opusplan: tr("Opus para planejar, Sonnet para fazer", "Opus to plan, Sonnet to do the work"), sonnet: "Sonnet", haiku: "Haiku",
+  };
+  addSelect(gChat, tr("Modelo padrão (Claude)", "Default model (Claude)"), "chatModel", cfg.chatModel,
+    (cfg.chatModelOptions || [""]).map((m) => [m, modelNames[m] || m]));
   // Os modelos e os níveis vêm do app: um que ele não aceita não pode aparecer aqui.
   const effortLabels = {
     "": tr("Padrão", "Default"), low: tr("Baixo", "Low"), medium: tr("Médio", "Medium"), high: tr("Alto", "High"), xhigh: tr("Muito alto", "Extra high"), max: tr("Máximo", "Maximum"),
