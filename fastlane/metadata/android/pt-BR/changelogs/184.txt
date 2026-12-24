@@ -1,0 +1,4 @@
+- Backup automático: os arquivos antigos só saem depois de o novo ser relido e conferido
+- Backup automático: se um arquivo dos projetos não puder ser lido, o aviso diz qual é
+- Ao reabrir uma conversa, um plano ou subagente que ficou pela metade também oferece continuar
+- No automático, menos agentes ao mesmo tempo quando há pouca memória livre

@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.59.1
+
+- Backup automático: o app relê o arquivo que gravou e só apaga os antigos se ele estiver igual. Se algum arquivo dos projetos não puder ser lido, o backup daquela semana não é guardado, os antigos ficam e o aviso diz qual é o arquivo.
+- Conversas: ao reabrir, o app reconhece também um plano ou um subagente que ficou pela metade e oferece continuar.
+- Agentes ao mesmo tempo, no automático: com pouca memória livre na hora, o limite cai para 2 ou 1. Quem já está rodando não é encerrado, e um número escolhido nos Ajustes continua valendo.
+
 ## 1.59.0
 
 - Backup automático dos projetos, nos Ajustes: você escolhe uma pasta, e o app guarda os projetos nela toda semana, com o celular carregando e no Wi-Fi. Ficam os 3 últimos arquivos, sem senha. Os logins e as chaves continuam só no backup completo, com senha.
