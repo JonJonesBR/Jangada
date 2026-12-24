@@ -103,8 +103,20 @@ object Schedules {
         }
     }
 
+    /** A próxima tarefa a rodar, ou null se não há nada marcado. */
+    fun next(tasks: List<ScheduledTask>): ScheduledTask? = tasks.filter { it.enabled && it.nextRunMs > 0 }.minByOrNull { it.nextRunMs }
+
     /** A hora do próximo alarme, ou null se não há nada marcado. */
-    fun nextAlarm(tasks: List<ScheduledTask>): Long? = tasks.filter { it.enabled && it.nextRunMs > 0 }.minOfOrNull { it.nextRunMs }
+    fun nextAlarm(tasks: List<ScheduledTask>): Long? = next(tasks)?.nextRunMs
+
+    /** Identifica como uma vez da tarefa terminou, para saber se a pessoa já viu. */
+    fun outcomeKey(task: ScheduledTask): String = "${task.id}|${task.lastRunMs}|${task.lastResult}"
+
+    /** A mais recente que não terminou como devia, ou que espera a pessoa, fora as de [seen] (ver [outcomeKey]). */
+    fun unseenTrouble(tasks: List<ScheduledTask>, seen: Set<String>): ScheduledTask? = tasks
+        .filter { it.lastResult != null && it.lastResult != ScheduleResult.STARTED && it.lastResult != ScheduleResult.DONE }
+        .filterNot { outcomeKey(it) in seen }
+        .maxByOrNull { it.lastRunMs }
 
     fun toJson(tasks: List<ScheduledTask>): String = JSONArray().apply {
         for (task in tasks) {

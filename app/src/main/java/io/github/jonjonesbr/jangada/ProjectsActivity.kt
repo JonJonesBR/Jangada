@@ -127,7 +127,8 @@ class ProjectsActivity : JangadaActivity() {
         search = EditText(this).apply {
             hint = getString(R.string.projects_search_hint)
             setSingleLine()
-            setPadding(dp(20), dp(6), dp(20), dp(6))
+            // Sem mexer na folga do campo: é ela que separa o texto da linha de baixo.
+            minHeight = dp(48)
             visibility = View.GONE
             doAfterTextChanged { if (loaded) render() }
         }
@@ -472,6 +473,13 @@ class ProjectsActivity : JangadaActivity() {
         })
         if (agents.isNotEmpty()) {
             rows.add(0, Sheet.Row(getString(R.string.chat_new)) { chooseProjectAgent(name, agents) })
+        }
+        if (item.branch != null) {
+            val changed = dirtyFiles[name] ?: 0
+            val description = if (changed > 0) resources.getQuantityString(R.plurals.changes_count, changed, changed) else null
+            rows.add(rows.indexOfFirst { it.title == getString(R.string.project_files) }, Sheet.Row(getString(R.string.changes_title), description) {
+                startActivity(Intent(this, ChangesActivity::class.java).putExtra(ChangesActivity.EXTRA_FOLDER, name))
+            })
         }
         // Dependências (node_modules, .venv…) se refazem: apagar libera espaço sem perder código.
         val deps = sizes[name]?.deps ?: 0L

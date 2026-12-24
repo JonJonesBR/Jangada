@@ -19,7 +19,6 @@ internal class HomeUpdateFlow(
     private val openWorkCount: () -> Int,
 ) {
     class Views(
-        val homeButton: Button,
         val card: View,
         val title: TextView,
         val body: TextView,
@@ -41,7 +40,6 @@ internal class HomeUpdateFlow(
 
     fun bind(views: Views) {
         this.views = views
-        views.homeButton.setOnClickListener { onHomeButtonClick() }
         views.action.setOnClickListener { onCardActionClick() }
         views.secondary.setOnClickListener { onCardSecondaryClick() }
         render()
@@ -87,23 +85,6 @@ internal class HomeUpdateFlow(
         downloadCancel?.set(true)
         downloadCancel = null
         downloading = false
-    }
-
-    private fun onHomeButtonClick() {
-        if (downloading) {
-            views.card.visibility = View.VISIBLE
-            return
-        }
-        val release = availableRelease
-        val apk = downloadedApk
-        if (release != null && apk != null && apk.isFile) {
-            dismissedStamp = null
-            render()
-            confirmAndInstall(release, apk)
-            return
-        }
-        dismissedStamp = null
-        checkForUpdate(manual = true)
     }
 
     private fun onCardActionClick() {
@@ -308,14 +289,6 @@ internal class HomeUpdateFlow(
     private fun render() {
         val release = availableRelease
         val readyApk = downloadedApk?.takeIf { it.isFile }
-        views.homeButton.isEnabled = !checking
-        views.homeButton.text = when {
-            checking -> activity.getString(R.string.app_update_checking)
-            downloading -> activity.getString(R.string.app_update_downloading)
-            release != null && readyApk != null -> activity.getString(R.string.app_update_button_ready, release.tag)
-            release != null -> activity.getString(R.string.app_update_button_available, release.tag)
-            else -> activity.getString(R.string.app_update_button)
-        }
         val showCard = release != null && (downloading || dismissedStamp != release.stamp)
         views.card.visibility = if (showCard) View.VISIBLE else View.GONE
         if (!showCard || release == null) return

@@ -1277,7 +1277,6 @@
     <string name="opencode_auth_busy">Wait for the current change to finish.</string>
     <string name="projects_title">Projects</string>
     <string name="projects_back">‹  Back</string>
-    <string name="projects_open">Manage projects</string>
     <string name="project_files">Files and folders</string>
     <string name="project_files_parent">Parent folder</string>
     <string name="project_files_previous_page">Previous page</string>
@@ -1417,7 +1416,6 @@
     <string name="chat_auto_approve_desc">Does everything without asking. Use only in projects you can undo.</string>
     <string name="chat_mode_ask">Asks first</string>
     <string name="chat_auto_approved">Approved without asking: %1$s.</string>
-    <string name="home_lan_access">Computer access (LAN)</string>
     <string name="lan_status_title">Computer access active</string>
     <string name="lan_status_no_ip">Port %1$d (connect to Wi-Fi) · PIN %2$s</string>
     <string name="lan_status_no_network">Connect to a Wi-Fi network</string>
@@ -1561,9 +1559,6 @@
     <string name="device_backup_exported">Encrypted backup saved.</string>
     <string name="device_backup_imported">Settings and API keys restored.</string>
     <string name="device_backup_failed">Could not process encrypted backup.</string>
-    <string name="app_update_button">Update app</string>
-    <string name="app_update_button_available">Update app (%1$s available)</string>
-    <string name="app_update_button_ready">Install update (%1$s ready)</string>
     <string name="app_update_checking">Checking for updates…</string>
     <string name="app_update_downloading">Downloading update…</string>
     <string name="app_update_downloading_progress">Downloading update… %1$s of %2$s</string>
@@ -1658,6 +1653,8 @@
     <string name="points_failed">Couldn’t go back to this point</string>
 
     <!-- Tarefas agendadas -->
+    <string name="schedule_home_trouble">⚠ Scheduled task, %1$s: %2$s</string>
+    <string name="schedule_home_next">⏰ Next task: %1$s, %2$s</string>
     <string name="schedule_title">Scheduled tasks</string>
     <string name="schedule_intro">Requests that Jangada sends to an agent at the time you choose. You can also create one inside a chat, in ⋮ › Schedule a request.</string>
     <string name="schedule_new">＋ New task</string>

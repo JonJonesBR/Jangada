@@ -18,6 +18,7 @@ import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.service.ScheduleHost
 import io.github.jonjonesbr.jangada.service.ScheduledTask
+import io.github.jonjonesbr.jangada.service.Schedules
 import io.github.jonjonesbr.jangada.ui.ScheduleForm
 import io.github.jonjonesbr.jangada.ui.Sheet
 
@@ -61,6 +62,8 @@ class ScheduledTasksActivity : JangadaActivity() {
     override fun onResume() {
         super.onResume()
         render()
+        // O que está na tela conta como visto: a tela inicial não repete.
+        settings.scheduleSeen = settings.scheduledTasks.map(Schedules::outcomeKey).toSet()
     }
 
     private fun render() {

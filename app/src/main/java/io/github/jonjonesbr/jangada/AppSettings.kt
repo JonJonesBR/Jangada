@@ -177,6 +177,11 @@ class AppSettings(context: Context) {
         get() = Schedules.fromJson(prefs.getString(KEY_SCHEDULED_TASKS, "") ?: "")
         set(value) = prefs.edit().putString(KEY_SCHEDULED_TASKS, Schedules.toJson(value)).apply()
 
+    /** Resultados de tarefas agendadas que a pessoa já viu na lista (ver [Schedules.outcomeKey]). */
+    var scheduleSeen: Set<String>
+        get() = prefs.getStringSet(KEY_SCHEDULE_SEEN, null)?.toSet().orEmpty()
+        set(value) = prefs.edit().putStringSet(KEY_SCHEDULE_SEEN, value).apply()
+
     /** Agentes que recebem a chave de API [name]; null = todos (ver [SecretStore.environment]). */
     fun keyAgents(name: String): Set<String>? = prefs.getStringSet("$KEY_KEY_AGENTS$name", null)?.toSet()
 
@@ -622,6 +627,7 @@ class AppSettings(context: Context) {
         private const val KEY_CODE_MODE = "code_mode"
         private const val KEY_SAVE_POINTS = "save_points"
         private const val KEY_SCHEDULED_TASKS = "scheduled_tasks"
+        private const val KEY_SCHEDULE_SEEN = "schedule_seen"
         private const val KEY_MCP_SERVERS = "mcp_servers"
         private const val KEY_KEY_AGENTS = "key_agents|"
         private const val KEY_CONCISENESS = "conciseness"
