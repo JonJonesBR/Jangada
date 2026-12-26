@@ -1,0 +1,3 @@
+- Claude Code: compactação automática em 200 mil tokens para quem nunca escolheu (dá para voltar ao padrão do agente nos Ajustes)
+- Economia do Claude Code: deixa de fora conectores e skills do claude.ai e, sem modelo escolhido, usa Opus para planejar e Sonnet para fazer
+- Os agentes passam a sugerir uma conversa nova ao terminar uma tarefa

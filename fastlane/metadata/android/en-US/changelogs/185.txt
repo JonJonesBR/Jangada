@@ -1,0 +1,3 @@
+- Claude Code: auto-compact at 200K tokens if you never chose a value (you can go back to the agent default in Settings)
+- Claude Code Economy: leaves out claude.ai connectors and skills and, with no model chosen, uses Opus to plan and Sonnet to do the work
+- Agents now suggest a new conversation when a task is done

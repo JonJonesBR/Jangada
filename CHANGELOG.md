@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.60.0
+
+**Gasta menos da sua cota**
+- Compactação automática: a nova opção "Automática" passa a valer para quem nunca escolheu. No Claude Code, a conversa é resumida ao chegar a 200 mil tokens (antes, perto de 367 mil nos modelos com 1 milhão), então conversas longas perdem detalhes mais cedo. Um tamanho configurado no próprio Claude Code continua valendo, e "Padrão do agente" volta ao comportamento anterior. Os outros agentes não mudam.
+- Economia do Claude Code (desligada por padrão): com ela ligada, os conectores e as skills da sua conta do claude.ai ficam de fora e, sem um modelo escolhido, o Claude usa Opus para planejar e Sonnet para fazer.
+- Instruções dos agentes: pedem uma tarefa por conversa e sugerem abrir outra ao terminar.
+
 ## 1.59.1
 
 - Backup automático: o app relê o arquivo que gravou e só apaga os antigos se ele estiver igual. Se algum arquivo dos projetos não puder ser lido, o backup daquela semana não é guardado, os antigos ficam e o aviso diz qual é o arquivo.
