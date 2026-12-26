@@ -43,6 +43,7 @@ object AgentInstructions {
         "- For long test output, save it to a file, keep the exit status and read the failures first. Do not poll in a loop.",
         "- Shell output may be shortened by chop; do not add pipes just to trim it.".takeIf { agentId in WITH_CHOP },
         "- Use subagents only for long, separate tasks: each one starts from zero and spends the same quota.",
+        "- One task per conversation: when it is finished, say so and suggest starting a new one.",
     ).joinToString("\n")
 
     /** Seção que só entra com as chamadas entre agentes ligadas (ver AgentRoles/jangada-call). */

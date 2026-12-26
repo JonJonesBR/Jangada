@@ -31,7 +31,7 @@ object CodeMode {
     private const val CHAT_ARG = " --settings '{\"env\":{\"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE\":\"1\"}}'"
 
     /** Variável do terminal: ligada só durante o Claude, e desfeita no fim do script. */
-    private const val ENV_NAME = "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE"
+    const val ENV_NAME = "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE"
 
     /** Prefixos dos ids de chamada que o Code Mode gera (o `tool_use` comum, com id especial). */
     private val TOOL_ID_PREFIXES = listOf("toolu_cc_", "repl_")

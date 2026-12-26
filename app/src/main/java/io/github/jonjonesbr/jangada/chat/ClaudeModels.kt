@@ -8,7 +8,7 @@ import io.github.jonjonesbr.jangada.R
  */
 object ClaudeModels {
     private const val FABLE = "fable"
-    private const val PLAN = "opusplan"
+    const val PLAN = "opusplan"
 
     val ALIASES = listOf("", FABLE, "opus", PLAN, "sonnet", "haiku")
 

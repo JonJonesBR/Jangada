@@ -6,7 +6,8 @@ import io.github.jonjonesbr.jangada.R
 /**
  * Compactação automática da conversa. A parte pura (sem Android) fica no objeto, para teste.
  *
- * Valores: "default" (o app não interfere), "off" (desligada; só o Claude deixa), "150k".."300k"
+ * Valores: "auto" (padrão do app: o Claude compacta em 200 mil tokens, a não ser que já tenha um tamanho
+ * configurado nele, ver ClaudeEconomy; nos outros agentes vale o padrão deles), "default" (o app não interfere), "off" (desligada; só o Claude deixa), "150k".."300k"
  * (compacta ao chegar a esse tamanho em tokens) e "20".."90" (ao chegar a esse percentual do
  * contexto; só nos agentes ACP, ver [forClaude]). No trabalho, "global" usa o ajuste geral.
  *
@@ -15,6 +16,7 @@ import io.github.jonjonesbr.jangada.R
  *   configura a compactação nativa pela variável de ambiente ([agyEnvPrefix]).
  */
 object AutoCompact {
+    const val AUTO = "auto"
     const val DEFAULT = "default"
     const val OFF = "off"
     /** Só nos trabalhos: segue o ajuste geral. */
@@ -27,16 +29,19 @@ object AutoCompact {
     val SIZES = listOf("150k", "200k", "300k")
 
     /** Valores do ajuste geral. */
-    val GENERAL = listOf(DEFAULT, OFF) + SIZES + PERCENTS.map { it.toString() }
+    val GENERAL = listOf(AUTO, DEFAULT, OFF) + SIZES + PERCENTS.map { it.toString() }
 
     /** O que o Claude oferece no trabalho: sem percentual (ver [forClaude]). */
-    val CLAUDE = listOf(DEFAULT, OFF) + SIZES
+    val CLAUDE = listOf(AUTO, DEFAULT, OFF) + SIZES
+
+    /** O que os agentes ACP oferecem no trabalho: sem desligar, e sem "auto" (lá é o mesmo que o padrão). */
+    val ACP_JOB = GENERAL - OFF - AUTO
 
     /** Valores de um trabalho: os do geral mais "global". */
     val JOB = listOf(GLOBAL) + GENERAL
 
-    /** Valor do ajuste geral lido das preferências; desconhecido vira [DEFAULT]. */
-    fun normalizeGeneral(value: String?): String = if (value != null && value in GENERAL) value else DEFAULT
+    /** Valor do ajuste geral lido das preferências; desconhecido vira [AUTO]. */
+    fun normalizeGeneral(value: String?): String = if (value != null && value in GENERAL) value else AUTO
 
     /** Valor de um trabalho lido das preferências; desconhecido vira [GLOBAL]. */
     fun normalizeJob(value: String?): String = if (value != null && value in JOB) value else GLOBAL
@@ -134,6 +139,7 @@ object AutoCompact {
 /** Texto de um valor (ajuste geral ou do trabalho, exceto "global"): "Padrão do agente", "Desligada", "Ao chegar a 200 mil tokens". */
 fun autoCompactText(context: Context, value: String): String = when (value) {
     AutoCompact.OFF -> context.getString(R.string.auto_compact_off)
+    AutoCompact.AUTO -> context.getString(R.string.auto_compact_auto)
     AutoCompact.DEFAULT -> context.getString(R.string.auto_compact_default)
     else -> AutoCompact.sizeKOf(value)?.let { context.getString(R.string.auto_compact_size, it) }
         ?: AutoCompact.percentOf(value)?.let { context.getString(R.string.auto_compact_percent, it) }

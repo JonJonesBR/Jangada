@@ -285,7 +285,7 @@ class AppSettings(context: Context) {
 
     /** Compactação automática da conversa, ajuste geral (ver AutoCompact). */
     var autoCompact: String
-        get() = AutoCompact.normalizeGeneral(prefs.getString(KEY_AUTO_COMPACT, AutoCompact.DEFAULT))
+        get() = AutoCompact.normalizeGeneral(prefs.getString(KEY_AUTO_COMPACT, AutoCompact.AUTO))
         set(value) = prefs.edit().putString(KEY_AUTO_COMPACT, value).apply()
 
     /** Code Mode do Claude (experimental), ajuste geral: "on" ou "off" (ver CodeMode). Vale para conversas novas. */

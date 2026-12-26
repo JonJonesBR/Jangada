@@ -402,7 +402,7 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
                 checked = job == AutoCompact.GLOBAL,
             ) { saveAutoCompact(AutoCompact.GLOBAL) },
         )
-        val values = if (isClaude) AutoCompact.CLAUDE else AutoCompact.GENERAL - AutoCompact.OFF
+        val values = if (isClaude) AutoCompact.CLAUDE else AutoCompact.ACP_JOB
         rows += values.map { value ->
             Sheet.Row(title = autoCompactText(activity, value), checked = autoCompactHere(job) == value) { saveAutoCompact(value) }
         }

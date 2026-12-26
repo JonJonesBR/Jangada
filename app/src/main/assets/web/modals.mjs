@@ -470,6 +470,7 @@ export function renderSettingsBody(ctx, cfg) {
   const compactLabel = (value) => {
     if (value === "default") return tr("Padrão do agente", "Agent default");
     if (value === "off") return tr("Desligada", "Off");
+    if (value === "auto") return tr("Automática", "Automatic");
     const size = /^(\d+)k$/.exec(value);
     return size ? tr(`${size[1]} mil tokens`, `${size[1]}K tokens`) : `${value}%`;
   };

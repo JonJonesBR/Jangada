@@ -183,7 +183,7 @@ class ChatEngine(
     private fun command(resume: String?, mcp: String?): String {
         // O prefixo põe a variável de ambiente antes do cd e do exec: o Claude a lê ao iniciar.
         val args = StringBuilder(
-            ClaudeEconomy.envPrefix(economy, autoCompact, modelAlias) + ClaudeTaskList.envPrefix(economy) +
+            ClaudeEconomy.envPrefix(economy, autoCompact, modelAlias, cwd) + ClaudeTaskList.envPrefix(economy) +
                 AgentRecipe.claudeIn(cwd, exec = true, job = jobId),
         )
         if (callerKey.isNotEmpty()) args.insert(0, "export JANGADA_CHAT=${AgentRecipe.q(callerKey)}; ")
@@ -193,7 +193,7 @@ class ChatEngine(
         mcp?.let { args.append(" --mcp-config=").append(AgentRecipe.q(it)) }
         if (modelAlias.isNotEmpty()) args.append(" --model ").append(AgentRecipe.q(modelAlias))
         if (effort.isNotEmpty()) args.append(" --effort ").append(AgentRecipe.q(effort))
-        args.append(CodeMode.chatArg(codeModeActive))
+        args.append(ClaudeEconomy.args(economy, modelAlias, codeModeActive))
         args.append(concisionArg)
         if (resume != null) args.append(" --resume=").append(AgentRecipe.q(resume))
         return args.toString()

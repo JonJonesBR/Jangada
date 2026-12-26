@@ -1130,6 +1130,7 @@
     <string name="chat_handoff_secret_password">senha</string>
     <string name="chat_handoff_secret_secret">segredo</string>
     <string name="auto_compact_title">Compactação automática</string>
+    <string name="auto_compact_auto">Automática</string>
     <string name="auto_compact_default">Padrão do agente</string>
     <string name="auto_compact_off">Desligada</string>
     <string name="auto_compact_percent">Ao chegar a %1$d%%</string>
@@ -1138,9 +1139,9 @@
     <string name="auto_compact_global">Usar o ajuste geral (%1$s)</string>
     <string name="auto_compact_from_general">Segue o ajuste geral</string>
     <string name="auto_compact_acp_note">Neste agente, o app manda /compact ao fim de uma resposta quando o contexto chega ao valor escolhido (se o agente tiver esse comando). No agy, também configura a compactação nativa na subida. Desligar só é possível no Claude.</string>
-    <string name="auto_compact_claude_note">O padrão do Claude já compacta perto de 367 mil tokens nos modelos com 1 milhão. Um tamanho menor gasta menos por mensagem, mas o resumo vem mais cedo e pode perder detalhes da conversa.</string>
+    <string name="auto_compact_claude_note">Automática (o padrão do app) compacta em 200 mil tokens, a não ser que o Claude Code já tenha um tamanho configurado. O padrão do agente compacta perto de 367 mil nos modelos com 1 milhão. Um tamanho menor gasta menos por mensagem, mas o resumo vem mais cedo e pode perder detalhes da conversa.</string>
     <string name="settings_auto_compact_label">Compactação automática: %1$s</string>
-    <string name="settings_auto_compact_desc">Resume a conversa quando o contexto enche, para o agente seguir com espaço. No Claude, ele mesmo compacta e o ajuste vale quando ele iniciar de novo; os percentuais de 40 para cima seguem o padrão dele, que já compacta antes. Nos outros agentes, o app manda /compact ao fim de uma resposta quando o contexto chega ao valor escolhido (se o agente tiver esse comando), e no agy também configura a compactação nativa na subida. Cada trabalho pode ter o seu, no menu ⋮ do chat.</string>
+    <string name="settings_auto_compact_desc">Resume a conversa quando o contexto enche, para o agente seguir com espaço. Automática compacta o Claude em 200 mil tokens (a não ser que o Claude Code tenha outro tamanho configurado) e deixa os outros agentes no padrão deles. No Claude, ele mesmo compacta e o ajuste vale quando ele iniciar de novo; os percentuais de 40 para cima seguem o padrão dele, que já compacta antes. Nos outros agentes, o app manda /compact ao fim de uma resposta quando o contexto chega ao valor escolhido (se o agente tiver esse comando), e no agy também configura a compactação nativa na subida. Cada trabalho pode ter o seu, no menu ⋮ do chat.</string>
     <string name="code_mode_title">Code Mode (experimental)</string>
     <string name="code_mode_on">Ligado</string>
     <string name="code_mode_off">Desligado</string>
@@ -1166,12 +1167,12 @@
     <string name="conciseness_note">Vale a partir de uma conversa nova.</string>
     <string name="conciseness_claude_note">Vale desde o início numa conversa nova. Nesta, só depois que ela for compactada.</string>
     <string name="settings_claude_economy">Economia do Claude Code</string>
-    <string name="settings_claude_economy_desc">Compacta a conversa em 200 mil tokens e roda no Sonnet os subagentes que não têm modelo próprio. O modelo da conversa fica o que você escolheu. Os subagentes podem errar mais em pesquisas difíceis. Vale quando o agente inicia; os ajustes do Claude Code não são alterados.</string>
+    <string name="settings_claude_economy_desc">Compacta a conversa em 200 mil tokens, roda no Sonnet os subagentes que não têm modelo próprio e não carrega os conectores nem as skills da sua conta do claude.ai (como o Google Drive). Se você não escolheu um modelo, usa Opus para planejar e Sonnet para fazer. Os subagentes podem errar mais em pesquisas difíceis. Vale quando o agente inicia; os ajustes do Claude Code não são alterados.</string>
     <string name="settings_claude_economy_label">Economia do Claude Code: %1$s</string>
     <string name="claude_economy_title">Economia do Claude Code</string>
     <string name="claude_economy_on">Ligada</string>
     <string name="claude_economy_off">Desligada</string>
-    <string name="claude_economy_note">Vale quando o agente inicia: pare e envie a mensagem de novo para aplicar agora. A compactação passa a ser em 200 mil tokens, a não ser que você tenha escolhido outro tamanho. Os subagentes sem modelo próprio usam o Sonnet; o modelo da conversa não muda. O Claude também deixa de manter a lista de tarefas que aparece no chat.</string>
+    <string name="claude_economy_note">Vale quando o agente inicia: pare e envie a mensagem de novo para aplicar agora. A compactação passa a ser em 200 mil tokens, a não ser que você tenha escolhido outro tamanho. Os subagentes sem modelo próprio usam o Sonnet. Os conectores e as skills da sua conta do claude.ai ficam de fora. Se você não escolheu um modelo (nem no app, nem no Claude Code), usa Opus para planejar e Sonnet para fazer. O Claude também deixa de manter a lista de tarefas que aparece no chat.</string>
     <string name="cost_return_title">Continuar esta conversa longa?</string>
     <string name="cost_return_message">Ela tem cerca de %1$d mil tokens e está parada há mais de uma hora. A próxima mensagem faz o Claude reler tudo, e isso gasta mais do seu plano que o normal.</string>
     <string name="cost_compact_send">Compactar e enviar</string>

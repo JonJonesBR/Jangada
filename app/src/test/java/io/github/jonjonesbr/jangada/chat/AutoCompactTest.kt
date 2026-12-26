@@ -29,10 +29,12 @@ class AutoCompactTest {
     }
 
     @Test
-    fun geralDesconhecidoViraPadrao() {
-        assertEquals("default", AutoCompact.normalizeGeneral(null))
-        assertEquals("default", AutoCompact.normalizeGeneral("global"))
-        assertEquals("default", AutoCompact.normalizeGeneral("42"))
+    fun geralNuncaEscolhidoOuDesconhecidoViraAutomatica() {
+        assertEquals("auto", AutoCompact.normalizeGeneral(null))
+        assertEquals("auto", AutoCompact.normalizeGeneral("global"))
+        assertEquals("auto", AutoCompact.normalizeGeneral("42"))
+        // Quem escolheu o padrão do agente continua nele.
+        assertEquals("default", AutoCompact.normalizeGeneral("default"))
         assertEquals("90", AutoCompact.normalizeGeneral("90"))
     }
 
@@ -93,7 +95,7 @@ class AutoCompactTest {
             assertEquals(value, AutoCompact.normalizeGeneral(value))
             assertEquals(value, AutoCompact.effectiveAutoCompact("80", value))
         }
-        assertEquals("default", AutoCompact.normalizeGeneral("50k"))
+        assertEquals("auto", AutoCompact.normalizeGeneral("50k"))
     }
 
     @Test

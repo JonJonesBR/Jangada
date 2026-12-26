@@ -61,10 +61,11 @@ internal class ChatTerminalFlow(private val activity: ChatActivity) {
             codeModeActive = chat?.codeModeActive == true,
             settingCodeMode = activity.settings.codeModeFor(activity.chatKey),
         )
-        val baseScript = ClaudeEconomy.envPrefix(economy, autoCompact, model) +
-            AgentRecipe.claudeIn(Workspace.path(activity.folder), exec = false) + args +
+        val cwd = Workspace.path(activity.folder)
+        val baseScript = ClaudeEconomy.envPrefix(economy, autoCompact, model, cwd) +
+            AgentRecipe.claudeIn(cwd, exec = false) + args + ClaudeEconomy.args(economy, model) +
             Conciseness.chatArg(activity.settings.conciseness, activity.settings.concisenessOfJob(activity.chatKey)) +
-            ClaudeEconomy.envSuffix(economy, autoCompact, model)
+            ClaudeEconomy.envSuffix(economy, autoCompact, model, cwd)
         return wrapClaudeLaunchScript(baseScript, codeMode)
     }
 
