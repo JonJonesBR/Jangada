@@ -42,8 +42,8 @@ object ClaudeEconomy {
 
     /**
      * Prefixo do script do Claude: a compactação que vale e, com a economia [on], o modelo dos subagentes, os
-     * conectores desligados e o modelo da conversa (ver [args]). Quem escolheu um tamanho ou desligou a
-     * compactação mantém a escolha. Se a conversa já roda no modelo mais barato ([model] haiku), os
+     * conectores desligados e o modelo da conversa (ver [args]). Quem escolheu um tamanho (no app ou no
+     * Claude Code) ou desligou a compactação mantém a escolha. Se a conversa já roda no modelo mais barato ([model] haiku), os
      * subagentes ficam nele. [cwd] é a pasta do trabalho, onde pode haver ajustes do projeto.
      */
     fun envPrefix(on: Boolean, autoCompact: String, model: String, cwd: String): String {
@@ -52,17 +52,17 @@ object ClaudeEconomy {
             AgentRecipe.q("$cwd/.claude/settings.json") + " " + AgentRecipe.q("$cwd/.claude/settings.local.json")
         val chosen = AutoCompact.forClaude(autoCompact)
         val unset = chosen == AutoCompact.DEFAULT || chosen == AutoCompact.AUTO
-        val compact = when {
-            on && unset -> AutoCompact.claudeEnvPrefix(COMPACT)
-            chosen == AutoCompact.AUTO ->
-                "grep -qs autoCompactWindow $files || export $WINDOW_VARIABLE=\${$WINDOW_VARIABLE:-200000}; "
-            else -> AutoCompact.claudeEnvPrefix(autoCompact)
+        // Sem escolha no app, os 200 mil da economia ou da "automática" não passam por cima de um tamanho do Claude.
+        val compact = if (unset && (on || chosen == AutoCompact.AUTO)) {
+            "grep -qsE 'autoCompactWindow|$WINDOW_VARIABLE' $files || export $WINDOW_VARIABLE=\${$WINDOW_VARIABLE:-200000}; "
+        } else {
+            AutoCompact.claudeEnvPrefix(autoCompact)
         }
         if (!on) return compact
         val subagents = if (model != "haiku") "export $SUBAGENT_VARIABLE=$SUBAGENT_MODEL; " else ""
         // Só sem escolha nenhuma: nem no app, nem nos ajustes do Claude, nem na variável dele.
         val plan = if (model.isEmpty()) {
-            "$MODEL_VARIABLE=; grep -qsE '\"model\"[[:space:]]*:' $files || [ -n \"\$ANTHROPIC_MODEL\" ] || " +
+            "$MODEL_VARIABLE=; grep -qsE '\"(model|ANTHROPIC_MODEL)\"[[:space:]]*:' $files || [ -n \"\$ANTHROPIC_MODEL\" ] || " +
                 "$MODEL_VARIABLE=${ClaudeModels.PLAN}; "
         } else {
             ""

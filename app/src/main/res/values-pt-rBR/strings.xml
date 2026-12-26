@@ -1172,7 +1172,7 @@
     <string name="claude_economy_title">Economia do Claude Code</string>
     <string name="claude_economy_on">Ligada</string>
     <string name="claude_economy_off">Desligada</string>
-    <string name="claude_economy_note">Vale quando o agente inicia: pare e envie a mensagem de novo para aplicar agora. A compactação passa a ser em 200 mil tokens, a não ser que você tenha escolhido outro tamanho. Os subagentes sem modelo próprio usam o Sonnet. Os conectores e as skills da sua conta do claude.ai ficam de fora. Se você não escolheu um modelo (nem no app, nem no Claude Code), usa Opus para planejar e Sonnet para fazer. O Claude também deixa de manter a lista de tarefas que aparece no chat.</string>
+    <string name="claude_economy_note">Vale quando o agente inicia: pare e envie a mensagem de novo para aplicar agora. A compactação passa a ser em 200 mil tokens, a não ser que você tenha escolhido outro tamanho (no app ou no Claude Code). Os subagentes sem modelo próprio usam o Sonnet. Os conectores e as skills da sua conta do claude.ai ficam de fora. Se você não escolheu um modelo (nem no app, nem no Claude Code), usa Opus para planejar e Sonnet para fazer. O Claude também deixa de manter a lista de tarefas que aparece no chat.</string>
     <string name="cost_return_title">Continuar esta conversa longa?</string>
     <string name="cost_return_message">Ela tem cerca de %1$d mil tokens e está parada há mais de uma hora. A próxima mensagem faz o Claude reler tudo, e isso gasta mais do seu plano que o normal.</string>
     <string name="cost_compact_send">Compactar e enviar</string>

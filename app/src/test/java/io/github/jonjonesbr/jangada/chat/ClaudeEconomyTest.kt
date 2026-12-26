@@ -10,6 +10,7 @@ class ClaudeEconomyTest {
 
     private val cwd = "/root/projeto"
     private val connectors = "export ENABLE_CLAUDEAI_MCP_SERVERS=false; "
+    private val window = "|| export CLAUDE_CODE_AUTO_COMPACT_WINDOW=\${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-200000}; "
 
     private fun prefix(on: Boolean, autoCompact: String, model: String) = ClaudeEconomy.envPrefix(on, autoCompact, model, cwd)
 
@@ -26,9 +27,9 @@ class ClaudeEconomyTest {
     fun automaticaCompactaEm200MilSemPassarPorCimaDoQueOClaudeJaTem() {
         val auto = prefix(false, AutoCompact.AUTO, "")
 
-        assertTrue(auto.startsWith("grep -qs autoCompactWindow \"\$HOME/.claude/settings.json\" "))
+        assertTrue(auto.startsWith("grep -qsE 'autoCompactWindow|CLAUDE_CODE_AUTO_COMPACT_WINDOW' \"\$HOME/.claude/settings.json\" "))
         assertTrue(auto.contains("/root/projeto/.claude/settings.local.json"))
-        assertTrue(auto.endsWith("|| export CLAUDE_CODE_AUTO_COMPACT_WINDOW=\${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-200000}; "))
+        assertTrue(auto.endsWith(window))
         assertEquals(
             "; unset CLAUDE_CODE_AUTO_COMPACT_WINDOW",
             ClaudeEconomy.envSuffix(false, AutoCompact.AUTO, "", cwd),
@@ -37,10 +38,12 @@ class ClaudeEconomyTest {
 
     @Test
     fun ligadaCompactaEm200MilEBarateiaSoOsSubagentes() {
-        val window = "export CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000; "
-
-        assertEquals(window + subagents + connectors, prefix(true, AutoCompact.DEFAULT, "opus"))
-        assertEquals(window + subagents + connectors, prefix(true, AutoCompact.AUTO, "opus"))
+        // Ligada, o tamanho configurado no próprio Claude Code continua vencendo.
+        for (value in listOf(AutoCompact.DEFAULT, AutoCompact.AUTO)) {
+            val script = prefix(true, value, "opus")
+            assertTrue(script.startsWith("grep -qsE 'autoCompactWindow|"))
+            assertTrue(script.endsWith(window + subagents + connectors))
+        }
         assertEquals(" --settings '{\"syncClaudeAiSkills\":false}'", ClaudeEconomy.args(true, "opus"))
         assertEquals(
             "; unset CLAUDE_CODE_AUTO_COMPACT_WINDOW CLAUDE_CODE_SUBAGENT_MODEL ENABLE_CLAUDEAI_MCP_SERVERS",
@@ -52,7 +55,8 @@ class ClaudeEconomyTest {
     fun semModeloEscolhidoPlanejaNoOpusEFazNoSonnet() {
         val script = prefix(true, AutoCompact.AUTO, "")
 
-        assertTrue(script.contains("JANGADA_MODEL=; grep -qsE"))
+        // O modelo também pode vir do bloco "env" dos ajustes.
+        assertTrue(script.contains("JANGADA_MODEL=; grep -qsE '\"(model|ANTHROPIC_MODEL)\"[[:space:]]*:'"))
         assertTrue(script.endsWith("|| [ -n \"\$ANTHROPIC_MODEL\" ] || JANGADA_MODEL=opusplan; "))
         assertTrue(ClaudeEconomy.args(true, "").endsWith(" \${JANGADA_MODEL:+--model \"\$JANGADA_MODEL\"}"))
     }
@@ -71,7 +75,7 @@ class ClaudeEconomyTest {
         assertTrue(prefix(true, "150k", "opus").startsWith("export CLAUDE_CODE_AUTO_COMPACT_WINDOW=150000; $subagents"))
         assertTrue(prefix(true, AutoCompact.OFF, "opus").startsWith("export DISABLE_AUTO_COMPACT=1; $subagents"))
         // No Claude, 50% já vale como o padrão do agente.
-        assertTrue(prefix(true, "50", "opus").startsWith("export CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000; "))
+        assertTrue(prefix(true, "50", "opus").contains(window))
     }
 
     @Test

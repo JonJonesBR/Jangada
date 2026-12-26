@@ -70,6 +70,16 @@ class AutoCompactTest {
         assertEquals("", AutoCompact.agyEnvPrefix("55"))
     }
 
+    /** A "automática" só muda o Claude: nos agentes ACP e no agy ela não faz nada. */
+    @Test
+    fun automaticaNaoMudaOsOutrosAgentes() {
+        assertNull(AutoCompact.percentOf(AutoCompact.AUTO))
+        assertNull(AutoCompact.sizeKOf(AutoCompact.AUTO))
+        assertEquals("", AutoCompact.agyEnvPrefix(AutoCompact.AUTO))
+        assertFalse(AutoCompact.AUTO in AutoCompact.ACP_JOB)
+        assertFalse(AutoCompact.OFF in AutoCompact.ACP_JOB)
+    }
+
     @Test
     fun prefixoDoClaudePorValor() {
         assertEquals("export DISABLE_AUTO_COMPACT=1; ", AutoCompact.claudeEnvPrefix("off"))
