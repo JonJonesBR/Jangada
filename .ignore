@@ -1,0 +1,13 @@
+# Fora da busca e da árvore de arquivos dos agentes. Um arquivo só
+# (.codebuffignore e .antigravityignore são links para este).
+docs/screenshots/
+fastlane/metadata/android/*/images/
+app/src/main/res/font/
+licenses/
+LICENSE
+gradlew.bat
+*.png
+*.ttf
+*.jar
+build/
+*.log
