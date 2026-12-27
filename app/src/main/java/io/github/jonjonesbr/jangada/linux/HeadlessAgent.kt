@@ -106,7 +106,7 @@ object HeadlessAgent {
                 val sandbox = if (read) "read-only" else "workspace-write"
                 // O MCP do usuário pode executar fora do sandbox de leitura.
                 val config = if (read) " --ignore-user-config" else ""
-                val effortArg = effort?.let { " -c ${AgentRecipe.q("model_reasoning_effort=\"$it\"")}" }.orEmpty()
+                val effortArg = effort?.let { " --effort ${AgentRecipe.q(it)}" }.orEmpty()
                 val qWithRole = AgentRecipe.q(prefixedPrompt(role, prompt))
                 // Detecta o sandbox indisponível antes de gastar quota com um turno sem ferramentas.
                 val sandboxConfig = AgentRecipe.q("sandbox_mode=\"$sandbox\"")
@@ -114,6 +114,7 @@ object HeadlessAgent {
                     "timeout -k 1 10 codex sandbox -c $sandboxConfig -- /bin/true " +
                     "|| exit $CODEX_SANDBOX_UNAVAILABLE; "
                 check + timeout + "codex exec --json --ephemeral --skip-git-repo-check " +
+                    "--no-subagents --disable fast_mode --verbosity low --reasoning-summary none " +
                     "--sandbox $sandbox$config -c 'approval_policy=\"never\"'$model$effortArg -- $qWithRole"
             }
             "antigravity" -> {

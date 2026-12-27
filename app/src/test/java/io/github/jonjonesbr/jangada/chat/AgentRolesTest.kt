@@ -30,7 +30,7 @@ class AgentRolesTest {
         val implementador = AgentRoles.byId(AgentRoles.IMPLEMENTADOR)!!
         assertEquals("sonnet", implementador.model("claude-code"))
         assertEquals("low", implementador.effort("claude-code"))
-        assertEquals("gpt-6.1-terra", implementador.model("codex"))
+        assertEquals("gpt-6.2-sol", implementador.model("codex"))
         assertEquals("medium", implementador.effort("codex"))
         assertEquals("opencode-go/deepseek-v4.1-flash", implementador.model("opencode"))
         assertEquals("gemini-4-hydrogen-low", implementador.model("antigravity"))
@@ -46,6 +46,8 @@ class AgentRolesTest {
         assertEquals("gemini-4-neon-high", revisor.model("antigravity"))
         assertEquals("gemini-4-neon-high", AgentRoles.byId(AgentRoles.PLANEJADOR)!!.model("antigravity"))
         assertEquals("gemini-4-neon-medium", AgentRoles.byId(AgentRoles.ORQUESTRADOR)!!.model("antigravity"))
+        assertEquals("gpt-6.3-astra", AgentRoles.byId(AgentRoles.ORQUESTRADOR)!!.model("codex"))
+        assertEquals("medium", AgentRoles.byId(AgentRoles.ORQUESTRADOR)!!.effort("codex"))
         assertNotEquals(implementador.model("opencode"), revisor.model("opencode"))
         assertNotEquals(implementador.model("antigravity"), revisor.model("antigravity"))
     }

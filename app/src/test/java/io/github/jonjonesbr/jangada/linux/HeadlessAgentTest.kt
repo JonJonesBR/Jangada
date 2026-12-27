@@ -106,15 +106,18 @@ class HeadlessAgentTest {
         for (readRole in listOf(AgentRoles.REVISOR, AgentRoles.PLANEJADOR)) {
             val read = HeadlessAgent.command("codex", role(readRole), "revise", null)!!
             assertTrue(read.contains("codex sandbox -c 'sandbox_mode=\"read-only\"'"))
-            assertTrue(read.contains("codex exec --json --ephemeral --skip-git-repo-check --sandbox read-only"))
+            assertTrue(read.contains("codex exec --json --ephemeral --skip-git-repo-check --no-subagents --disable fast_mode --verbosity low --reasoning-summary none --sandbox read-only"))
             assertTrue(read.contains("--sandbox read-only --ignore-user-config"))
-            assertTrue(read.contains("--model 'gpt-6.2-sol' -c 'model_reasoning_effort=\"medium\"'"))
+            assertTrue(read.contains("--model 'gpt-6.2-sol' --effort 'medium'"))
             assertTrue(read.contains(role(readRole).prompt))
         }
         val write = HeadlessAgent.command("codex", role(AgentRoles.IMPLEMENTADOR), "faça", null)!!
         assertTrue(write.contains("codex sandbox -c 'sandbox_mode=\"workspace-write\"'"))
         assertTrue(write.contains("--sandbox workspace-write -c 'approval_policy=\"never\"'"))
-        assertTrue(write.contains("--model 'gpt-6.1-terra' -c 'model_reasoning_effort=\"medium\"'"))
+        assertTrue(write.contains("--model 'gpt-6.2-sol' --effort 'medium'"))
+        val orch = HeadlessAgent.command("codex", role(AgentRoles.ORQUESTRADOR), "coordene", null)!!
+        assertTrue(orch.contains("--model 'gpt-6.3-astra' --effort 'medium'"))
+        assertTrue(orch.contains("--no-subagents --disable fast_mode --verbosity low --reasoning-summary none"))
     }
 
     @Test

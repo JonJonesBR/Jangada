@@ -7,6 +7,7 @@ import io.github.jonjonesbr.jangada.chat.AgyEconomy
 import io.github.jonjonesbr.jangada.chat.AutoCompact
 import io.github.jonjonesbr.jangada.chat.ClaudeEconomy
 import io.github.jonjonesbr.jangada.chat.CodeMode
+import io.github.jonjonesbr.jangada.chat.CodexEconomy
 import io.github.jonjonesbr.jangada.chat.Conciseness
 import io.github.jonjonesbr.jangada.chat.McpServer
 import io.github.jonjonesbr.jangada.chat.McpServers
@@ -28,6 +29,7 @@ class AppSettings(context: Context) {
     private val concisionPrefs = jobFiles.getValue("conciseness")
     private val openCodeEconomyPrefs = jobFiles.getValue("open_code_economy")
     private val agyEconomyPrefs = jobFiles.getValue("agy_economy")
+    private val codexEconomyPrefs = jobFiles.getValue("codex_economy")
     private val claudeEconomyPrefs = jobFiles.getValue("claude_economy")
 
     /** Modo Simples: chat e caixa de texto por padrão. Modo Pro: terminal primeiro. */
@@ -399,6 +401,29 @@ class AppSettings(context: Context) {
     fun agyLightModelFor(key: String): Boolean =
         AgyEconomy.startsLight(agyEconomy, agyEconomyPrefs.getString(key, null))
 
+    /** Economia do Codex, ajuste geral (ver CodexEconomy): "off", "on" (padrão) ou "light". */
+    var codexEconomy: String
+        get() = CodexEconomy.normalizeGeneral(prefs.getString(KEY_CODEX_ECONOMY, CodexEconomy.DEFAULT))
+        set(value) = prefs.edit().putString(KEY_CODEX_ECONOMY, CodexEconomy.normalizeGeneral(value)).apply()
+
+    /** Economia do Codex de um trabalho ([key] = TerminalService.chatKey); "global" segue o geral. */
+    fun codexEconomyOfJob(key: String): String =
+        CodexEconomy.normalizeJob(codexEconomyPrefs.getString(key, null))
+
+    /** Guarda a economia do Codex de um trabalho; "global" tira a chave (o trabalho volta a seguir o geral). */
+    fun setCodexEconomyOfJob(key: String, value: String) {
+        if (value == CodexEconomy.GLOBAL) codexEconomyPrefs.edit().remove(key).apply()
+        else codexEconomyPrefs.edit().putString(key, CodexEconomy.normalizeJob(value)).apply()
+    }
+
+    /** Se o preset de economia do Codex vale para o trabalho [key] (ver CodexEconomy.effective). */
+    fun codexEconomyFor(key: String): Boolean =
+        CodexEconomy.effective(codexEconomy, codexEconomyPrefs.getString(key, null))
+
+    /** Se a conversa nova do trabalho [key] começa no modelo leve do Codex (ver CodexEconomy.startsLight). */
+    fun codexLightModelFor(key: String): Boolean =
+        CodexEconomy.startsLight(codexEconomy, codexEconomyPrefs.getString(key, null))
+
     /** Economia do Claude, ajuste geral (ver ClaudeEconomy): "on" ou "off". */
     var claudeEconomy: String
         get() = ClaudeEconomy.normalizeGeneral(prefs.getString(KEY_CLAUDE_ECONOMY, ClaudeEconomy.OFF))
@@ -594,7 +619,7 @@ class AppSettings(context: Context) {
 
     companion object {
         private val JOB_FILES =
-            listOf("auto_compact", "code_mode", "conciseness", "open_code_economy", "agy_economy", "claude_economy")
+            listOf("auto_compact", "code_mode", "conciseness", "open_code_economy", "agy_economy", "codex_economy", "claude_economy")
 
         /** No backup, os ajustes por trabalho vão junto dos gerais, com este prefixo e o nome do arquivo. */
         private const val JOB_KEY = "job:"
@@ -671,6 +696,7 @@ class AppSettings(context: Context) {
         private const val KEY_CONCISENESS = "conciseness"
         private const val KEY_OPEN_CODE_ECONOMY = "open_code_economy"
         private const val KEY_AGY_ECONOMY = "agy_economy"
+        private const val KEY_CODEX_ECONOMY = "codex_economy"
         private const val KEY_CLAUDE_ECONOMY = "claude_economy"
         private const val KEY_AGENT_CALLS = "agent_calls"
         private const val KEY_CALL_ROLE = "call_role|"

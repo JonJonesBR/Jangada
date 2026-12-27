@@ -1,22 +1,22 @@
 package io.github.jonjonesbr.jangada.chat
 
 /**
- * Guarda de esforço extremo (`xhigh`/`max`): evita que um nível muito caro fique colado em
- * conversas novas. Na conversa em andamento, a pessoa pode escolhê-lo à vontade; em conversas
- * novas, o app não reaplica `xhigh`/`max` salvo e rebaixa para `medium` no Claude (ou `high`/`medium`
- * no ACP) quando o agente sobe nele por conta própria.
+ * Guarda de esforço extremo (`xhigh`/`max`/`ultra`/`persistent`): evita que um nível muito caro
+ * fique colado em conversas novas. Na conversa em andamento, a pessoa pode escolhê-lo à vontade; em
+ * conversas novas, o app não reaplica esforço extremo salvo e rebaixa para `medium` no Claude (ou
+ * `high`/`medium` no ACP) quando o agente sobe nele por conta própria.
  */
 object EffortGuard {
-    /** Esforço seguro ao rebaixar `xhigh`/`max` numa conversa nova do Claude. */
+    /** Esforço seguro ao rebaixar esforço extremo numa conversa nova do Claude. */
     const val FALLBACK_EFFORT = "medium"
 
-    private val EXTREME_EFFORTS = setOf("xhigh", "max")
-    private val EXTREME_ID_SUFFIX = Regex("^(.*?)(?:([-_/:]))(xhigh|max)$", RegexOption.IGNORE_CASE)
-    private val EXTREME_ID_EXACT = Regex("^(xhigh|max)$", RegexOption.IGNORE_CASE)
-    private val EXTREME_NAME_WORD = Regex("(?:^|[\\s(\\[/_-])(xhigh|max)(?:[\\s)\\]/_-]|$)", RegexOption.IGNORE_CASE)
+    private val EXTREME_EFFORTS = setOf("xhigh", "max", "ultra", "persistent")
+    private val EXTREME_ID_SUFFIX = Regex("^(.*?)(?:([-_/:]))(xhigh|max|ultra|persistent)$", RegexOption.IGNORE_CASE)
+    private val EXTREME_ID_EXACT = Regex("^(xhigh|max|ultra|persistent)$", RegexOption.IGNORE_CASE)
+    private val EXTREME_NAME_WORD = Regex("(?:^|[\\s(\\[/_-])(xhigh|max|ultra|persistent)(?:[\\s)\\]/_-]|$)", RegexOption.IGNORE_CASE)
     private val MODEL_EFFORT_SEPS = listOf("-", "_", "/", ":")
 
-    /** Verdadeiro para esforços extremos (`xhigh` ou `max`). */
+    /** Verdadeiro para esforços extremos (`xhigh`, `max`, `ultra` ou `persistent`). */
     fun isExtremeEffort(value: String): Boolean = value.trim().lowercase() in EXTREME_EFFORTS
 
     /**

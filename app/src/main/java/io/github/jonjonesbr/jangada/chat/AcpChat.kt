@@ -46,6 +46,10 @@ class AcpChat(
     private val agyEconomy: () -> Boolean = { false },
     /** Conversa nova do agy começa no modelo leve? (ver AgyEconomy.LIGHT) */
     private val agyLightModel: () -> Boolean = { false },
+    /** Preset de economia do Codex deste trabalho, lido na subida do agente (ver CodexEconomy). */
+    private val codexEconomy: () -> Boolean = { false },
+    /** Conversa nova do Codex começa no modelo leve? (ver CodexEconomy.LIGHT) */
+    private val codexLightModel: () -> Boolean = { false },
     /** Trabalho deste chat (ver TerminalService.chatKey): vai no ambiente para o `jangada-call`. */
     private val callerKey: String = "",
     /** Servidores MCP do app no formato do ACP; recebe se o agente aceita os remotos (HTTP e SSE). */
@@ -111,6 +115,8 @@ class AcpChat(
         concisionPrefix = concisionPrefix,
         agyEconomy = { runCatching { agyEconomy() }.getOrDefault(false) },
         agyLightModel = { runCatching { agyLightModel() }.getOrDefault(false) },
+        codexEconomy = { runCatching { codexEconomy() }.getOrDefault(false) },
+        codexLightModel = { runCatching { codexLightModel() }.getOrDefault(false) },
         autoApprove = { autoApprove },
         savedOptionDefault = { id, category -> appSettings.acpDefault(id, category)?.first },
         // Erros e avisos do ACP passam pela máquina de estados (não por [ProcessChat.add]).
@@ -240,7 +246,11 @@ class AcpChat(
             autoCompactSetting = runCatching { autoCompact() }.getOrDefault(AutoCompact.DEFAULT),
         )
         CODEX_ID -> "for _c in \"\$(command -v codex 2>/dev/null)\" \"\$HOME/.local/bin/codex\"; do " +
-            "if [ -n \"\$_c\" ] && [ -x \"\$_c\" ]; then export CODEX_PATH=\"\$_c\"; break; fi; done; "
+            "if [ -n \"\$_c\" ] && [ -x \"\$_c\" ]; then export CODEX_PATH=\"\$_c\"; break; fi; done; " +
+            CodexEconomy.sessionEnv(
+                economyOn = runCatching { codexEconomy() }.getOrDefault(false),
+                autoCompactSetting = runCatching { autoCompact() }.getOrDefault(AutoCompact.DEFAULT),
+            )
         else -> ""
     }
 

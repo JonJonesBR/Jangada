@@ -419,6 +419,8 @@
     <string name="chat_chip_folder_plain">Folder %1$s. Tap to switch.</string>
     <string name="chat_chip_model_description">Model %1$s, effort %2$s. Tap to change.</string>
     <string name="chat_chip_model_plain">Model %1$s. Tap to change.</string>
+    <string name="chat_chip_model_fast_suffix">%1$s Fast mode on (uses about 2x quota).</string>
+    <string name="chat_fast_mode_warning">Uses about 2x quota; turn on only when you need speed</string>
     <string name="chat_chip_view_description">View: %1$s. Tap to change.</string>
     <string name="chat_chip_context">Context %1$d%%</string>
     <string name="chat_chip_context_high">⚠ Context %1$d%%</string>
@@ -1246,6 +1248,17 @@
     <string name="agy_economy_global">Follow the general setting (%1$s)</string>
     <string name="agy_economy_from_general">Follows the general setting</string>
     <string name="agy_economy_note">Applies when the agent starts: stop it and send the message again to apply now. Compaction happens at 120K tokens. The light model is Hydrogen (Medium) or, if it is not available, Neon, Carbon or 3.8 Flash; it applies only to new conversations.</string>
+
+    <string name="settings_codex_economy">Codex economy</string>
+    <string name="settings_codex_economy_desc">Starts without Fast mode, compacts earlier (180K tokens), caps parallel subagents and uses cheaper models for subagents and reviews. With the light model, new conversations also start on GPT-6.2 Sol with medium effort, and answers may get worse on hard tasks. Applies when the agent starts; your config.toml is not changed.</string>
+    <string name="settings_codex_economy_label">Codex economy: %1$s</string>
+    <string name="codex_economy_title">Codex economy</string>
+    <string name="codex_economy_on">On</string>
+    <string name="codex_economy_light">On, with a light model</string>
+    <string name="codex_economy_off">Off</string>
+    <string name="codex_economy_global">Follow the general setting (%1$s)</string>
+    <string name="codex_economy_from_general">Follows the general setting</string>
+    <string name="codex_economy_note">Applies when the agent starts: stop it and send the message again to apply now. Keeps Fast mode off by default, compacts at 180K tokens, limits parallel subagents to 2 (on GPT-6 Luna) and uses GPT-6.2 Sol for reviews. The light model starts new conversations on GPT-6.2 Sol (medium). Your config.toml is not changed.</string>
     <string name="chat_auto_compacting">Compacting the conversation automatically (context at %1$d%%).</string>
     <string name="chat_dangling_retry">The agent ended the turn without doing what it announced. Asking it to continue.</string>
     <string name="opencode_auth_row">Accounts and keys</string>

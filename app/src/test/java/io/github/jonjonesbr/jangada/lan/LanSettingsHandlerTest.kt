@@ -59,4 +59,13 @@ class LanSettingsHandlerTest {
             assertEquals(value, handler.updateSettings(JSONObject().put("autoCompact", value)).getString("autoCompact"))
         }
     }
+
+    @Test
+    fun economiaDoCodexValeNoPainel() {
+        for (value in listOf("off", "on", "light")) {
+            val answer = handler.updateSettings(JSONObject().put("codexEconomy", value))
+            assertEquals(value, settings.codexEconomy)
+            assertEquals(value, answer.getString("codexEconomy"))
+        }
+    }
 }

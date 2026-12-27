@@ -417,6 +417,8 @@
     <string name="chat_chip_folder_plain">Pasta %1$s. Toque para trocar.</string>
     <string name="chat_chip_model_description">Modelo %1$s, esforço %2$s. Toque para mudar.</string>
     <string name="chat_chip_model_plain">Modelo %1$s. Toque para mudar.</string>
+    <string name="chat_chip_model_fast_suffix">%1$s Modo Fast ligado (consome cerca de 2x a cota).</string>
+    <string name="chat_fast_mode_warning">Consome cerca de 2x a cota; ligue só quando precisar de velocidade</string>
     <string name="chat_chip_view_description">Visualização: %1$s. Toque para mudar.</string>
     <string name="chat_chip_context">Contexto %1$d%%</string>
     <string name="chat_chip_context_high">⚠ Contexto %1$d%%</string>
@@ -1242,6 +1244,17 @@
     <string name="agy_economy_global">Segue o geral (%1$s)</string>
     <string name="agy_economy_from_general">Segue o geral</string>
     <string name="agy_economy_note">Vale quando o agente inicia: pare e envie a mensagem de novo para aplicar agora. A compactação passa a ser em 120 mil tokens. O modelo leve é o Hydrogen (Medium) ou, se não houver, Neon, Carbon ou 3.8 Flash; ele vale só em conversa nova.</string>
+
+    <string name="settings_codex_economy">Economia do Codex</string>
+    <string name="settings_codex_economy_desc">Começa sem o modo Fast, compacta mais cedo (180 mil tokens), limita subagentes paralelos e usa modelos mais baratos em subagentes e revisões. Com o modelo leve, conversas novas também começam no GPT-6.2 Sol com esforço médio, e as respostas podem piorar em tarefas difíceis. Vale quando o agente inicia; o seu config.toml não é alterado.</string>
+    <string name="settings_codex_economy_label">Economia do Codex: %1$s</string>
+    <string name="codex_economy_title">Economia do Codex</string>
+    <string name="codex_economy_on">Ligada</string>
+    <string name="codex_economy_light">Ligada, com modelo leve</string>
+    <string name="codex_economy_off">Desligada</string>
+    <string name="codex_economy_global">Segue o geral (%1$s)</string>
+    <string name="codex_economy_from_general">Segue o geral</string>
+    <string name="codex_economy_note">Vale quando o agente inicia: pare e envie a mensagem de novo para aplicar agora. Mantém o modo Fast desligado por padrão, compacta em 180 mil tokens, limita subagentes paralelos a 2 (no GPT-6 Luna) e usa GPT-6.2 Sol em revisões. O modelo leve inicia conversas novas no GPT-6.2 Sol (médio). O seu config.toml não é alterado.</string>
     <string name="chat_auto_compacting">Compactando a conversa automaticamente (contexto em %1$d%%).</string>
     <string name="chat_dangling_retry">O agente encerrou a resposta sem fazer o que anunciou. Pedindo para continuar.</string>
     <string name="opencode_auth_row">Contas e chaves</string>

@@ -278,5 +278,38 @@ class ChatUiStateTest {
         assertTrue(acpSemThought.visible)
         assertEquals("Modelo padrão", acpSemThought.text)
         assertNull(acpSemThought.effortLabel)
+        assertFalse(acpSemThought.fastMode)
+
+        // ACP com modo Fast ligado (categoria "speed", valor "on") marca o chip.
+        val fastOnOpt = AcpChat.ConfigOption(
+            id = "fast-mode",
+            name = "Fast mode",
+            category = "speed",
+            current = "on",
+            choices = listOf("off" to "Off", "on" to "On"),
+            source = AcpChat.ConfigOption.Source.CONFIG,
+        )
+        val fastOffOpt = fastOnOpt.copy(current = "off")
+        val comFast = resolveModelChip(
+            isClaude = false,
+            claudeModel = null,
+            claudeEffortLabel = null,
+            acpModel = "GPT-6.3 Astra",
+            acpConfigOptions = listOf(modelOpt, thoughtOpt, fastOnOpt),
+            defaultModelLabel = "Modelo padrão",
+        )
+        assertTrue(comFast.fastMode)
+        assertEquals("GPT-6.3 Astra · High · ⚡", comFast.text)
+
+        val semFast = resolveModelChip(
+            isClaude = false,
+            claudeModel = null,
+            claudeEffortLabel = null,
+            acpModel = "GPT-6.3 Astra",
+            acpConfigOptions = listOf(modelOpt, thoughtOpt, fastOffOpt),
+            defaultModelLabel = "Modelo padrão",
+        )
+        assertFalse(semFast.fastMode)
+        assertEquals("GPT-6.3 Astra · High", semFast.text)
     }
 }

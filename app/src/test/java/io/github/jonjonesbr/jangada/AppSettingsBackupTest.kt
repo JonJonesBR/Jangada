@@ -4,6 +4,7 @@ import io.github.jonjonesbr.jangada.chat.AgyEconomy
 import io.github.jonjonesbr.jangada.chat.AutoCompact
 import io.github.jonjonesbr.jangada.chat.ClaudeEconomy
 import io.github.jonjonesbr.jangada.chat.CodeMode
+import io.github.jonjonesbr.jangada.chat.CodexEconomy
 import io.github.jonjonesbr.jangada.chat.Conciseness
 import io.github.jonjonesbr.jangada.chat.OpenCodeEconomy
 import io.github.jonjonesbr.jangada.service.ScheduledTask
@@ -55,12 +56,13 @@ class AppSettingsBackupTest {
         setConcisenessOfJob(key, Conciseness.JOB.last())
         setOpenCodeEconomyOfJob(key, OpenCodeEconomy.ON)
         setAgyEconomyOfJob(key, AgyEconomy.JOB.last())
+        setCodexEconomyOfJob(key, CodexEconomy.JOB.last())
         setClaudeEconomyOfJob(key, ClaudeEconomy.ON)
     }
 
     private fun AppSettings.allOfJob(key: String) = listOf(
         autoCompactOfJob(key), codeModeOfJob(key), concisenessOfJob(key),
-        openCodeEconomyOfJob(key), agyEconomyOfJob(key), claudeEconomyOfJob(key),
+        openCodeEconomyOfJob(key), agyEconomyOfJob(key), codexEconomyOfJob(key), claudeEconomyOfJob(key),
     )
 
     @Test

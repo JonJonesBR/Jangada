@@ -93,6 +93,7 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
         rows += concisenessRow()
         if (recipe?.id == OpenCodeAuth.AGENT_ID) rows += openCodeEconomyRow()
         if (recipe?.id == AcpChat.AGY_ID) rows += agyEconomyRow()
+        if (recipe?.id == AcpChat.CODEX_ID) rows += codexEconomyRow()
         if (isClaude) rows += claudeEconomyRow()
         if (isClaude) rows += codeModeRow()
         // O chip 🛡 só aparece quando há modo ou pedido pendente; o menu dá acesso ao "Aprovar tudo"
@@ -194,6 +195,7 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
         ) { activity.openCode.openUsage() }
         if (recipe?.id == OpenCodeAuth.AGENT_ID) rows += openCodeEconomyRow()
         if (recipe?.id == AcpChat.AGY_ID) rows += agyEconomyRow()
+        if (recipe?.id == AcpChat.CODEX_ID) rows += codexEconomyRow()
         // Sem ajustes do agente (ou sem chat pronto), o painel mostra a pasta e a visualização, que são do app.
         if (!isClaude) rows += optionRows(engine as? AcpChat)
         // Agente pronto que não oferece modos: diz que ele pergunta antes de agir (em vez de sumir sem explicação).
@@ -244,7 +246,14 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
 
     /** Linhas dos ajustes que o agente ACP oferece (modelo, raciocínio, modo...). */
     private fun optionRows(acp: AcpChat?): List<Sheet.Row> = acp?.configOptions.orEmpty().map { option ->
-        Sheet.Row(title = option.name, value = option.currentName, icon = "⚙") { chooseOption(acp, option) }
+        val fastOn = isFastModeActive(option)
+        Sheet.Row(
+            title = option.name,
+            value = option.currentName,
+            description = if (fastOn) getString(R.string.chat_fast_mode_warning) else null,
+            icon = if (fastOn) "⚡" else "⚙",
+            destructive = fastOn,
+        ) { chooseOption(acp, option) }
     }
 
     /** Escolha do modo de permissão direto do chat: nomes simples e uma frase sobre cada um. */
@@ -310,7 +319,13 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
         Sheet(activity)
             .title(option.name)
             .rows(option.choices.map { (id, name) ->
-                Sheet.Row(title = name, checked = id == option.current) { acp?.setOption(option, id) }
+                val fastChoice = option.category == "speed" && id.equals("on", ignoreCase = true)
+                Sheet.Row(
+                    title = name,
+                    description = if (fastChoice) getString(R.string.chat_fast_mode_warning) else null,
+                    checked = id == option.current,
+                    destructive = fastChoice,
+                ) { acp?.setOption(option, id) }
             })
             .show()
     }
@@ -669,6 +684,45 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
         Sheet(activity)
             .title(getString(R.string.agy_economy_title))
             .message(getString(R.string.agy_economy_note))
+            .rows(rows)
+            .show()
+    }
+
+    /**
+     * Linha do preset de economia do Codex neste trabalho (menu ⋮ e ajustes). O valor é o efetivo;
+     * quando vem do ajuste geral, a descrição diz isso.
+     */
+    fun codexEconomyRow(): Sheet.Row {
+        val job = settings.codexEconomyOfJob(chatKey)
+        val fromGeneral = job == CodexEconomy.GLOBAL
+        return Sheet.Row(
+            title = getString(R.string.codex_economy_title),
+            description = if (fromGeneral) getString(R.string.codex_economy_from_general) else null,
+            value = codexEconomyText(activity, if (fromGeneral) settings.codexEconomy else job),
+            icon = "💰",
+        ) { chooseCodexEconomy() }
+    }
+
+    /**
+     * Escolha do preset de economia do Codex deste trabalho: o ajuste geral, desligado, ligado ou
+     * ligado com o modelo leve. O preset é lido quando o agente inicia; a nota avisa disso.
+     */
+    private fun chooseCodexEconomy() {
+        val job = settings.codexEconomyOfJob(chatKey)
+        val rows = mutableListOf(
+            Sheet.Row(
+                title = getString(R.string.codex_economy_global, codexEconomyText(activity, settings.codexEconomy)),
+                checked = job == CodexEconomy.GLOBAL,
+            ) { settings.setCodexEconomyOfJob(chatKey, CodexEconomy.GLOBAL) },
+        )
+        rows += CodexEconomy.GENERAL.map { value ->
+            Sheet.Row(title = codexEconomyText(activity, value), checked = job == value) {
+                settings.setCodexEconomyOfJob(chatKey, value)
+            }
+        }
+        Sheet(activity)
+            .title(getString(R.string.codex_economy_title))
+            .message(getString(R.string.codex_economy_note))
             .rows(rows)
             .show()
     }

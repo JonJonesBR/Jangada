@@ -162,7 +162,12 @@ data class ModelChipState(
     val text: String,
     val modelLabel: String,
     val effortLabel: String?,
+    val fastMode: Boolean = false,
 )
+
+/** Modo rápido (Fast mode) ativo numa opção ACP (ex.: Codex `speed` = `on`, consome ~2x cota). */
+fun isFastModeActive(option: AcpChat.ConfigOption): Boolean =
+    option.category == "speed" && option.current.equals("on", ignoreCase = true)
 
 /**
  * Resolve texto e visibilidade do chip de modelo/esforço:
@@ -191,10 +196,13 @@ fun resolveModelChip(
     }
     val model = acpModel ?: defaultModelLabel
     val thought = acpConfigOptions.firstOrNull { it.category == "thought_level" }?.currentName
+    val fastMode = acpConfigOptions.any(::isFastModeActive)
+    val base = listOfNotNull(model, thought).joinToString(" · ")
     return ModelChipState(
         visible = true,
-        text = listOfNotNull(model, thought).joinToString(" · "),
+        text = if (fastMode) "$base · ⚡" else base,
         modelLabel = model,
         effortLabel = thought,
+        fastMode = fastMode,
     )
 }

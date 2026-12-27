@@ -527,6 +527,9 @@ export function renderSettingsBody(ctx, cfg) {
   addSelect(gEconomy, tr("Economia do agy", "agy Economy"), "agyEconomy", cfg.agyEconomy, [
     ["off", tr("Desligada", "Off")], ["on", tr("Ligada", "On")], ["light", tr("Ligada, com modelo leve", "On, with a light model")],
   ]);
+  addSelect(gEconomy, tr("Economia do Codex", "Codex Economy"), "codexEconomy", cfg.codexEconomy, [
+    ["off", tr("Desligada", "Off")], ["on", tr("Ligada", "On")], ["light", tr("Ligada, com modelo leve", "On, with a light model")],
+  ]);
   addToggle(gEconomy, tr("Agentes podem chamar outros agentes", "Agents can call other agents"), "agentCalls", cfg.agentCalls);
   const roleOptions = [
     ["", tr("O chamador decide", "Caller decides")],

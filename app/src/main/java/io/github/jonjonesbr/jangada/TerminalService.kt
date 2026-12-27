@@ -520,6 +520,9 @@ class TerminalService : Service() {
                 // Preset de economia do agy deste trabalho, lido quando o agente inicia.
                 agyEconomy = { settings.agyEconomyFor(key) },
                 agyLightModel = { settings.agyLightModelFor(key) },
+                // Preset de economia do Codex deste trabalho, lido quando o agente inicia.
+                codexEconomy = { settings.codexEconomyFor(key) },
+                codexLightModel = { settings.codexLightModelFor(key) },
                 callerKey = callToken,
                 mcpServers = { http, sse -> McpServers.acpServers(settings.mcpServersFor(folder), http, sse, SecretStore(this)::get) },
             )

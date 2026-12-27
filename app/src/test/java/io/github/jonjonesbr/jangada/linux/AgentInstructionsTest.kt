@@ -382,6 +382,16 @@ class AgentInstructionsTest {
     }
 
     @Test
+    fun codexRecomendaSubagenteBarato() {
+        val codexText = textFor("codex")
+        assertTrue(codexText.contains("`gpt-6-luna`"))
+        assertTrue(codexText.contains("`gpt-6.2-sol`"))
+        for (id in listOf("antigravity", "claude-code", "opencode")) {
+            assertFalse(id, textFor(id).contains("`gpt-6-luna`"))
+        }
+    }
+
+    @Test
     fun textoContinuaCurto() {
         // Vai em toda conversa: uns 400 tokens no máximo.
         for (id in listOf("claude-code", "codex", "antigravity", "opencode")) {

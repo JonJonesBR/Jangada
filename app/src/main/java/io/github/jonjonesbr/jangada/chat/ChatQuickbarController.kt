@@ -99,7 +99,8 @@ internal class ChatQuickbarController(private val activity: ChatActivity) {
         views.chipModel.visibility = if (modelChip.visible) View.VISIBLE else View.GONE
         if (modelChip.visible) {
             views.chipModel.text = modelChip.text
-            views.chipModel.contentDescription = if (activity.isClaude) {
+            views.chipModel.setTextColor(activity.getColor(if (modelChip.fastMode) R.color.setup_error_text else R.color.setup_text))
+            val baseDesc = if (activity.isClaude) {
                 activity.getString(
                     R.string.chat_chip_model_description,
                     modelChip.modelLabel,
@@ -109,6 +110,11 @@ internal class ChatQuickbarController(private val activity: ChatActivity) {
                 activity.getString(R.string.chat_chip_model_plain, modelChip.modelLabel)
             } else {
                 activity.getString(R.string.chat_chip_model_description, modelChip.modelLabel, modelChip.effortLabel)
+            }
+            views.chipModel.contentDescription = if (modelChip.fastMode) {
+                activity.getString(R.string.chat_chip_model_fast_suffix, baseDesc)
+            } else {
+                baseDesc
             }
         }
 
@@ -271,6 +277,7 @@ internal class ChatQuickbarController(private val activity: ChatActivity) {
         rows += activity.chatSettings.concisenessRow()
         if (activity.recipe?.id == OpenCodeAuth.AGENT_ID) rows += activity.chatSettings.openCodeEconomyRow()
         if (activity.recipe?.id == AcpChat.AGY_ID) rows += activity.chatSettings.agyEconomyRow()
+        if (activity.recipe?.id == AcpChat.CODEX_ID) rows += activity.chatSettings.codexEconomyRow()
         if (activity.isClaude) rows += activity.chatSettings.codeModeRow()
         val baseMessage = activity.getString(R.string.chat_context_explain_tokens, usage.percent, usage.usedK)
         val cacheHit = usage.cacheHitPercent

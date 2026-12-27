@@ -174,6 +174,8 @@ internal class AcpStateMachine(
     private val concisionPrefix: () -> String = { "" },
     private val agyEconomy: () -> Boolean = { false },
     private val agyLightModel: () -> Boolean = { false },
+    private val codexEconomy: () -> Boolean = { false },
+    private val codexLightModel: () -> Boolean = { false },
     private val autoApprove: () -> Boolean = { false },
     private val savedOptionDefault: (agentId: String, category: String) -> String? = { _, _ -> null },
     /** Item novo na conversa (a tela usa para persistir avisos efêmeros; ver [ChatNotices]). */
@@ -696,9 +698,17 @@ internal class AcpStateMachine(
     private fun autoCompactIfDue(nowEpochMs: Long) {
         val setting = autoCompactSetting()
         val percentSetting = AutoCompact.percentOf(setting)
-        val economyLimit = AgyEconomy.COMPACT_TOKENS.takeIf { agentId == AGY_ID && setting != AutoCompact.OFF && agyEconomy() }
-        // Com a economia do agy ligada, o teto dela vence o tamanho escolhido.
-        val tokenLimit = economyLimit ?: AutoCompact.sizeKOf(setting)?.let { it * 1000L }
+        val economyLimit = when {
+            agentId == AGY_ID && setting != AutoCompact.OFF && agyEconomy() -> AgyEconomy.COMPACT_TOKENS
+            agentId == CODEX_ID && setting != AutoCompact.OFF && codexEconomy() -> CodexEconomy.COMPACT_TOKENS
+            else -> null
+        }
+        val userLimit = AutoCompact.sizeKOf(setting)?.let { it * 1000L }
+        // Com a economia ligada, vale o menor teto entre o dela e o tamanho escolhido.
+        val tokenLimit = when {
+            economyLimit != null && userLimit != null -> minOf(economyLimit, userLimit)
+            else -> economyLimit ?: userLimit
+        }
         val usage = contextUsage
         val used = usage?.percent
         val usedTokens = usage?.used
@@ -718,11 +728,19 @@ internal class AcpStateMachine(
         agentId.isNotEmpty() && (option.source == AcpConfigOption.Source.MODE || option.category in REMEMBERED)
 
     private fun presetDefault(category: String): String? {
-        if (!newConversation || agentId != AGY_ID || !agyLightModel()) return null
+        if (!newConversation) return null
         val choices = configOptions.firstOrNull { it.category == category }?.choices ?: return null
-        return when (category) {
-            "model" -> AgyEconomy.pickModel(choices)
-            "thought_level" -> AgyEconomy.pickEffort(choices)
+        return when {
+            agentId == AGY_ID && agyLightModel() -> when (category) {
+                "model" -> AgyEconomy.pickModel(choices)
+                "thought_level" -> AgyEconomy.pickEffort(choices)
+                else -> null
+            }
+            agentId == CODEX_ID && codexLightModel() -> when (category) {
+                "model" -> CodexEconomy.pickModel(choices)
+                "thought_level" -> CodexEconomy.pickEffort(choices)
+                else -> null
+            }
             else -> null
         }
     }

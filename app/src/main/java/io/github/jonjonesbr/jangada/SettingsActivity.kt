@@ -21,10 +21,12 @@ import io.github.jonjonesbr.jangada.chat.AutoCompact
 import io.github.jonjonesbr.jangada.chat.ClaudeEconomy
 import io.github.jonjonesbr.jangada.chat.claudeEconomyText
 import io.github.jonjonesbr.jangada.chat.CodeMode
+import io.github.jonjonesbr.jangada.chat.CodexEconomy
 import io.github.jonjonesbr.jangada.chat.Conciseness
 import io.github.jonjonesbr.jangada.chat.OpenCodeEconomy
 import io.github.jonjonesbr.jangada.chat.autoCompactText
 import io.github.jonjonesbr.jangada.chat.codeModeText
+import io.github.jonjonesbr.jangada.chat.codexEconomyText
 import io.github.jonjonesbr.jangada.chat.concisenessText
 import io.github.jonjonesbr.jangada.chat.openCodeEconomyText
 import io.github.jonjonesbr.jangada.chat.agyEconomyText
@@ -107,6 +109,7 @@ class SettingsActivity : JangadaActivity() {
             getString(R.string.settings_claude_economy),
             getString(R.string.settings_opencode_economy),
             getString(R.string.settings_agy_economy),
+            getString(R.string.settings_codex_economy),
             getString(R.string.settings_advanced),
             getString(R.string.settings_linux),
             getString(R.string.settings_updates_section),
@@ -123,6 +126,7 @@ class SettingsActivity : JangadaActivity() {
             getString(R.string.settings_claude_economy),
             getString(R.string.settings_opencode_economy),
             getString(R.string.settings_agy_economy),
+            getString(R.string.settings_codex_economy),
         )
         val needle = query.trim()
         val hideAdvanced = SettingsSearch.hidesAdvanced(AppSettings(this).simpleMode, showAllSettings, needle)
@@ -475,6 +479,29 @@ class SettingsActivity : JangadaActivity() {
                             showAgyEconomy()
                             // O terminal lê as variáveis do /etc/profile.d: regrava agora.
                             thread(name = "agy-economy") { runCatching { linuxForTips.refreshIntegration() } }
+                        }
+                    },
+                )
+                .show()
+        }
+
+        // Economia do Codex: preset próprio do app (ver CodexEconomy), só nos chats do Codex.
+        // Vale quando o agente inicia de novo: não reinicia nada aqui.
+        val codexButton = findViewById<Button>(R.id.settings_codex_economy)
+        fun showCodexEconomy() {
+            val value = codexEconomyText(this, settings.codexEconomy)
+            codexButton.text = value
+            codexButton.contentDescription = getString(R.string.settings_codex_economy_label, value)
+        }
+        showCodexEconomy()
+        codexButton.setOnClickListener {
+            Sheet(this)
+                .title(getString(R.string.codex_economy_title))
+                .rows(
+                    CodexEconomy.GENERAL.map { value ->
+                        Sheet.Row(title = codexEconomyText(this, value), checked = value == settings.codexEconomy) {
+                            settings.codexEconomy = value
+                            showCodexEconomy()
                         }
                     },
                 )

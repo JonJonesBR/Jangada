@@ -574,6 +574,73 @@ class AcpStateMachineTest {
         assertEquals("gemini-4-hydrogen-medium", sent.single().getJSONObject("params").getString("value"))
     }
 
+    @Test
+    fun economiaDoCodexCompactaEm180kERespeitaModeloLeve() {
+        var setting = AutoCompact.DEFAULT
+        val sm = AcpStateMachine(
+            cwd = "/p",
+            appVersion = "1.0",
+            agentId = AcpStateMachine.CODEX_ID,
+            autoCompactSetting = { setting },
+            codexEconomy = { true },
+        )
+        val session = JSONObject().put("sessionId", "sess-codex").put(
+            "configOptions",
+            JSONArray()
+                .put(configOptionJson("model", "model", "gpt-6.3-astra", listOf("gpt-6.3-astra", "gpt-6.2-sol")))
+                .put(configOptionJson("reasoning_effort", "thought_level", "low", listOf("low", "medium", "high"))),
+        )
+        // Economia ON não troca o modelo principal do Codex.
+        val initEffects = handshakeReady(sm, loadSession = false, sessionResult = session)
+        assertTrue(sentByMethod(initEffects, "session/set_config_option").isEmpty())
+
+        // Anuncia /compact e verifica disparo em 180K (mesmo em janela de 272K).
+        sm.handle(
+            sessionUpdate(
+                JSONObject()
+                    .put("sessionUpdate", "available_commands_update")
+                    .put("availableCommands", JSONArray().put(JSONObject().put("name", "compact").put("description", "Compactar"))),
+            ),
+        )
+        val p1 = sentByMethod(sm.sendMessage("oi"), "session/prompt").single().getInt("id")
+        sm.handle(sessionUpdate(JSONObject().put("sessionUpdate", "usage_update").put("used", 180_000L).put("size", 272_000L)))
+        val compact = sentByMethod(sm.handle(rpcResult(p1, JSONObject())), "session/prompt").single()
+        assertEquals("/compact", compact.getJSONObject("params").getJSONArray("prompt").getJSONObject(0).getString("text"))
+
+        // Com AutoCompact em 150k (mais apertado que 180k), respeita 150k; com OFF, não compacta.
+        setting = "150k"
+        val smTight = AcpStateMachine(
+            cwd = "/p",
+            appVersion = "1.0",
+            agentId = AcpStateMachine.CODEX_ID,
+            autoCompactSetting = { setting },
+            codexEconomy = { true },
+        )
+        handshakeReady(smTight, loadSession = false, sessionResult = session)
+        smTight.handle(
+            sessionUpdate(
+                JSONObject()
+                    .put("sessionUpdate", "available_commands_update")
+                    .put("availableCommands", JSONArray().put(JSONObject().put("name", "compact").put("description", "Compactar"))),
+            ),
+        )
+        val pTight = sentByMethod(smTight.sendMessage("oi"), "session/prompt").single().getInt("id")
+        smTight.handle(sessionUpdate(JSONObject().put("sessionUpdate", "usage_update").put("used", 150_000L).put("size", 272_000L)))
+        val compactTight = sentByMethod(smTight.handle(rpcResult(pTight, JSONObject())), "session/prompt").single()
+        assertEquals("/compact", compactTight.getJSONObject("params").getJSONArray("prompt").getJSONObject(0).getString("text"))
+
+        // Com modelo leve escolhido, inicia no gpt-6.2-sol.
+        val light = AcpStateMachine(
+            cwd = "/p",
+            appVersion = "1.0",
+            agentId = AcpStateMachine.CODEX_ID,
+            codexEconomy = { true },
+            codexLightModel = { true },
+        )
+        val sent = sentByMethod(handshakeReady(light, loadSession = false, sessionResult = session), "session/set_config_option")
+        assertEquals("gpt-6.2-sol", sent.single().getJSONObject("params").getString("value"))
+    }
+
     // ---- Cenário 4: Permissões, deduplicação, subagente e interrupt() ----
 
     @Test

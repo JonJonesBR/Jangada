@@ -72,7 +72,7 @@ object AgentRoles {
             mapOf(
                 "claude-code" to CLAUDE_SONNET,
                 "opencode" to GO_FLASH,
-                "codex" to "gpt-6.1-terra",
+                "codex" to "gpt-6.2-sol",
                 "antigravity" to AGY_HYDROGEN,
             ),
             mapOf("claude-code" to "low", "codex" to "medium"),
@@ -82,7 +82,13 @@ object AgentRoles {
             "You are an orchestrator called by another agent. Split the request into steps, do the " +
                 "ones you can in the current folder and answer with what was done and what is left " +
                 "for the main agent. Keep the answer short, in the language of the request.",
-            mapOf("claude-code" to CLAUDE_SONNET, "opencode" to GO_PRO, "antigravity" to AGY_NEON),
+            mapOf(
+                "claude-code" to CLAUDE_SONNET,
+                "opencode" to GO_PRO,
+                "codex" to "gpt-6.3-astra",
+                "antigravity" to AGY_NEON,
+            ),
+            mapOf("codex" to "medium"),
         ),
     )
 

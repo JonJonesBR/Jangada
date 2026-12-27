@@ -45,6 +45,7 @@ object AgentInstructions {
         "- Use subagents only for long, separate tasks: each one starts from zero and spends the same quota.",
         "- For routine subagents (search, exploration, mechanical checks), set model to `flash` or `flash_lite` instead of `inherit`.".takeIf { agentId == "antigravity" },
         "- For routine subagents (search, logs, triage), set model to `haiku` instead of inheriting the main model.".takeIf { agentId == "claude-code" },
+        "- For routine subagents (search, logs, triage), prefer `gpt-6-luna` or `gpt-6.2-sol` and avoid running many in parallel.".takeIf { agentId == "codex" },
         "- One task per conversation: when it is finished, say so and suggest starting a new one.",
     ).joinToString("\n")
 

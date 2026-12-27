@@ -12,8 +12,12 @@ class EffortGuardTest {
     fun detectaEsforcoExtremoSemFalsoPositivo() {
         assertTrue(EffortGuard.isExtremeEffort("xhigh"))
         assertTrue(EffortGuard.isExtremeEffort("max"))
+        assertTrue(EffortGuard.isExtremeEffort("ultra"))
+        assertTrue(EffortGuard.isExtremeEffort("persistent"))
         assertTrue(EffortGuard.isExtremeEffort("XHIGH"))
         assertTrue(EffortGuard.isExtremeEffort("Max"))
+        assertTrue(EffortGuard.isExtremeEffort("Ultra"))
+        assertTrue(EffortGuard.isExtremeEffort("PERSISTENT"))
         assertFalse(EffortGuard.isExtremeEffort("high"))
         assertFalse(EffortGuard.isExtremeEffort("medium"))
         assertFalse(EffortGuard.isExtremeEffort("low"))
@@ -24,6 +28,8 @@ class EffortGuardTest {
     fun detectaModeloExtremoSemConfundirMinimax() {
         assertTrue(EffortGuard.isExtremeModel("gemini-4-neon-xhigh", "Neon (XHigh)"))
         assertTrue(EffortGuard.isExtremeModel("claude-opus-max", "Opus (Max)"))
+        assertTrue(EffortGuard.isExtremeModel("gpt-6.3-astra-ultra", "Astra (Ultra)"))
+        assertTrue(EffortGuard.isExtremeModel("gpt-6.3-astra-persistent", "Astra (Persistent)"))
         assertTrue(EffortGuard.isExtremeModel("model-id", "Model (XHigh)"))
         assertFalse(EffortGuard.isExtremeModel("minimax-m2.5", "MiniMax M2.5"))
         assertFalse(EffortGuard.isExtremeModel("opencode-go/minimax-m2", "MiniMax"))
@@ -34,6 +40,8 @@ class EffortGuardTest {
     fun rebaixaEsforcoExtremoParaMedium() {
         assertEquals("medium", EffortGuard.stepDownEffort("xhigh"))
         assertEquals("medium", EffortGuard.stepDownEffort("max"))
+        assertEquals("medium", EffortGuard.stepDownEffort("ultra"))
+        assertEquals("medium", EffortGuard.stepDownEffort("persistent"))
         assertNull(EffortGuard.stepDownEffort("high"))
         assertNull(EffortGuard.stepDownEffort("medium"))
         assertNull(EffortGuard.stepDownEffort(""))
@@ -41,8 +49,10 @@ class EffortGuardTest {
 
     @Test
     fun rebaixaOpcaoDeEsforcoOuModeloDaMesmaFamilia() {
-        val effortChoices = listOf("low" to "Low", "medium" to "Medium", "high" to "High", "xhigh" to "XHigh")
+        val effortChoices = listOf("low" to "Low", "medium" to "Medium", "high" to "High", "xhigh" to "XHigh", "ultra" to "Ultra", "persistent" to "Persistent")
         assertEquals("high" to "High", EffortGuard.stepDownOption("thought_level", "xhigh", effortChoices))
+        assertEquals("high" to "High", EffortGuard.stepDownOption("thought_level", "ultra", effortChoices))
+        assertEquals("high" to "High", EffortGuard.stepDownOption("thought_level", "persistent", effortChoices))
 
         val noHighEffort = listOf("low" to "Low", "medium" to "Medium", "max" to "Max")
         assertEquals("medium" to "Medium", EffortGuard.stepDownOption("thought_level", "max", noHighEffort))
