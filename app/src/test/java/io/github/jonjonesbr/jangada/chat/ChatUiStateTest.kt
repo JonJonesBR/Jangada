@@ -289,7 +289,14 @@ class ChatUiStateTest {
             choices = listOf("off" to "Off", "on" to "On"),
             source = AcpChat.ConfigOption.Source.CONFIG,
         )
-        val fastOffOpt = fastOnOpt.copy(current = "off")
+        val fastOffOpt = AcpChat.ConfigOption(
+            id = "fast-mode",
+            name = "Fast mode",
+            category = "speed",
+            current = "off",
+            choices = listOf("off" to "Off", "on" to "On"),
+            source = AcpChat.ConfigOption.Source.CONFIG,
+        )
         val comFast = resolveModelChip(
             isClaude = false,
             claudeModel = null,
