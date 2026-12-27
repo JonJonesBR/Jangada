@@ -1,0 +1,3 @@
+- Claude Code: prompt cache warning when switching effort in long conversations, plus cache hit rate and warm/cold status in the context sheet (app and web panel)
+- Guided compaction: picking /compact or "Compact with focus…" prefills /compact so you can direct the summary
+- Effort & context tuning: medium default fallback and review roles for Claude, Haiku tip for routine subagents, CLI preference note in MCP, and EffortGuard enforced in the web panel

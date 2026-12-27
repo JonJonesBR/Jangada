@@ -1,0 +1,3 @@
+- Claude Code: aviso de cache ao trocar o esforço em conversas longas e taxa de acerto/estado (quente ou frio) do cache no painel de contexto (app e painel web)
+- Compactação com foco: /compact nas sugestões e "Compactar com foco…" no painel preenchem /compact para direcionar o resumo
+- Calibração e proteção: esforço medium na redução e revisão do Claude, dica de Haiku em subagentes rotineiros, nota de CLI no MCP e guarda de esforço extremo no painel web

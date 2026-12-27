@@ -1,5 +1,14 @@
 # Novidades
 
+## 1.62.0
+
+**Gasta menos da sua cota**
+- Claude Code: aviso antes de trocar o nível de esforço em conversas longas com cache quente, para evitar reler toda a conversa sem querer.
+- Painel de contexto (app e painel do computador): mostra a taxa de acerto e o estado (quente ou frio) do cache do prompt, com dica para compactar enquanto ainda está quente.
+- Compactação com foco: escolher `/compact` nas sugestões ou "Compactar com foco…" no painel de contexto preenche `/compact ` para indicar o que manter no resumo.
+- Calibração do Claude Code: redução automática de esforço extremo e papéis de revisão/planejamento passam a usar `medium`, instruções recomendam `haiku` em subagentes rotineiros e a tela de MCP lembra de preferir ferramentas de terminal.
+- Painel do computador: troca de esforço do Claude agora valida opções e respeita a proteção de esforço extremo sem fixá-lo para conversas novas.
+
 ## 1.61.0
 
 **Novidades**
