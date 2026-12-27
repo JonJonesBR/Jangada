@@ -666,13 +666,19 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
         setPadding(dp(14), dp(10), dp(14), dp(10))
     }
 
-    /** Aviso da conversa; ações (link, Continuar, Trocar de modelo, outro agente, Detalhes) viram botões de 48 dp. */
+    /** Aviso da conversa; ações (link, Parar, Continuar, Trocar de modelo, outro agente, Detalhes) viram botões de 48 dp. */
     private fun infoView(item: ChatItem.Info, old: LinearLayout?): View {
         val box = (old ?: LinearLayout(activity)).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             removeAllViews()
-            setPadding(dp(12), dp(6), dp(12), dp(6))
+            if (item.stopTurn) {
+                setBackgroundResource(R.drawable.card_bg)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+            } else {
+                background = null
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+            }
         }
         val label = TextView(activity).apply {
             text = item.text
@@ -682,14 +688,14 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
             setOnLongClickListener { activity.copy(item.text); true }
         }
         box.addView(label, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        fun action(title: String, onClick: () -> Unit) {
+        fun action(title: String, colorRes: Int = R.color.accent_text, onClick: () -> Unit) {
             val button = Button(activity, null, android.R.attr.borderlessButtonStyle).apply {
                 text = title
                 isAllCaps = false
                 textSize = 13f * chatScale
                 minHeight = dp(48)
                 minimumHeight = dp(48)
-                setTextColor(getColor(R.color.accent_text))
+                setTextColor(getColor(colorRes))
                 setOnClickListener { onClick() }
             }
             box.addView(
@@ -700,10 +706,14 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
         val details = item.details
         val url = item.url
         if (url != null) action(item.urlLabel ?: url) { activity.openInfoUrl(url) }
+        if (item.stopTurn && activity.engine?.busy == true) action(getString(R.string.chat_stop), R.color.setup_error_text) { activity.stopTurn() }
         if (item.continueAgent) action(getString(R.string.chat_stuck_continue)) { activity.continueAgent() }
-        if (item.changeModel) action(getString(R.string.chat_change_model)) { activity.showModelSheet() }
-        if (item.handoff) action(getString(R.string.chat_handoff)) { activity.startHandoff() }
         if (item.freshHandoff) action(getString(R.string.chat_handoff_fresh)) { activity.startFreshHandoff() }
+        if (item.changeModel) {
+            val labelRes = if (item.stopTurn) R.string.chat_change_model_or_effort else R.string.chat_change_model
+            action(getString(labelRes)) { activity.showModelSheet() }
+        }
+        if (item.handoff) action(getString(R.string.chat_handoff)) { activity.startHandoff() }
         if (details != null) action(getString(R.string.chat_error_details)) { activity.showDetails(R.string.chat_error_details, details) }
         return box
     }

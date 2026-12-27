@@ -226,9 +226,17 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
     }
 
     /** Linha do esforço do Claude (ajustes e painel do chip de modelo). */
-    private fun claudeEffortRow() = Sheet.Row(title = getString(R.string.chat_setting_effort), value = effortLabel(settings.chatEffort), icon = "⚡") {
-        chooseClaude(R.string.chat_setting_effort, AppSettings.CHAT_EFFORTS, settings.chatEffort, ::effortLabel) { settings.chatEffort = it }
+    private fun claudeEffortRow(): Sheet.Row {
+        val current = currentClaudeEffort()
+        return Sheet.Row(title = getString(R.string.chat_setting_effort), value = effortLabel(current), icon = "⚡") {
+            chooseClaude(R.string.chat_setting_effort, AppSettings.CHAT_EFFORTS, current, ::effortLabel, effortOverride = { it }) {
+                if (!EffortGuard.isExtremeEffort(it)) settings.chatEffort = it
+            }
+        }
     }
+
+    private fun currentClaudeEffort(): String =
+        (engine as? ChatEngine)?.effectiveEffort ?: settings.chatEffort
 
     /** Linhas dos ajustes que o agente ACP oferece (modelo, raciocínio, modo...). */
     private fun optionRows(acp: AcpChat?): List<Sheet.Row> = acp?.configOptions.orEmpty().map { option ->
@@ -351,6 +359,7 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
         label: (String) -> String,
         note: (String) -> String? = { null },
         confirm: (() -> Unit) -> Unit = { it() },
+        effortOverride: (String) -> String? = { (engine as? ChatEngine)?.effectiveEffort?.takeIf(EffortGuard::isExtremeEffort) },
         save: (String) -> Unit,
     ) {
         Sheet(activity)
@@ -364,7 +373,10 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
                         val svc = service
                         if (svc != null) {
                             val id = engine?.sessionId
-                            activity.reopenChat(svc) { svc.openChat(agentId, folder = folder, resume = id, restart = true) }
+                            val override = effortOverride(value)
+                            activity.reopenChat(svc) {
+                                svc.openChat(agentId, folder = folder, resume = id, restart = true, effortOverride = override)
+                            }
                         }
                     }
                 }

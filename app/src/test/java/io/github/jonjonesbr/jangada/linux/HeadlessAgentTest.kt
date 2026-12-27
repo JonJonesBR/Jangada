@@ -67,7 +67,7 @@ class HeadlessAgentTest {
     fun agyUsaOModoDoPapelEInstrucaoDoPapel() {
         val reviewer = role(AgentRoles.REVISOR)
         val read = HeadlessAgent.command("antigravity", reviewer, "revise", null)!!
-        assertTrue(read.startsWith("timeout -k 5 300 agy --mode plan --model 'gemini-4-neon-medium' -p "))
+        assertTrue(read.startsWith("timeout -k 5 300 agy --mode plan --model 'gemini-4-neon-high' -p "))
         assertTrue(read.contains(reviewer.prompt))
         assertTrue(read.contains("revise"))
         val impl = role(AgentRoles.IMPLEMENTADOR)
@@ -85,7 +85,7 @@ class HeadlessAgentTest {
         val reviewer = role(AgentRoles.REVISOR)
         val read = HeadlessAgent.command("antigravity", reviewer, "revise", null, agyEconomy = true)!!
         assertTrue(read.startsWith(AgyEconomy.envPrefix()))
-        assertTrue(read.contains("timeout -k 5 300 agy --mode plan --model 'gemini-4-neon-medium' -p "))
+        assertTrue(read.contains("timeout -k 5 300 agy --mode plan --model 'gemini-4-neon-high' -p "))
         assertTrue(read.contains(reviewer.prompt))
         assertTrue(read.contains("revise"))
         val impl = role(AgentRoles.IMPLEMENTADOR)

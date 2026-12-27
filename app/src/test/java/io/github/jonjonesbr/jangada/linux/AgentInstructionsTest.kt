@@ -363,6 +363,16 @@ class AgentInstructionsTest {
     }
 
     @Test
+    fun antigravityRecomendaSubagenteMaisLeve() {
+        val agy = textFor("antigravity")
+        assertTrue(agy.contains("`flash`"))
+        assertTrue(agy.contains("`flash_lite`"))
+        for (id in listOf("claude-code", "codex", "opencode")) {
+            assertFalse(id, textFor(id).contains("`flash_lite`"))
+        }
+    }
+
+    @Test
     fun textoContinuaCurto() {
         // Vai em toda conversa: uns 400 tokens no máximo.
         for (id in listOf("claude-code", "codex", "antigravity", "opencode")) {

@@ -32,6 +32,7 @@ import android.widget.Toast
 import androidx.core.widget.doAfterTextChanged
 import io.github.jonjonesbr.jangada.chat.CodeHighlight
 import io.github.jonjonesbr.jangada.chat.CodeSpans
+import io.github.jonjonesbr.jangada.chat.DiffReviewPrompt
 import io.github.jonjonesbr.jangada.linux.Cancellation
 import io.github.jonjonesbr.jangada.linux.Discard
 import io.github.jonjonesbr.jangada.linux.Fs
@@ -89,6 +90,7 @@ class ChangesActivity : JangadaActivity() {
     private lateinit var messageField: EditText
     private lateinit var commitButton: Button
     private lateinit var selectAll: CheckBox
+    private lateinit var reviewDiffButton: Button
     private lateinit var askAgentButton: Button
     /** Agente da tela de chat que abriu esta tela (null = nenhum: sem o botão de pedir o commit). */
     private var agentId: String? = null
@@ -147,6 +149,7 @@ class ChangesActivity : JangadaActivity() {
             if (selectAll.isChecked) excluded.clear() else changes.mapTo(excluded) { it.path }
             selectionChanged()
         }
+        reviewDiffButton = findViewById(R.id.changes_review_diff)
         askAgentButton = findViewById(R.id.changes_ask_agent)
         agentId = intent.getStringExtra(ChatActivity.EXTRA_AGENT_ID)
         openReviewOnLoad = savedInstanceState == null && intent.getBooleanExtra(EXTRA_OPEN_REVIEW, false)
@@ -160,6 +163,7 @@ class ChangesActivity : JangadaActivity() {
         findViewById<View>(R.id.changes_projects).setOnClickListener {
             startActivity(Intent(this, ProjectsActivity::class.java))
         }
+        reviewDiffButton.setOnClickListener { reviewDiffWithAgent() }
         askAgentButton.setOnClickListener { askAgentToCommit() }
         messageField.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -272,7 +276,9 @@ class ChangesActivity : JangadaActivity() {
         selectAll.visibility = if (read.isRepo && changes.size > 1) View.VISIBLE else View.GONE
         remote = read.remote
         hasUpstream = read.hasUpstream
-        askAgentButton.visibility = if (read.isRepo && changes.isNotEmpty() && agentId != null) View.VISIBLE else View.GONE
+        val showAgentActions = if (read.isRepo && changes.isNotEmpty() && agentId != null) View.VISIBLE else View.GONE
+        reviewDiffButton.visibility = showAgentActions
+        askAgentButton.visibility = showAgentActions
         val label = Workspace.label(folder, getString(R.string.chat_folder_root))
         subtitle.text = read.branch?.let { "$label · $it" } ?: label
         if (!read.isRepo) {
@@ -306,6 +312,32 @@ class ChangesActivity : JangadaActivity() {
         if (openReview && folder == intent.getStringExtra(EXTRA_FOLDER)) {
             showReview(ReviewRequests.repository(remote.orEmpty()))
         }
+    }
+
+    /**
+     * Abre uma conversa limpa no chat do agente desta tela para revisar apenas o `git diff` atual
+     * (ver [DiffReviewPrompt] e [ChatActivity.EXTRA_NEW]). A tela de mudanças fecha em seguida.
+     */
+    private fun reviewDiffWithAgent() {
+        val agent = agentId ?: return
+        val prompt = DiffReviewPrompt.build(
+            changes = changes,
+            excluded = excluded,
+            hasHead = hasHead,
+            basePrompt = getString(R.string.changes_review_diff_prompt),
+            filesHeader = getString(R.string.changes_review_diff_files),
+            untrackedTag = getString(R.string.changes_untracked_short),
+            untrackedNote = getString(R.string.changes_review_diff_untracked_note),
+        ) { getString(R.string.chat_handoff_more, it) }
+        startActivity(
+            Intent(this, ChatActivity::class.java)
+                .putExtra(ChatActivity.EXTRA_AGENT_ID, agent)
+                .putExtra(ChatActivity.EXTRA_FOLDER, folder)
+                .putExtra(ChatActivity.EXTRA_NEW, true)
+                .putExtra(ChatActivity.EXTRA_SEND, prompt)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        )
+        finish()
     }
 
     /**

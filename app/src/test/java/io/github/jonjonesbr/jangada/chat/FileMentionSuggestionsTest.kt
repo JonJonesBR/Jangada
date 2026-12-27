@@ -1,0 +1,108 @@
+package io.github.jonjonesbr.jangada.chat
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.nio.file.Files
+
+class FileMentionSuggestionsTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    @Test
+    fun reconheceMencaoNoInicioNoMeioEComDelimitador() {
+        assertEquals(
+            FileMentionSuggestions.MentionToken(0, 5, "Chat"),
+            FileMentionSuggestions.activeMention("@Chat", 5),
+        )
+        assertEquals(
+            FileMentionSuggestions.MentionToken(6, 14, "src/App"),
+            FileMentionSuggestions.activeMention("olhe @src/App agora", 14),
+        )
+        assertEquals(
+            FileMentionSuggestions.MentionToken(7, 11, "foo"),
+            FileMentionSuggestions.activeMention("veja (@foo)", 11),
+        )
+        assertEquals(
+            FileMentionSuggestions.MentionToken(0, 1, ""),
+            FileMentionSuggestions.activeMention("@", 1),
+        )
+    }
+
+    @Test
+    fun ignoraEmailECaminhosInvalidos() {
+        assertNull(FileMentionSuggestions.activeMention("envie para user@dominio.com", 27))
+        assertNull(FileMentionSuggestions.activeMention("caminho @../segredo", 19))
+        assertNull(FileMentionSuggestions.activeMention("caminho @/etc/passwd", 20))
+        assertNull(FileMentionSuggestions.activeMention("caminho @a\\b", 12))
+        assertNull(FileMentionSuggestions.activeMention("sem mencao", 10))
+    }
+
+    @Test
+    fun filtraERanqueiaPorNomeECaminho() {
+        val paths = listOf(
+            "docs/chat_notes.md",
+            "app/src/ChatActivity.kt",
+            "app/src/MyChatHelper.kt",
+            "chat.txt",
+        )
+        val ranked = FileMentionSuggestions.filterPaths(paths, "chat", limit = 6)
+        assertEquals(
+            listOf(
+                "chat.txt",
+                "docs/chat_notes.md",
+                "app/src/ChatActivity.kt",
+                "app/src/MyChatHelper.kt",
+            ),
+            ranked,
+        )
+        assertEquals(2, FileMentionSuggestions.filterPaths(paths, "chat", limit = 2).size)
+    }
+
+    @Test
+    fun aplicaMencaoMantendoRestoDoTextoECursor() {
+        val text = "revise @Cha agora"
+        val token = FileMentionSuggestions.activeMention(text, 11)!!
+        val (after, cursor) = FileMentionSuggestions.applyMention(text, token, "app/Chat.kt")
+        assertEquals("revise @app/Chat.kt agora", after)
+        assertEquals("revise @app/Chat.kt".length, cursor)
+
+        val tail = "revise @Cha"
+        val tailToken = FileMentionSuggestions.activeMention(tail, tail.length)!!
+        val (afterTail, cursorTail) = FileMentionSuggestions.applyMention(tail, tailToken, "app/Chat.kt")
+        assertEquals("revise @app/Chat.kt ", afterTail)
+        assertEquals(afterTail.length, cursorTail)
+    }
+
+    @Test
+    fun listaArquivosIgnorandoPastasLockfilesELinksSimbolicos() {
+        val root = tmp.newFolder("proj").toPath()
+        val outside = tmp.newFolder("fora").toPath()
+        val secret = Files.writeString(outside.resolve("segredo.txt"), "nao")
+
+        Files.writeString(root.resolve("README.md"), "ok")
+        Files.writeString(root.resolve("package-lock.json"), "{}")
+        Files.writeString(root.resolve("debug.log"), "x")
+        Files.createDirectories(root.resolve("src"))
+        Files.writeString(root.resolve("src/Main.kt"), "fun main() {}")
+        Files.createDirectories(root.resolve(".git"))
+        Files.writeString(root.resolve(".git/HEAD"), "ref: refs/heads/main")
+        Files.createDirectories(root.resolve("node_modules/pkg"))
+        Files.writeString(root.resolve("node_modules/pkg/index.js"), "x")
+        Files.createDirectories(root.resolve(Attachments.DIR))
+        Files.writeString(root.resolve("${Attachments.DIR}/foto.png"), "x")
+
+        Files.createSymbolicLink(root.resolve("link.txt"), secret)
+        Files.createSymbolicLink(root.resolve("linkdir"), outside)
+
+        val listed = FileMentionSuggestions.listProjectFiles(root)
+        assertEquals(listOf("README.md", "src/Main.kt"), listed)
+        assertFalse(listed.any { it.contains("link") || it.contains("segredo") || it.contains(".git") })
+        assertTrue(listed.contains("src/Main.kt"))
+    }
+}

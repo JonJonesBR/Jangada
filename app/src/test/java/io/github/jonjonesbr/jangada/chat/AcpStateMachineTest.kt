@@ -1199,4 +1199,248 @@ class AcpStateMachineTest {
         assertEquals("image/jpeg", file.mimeType)
         assertEquals("a imagem ocuparia memória a conversa toda", null, file.imageBase64)
     }
+
+    @Test
+    fun novaConversaRebaixaEsforcoXhighParaHighEAvisa() {
+        val sm = AcpStateMachine(cwd = "/p", appVersion = "1.0", agentId = AcpStateMachine.AGY_ID)
+        val modelOption = configOptionJson(
+            id = "model",
+            category = "model",
+            current = "gemini-4-neon-xhigh",
+            choices = listOf("gemini-4-neon-medium", "gemini-4-neon-high", "gemini-4-neon-xhigh"),
+        )
+        val effects = handshakeReady(
+            sm,
+            loadSession = false,
+            sessionResult = JSONObject()
+                .put("sessionId", "s-guard")
+                .put("configOptions", JSONArray().put(modelOption)),
+        )
+        val setCalls = sentByMethod(effects, "session/set_config_option")
+        assertEquals(1, setCalls.size)
+        assertEquals("gemini-4-neon-high", setCalls.single().getJSONObject("params").getString("value"))
+        val info = sm.items.filterIsInstance<ChatItem.Info>().single()
+        assertEquals("effort_lowered:gemini-4-neon-xhigh:gemini-4-neon-high", info.text)
+        assertTrue(info.changeModel)
+    }
+
+    @Test
+    fun novaConversaAvisaQuandoEsforcoExtremoNaoTemOpcaoMenor() {
+        val sm = AcpStateMachine(cwd = "/p", appVersion = "1.0", agentId = "codex")
+        val effortOption = configOptionJson(
+            id = "effort",
+            category = "thought_level",
+            current = "xhigh",
+            choices = listOf("xhigh", "max"),
+        )
+        val effects = handshakeReady(
+            sm,
+            loadSession = false,
+            sessionResult = JSONObject()
+                .put("sessionId", "s-warn")
+                .put("configOptions", JSONArray().put(effortOption)),
+        )
+        assertTrue(sentByMethod(effects, "session/set_config_option").isEmpty())
+        val info = sm.items.filterIsInstance<ChatItem.Info>().single()
+        assertEquals("effort_extreme:xhigh", info.text)
+        assertTrue(info.changeModel)
+    }
+
+    @Test
+    fun novaConversaIgnoraPadraoSalvoExtremo() {
+        val sm = AcpStateMachine(
+            cwd = "/p",
+            appVersion = "1.0",
+            agentId = "codex",
+            savedOptionDefault = { _, cat -> if (cat == "thought_level") "xhigh" else null },
+        )
+        val effortOption = configOptionJson(
+            id = "effort",
+            category = "thought_level",
+            current = "medium",
+            choices = listOf("low", "medium", "high", "xhigh"),
+        )
+        val effects = handshakeReady(
+            sm,
+            loadSession = false,
+            sessionResult = JSONObject()
+                .put("sessionId", "s-saved")
+                .put("configOptions", JSONArray().put(effortOption)),
+        )
+        assertTrue(sentByMethod(effects, "session/set_config_option").isEmpty())
+        assertEquals("medium", sm.configOptions.single().current)
+    }
+
+    @Test
+    fun escolhaManualDeXhighNaoSalvaPadraoNemReverteNaConversa() {
+        val sm = AcpStateMachine(cwd = "/p", appVersion = "1.0", agentId = "codex")
+        val effortOption = configOptionJson(
+            id = "effort",
+            category = "thought_level",
+            current = "medium",
+            choices = listOf("low", "medium", "high", "xhigh"),
+        )
+        handshakeReady(
+            sm,
+            loadSession = false,
+            sessionResult = JSONObject()
+                .put("sessionId", "s-manual")
+                .put("configOptions", JSONArray().put(effortOption)),
+        )
+        val chooseEffects = sm.setOption(sm.configOptions.single(), "xhigh")
+        assertTrue(chooseEffects.none { it is AcpEffect.SaveOptionDefault })
+        val reqId = sentByMethod(chooseEffects, "session/set_config_option").single().getInt("id")
+        val updatedOption = configOptionJson(
+            id = "effort",
+            category = "thought_level",
+            current = "xhigh",
+            choices = listOf("low", "medium", "high", "xhigh"),
+        )
+        val replyEffects = sm.handle(
+            rpcResult(reqId, JSONObject().put("configOptions", JSONArray().put(updatedOption))),
+        )
+        assertTrue(replyEffects.none { it is AcpEffect.SaveOptionDefault })
+        assertTrue(sentByMethod(replyEffects, "session/set_config_option").isEmpty())
+        assertEquals("xhigh", sm.configOptions.single().current)
+    }
+
+    @Test
+    fun retomarConversaPreservaEsforcoXhigh() {
+        val sm = AcpStateMachine(cwd = "/p", appVersion = "1.0", agentId = AcpStateMachine.AGY_ID)
+        val modelOption = configOptionJson(
+            id = "model",
+            category = "model",
+            current = "gemini-4-neon-xhigh",
+            choices = listOf("gemini-4-neon-medium", "gemini-4-neon-high", "gemini-4-neon-xhigh"),
+        )
+        val effects = handshakeReady(
+            sm,
+            resume = "s-old",
+            loadSession = true,
+            sessionResult = JSONObject()
+                .put("sessionId", "s-old")
+                .put("configOptions", JSONArray().put(modelOption)),
+        )
+        assertTrue(sentByMethod(effects, "session/set_config_option").isEmpty())
+        assertTrue(sm.items.filterIsInstance<ChatItem.Info>().isEmpty())
+    }
+
+    @Test
+    fun tresFalhasDeFerramentaNoMesmoTurnoDisparamCircuitBreakerUmaVez() {
+        val sm = AcpStateMachine(cwd = "/p", appVersion = "1.0", agentId = AcpStateMachine.AGY_ID)
+        handshakeReady(sm, loadSession = false, sessionResult = JSONObject().put("sessionId", "s-cb1"))
+        sm.sendMessage("rode")
+        for (i in 1..4) {
+            sm.handle(
+                sessionUpdate(
+                    JSONObject()
+                        .put("sessionUpdate", "tool_call")
+                        .put("toolCallId", "t-$i")
+                        .put("name", "bash")
+                        .put("title", "Cmd $i")
+                        .put("status", "failed"),
+                ),
+            )
+            // Atualização repetida do mesmo toolCallId já falho não deve contar dobrado.
+            sm.handle(
+                sessionUpdate(
+                    JSONObject()
+                        .put("sessionUpdate", "tool_call_update")
+                        .put("toolCallId", "t-$i")
+                        .put("status", "failed"),
+                ),
+            )
+        }
+        val cards = sm.items.filterIsInstance<ChatItem.Info>().filter { it.text == "circuit_breaker" }
+        assertEquals(1, cards.size)
+        val card = cards.single()
+        assertTrue(card.stopTurn)
+        assertTrue(card.freshHandoff)
+        assertTrue(card.changeModel)
+    }
+
+    @Test
+    fun falhasEmTurnosSeguidosDisparamCircuitBreakerESucessoZeraContador() {
+        val sm = AcpStateMachine(cwd = "/p", appVersion = "1.0", agentId = AcpStateMachine.AGY_ID)
+        handshakeReady(sm, loadSession = false, sessionResult = JSONObject().put("sessionId", "s-cb2"))
+
+        // Turno 1: 2 falhas de ferramenta e fim de turno (ainda não dispara).
+        val p1 = sentByMethod(sm.sendMessage("t1"), "session/prompt").single().getInt("id")
+        for (i in 1..2) {
+            sm.handle(
+                sessionUpdate(
+                    JSONObject()
+                        .put("sessionUpdate", "tool_call")
+                        .put("toolCallId", "a-$i")
+                        .put("name", "bash")
+                        .put("status", "failed"),
+                ),
+            )
+        }
+        sm.handle(rpcResult(p1, JSONObject().put("stopReason", "end_turn")))
+        assertEquals(0, sm.items.filterIsInstance<ChatItem.Info>().count { it.text == "circuit_breaker" })
+
+        // Turno 2: 3ª falha seguida dispara o cartão.
+        val p2 = sentByMethod(sm.sendMessage("t2"), "session/prompt").single().getInt("id")
+        sm.handle(
+            sessionUpdate(
+                JSONObject()
+                    .put("sessionUpdate", "tool_call")
+                    .put("toolCallId", "b-1")
+                    .put("name", "bash")
+                    .put("status", "failed"),
+            ),
+        )
+        assertEquals(1, sm.items.filterIsInstance<ChatItem.Info>().count { it.text == "circuit_breaker" })
+
+        // Um sucesso zera o contador.
+        sm.handle(
+            sessionUpdate(
+                JSONObject()
+                    .put("sessionUpdate", "tool_call")
+                    .put("toolCallId", "b-2")
+                    .put("name", "bash")
+                    .put("status", "completed"),
+            ),
+        )
+        sm.handle(rpcResult(p2, JSONObject().put("stopReason", "end_turn")))
+
+        // Turno 3: mais 2 falhas não disparam novamente (precisa de 3 novas).
+        sm.sendMessage("t3")
+        for (i in 1..2) {
+            sm.handle(
+                sessionUpdate(
+                    JSONObject()
+                        .put("sessionUpdate", "tool_call")
+                        .put("toolCallId", "c-$i")
+                        .put("name", "bash")
+                        .put("status", "failed"),
+                ),
+            )
+        }
+        assertEquals(1, sm.items.filterIsInstance<ChatItem.Info>().count { it.text == "circuit_breaker" })
+    }
+
+    @Test
+    fun replayDeHistoricoNaoDisparaCircuitBreaker() {
+        val sm = AcpStateMachine(cwd = "/p", appVersion = "1.0", agentId = AcpStateMachine.AGY_ID)
+        val startEffects = sm.start(resume = "s-hist")
+        val initId = sentByMethod(startEffects, "initialize").single().getInt("id")
+        val afterInit = sm.handle(rpcResult(initId, initResult(loadSession = true)))
+        val loadId = sentByMethod(afterInit, "session/load").single().getInt("id")
+        assertTrue(sm.loadingHistory)
+        for (i in 1..4) {
+            sm.handle(
+                sessionUpdate(
+                    JSONObject()
+                        .put("sessionUpdate", "tool_call")
+                        .put("toolCallId", "h-$i")
+                        .put("name", "bash")
+                        .put("status", "failed"),
+                ),
+            )
+        }
+        sm.handle(rpcResult(loadId, JSONObject().put("sessionId", "s-hist")))
+        assertEquals(0, sm.items.filterIsInstance<ChatItem.Info>().count { it.text == "circuit_breaker" })
+    }
 }

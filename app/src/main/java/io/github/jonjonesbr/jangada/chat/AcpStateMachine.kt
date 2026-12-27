@@ -84,6 +84,9 @@ internal interface AcpStrings {
     val defaultActionTitle: String
     fun autoApproved(title: String): String
     fun contextHighTokens(usedK: Int): String
+    fun effortLowered(from: String, to: String): String
+    fun effortExtremeWarning(current: String): String
+    val circuitBreaker: String
     fun usageLimitText(limit: AcpParse.UsageLimit): String
     val goLinkLabel: String
     val loginHint: String
@@ -117,6 +120,9 @@ internal open class DefaultAcpStrings : AcpStrings {
     override val defaultActionTitle = "action"
     override fun autoApproved(title: String) = "auto_approved:$title"
     override fun contextHighTokens(usedK: Int) = "context_high:$usedK"
+    override fun effortLowered(from: String, to: String) = "effort_lowered:$from:$to"
+    override fun effortExtremeWarning(current: String) = "effort_extreme:$current"
+    override val circuitBreaker = "circuit_breaker"
     override fun usageLimitText(limit: AcpParse.UsageLimit) = "usage_limit:$limit"
     override val goLinkLabel = "go_link"
     override val loginHint = "login_hint"
@@ -260,7 +266,10 @@ internal class AcpStateMachine(
     private var turnFrom = 0
     private var concisionSent = false
     private val restored = mutableSetOf<String>()
+    private val effortGuarded = mutableSetOf<String>()
     private var choicesBeforeStop: Map<String, String> = emptyMap()
+    private val circuitBreaker = CircuitBreaker()
+    private var turnHadFailure = false
 
     // ---- Ciclo de vida e handshake ----
 
@@ -282,6 +291,9 @@ internal class AcpStateMachine(
         skipReplay = resume != null && items.isNotEmpty()
         newConversation = resume == null
         concisionSent = false
+        effortGuarded.clear()
+        circuitBreaker.reset()
+        turnHadFailure = false
     }
 
     /** Envia o `initialize` e arma o timer [AcpTimerKind.INIT]. */
@@ -496,6 +508,7 @@ internal class AcpStateMachine(
         silentTurn = true
         dropQueue()
         highContextWarned = false
+        turnHadFailure = false
         restoring = 0
         restoringModel = false
         loadingHistory = false
@@ -603,6 +616,7 @@ internal class AcpStateMachine(
         draft = null
         thoughtDraft = null
         catchUp.turnTools.clear()
+        turnHadFailure = false
         turnFrom = items.size
         request("session/prompt", JSONObject().put("sessionId", id).put("prompt", blocks)) { result, error ->
             // Nota: o callback roda em `handle(json)` onde os instantes já foram fornecidos; usa os últimos conhecidos.
@@ -634,18 +648,28 @@ internal class AcpStateMachine(
         val lastUser = items.indexOfLast { it is ChatItem.User && !it.queued }
         val lastReply = items.lastOrNull() as? ChatItem.Assistant
         val quotaInReply = lastReply != null && items.lastIndex > lastUser && AcpParse.isQuotaText(lastReply.text)
+        var turnFailed = false
         if (error != null) {
             val limit = AcpParse.usageLimit(error)
             if (limit != null) addItem(usageLimitInfo(limit, error))
             else if (AcpParse.isAuthError(error)) requireLogin(sessionId)
-            else if (!cancelled && !(isStopped(error) && exitShown)) addItem(ChatItem.Info(friendlyError(error), isError = true))
+            else if (!cancelled && !(isStopped(error) && exitShown)) {
+                addItem(ChatItem.Info(friendlyError(error), isError = true))
+                turnFailed = true
+            }
         } else if (refused) {
             addItem(ChatItem.Info(strings.refused, isError = true))
+            turnFailed = true
         } else if (quotaInReply) {
             addItem(usageLimitInfo(AcpParse.UsageLimit.QUOTA, null))
         }
         if ((error != null || refused) && !cancelled) dropQueue()
         val turnOk = !cancelled && error == null && !refused && !quotaInReply
+        if (turnFailed) {
+            recordCircuitFailure()
+        } else if (turnOk && !promptCancelled && !turnHadFailure) {
+            recordCircuitSuccess()
+        }
         if (turnOk && !promptCancelled) catchUp.armAfterTurn(canLoad, running, nowElapsedMs)
         if (turnOk && !watching) autoCompactIfDue(nowEpochMs)
         if (turnOk && !promptCancelled) retryDangling(nowEpochMs)
@@ -705,9 +729,43 @@ internal class AcpStateMachine(
 
     private fun restoreChoices() {
         val batch = nextRestores(configOptions, restored, agentId, restoringModel) { category ->
-            choicesBeforeStop[category] ?: savedOptionDefault(agentId, category) ?: presetDefault(category)
+            choicesBeforeStop[category] ?: safeSavedDefault(category) ?: presetDefault(category)
         }
         for ((option, saved) in batch) applyOption(option, saved, remember = false, restoring = true)
+        guardExtremeOptions(batch)
+    }
+
+    /** Padrão salvo para [category], descartando `xhigh`/`max` ao abrir uma conversa nova. */
+    private fun safeSavedDefault(category: String): String? {
+        val saved = savedOptionDefault(agentId, category) ?: return null
+        if (!newConversation) return saved
+        val option = configOptions.firstOrNull { it.category == category }
+        val name = option?.choices?.firstOrNull { it.first == saved }?.second.orEmpty()
+        return saved.takeUnless { EffortGuard.isExtremeOption(category, saved, name) }
+    }
+
+    /**
+     * Em conversas novas, evita que `xhigh`/`max` vindos do próprio agente fiquem colados:
+     * rebaixa para `high`/`medium` quando há alternativa na mesma família, ou avisa discretamente.
+     */
+    private fun guardExtremeOptions(applied: List<Pair<AcpConfigOption, String>>) {
+        if (!newConversation || loadingHistory || restoringModel) return
+        val beingApplied = applied.mapTo(HashSet()) { it.first.category }
+        for (option in configOptions) {
+            if (option.category != "model" && option.category != "thought_level") continue
+            if (option.category in beingApplied || choicesBeforeStop[option.category] != null) continue
+            if (!effortGuarded.add(option.category)) continue
+            if (!EffortGuard.isExtremeOption(option.category, option.current, option.currentName)) continue
+            val lower = EffortGuard.stepDownOption(option.category, option.current, option.choices)
+            if (lower != null) {
+                val previousName = option.currentName
+                applyOption(option, lower.first, remember = false, restoring = true)
+                addItem(ChatItem.Info(strings.effortLowered(previousName, lower.second), changeModel = true))
+                if (option.source == AcpConfigOption.Source.MODEL || option.category == "model") return
+            } else {
+                addItem(ChatItem.Info(strings.effortExtremeWarning(option.currentName), changeModel = true))
+            }
+        }
     }
 
     /** Altera um ajuste da conversa. */
@@ -718,6 +776,7 @@ internal class AcpStateMachine(
     private fun applyOption(option: AcpConfigOption, value: String, remember: Boolean, restoring: Boolean) {
         val id = sessionId ?: return
         val wasModel = restoring && (option.source == AcpConfigOption.Source.MODEL || option.category == "model")
+        if (!restoring) effortGuarded += option.category
         if (restoring) {
             this.restoring++
             if (wasModel) restoringModel = true
@@ -728,7 +787,9 @@ internal class AcpStateMachine(
         }
         if (remember && remembered(option)) {
             val name = option.choices.firstOrNull { it.first == value }?.second ?: value
-            emit(AcpEffect.SaveOptionDefault(agentId, option.category, value, name))
+            if (!EffortGuard.isExtremeOption(option.category, value, name)) {
+                emit(AcpEffect.SaveOptionDefault(agentId, option.category, value, name))
+            }
             restored += option.category
         }
         val (method, params) = when (option.source) {
@@ -1338,8 +1399,38 @@ internal class AcpStateMachine(
     }
 
     private fun applyStatus(tool: ChatItem.Tool, update: JSONObject, nowElapsedMs: Long) {
-        AcpParse.statusState(update)?.let { tool.mark(it, nowElapsedMs) }
+        val wasDone = tool.done
+        val next = AcpParse.statusState(update)
+        if (next != null) {
+            tool.mark(next, nowElapsedMs)
+            if (!wasDone && !loadingHistory && !catchUp.catchUpActive) {
+                when (next) {
+                    ToolState.FAILED -> recordCircuitFailure()
+                    ToolState.DONE -> recordCircuitSuccess()
+                    else -> Unit
+                }
+            }
+        }
         if (loadingHistory && !tool.done) tool.mark(ToolState.DONE, nowElapsedMs)
+    }
+
+    private fun recordCircuitFailure() {
+        turnHadFailure = true
+        if (circuitBreaker.onFailure()) {
+            addItem(
+                ChatItem.Info(
+                    text = strings.circuitBreaker,
+                    stopTurn = true,
+                    freshHandoff = true,
+                    changeModel = true,
+                ),
+            )
+        }
+    }
+
+    private fun recordCircuitSuccess() {
+        turnHadFailure = false
+        circuitBreaker.onSuccess()
     }
 
     private fun applySubagent(tool: ChatItem.Tool, update: JSONObject) {

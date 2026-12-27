@@ -37,6 +37,7 @@ object AgentRoles {
     /** Modelos do Antigravity (agy): Hydrogen para volume/implementação, Neon para revisão/planejamento. */
     const val AGY_HYDROGEN = "gemini-4-hydrogen-low"
     const val AGY_NEON = "gemini-4-neon-medium"
+    const val AGY_NEON_HIGH = "gemini-4-neon-high"
 
     /** Apelido, e não uma versão: acompanha o Sonnet atual. */
     private const val CLAUDE_SONNET = "sonnet"
@@ -44,7 +45,7 @@ object AgentRoles {
         "claude-code" to CLAUDE_SONNET,
         "opencode" to GO_PRO,
         "codex" to "gpt-6.2-sol",
-        "antigravity" to AGY_NEON,
+        "antigravity" to AGY_NEON_HIGH,
     )
     private val reviewEfforts = mapOf("claude-code" to "high", "codex" to "medium")
 

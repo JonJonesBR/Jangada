@@ -25,6 +25,8 @@ class ChatEngine(
     private val modelAlias: String = "",
     /** Esforço ("low" ... "max") ou vazio para o padrão. */
     private val effort: String = "",
+    /** Quando a guarda de esforço rebaixou `xhigh`/`max` ao abrir uma conversa nova, guarda o valor original para avisar. */
+    private val effortLoweredFrom: String? = null,
     /** Pasta de trabalho (caminho dentro do Debian). */
     override val cwd: String,
     /** Compactação automática que vale para este trabalho (ver AutoCompact); "default" não mexe em nada. */
@@ -53,6 +55,8 @@ class ChatEngine(
 
     @Volatile override var sessionId: String? = null
         private set
+    /** Esforço efetivo desta conversa (pode ser `xhigh`/`max` sem ficar salvo como padrão). */
+    val effectiveEffort: String get() = effort
     /** Com a sessão guardada, a próxima mensagem usa `--resume` e continua a conversa. */
     override val canResume: Boolean get() = sessionId != null
     /** Modo de permissão desta conversa (começa pelo ajuste geral e muda pelo chip de modo). */
@@ -104,6 +108,9 @@ class ChatEngine(
     /** Tokens do último uso medido, para mostrar o percentual quando a janela chegar depois (ver [updateUsage]). */
     private var lastContextTokens = 0L
     private val highContextAlert = HighContextAlert()
+    private val circuitBreaker = CircuitBreaker()
+    private var turnHadFailure = false
+    private var effortNoticeShown = false
     private val limitsStore by lazy { PlanLimitsStore(context) }
 
     /**
@@ -139,7 +146,22 @@ class ChatEngine(
         contextUsage = null
         lastContextTokens = 0L
         highContextAlert.reset()
+        circuitBreaker.reset()
+        turnHadFailure = false
         sentThisRun = false
+        if (resume == null && !continueLast && effortLoweredFrom != null && !effortNoticeShown) {
+            effortNoticeShown = true
+            add(
+                ChatItem.Info(
+                    text = context.getString(
+                        R.string.chat_effort_lowered,
+                        effortDisplayName(effortLoweredFrom),
+                        effortDisplayName(effort),
+                    ),
+                    changeModel = true,
+                ),
+            )
+        }
         val previousId = previous?.sessionId
         val previousItems = previous?.items?.toList().orEmpty()
         if (resume != null) sessionId = resume
@@ -249,6 +271,7 @@ class ChatEngine(
         }
         busy = true
         interrupted = false
+        turnHadFailure = false
         deliver(text, attachments)
         changed()
     }
@@ -294,6 +317,7 @@ class ChatEngine(
         // Turno novo: busy segue true (sem piscar), mas o "silencioso" de um Parar anterior não vale para ele.
         busy = true
         interrupted = false
+        turnHadFailure = false
         restartTurnClock()
         deliver(next.text, next.attachments)
         changed()
@@ -438,19 +462,27 @@ class ChatEngine(
                 // Parada pelo usuário (error_during_execution) não aparece; outro erro durante o Parar, sim.
                 val outcome = ClaudeParse.resultOutcome(json, cancelled)
                 when (outcome) {
-                    ResultOutcome.Ok, ResultOutcome.Ignored -> Unit
+                    ResultOutcome.Ok -> if (!cancelled && !turnHadFailure) recordCircuitSuccess()
+                    ResultOutcome.Ignored -> Unit
                     ResultOutcome.LoginRequired -> {
                         // Sem login: o cartão leva à tela do Claude, onde o login acontece.
                         if (items.none { it is ChatItem.Login && it.state == ChatItem.Login.State.WAITING }) {
                             add(ChatItem.Login(listOf(AuthOption("screen", "", "", AuthOption.Kind.AGENT_SCREEN))))
                         }
                     }
-                    is ResultOutcome.ErrorBySubtype -> add(errorBySubtype(outcome.subtype))
-                    is ResultOutcome.ErrorWithText -> add(ChatItem.Info(
-                        friendlyError(outcome.text),
-                        isError = true,
-                        handoff = ClaudeParse.isLimitText(outcome.text),
-                    ))
+                    is ResultOutcome.ErrorBySubtype -> {
+                        add(errorBySubtype(outcome.subtype))
+                        if (!cancelled) recordCircuitFailure()
+                    }
+                    is ResultOutcome.ErrorWithText -> {
+                        val isLimit = ClaudeParse.isLimitText(outcome.text)
+                        add(ChatItem.Info(
+                            friendlyError(outcome.text),
+                            isError = true,
+                            handoff = isLimit,
+                        ))
+                        if (!cancelled && !isLimit) recordCircuitFailure()
+                    }
                 }
                 updateWindow(json.optJSONObject("modelUsage"))
                 // Turno com erro (inclusive login): a fila não segue sozinha, a pessoa revisa antes.
@@ -497,7 +529,10 @@ class ChatEngine(
      * vira um turno como os outros, com "Trabalhando…", fila e aviso de fim (o "result" fecha).
      */
     private fun startOwnTurn() {
-        if (running && !busy) busy = true
+        if (running && !busy) {
+            turnHadFailure = false
+            busy = true
+        }
     }
 
     /**
@@ -664,12 +699,46 @@ class ChatEngine(
             val own = structured.takeIf { results.size == 1 }
             if (taskList.onResult(result.toolUseId, result.isError, own, result.content)) updatePlan(taskList.entries)
             tools[result.toolUseId]?.let {
+                val wasDone = it.done
                 it.mark(if (result.isError) ToolState.FAILED else ToolState.DONE, SystemClock.elapsedRealtime())
                 it.output = ToolOutput.fromClaude(result.content)
+                if (!wasDone) {
+                    if (result.isError) recordCircuitFailure() else recordCircuitSuccess()
+                }
             }
         }
         changed()
     }
+
+    private fun recordCircuitFailure() {
+        turnHadFailure = true
+        if (circuitBreaker.onFailure()) {
+            add(
+                ChatItem.Info(
+                    text = context.getString(R.string.chat_circuit_breaker),
+                    stopTurn = true,
+                    freshHandoff = true,
+                    changeModel = true,
+                ),
+            )
+        }
+    }
+
+    private fun recordCircuitSuccess() {
+        turnHadFailure = false
+        circuitBreaker.onSuccess()
+    }
+
+    private fun effortDisplayName(value: String): String = context.getString(
+        when (value) {
+            "low" -> R.string.effort_low
+            "medium" -> R.string.effort_medium
+            "high" -> R.string.effort_high
+            "xhigh" -> R.string.effort_xhigh
+            "max" -> R.string.effort_max
+            else -> R.string.chat_effort_default
+        },
+    )
 
     override fun onHandleFailure(json: JSONObject) {
         when (json.optString("type")) {

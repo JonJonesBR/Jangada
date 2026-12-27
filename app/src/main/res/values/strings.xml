@@ -1710,4 +1710,13 @@
     <string name="schedule_result_waiting">The agent is waiting for your answer in the chat.</string>
     <string name="schedule_result_failed">The agent stopped with an error.</string>
     <string name="schedule_result_interrupted">Jangada closed before the agent finished. Open the chat to continue.</string>
+    <string name="chat_effort_lowered">New conversation started at %2$s instead of %1$s to save quota.</string>
+    <string name="chat_effort_extreme_warning">New conversation started at %1$s, which uses more quota.</string>
+    <string name="chat_circuit_breaker">3 failures in a row. You can stop, start a fresh conversation with a summary, or switch model/effort.</string>
+    <string name="chat_change_model_or_effort">Change model or effort</string>
+    <string name="changes_review_diff">Review changes</string>
+    <string name="changes_review_diff_prompt">Review only the current uncommitted git diff in this folder. Focus on concrete bugs, regressions, security issues, and missing tests, citing file:line. Do not modify any files.</string>
+    <string name="changes_review_diff_files">Changed files</string>
+    <string name="changes_untracked_short">new</string>
+    <string name="changes_review_diff_untracked_note">Untracked files do not appear in git diff; read them directly.</string>
 </resources>

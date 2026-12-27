@@ -43,8 +43,8 @@ class AgentRolesTest {
             assertEquals("medium", role.effort("codex"))
         }
         assertEquals("opencode-go/deepseek-v4-pro", revisor.model("opencode"))
-        assertEquals("gemini-4-neon-medium", revisor.model("antigravity"))
-        assertEquals("gemini-4-neon-medium", AgentRoles.byId(AgentRoles.PLANEJADOR)!!.model("antigravity"))
+        assertEquals("gemini-4-neon-high", revisor.model("antigravity"))
+        assertEquals("gemini-4-neon-high", AgentRoles.byId(AgentRoles.PLANEJADOR)!!.model("antigravity"))
         assertEquals("gemini-4-neon-medium", AgentRoles.byId(AgentRoles.ORQUESTRADOR)!!.model("antigravity"))
         assertNotEquals(implementador.model("opencode"), revisor.model("opencode"))
         assertNotEquals(implementador.model("antigravity"), revisor.model("antigravity"))

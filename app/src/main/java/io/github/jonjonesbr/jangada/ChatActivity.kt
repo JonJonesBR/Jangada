@@ -54,6 +54,7 @@ import io.github.jonjonesbr.jangada.chat.ChatSettingsFlow
 import io.github.jonjonesbr.jangada.chat.CommandSuggestion
 import io.github.jonjonesbr.jangada.chat.ConversationAttachmentsFlow
 import io.github.jonjonesbr.jangada.chat.ConversationCostFlow
+import io.github.jonjonesbr.jangada.chat.FileMentionSuggestions
 import io.github.jonjonesbr.jangada.chat.JobSwitcherFlow
 import io.github.jonjonesbr.jangada.chat.SlashSendAction
 import io.github.jonjonesbr.jangada.chat.classifySlashSend
@@ -271,9 +272,23 @@ class ChatActivity : JangadaActivity() {
     private var attachmentJobs = 0
     private var attachmentEpoch = 0
 
-    /** Sugestões de comandos "/" (do app e do agente), acima da caixa de texto. */
+    /** Cache curto da lista de arquivos do projeto para autocomplete de `@arquivo`. */
+    private var projectFilesCache: List<String> = emptyList()
+    private var projectFilesAtMs = 0L
+    private var projectFilesLoading = false
+    private var projectFilesFolder = ""
+
+    /** Sugestões de comandos "/" (do app e do agente) e `@arquivo`, acima da caixa de texto. */
     private val commandBar by lazy {
-        ChatCommandBar(this, input, dp(COMMAND_ROW_DP), COMMAND_SUGGESTIONS, ::pickSuggestion)
+        ChatCommandBar(
+            this,
+            input,
+            dp(COMMAND_ROW_DP),
+            COMMAND_SUGGESTIONS,
+            ::pickSuggestion,
+            ::projectFilePaths,
+            ::pickFileMention,
+        )
     }
 
     internal val isClaude get() = agentId == TerminalService.CLAUDE
@@ -478,6 +493,21 @@ class ChatActivity : JangadaActivity() {
         intent.getStringExtra(EXTRA_SEND)?.let { pendingSend = it }
         intent.removeExtra(EXTRA_SEND)
         takeShared(intent)
+        if (intent.getBooleanExtra(EXTRA_NEW, false)) {
+            val svc = service
+            if (svc != null) {
+                intent.removeExtra(EXTRA_NEW)
+                val active = svc.chat(agentId, folder)
+                if (active != null && busyBlocks(R.string.chat_new_wait, active)) {
+                    pendingSend = null
+                    return
+                }
+                reopenChat(svc) { svc.openChat(agentId, folder = folder, restart = true) }
+                return
+            }
+            // Serviço ainda desligado: deixa EXTRA_NEW na intent para onConnected abrir a conversa nova.
+            return
+        }
         flushPendingSend()
     }
 
@@ -650,6 +680,7 @@ class ChatActivity : JangadaActivity() {
                         if (!consumeRequest()) return@withRoom
                         val active = svc.chat(agentId, folder)
                         if (active != null && busyBlocks(R.string.chat_new_wait, active)) {
+                            pendingSend = null
                             attach(active)
                         } else {
                             attach(svc.openChat(agentId, folder = folder, restart = true))
@@ -1228,6 +1259,11 @@ class ChatActivity : JangadaActivity() {
         engine?.continueStuck()
     }
 
+    /** Link "Parar" do cartão de falhas seguidas: interrompe o turno em andamento. */
+    internal fun stopTurn() {
+        engine?.interrupt()
+    }
+
     /** Link "Continuar com outro agente" do aviso de cota esgotada; é o mesmo fluxo do item do menu. */
     internal fun startHandoff() {
         handoff.start()
@@ -1297,6 +1333,43 @@ class ChatActivity : JangadaActivity() {
     }
 
     private fun dismissCommandSuggestions() = commandBar.dismiss()
+
+    /** Lista em cache dos arquivos da pasta atual para autocomplete de `@arquivo`; recarrega fora da thread principal. */
+    private fun projectFilePaths(): List<String> {
+        val currentFolder = folder
+        if (projectFilesFolder != currentFolder) {
+            projectFilesFolder = currentFolder
+            projectFilesCache = emptyList()
+            projectFilesAtMs = 0L
+        }
+        val now = SystemClock.elapsedRealtime()
+        val stale = projectFilesAtMs == 0L || now - projectFilesAtMs > PROJECT_FILES_TTL_MS
+        if (stale && !projectFilesLoading) {
+            projectFilesLoading = true
+            val hostDir = Workspace.hostPath(linux.rootfs, Workspace.path(currentFolder)).toPath()
+            thread(name = "chat-file-mentions") {
+                val files = FileMentionSuggestions.listProjectFiles(hostDir)
+                val loadedAt = SystemClock.elapsedRealtime()
+                runOnUiThread {
+                    projectFilesLoading = false
+                    if (isDestroyed || folder != currentFolder) return@runOnUiThread
+                    projectFilesFolder = currentFolder
+                    projectFilesCache = files
+                    projectFilesAtMs = loadedAt
+                    updateCommandSuggestions()
+                }
+            }
+        }
+        return projectFilesCache
+    }
+
+    /** Substitui a menção `@...` pelo caminho escolhido, preservando o restante do texto e o cursor. */
+    private fun pickFileMention(token: FileMentionSuggestions.MentionToken, path: String) {
+        dismissCommandSuggestions()
+        val (newText, newCursor) = FileMentionSuggestions.applyMention(input.text.toString(), token, path)
+        input.setText(newText)
+        input.setSelection(newCursor.coerceIn(0, input.text.length))
+    }
 
     /** /new no campo (ou na sugestão): começa uma conversa nova, se o agente não está respondendo. */
     private fun startNewConversationFromBox() {
@@ -1671,6 +1744,8 @@ class ChatActivity : JangadaActivity() {
         private val installing = HashSet<String>()
         /** Quantas sugestões de comando "/" aparecem de uma vez. */
         const val COMMAND_SUGGESTIONS = 6
+        /** Validade do cache de arquivos da pasta para sugestões `@arquivo`. */
+        const val PROJECT_FILES_TTL_MS = 15_000L
         /** Altura de cada linha do popup de comandos. */
         const val COMMAND_ROW_DP = 48
         /** Tamanho padrão da caixa de texto do chat (sp), antes da escala. */

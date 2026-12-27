@@ -87,7 +87,8 @@ internal class ChatQuickbarController(private val activity: ChatActivity) {
             isClaude = activity.isClaude,
             claudeModel = if (activity.isClaude) currentChat.model else null,
             claudeEffortLabel = if (activity.isClaude) {
-                activity.settings.chatEffort.takeIf { it.isNotEmpty() }?.let { activity.chatSettings.effortLabel(it) }
+                val effort = (currentChat as? ChatEngine)?.effectiveEffort ?: activity.settings.chatEffort
+                effort.takeIf { it.isNotEmpty() }?.let { activity.chatSettings.effortLabel(it) }
             } else {
                 null
             },

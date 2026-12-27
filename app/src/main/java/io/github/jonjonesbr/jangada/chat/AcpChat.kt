@@ -79,6 +79,9 @@ class AcpChat(
         override val defaultActionTitle get() = context.getString(R.string.chat_action)
         override fun autoApproved(title: String) = context.getString(R.string.chat_auto_approved, title)
         override fun contextHighTokens(usedK: Int) = context.getString(R.string.chat_context_high_tokens, usedK)
+        override fun effortLowered(from: String, to: String) = context.getString(R.string.chat_effort_lowered, from, to)
+        override fun effortExtremeWarning(current: String) = context.getString(R.string.chat_effort_extreme_warning, current)
+        override val circuitBreaker get() = context.getString(R.string.chat_circuit_breaker)
         override fun usageLimitText(limit: AcpParse.UsageLimit) = context.getString(
             when (limit) {
                 AcpParse.UsageLimit.GO -> R.string.chat_acp_go_limit

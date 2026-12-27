@@ -142,6 +142,18 @@
         android:textColor="@color/accent_text"
         android:visibility="gone" />
 
+    <!-- Com mudanças e um agente na tela: abre revisão apenas do git diff numa conversa limpa. -->
+    <Button
+        android:id="@+id/changes_review_diff"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:text="@string/changes_review_diff"
+        android:textAllCaps="false"
+        android:textColor="@color/accent_text"
+        android:visibility="gone" />
+
     <!-- Com mudanças e um agente na tela: pede a ele o commit (abre o chat com a mensagem pronta). -->
     <Button
         android:id="@+id/changes_ask_agent"

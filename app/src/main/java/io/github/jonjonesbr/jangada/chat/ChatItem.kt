@@ -145,6 +145,8 @@ sealed class ChatItem {
         val handoff: Boolean = false,
         /** Mostra o link "Continuar em conversa nova" no mesmo agente (ver [HandoffFlow.startFresh]). */
         val freshHandoff: Boolean = false,
+        /** Mostra o aviso como cartão discreto com opção "Parar" quando há turno ativo (disjuntor humano). */
+        val stopTurn: Boolean = false,
     ) : ChatItem()
     /** Raciocínio do agente: sempre guardado na conversa; a tela decide se mostra (ver [ChatView]). */
     class Thinking(var text: String) : ChatItem()

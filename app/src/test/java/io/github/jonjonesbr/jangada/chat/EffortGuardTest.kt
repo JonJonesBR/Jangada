@@ -1,0 +1,74 @@
+package io.github.jonjonesbr.jangada.chat
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class EffortGuardTest {
+
+    @Test
+    fun detectaEsforcoExtremoSemFalsoPositivo() {
+        assertTrue(EffortGuard.isExtremeEffort("xhigh"))
+        assertTrue(EffortGuard.isExtremeEffort("max"))
+        assertTrue(EffortGuard.isExtremeEffort("XHIGH"))
+        assertTrue(EffortGuard.isExtremeEffort("Max"))
+        assertFalse(EffortGuard.isExtremeEffort("high"))
+        assertFalse(EffortGuard.isExtremeEffort("medium"))
+        assertFalse(EffortGuard.isExtremeEffort("low"))
+        assertFalse(EffortGuard.isExtremeEffort(""))
+    }
+
+    @Test
+    fun detectaModeloExtremoSemConfundirMinimax() {
+        assertTrue(EffortGuard.isExtremeModel("gemini-4-neon-xhigh", "Neon (XHigh)"))
+        assertTrue(EffortGuard.isExtremeModel("claude-opus-max", "Opus (Max)"))
+        assertTrue(EffortGuard.isExtremeModel("model-id", "Model (XHigh)"))
+        assertFalse(EffortGuard.isExtremeModel("minimax-m2.5", "MiniMax M2.5"))
+        assertFalse(EffortGuard.isExtremeModel("opencode-go/minimax-m2", "MiniMax"))
+        assertFalse(EffortGuard.isExtremeModel("gemini-4-neon-high", "Neon (High)"))
+    }
+
+    @Test
+    fun rebaixaEsforcoExtremoParaHigh() {
+        assertEquals("high", EffortGuard.stepDownEffort("xhigh"))
+        assertEquals("high", EffortGuard.stepDownEffort("max"))
+        assertNull(EffortGuard.stepDownEffort("high"))
+        assertNull(EffortGuard.stepDownEffort("medium"))
+        assertNull(EffortGuard.stepDownEffort(""))
+    }
+
+    @Test
+    fun rebaixaOpcaoDeEsforcoOuModeloDaMesmaFamilia() {
+        val effortChoices = listOf("low" to "Low", "medium" to "Medium", "high" to "High", "xhigh" to "XHigh")
+        assertEquals("high" to "High", EffortGuard.stepDownOption("thought_level", "xhigh", effortChoices))
+
+        val noHighEffort = listOf("low" to "Low", "medium" to "Medium", "max" to "Max")
+        assertEquals("medium" to "Medium", EffortGuard.stepDownOption("thought_level", "max", noHighEffort))
+
+        val modelChoices = listOf(
+            "gemini-4-neon-medium" to "Neon (Medium)",
+            "gemini-4-neon-high" to "Neon (High)",
+            "gemini-4-neon-xhigh" to "Neon (XHigh)",
+            "gemini-4-hydrogen-high" to "Hydrogen (High)",
+        )
+        assertEquals(
+            "gemini-4-neon-high" to "Neon (High)",
+            EffortGuard.stepDownOption("model", "gemini-4-neon-xhigh", modelChoices),
+        )
+
+        val modelOnlyMedium = listOf(
+            "gemini-4-neon-medium" to "Neon (Medium)",
+            "gemini-4-neon-xhigh" to "Neon (XHigh)",
+            "gemini-4-hydrogen-high" to "Hydrogen (High)",
+        )
+        assertEquals(
+            "gemini-4-neon-medium" to "Neon (Medium)",
+            EffortGuard.stepDownOption("model", "gemini-4-neon-xhigh", modelOnlyMedium),
+        )
+
+        val onlyExtreme = listOf("gemini-4-neon-xhigh" to "Neon (XHigh)")
+        assertNull(EffortGuard.stepDownOption("model", "gemini-4-neon-xhigh", onlyExtreme))
+    }
+}

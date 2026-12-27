@@ -6,21 +6,40 @@ import android.widget.EditText
 import android.widget.ListPopupWindow
 import io.github.jonjonesbr.jangada.R
 
-/** Popup de sugestões de comandos "/" ancorado na caixa de texto do chat. */
+/** Popup de sugestões de comandos "/" e menções "@arquivo" ancorado na caixa de texto do chat. */
 internal class ChatCommandBar(
     private val context: Context,
     private val input: EditText,
     private val rowHeightPx: Int,
     private val maxSuggestions: Int,
     private val onPick: (CommandSuggestion) -> Unit,
+    private val filePaths: () -> List<String> = { emptyList() },
+    private val onPickFile: (FileMentionSuggestions.MentionToken, String) -> Unit = { _, _ -> },
 ) {
+    private sealed class Entry {
+        data class Command(val suggestion: CommandSuggestion) : Entry()
+        data class File(val token: FileMentionSuggestions.MentionToken, val path: String) : Entry()
+    }
+
     private var popup: ListPopupWindow? = null
-    private var matches: List<CommandSuggestion> = emptyList()
+    private var matches: List<Entry> = emptyList()
 
     fun update(resumed: Boolean, chat: AgentChat?) {
         val text = input.text.toString()
-        val next = if (resumed && chat != null && input.width > 0) {
-            suggestionsFor(text, chat.supportsHistory, chat.commands, maxSuggestions)
+        val next: List<Entry> = if (resumed && chat != null && input.width > 0) {
+            val commands = suggestionsFor(text, chat.supportsHistory, chat.commands, maxSuggestions)
+            if (commands.isNotEmpty()) {
+                commands.map { Entry.Command(it) }
+            } else {
+                val cursor = input.selectionStart.takeIf { it >= 0 } ?: text.length
+                val mention = FileMentionSuggestions.activeMention(text, cursor)
+                if (mention != null) {
+                    FileMentionSuggestions.filterPaths(filePaths(), mention.query, maxSuggestions)
+                        .map { Entry.File(mention, it) }
+                } else {
+                    emptyList()
+                }
+            }
         } else {
             emptyList()
         }
@@ -34,7 +53,11 @@ internal class ChatCommandBar(
             it.inputMethodMode = ListPopupWindow.INPUT_METHOD_NEEDED
             it.setBackgroundDrawable(context.getDrawable(R.drawable.card_bg))
             it.setOnItemClickListener { _, _, position, _ ->
-                matches.getOrNull(position)?.let(onPick)
+                when (val entry = matches.getOrNull(position)) {
+                    is Entry.Command -> onPick(entry.suggestion)
+                    is Entry.File -> onPickFile(entry.token, entry.path)
+                    null -> Unit
+                }
             }
             popup = it
         }
@@ -53,9 +76,12 @@ internal class ChatCommandBar(
         matches = emptyList()
     }
 
-    private fun label(suggestion: CommandSuggestion): String = when (suggestion) {
-        is CommandSuggestion.App -> "/${suggestion.command.command} — ${context.getString(appCommandDescRes(suggestion.command))}"
-        is CommandSuggestion.Agent -> commandLabel(suggestion.command)
+    private fun label(entry: Entry): String = when (entry) {
+        is Entry.File -> "@${entry.path}"
+        is Entry.Command -> when (val suggestion = entry.suggestion) {
+            is CommandSuggestion.App -> "/${suggestion.command.command} — ${context.getString(appCommandDescRes(suggestion.command))}"
+            is CommandSuggestion.Agent -> commandLabel(suggestion.command)
+        }
     }
 
     private fun appCommandDescRes(cmd: AppCommand): Int = when (cmd) {

@@ -452,6 +452,7 @@ class TerminalService : Service() {
         resume: String? = null,
         restart: Boolean = false,
         scheduledApproval: Boolean? = null,
+        effortOverride: String? = null,
     ): AgentChat {
         val key = chatKey(agentId, folder)
         val slot = chats[key]
@@ -468,9 +469,19 @@ class TerminalService : Service() {
         thread(name = "jangada-calls") { agentCallHost.ensureStarted() }
         val callToken = newCallToken()
         val chat: AgentChat = if (agentId == CLAUDE) {
+            val isNewConversation = resume == null && !continueLast
+            var claudeEffort = effortOverride ?: settings.chatEffort
+            var effortLoweredFrom: String? = null
+            if (isNewConversation && effortOverride == null) {
+                EffortGuard.stepDownEffort(claudeEffort)?.let { safe ->
+                    effortLoweredFrom = claudeEffort
+                    claudeEffort = safe
+                    settings.chatEffort = safe
+                }
+            }
             // O Claude lê a compactação ao iniciar: trocar o ajuste reabre a conversa (ver ChatActivity).
             ChatEngine(
-                linux, settings.askPermissions, settings.chatModel, settings.chatEffort, Workspace.path(folder),
+                linux, settings.askPermissions, settings.chatModel, claudeEffort, effortLoweredFrom, Workspace.path(folder),
                 autoCompact = settings.autoCompactFor(key),
                 economy = settings.claudeEconomyFor(key),
                 savedMode = settings.claudeMode,
