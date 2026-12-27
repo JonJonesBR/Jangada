@@ -1,0 +1,3 @@
+- Chat: sugestão de arquivos com @arquivo, alerta após 3 falhas seguidas e aviso/redução de esforço extremo em conversas novas
+- Mudanças: botão "Revisar mudanças" para pedir revisão só do git diff atual sem alterar arquivos
+- Economia e contexto: servidores MCP por projeto, alerta aos 180 mil tokens no Claude Code, ignore global do ripgrep e filtros de vitest/jest no chop

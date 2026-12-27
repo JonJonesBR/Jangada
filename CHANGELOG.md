@@ -1,5 +1,17 @@
 # Novidades
 
+## 1.61.0
+
+**Novidades**
+- Chat: digite `@` seguido de parte do nome para escolher arquivos do projeto direto na mensagem.
+- Mudanças: botão "Revisar mudanças" para abrir uma revisão focada só no `git diff` atual (sem alterar arquivos).
+- Servidores MCP por projeto: ative ou desative servidores MCP só para uma pasta específica, sem mudar o padrão geral (no app e no painel do computador).
+
+**Gasta menos da sua cota**
+- Proteção contra esforço extremo: ao abrir conversa nova com esforço máximo, o app avisa ou reduz para poupar cota, e o alerta de 3 falhas seguidas oferece parar, recomeçar com resumo ou trocar modelo/esforço.
+- Claude Code: alerta ao chegar a 180 mil tokens com atalho para continuar em conversa nova.
+- Buscas e testes mais leves: lista global de arquivos ignorados para o `ripgrep` (lockfiles, builds e minificados), limpeza de plugins legados do Antigravity e filtros do `chop` para `vitest` e `jest`.
+
 ## 1.60.0
 
 **Gasta menos da sua cota**

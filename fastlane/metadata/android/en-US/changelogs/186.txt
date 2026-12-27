@@ -1,0 +1,3 @@
+- Chat: @file suggestions while typing, 3-failure circuit breaker alert, and extreme effort guard in new conversations
+- Changes: "Review changes" button to review only the current git diff without editing files
+- Context & savings: per-project MCP servers, 180K token alert in Claude Code, global ripgrep ignore, and vitest/jest chop filters
