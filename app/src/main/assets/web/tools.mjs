@@ -311,8 +311,8 @@ function finishRestore(ctx, result) {
 export async function showExtrasModal(ctx, folder) {
   const { tr } = ctx.i18n;
   let skills;
-  await openTool(ctx, tr("MCP e skills", "MCP and skills"), "mcp", {}, (body, data) => {
-    drawServers(ctx, body, data.servers, folder);
+  await openTool(ctx, tr("MCP e skills", "MCP and skills"), "mcp", { folder: folder || "" }, (body, data) => {
+    drawServers(ctx, body, data.servers, data.folder ?? folder);
     skills = el("div", { className: "settings-group" }, note(tr("Carregando skills…", "Loading skills…")));
     body.appendChild(skills);
   });
@@ -326,22 +326,37 @@ function drawServers(ctx, body, servers, folder) {
   const { tr } = ctx.i18n;
   const reload = () => showExtrasModal(ctx, folder);
   const msg = note("", "tool-output");
-  const group = el("div", { className: "settings-group" },
-    el("div", { className: "section-title", textContent: tr("Servidores MCP", "MCP servers") }),
-    note(tr(
+  const intro = folder
+    ? tr(
+      `Marcar ou desmarcar aqui vale só para o projeto ${folder}, a partir da próxima conversa. Cada servidor ligado ocupa parte do contexto.`,
+      `Toggling a server here applies only to project ${folder}, from the next conversation on. Each enabled server uses part of the context.`,
+    )
+    : tr(
       "Dão ferramentas novas aos agentes e rodam com o mesmo acesso deles. Adicione só os que você conhece.",
       "They give agents new tools and run with the same access. Add only the ones you know.",
-    )));
+    );
+  const group = el("div", { className: "settings-group" },
+    el("div", { className: "section-title", textContent: tr("Servidores MCP", "MCP servers") }),
+    note(intro));
   for (const server of servers) {
     const enabled = el("input", { type: "checkbox", checked: server.enabled });
     enabled.onchange = async () => {
-      const result = await callTool(ctx, "mcp-toggle", { name: server.name, enabled: enabled.checked });
-      if (result.ok) return;
+      const payload = folder
+        ? { folder, name: server.name, enabled: enabled.checked }
+        : { name: server.name, enabled: enabled.checked };
+      const result = await callTool(ctx, "mcp-toggle", payload);
+      if (result.ok) {
+        if (folder) reload();
+        return;
+      }
       enabled.checked = server.enabled;
       msg.textContent = toolError(tr, result);
     };
     group.appendChild(el("label", { className: "setting-row" }, server.name, enabled));
     group.appendChild(note(server.target, "tool-output"));
+    if (server.override) {
+      group.appendChild(note(tr("Diferente do padrão geral", "Differs from global default")));
+    }
     if (server.missing.length) {
       group.appendChild(note(`${tr("Falta salvar a chave", "Missing key")}: ${server.missing.join(", ")}`, "tool-risk"));
     }
@@ -351,6 +366,13 @@ function drawServers(ctx, body, servers, folder) {
       if (result.ok) reload();
       return result;
     }), "danger"));
+  }
+  if (folder && servers.some((s) => s.override)) {
+    group.appendChild(button(tr("Usar padrão geral neste projeto", "Use global default in this project"), working(ctx, msg, async () => {
+      const result = await callTool(ctx, "mcp-reset", { folder });
+      if (result.ok) reload();
+      return result;
+    })));
   }
   group.appendChild(msg);
   if (isPrivatePage()) group.appendChild(serverForm(ctx, msg, reload));

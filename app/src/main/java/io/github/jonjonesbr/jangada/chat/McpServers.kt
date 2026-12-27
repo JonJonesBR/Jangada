@@ -211,4 +211,93 @@ object McpServers {
 
     private fun map(json: JSONObject?): Map<String, String> =
         json?.keys()?.asSequence()?.associateWith { json.optString(it) }.orEmpty()
+
+    /** Lê overrides de MCP por pasta (`{"pasta": {"servidor": true/false}}`). Entradas inválidas ficam de fora. */
+    fun parseOverrides(json: String): Map<String, Map<String, Boolean>> {
+        val root = runCatching { JSONObject(json) }.getOrNull() ?: return emptyMap()
+        val out = LinkedHashMap<String, Map<String, Boolean>>()
+        for (folder in root.keys()) {
+            if (folder.isEmpty()) continue
+            val entries = root.optJSONObject(folder) ?: continue
+            val map = LinkedHashMap<String, Boolean>()
+            for (server in entries.keys()) {
+                val value = entries.opt(server)
+                if (VALID_NAME.matches(server) && value is Boolean) map[server] = value
+            }
+            if (map.isNotEmpty()) out[folder] = map
+        }
+        return out
+    }
+
+    /** Grava os overrides por pasta em JSON (vazio se não houver nenhum). */
+    fun overridesToJson(overrides: Map<String, Map<String, Boolean>>): String {
+        if (overrides.isEmpty()) return ""
+        val root = JSONObject()
+        for ((folder, servers) in overrides) {
+            if (folder.isEmpty() || servers.isEmpty()) continue
+            val obj = JSONObject()
+            for ((name, enabled) in servers) obj.put(name, enabled)
+            root.put(folder, obj)
+        }
+        return if (root.length() == 0) "" else root.toString()
+    }
+
+    /** Aplica os overrides da pasta sobre a lista global de servidores MCP. */
+    fun effectiveForFolder(servers: List<McpServer>, overrides: Map<String, Boolean>): List<McpServer> =
+        if (overrides.isEmpty()) servers
+        else servers.map { server ->
+            val chosen = overrides[server.name]
+            if (chosen == null || chosen == server.enabled) server else server.copy(enabled = chosen)
+        }
+
+    /**
+     * Define se [serverName] fica ligado ou desligado em [folder]. Quando coincide com o padrão
+     * global ([globalEnabled]), remove o override para a pasta voltar a seguir o geral.
+     */
+    fun withOverride(
+        all: Map<String, Map<String, Boolean>>,
+        folder: String,
+        serverName: String,
+        enabled: Boolean,
+        globalEnabled: Boolean,
+    ): Map<String, Map<String, Boolean>> {
+        if (folder.isEmpty() || !VALID_NAME.matches(serverName)) return all
+        val out = LinkedHashMap<String, Map<String, Boolean>>(all)
+        val current = LinkedHashMap(out[folder].orEmpty())
+        if (enabled == globalEnabled) current.remove(serverName) else current[serverName] = enabled
+        if (current.isEmpty()) out.remove(folder) else out[folder] = current
+        return out
+    }
+
+    /** Remove todos os overrides de [folder] (pasta apagada ou volta ao padrão geral). */
+    fun clearFolder(all: Map<String, Map<String, Boolean>>, folder: String): Map<String, Map<String, Boolean>> {
+        if (folder.isEmpty() || folder !in all) return all
+        return LinkedHashMap(all).apply { remove(folder) }
+    }
+
+    /** Transfere os overrides quando um projeto muda de nome. */
+    fun renameFolder(all: Map<String, Map<String, Boolean>>, old: String, new: String): Map<String, Map<String, Boolean>> {
+        if (old == new || old !in all || new.isEmpty()) return all
+        return LinkedHashMap(all).apply {
+            val moved = remove(old)
+            if (moved != null) put(new, moved)
+        }
+    }
+
+    /** Atualiza ou apaga ([newName] == null) o nome de um servidor nos overrides de todas as pastas. */
+    fun renameServer(all: Map<String, Map<String, Boolean>>, oldName: String, newName: String?): Map<String, Map<String, Boolean>> {
+        if (oldName == newName || all.isEmpty()) return all
+        val out = LinkedHashMap<String, Map<String, Boolean>>()
+        for ((folder, servers) in all) {
+            if (oldName !in servers) {
+                out[folder] = servers
+                continue
+            }
+            val updated = LinkedHashMap(servers)
+            val value = updated.remove(oldName)
+            if (value != null && newName != null && VALID_NAME.matches(newName)) updated[newName] = value
+            if (updated.isNotEmpty()) out[folder] = updated
+        }
+        return out
+    }
 }

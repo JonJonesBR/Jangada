@@ -507,6 +507,7 @@ class LinuxEnv(context: Context) {
         ensureRealDir(linkInbox)
         runCatching { AgyHooks.ensure(rootfs.toPath()) }.onFailure { Log.w(TAG, "hooks do agy", it) }
         runCatching { ChopHooks.ensureAll(rootfs.toPath()) }.onFailure { Log.w(TAG, "hooks do chop", it) }
+        runCatching { SearchIgnore.ensure(rootfs.toPath()) }.onFailure { Log.w(TAG, "ignore do rg", it) }
         val chopFilters = chopFiltersCache ?: linuxAsset("chop-filters.yml")?.also { chopFiltersCache = it }
         if (chopFilters != null) {
             runCatching { AgyHooks.ensureChopFilters(rootfs.toPath(), chopFilters) }
@@ -930,7 +931,8 @@ class LinuxEnv(context: Context) {
                 "export PATH\n" +
                 "export BROWSER=/usr/local/bin/jangada-open\n" +
                 "export CONTEXT_MODE_MAX_READ_BYTES=8192\n" +
-                "export CONTEXT_MODE_MAX_LINE_RANGE=200\n"
+                "export CONTEXT_MODE_MAX_LINE_RANGE=200\n" +
+                "[ -n \"\${RIPGREP_CONFIG_PATH-}\" ] || export RIPGREP_CONFIG_PATH=${SearchIgnore.GUEST_RIPGREPRC}\n"
 
         private const val OPEN_SCRIPT =
             "#!/bin/sh\n" +

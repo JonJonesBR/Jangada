@@ -90,4 +90,34 @@ class McpServersTest {
         assertEquals(emptyList<String>(), McpServers.missingKeys(local) { true })
         if (McpServers.missingKeys(old) { false }.isNotEmpty()) fail("sem referência")
     }
+
+    @Test
+    fun overridesPorPastaValemSobreOPadraoELimpamQuandoIgualAoGeral() {
+        val global = listOf(local, remote.copy(enabled = false))
+        var overrides = emptyMap<String, Map<String, Boolean>>()
+        // Desligar "banco" só no projeto "app" e ligar "docs" nele.
+        overrides = McpServers.withOverride(overrides, "app", "banco", enabled = false, globalEnabled = true)
+        overrides = McpServers.withOverride(overrides, "app", "docs", enabled = true, globalEnabled = false)
+
+        val effective = McpServers.effectiveForFolder(global, overrides["app"].orEmpty())
+        assertEquals(listOf(false, true), effective.map { it.enabled })
+        // Outro projeto continua no padrão geral.
+        assertEquals(listOf(true, false), McpServers.effectiveForFolder(global, overrides["outro"].orEmpty()).map { it.enabled })
+
+        // Serialização e leitura preservam tudo e ignoram lixo.
+        assertEquals(overrides, McpServers.parseOverrides(McpServers.overridesToJson(overrides)))
+        assertEquals(emptyMap<String, Map<String, Boolean>>(), McpServers.parseOverrides("lixo"))
+
+        // Voltar um servidor ao padrão global remove o override dele.
+        overrides = McpServers.withOverride(overrides, "app", "banco", enabled = true, globalEnabled = true)
+        assertEquals(mapOf("app" to mapOf("docs" to true)), overrides)
+
+        // Renomear pasta e servidor acompanha; apagar servidor ou limpar pasta remove.
+        overrides = McpServers.renameFolder(overrides, "app", "app2")
+        assertEquals(mapOf("app2" to mapOf("docs" to true)), overrides)
+        overrides = McpServers.renameServer(overrides, "docs", "doc2")
+        assertEquals(mapOf("app2" to mapOf("doc2" to true)), overrides)
+        assertEquals(emptyMap<String, Map<String, Boolean>>(), McpServers.renameServer(overrides, "doc2", null))
+        assertEquals(emptyMap<String, Map<String, Boolean>>(), McpServers.clearFolder(overrides, "app2"))
+    }
 }

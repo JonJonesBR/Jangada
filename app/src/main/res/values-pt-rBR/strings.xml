@@ -1605,6 +1605,9 @@
     <string name="tools_menu_desc">Ferramentas e instruções extras para os agentes</string>
     <string name="mcp_title">Servidores MCP</string>
     <string name="mcp_intro">Dão ferramentas extras aos agentes, como um banco de dados ou um navegador. Os ligados aqui valem em todos os chats, a partir da próxima conversa. Cada um ocupa parte do contexto.</string>
+    <string name="mcp_intro_project">Marcar ou desmarcar aqui vale só para o projeto %1$s, a partir da próxima conversa. Cada servidor ligado ocupa parte do contexto.</string>
+    <string name="mcp_project_override">Diferente do padrão geral</string>
+    <string name="mcp_reset_project">Usar padrão geral neste projeto</string>
     <string name="mcp_add">Adicionar servidor</string>
     <string name="mcp_paste">Colar configuração (JSON)</string>
     <string name="mcp_edit">Editar</string>

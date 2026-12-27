@@ -269,6 +269,32 @@ class ContextUsage(val used: Long, val size: Long) {
 }
 
 /**
+ * Controla o aviso único de contexto alto (≥ 180K tokens) com histerese:
+ * só volta a avisar depois que o uso cair abaixo da metade (ex.: compactação) ou no [reset].
+ */
+internal class HighContextAlert(private val limit: Long = ContextUsage.HIGH_TOKENS) {
+    var warned: Boolean = false
+        private set
+
+    fun reset() {
+        warned = false
+    }
+
+    /** Devolve true na primeira leitura em ou acima de [limit] fora do replay de histórico. */
+    fun check(used: Long, loadingHistory: Boolean = false): Boolean {
+        if (used < limit / 2) {
+            warned = false
+            return false
+        }
+        if (!warned && !loadingHistory && used >= limit) {
+            warned = true
+            return true
+        }
+        return false
+    }
+}
+
+/**
  * Tarefa que o agente deixou rodando em segundo plano (um subagente ou um comando).
  * [activity] é o que ela faz agora (vem do progresso), ou null se ainda não informou.
  */

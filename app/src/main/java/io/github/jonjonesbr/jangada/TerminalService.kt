@@ -482,7 +482,7 @@ class TerminalService : Service() {
                 // A concisão do trabalho vai na linha de comando; "segue o geral" manda vazio.
                 concisionArg = Conciseness.chatArg(settings.conciseness, settings.concisenessOfJob(key)),
                 callerKey = callToken,
-                mcpConfig = { linux.writeMcpConfig(McpServers.claudeConfig(settings.mcpServers, SecretStore(this)::get)) },
+                mcpConfig = { linux.writeMcpConfig(McpServers.claudeConfig(settings.mcpServersFor(folder), SecretStore(this)::get)) },
                 dropMcpConfig = linux::dropMcpConfig,
             )
         } else {
@@ -509,7 +509,7 @@ class TerminalService : Service() {
                 agyEconomy = { settings.agyEconomyFor(key) },
                 agyLightModel = { settings.agyLightModelFor(key) },
                 callerKey = callToken,
-                mcpServers = { http, sse -> McpServers.acpServers(settings.mcpServers, http, sse, SecretStore(this)::get) },
+                mcpServers = { http, sse -> McpServers.acpServers(settings.mcpServersFor(folder), http, sse, SecretStore(this)::get) },
             )
         }
         // O agente que dormiu (ou foi reiniciado) volta num chat novo: Aprovar tudo e, no Claude, o modo

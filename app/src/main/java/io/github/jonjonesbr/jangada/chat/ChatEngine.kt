@@ -103,6 +103,7 @@ class ChatEngine(
     private var contextWindow = 0L
     /** Tokens do último uso medido, para mostrar o percentual quando a janela chegar depois (ver [updateUsage]). */
     private var lastContextTokens = 0L
+    private val highContextAlert = HighContextAlert()
     private val limitsStore by lazy { PlanLimitsStore(context) }
 
     /**
@@ -137,6 +138,7 @@ class ChatEngine(
         val runGen = ++startGeneration
         contextUsage = null
         lastContextTokens = 0L
+        highContextAlert.reset()
         sentThisRun = false
         val previousId = previous?.sessionId
         val previousItems = previous?.items?.toList().orEmpty()
@@ -406,6 +408,7 @@ class ChatEngine(
                 "compact_boundary" -> {
                     contextUsage = null
                     lastContextTokens = 0L
+                    highContextAlert.reset()
                     add(ChatItem.Info(context.getString(R.string.chat_compacted)))
                     changed()
                 }
@@ -506,11 +509,18 @@ class ChatEngine(
         val used = ClaudeParse.contextTokens(usage)
         if (used <= 0) return
         lastContextTokens = used
+        val warnedNow = highContextAlert.check(used)
+        if (warnedNow) {
+            add(ChatItem.Info(context.getString(R.string.chat_context_high_tokens, ContextUsage(used, 0).usedK), freshHandoff = true))
+        }
         // Ao retomar, a janela só chega no fim do primeiro turno ([updateWindow]). Até lá vale a que o Claude
         // informou da última vez para este modelo, ou o "[1m]" do nome; sem nenhuma, não se mostra percentual
         // (um chute de 200 mil dava 100% falso numa conversa de janela maior).
         val size = contextWindow.takeIf { it > 0 } ?: model?.let(savedWindow)?.takeIf { it > 0 }
-            ?: if (model?.contains("[1m]") == true) 1_000_000L else return
+            ?: if (model?.contains("[1m]") == true) 1_000_000L else {
+                if (warnedNow) changed()
+                return
+            }
         contextUsage = ContextUsage(used, size)
         changed()
     }

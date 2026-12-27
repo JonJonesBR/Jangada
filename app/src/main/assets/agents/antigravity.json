@@ -23,8 +23,8 @@
     "command": "agy acp"
   },
   "note": {
-    "pt": "Entre com a conta Google; na primeira vez, o chat abre o terminal para colar o código. O app também instala três plugins de terceiros (context-mode, context e usage).",
-    "en": "Sign in with your Google account; the first time, the chat opens the terminal for you to paste the code. The app also installs three third-party plugins (context-mode, context and usage)."
+    "pt": "Entre com a conta Google; na primeira vez, o chat abre o terminal para colar o código. O app também instala o plugin de terceiros context-mode.",
+    "en": "Sign in with your Google account; the first time, the chat opens the terminal for you to paste the code. The app also installs the third-party plugin context-mode."
   },
   "uninstall": "rm -rf ~/.local/share/agy-acp ~/.cache/antigravity"
 }

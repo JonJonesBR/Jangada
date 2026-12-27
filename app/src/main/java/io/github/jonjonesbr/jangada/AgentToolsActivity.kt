@@ -70,23 +70,49 @@ class AgentToolsActivity : JangadaActivity() {
         render()
     }
 
+    private data class McpRow(
+        val server: McpServer,
+        val effectiveEnabled: Boolean,
+        val isOverride: Boolean,
+        val missing: List<String>,
+    )
+
     private fun render() {
         val seq = ++renderSeq
         AppExecutors.io.execute {
             val found = runCatching { skills.list(folder) }.getOrDefault(emptyList())
             val store = SecretStore(this)
-            val servers = settings.mcpServers.map { it to McpServers.missingKeys(it, store::has) }
+            val overrides = settings.mcpOverridesFor(folder)
+            val servers = settings.mcpServers.map { server ->
+                val override = overrides[server.name]
+                McpRow(
+                    server = server,
+                    effectiveEnabled = override ?: server.enabled,
+                    isOverride = override != null && override != server.enabled,
+                    missing = McpServers.missingKeys(server, store::has),
+                )
+            }
             runOnUiThread {
-                if (!isDestroyed && !isFinishing && seq == renderSeq) renderRows(servers, found)
+                if (!isDestroyed && !isFinishing && seq == renderSeq) renderRows(servers, found, servers.any { it.isOverride })
             }
         }
     }
 
-    private fun renderRows(servers: List<Pair<McpServer, List<String>>>, found: List<Skills.Skill>) {
+    private fun renderRows(servers: List<McpRow>, found: List<Skills.Skill>, hasProjectOverrides: Boolean) {
         list.removeAllViews()
         list.addView(heading(R.string.mcp_title))
-        list.addView(text(R.string.mcp_intro, 14f, R.color.setup_muted_text))
-        for ((server, missing) in servers) list.addView(serverCard(server, missing))
+        list.addView(
+            if (folder.isNotEmpty()) text(getString(R.string.mcp_intro_project, folder), 14f, R.color.setup_muted_text)
+            else text(R.string.mcp_intro, 14f, R.color.setup_muted_text),
+        )
+        for (row in servers) list.addView(serverCard(row))
+        if (folder.isNotEmpty() && hasProjectOverrides) {
+            list.addView(button(R.string.mcp_reset_project) {
+                settings.clearMcpOverridesForFolder(folder)
+                Toast.makeText(this, R.string.mcp_saved, Toast.LENGTH_SHORT).show()
+                render()
+            })
+        }
         list.addView(button(R.string.mcp_add) { editServer(null) })
         list.addView(button(R.string.mcp_paste) { pasteServers() })
 
@@ -98,18 +124,30 @@ class AgentToolsActivity : JangadaActivity() {
 
     // ---- MCP ----
 
-    private fun serverCard(server: McpServer, missing: List<String>): View = card().apply {
+    private fun serverCard(row: McpRow): View = card().apply {
+        val server = row.server
         addView(CheckBox(this@AgentToolsActivity).apply {
             text = server.name
             textSize = 15f
             minHeight = dp(48)
             setTextColor(getColor(R.color.setup_text))
-            isChecked = server.enabled
-            setOnCheckedChangeListener { _, checked -> save(server, server.copy(enabled = checked)) }
+            isChecked = row.effectiveEnabled
+            setOnCheckedChangeListener { _, checked ->
+                if (folder.isNotEmpty()) {
+                    settings.setMcpEnabledForFolder(folder, server.name, checked)
+                    Toast.makeText(this@AgentToolsActivity, R.string.mcp_saved, Toast.LENGTH_SHORT).show()
+                    render()
+                } else {
+                    save(server, server.copy(enabled = checked))
+                }
+            }
         })
         addView(text(server.target, 13f, R.color.setup_muted_text).apply { typeface = android.graphics.Typeface.MONOSPACE })
-        if (missing.isNotEmpty()) {
-            addView(text(getString(R.string.mcp_missing_keys, missing.joinToString(", ")), 13f, R.color.setup_error_text))
+        if (row.isOverride) {
+            addView(text(R.string.mcp_project_override, 13f, R.color.accent_text))
+        }
+        if (row.missing.isNotEmpty()) {
+            addView(text(getString(R.string.mcp_missing_keys, row.missing.joinToString(", ")), 13f, R.color.setup_error_text))
         }
         addView(actions(
             button(R.string.mcp_edit) { editServer(server) },
@@ -126,6 +164,7 @@ class AgentToolsActivity : JangadaActivity() {
         if (index >= 0) servers.removeAt(index)
         if (new != null) servers.add(if (index >= 0) index else servers.size, new)
         settings.mcpServers = servers
+        if (old != null && old.name != new?.name) settings.renameMcpServerOverrides(old.name, new?.name)
         Toast.makeText(this, R.string.mcp_saved, Toast.LENGTH_SHORT).show()
         render()
     }

@@ -26,5 +26,6 @@ object AgentEnv {
         "APT_LISTCHANGES_FRONTEND=none",
         "CONTEXT_MODE_MAX_READ_BYTES=8192",
         "CONTEXT_MODE_MAX_LINE_RANGE=200",
+        "RIPGREP_CONFIG_PATH=${SearchIgnore.GUEST_RIPGREPRC}",
     )
 }

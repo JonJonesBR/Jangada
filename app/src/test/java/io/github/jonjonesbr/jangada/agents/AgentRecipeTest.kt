@@ -66,23 +66,29 @@ class AgentRecipeTest {
         checkSyntax("agy-plugins.sh", script)
         val pinned = Regex("^\\S+ (\\S+/\\S+) [0-9a-f]{40}$", RegexOption.MULTILINE).findAll(script).map { it.groupValues[1] }.toList()
         assertEquals(
-            listOf("Domush/antigravity-plugin-context-mode", "ahmetdotsh/agy-context", "ahmetdotsh/agy-usage"),
+            listOf("Domush/antigravity-plugin-context-mode"),
             pinned,
         )
 
-        // Sem rede e sem agy: cada plugin vira um aviso, e o script termina bem.
+        // Sem rede e sem agy: cada plugin vira um aviso, plugins legados são limpos e o script termina bem.
         val home = Files.createTempDirectory("agy-plugins").toFile()
         try {
             val bin = File(home, ".local/bin").apply { mkdirs() }
             for (tool in listOf("git", "agy")) {
                 File(bin, tool).apply { writeText("#!/bin/sh\nexit 1\n"); setExecutable(true) }
             }
+            val legacyContext = File(home, ".gemini/config/plugins/context").apply { mkdirs() }
+            val legacyUsage = File(home, ".gemini/config/plugins/usage").apply { mkdirs() }
+            val legacyClone = File(home, ".local/share/jangada/agy-plugins/usage").apply { mkdirs() }
             // O aviso sai na língua do app.
             for ((language, warning) in listOf("pt" to "Plugin extra não instalado", "en" to "Extra plugin not installed")) {
                 val (code, output) = runProcess(listOf("env", "HOME=${home.path}", "JANGADA_IDIOMA=$language", "bash", file.path))
                 assertEquals(output, 0, code)
-                assertEquals(output, 3, output.lines().count { it.startsWith(warning) })
+                assertEquals(output, 1, output.lines().count { it.startsWith(warning) })
             }
+            assertFalse(legacyContext.exists())
+            assertFalse(legacyUsage.exists())
+            assertFalse(legacyClone.exists())
         } finally {
             home.deleteRecursively()
         }

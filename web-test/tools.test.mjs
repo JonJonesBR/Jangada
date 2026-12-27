@@ -190,19 +190,24 @@ test("lista longa de caminhos é cortada", () => {
 
 test("MCP e skills: lista, adiciona e explica a recusa", async () => {
   const page = setup({
-    mcp: { ok: true, servers: [{ name: "github", target: "https://exemplo.dev/mcp", enabled: true, values: ["TOKEN"], missing: ["GITHUB_TOKEN"] }] },
+    mcp: { ok: true, folder: "app", servers: [{ name: "github", target: "https://exemplo.dev/mcp", enabled: true, override: true, values: ["TOKEN"], missing: ["GITHUB_TOKEN"] }] },
     "mcp-add": { ok: false, error: "mcp_exists" },
+    "mcp-reset": { ok: true },
     skills: { ok: true, skills: [{ name: "revisar", description: "Revisa", project: "", path: "/root/.claude/skills/revisar" }] },
     "skill-delete": { ok: true },
   });
   try {
     await showExtrasModal(page.ctx, "app");
+    assert.deepEqual(page.sent.find(([action]) => action === "mcp"), ["mcp", { folder: "app" }]);
     const shown = texts(page.body);
     assert.match(shown, /Falta salvar a chave: GITHUB_TOKEN/);
+    assert.match(shown, /Diferente do padrão geral/);
     assert.match(shown, /revisar/);
     field(page.body, "Nome").value = "github";
     await click(buttonNamed(page.body, "Adicionar servidor"));
     assert.match(texts(page.body), /Este nome já está em uso/);
+    await click(buttonNamed(page.body, "Usar padrão geral neste projeto"));
+    assert.deepEqual(page.sent.find(([action]) => action === "mcp-reset"), ["mcp-reset", { folder: "app" }]);
     const remove = all(page.body).filter((e) => e.tagName === "BUTTON" && e.textContent === "Apagar").at(-1);
     await click(remove);
     assert.deepEqual(page.sent.find(([action]) => action === "skill-delete"), ["skill-delete", { folder: "app", path: "/root/.claude/skills/revisar" }]);

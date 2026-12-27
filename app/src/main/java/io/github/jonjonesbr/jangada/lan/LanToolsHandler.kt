@@ -48,10 +48,11 @@ internal class LanToolsHandler(
         "points" -> inProject(request) { folder -> points(folder) }
         "point-preview" -> inProject(request) { folder -> withPoint(request, folder) { previewPoint(folder, it) } }
         "point-restore" -> inProject(request) { folder -> withPoint(request, folder) { restorePoint(request, folder, it) } }
-        "mcp" -> servers()
+        "mcp" -> servers(request.optString("folder"))
         "mcp-add" -> addServers(request)
-        "mcp-toggle" -> changeServer(request) { it.copy(enabled = request.optBoolean("enabled")) }
-        "mcp-delete" -> changeServer(request) { null }
+        "mcp-toggle" -> toggleServer(request)
+        "mcp-reset" -> resetFolderServers(request)
+        "mcp-delete" -> deleteServer(request)
         "skills" -> skills(request.optString("folder"))
         "skill-read" -> withSkill(request) { all, skill -> ok().put("text", all.read(skill).orEmpty()) }
         "skill-create" -> createSkill(request)
@@ -148,16 +149,21 @@ internal class LanToolsHandler(
     // ---- MCP ----
 
     /** Sem os valores (cabeçalhos e variáveis): podem ser senhas, e a lista não precisa deles. */
-    private fun servers(): JSONObject {
+    private fun servers(rawFolder: String): JSONObject {
+        val folder = rawFolder.takeIf(::folderExists).orEmpty()
+        val overrides = settings.mcpOverridesFor(folder)
         val list = JSONArray()
         for (server in settings.mcpServers) {
+            val override = overrides[server.name]
+            val effectiveEnabled = override ?: server.enabled
             list.put(
-                JSONObject().put("name", server.name).put("target", server.target).put("enabled", server.enabled)
+                JSONObject().put("name", server.name).put("target", server.target).put("enabled", effectiveEnabled)
+                    .put("override", override != null && override != server.enabled)
                     .put("values", JSONArray(server.values.keys.toList()))
                     .put("missing", JSONArray(McpServers.missingKeys(server, secrets::has))),
             )
         }
-        return ok().put("servers", list)
+        return ok().put("servers", list).put("folder", folder)
     }
 
     private fun addServers(request: JSONObject): JSONObject {
@@ -179,10 +185,32 @@ internal class LanToolsHandler(
         }
     }
 
-    private fun changeServer(request: JSONObject, change: (McpServer) -> McpServer?): JSONObject = main.run {
+    private fun toggleServer(request: JSONObject): JSONObject = main.run {
         val name = request.optString("name")
         if (settings.mcpServers.none { it.name == name }) return@run fail("not_found")
-        settings.mcpServers = settings.mcpServers.mapNotNull { if (it.name == name) change(it) else it }
+        val enabled = request.optBoolean("enabled")
+        val rawFolder = request.optString("folder")
+        if (rawFolder.isNotEmpty()) {
+            if (!folderExists(rawFolder)) return@run fail("folder_missing")
+            settings.setMcpEnabledForFolder(rawFolder, name, enabled)
+        } else {
+            settings.mcpServers = settings.mcpServers.map { if (it.name == name) it.copy(enabled = enabled) else it }
+        }
+        ok()
+    }
+
+    private fun resetFolderServers(request: JSONObject): JSONObject = main.run {
+        val folder = request.optString("folder").takeIf(::folderExists).orEmpty()
+        if (folder.isEmpty()) return@run fail("folder_missing")
+        settings.clearMcpOverridesForFolder(folder)
+        ok()
+    }
+
+    private fun deleteServer(request: JSONObject): JSONObject = main.run {
+        val name = request.optString("name")
+        if (settings.mcpServers.none { it.name == name }) return@run fail("not_found")
+        settings.mcpServers = settings.mcpServers.filterNot { it.name == name }
+        settings.renameMcpServerOverrides(name, null)
         ok()
     }
 

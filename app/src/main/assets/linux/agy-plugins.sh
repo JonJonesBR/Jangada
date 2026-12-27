@@ -28,8 +28,6 @@ while read -r name repo commit; do
   fi
 done <<'PLUGINS'
 context-mode Domush/antigravity-plugin-context-mode 04c3bf625dd03381cfabbee31121c5f671acb36e
-context ahmetdotsh/agy-context bf185d9bbfb0a0c05d5bf198d663ba96c8bb8712
-usage ahmetdotsh/agy-usage 1ad740184029a244137677111f6cd9b1c0f5c607
 PLUGINS
 
 # Instalações antigas podem ter o mesmo plugin com o nome do repositório: fica só um.
@@ -38,4 +36,15 @@ if [ -d "$plugins/context-mode" ] && [ -d "$plugins/antigravity-plugin-context-m
   agy plugin uninstall antigravity-plugin-context-mode </dev/null || true
   rm -rf "$HOME/.gemini/antigravity-cli/mcp/antigravity-plugin-context-mode_context-mode"
 fi
+# Plugins de painel lateral do app desktop (sem efeito no CLI) instalados por versões antigas:
+# remove para não injetar skills inúteis no prompt do agente.
+for old in context usage; do
+  if [ -d "$plugins/$old" ] && [ ! -L "$plugins/$old" ]; then
+    agy plugin uninstall "$old" </dev/null || true
+    rm -rf "$plugins/$old"
+  fi
+  if [ -d "$base/$old" ] && [ ! -L "$base/$old" ]; then
+    rm -rf "$base/$old"
+  fi
+done
 exit 0

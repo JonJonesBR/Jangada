@@ -193,6 +193,41 @@ class AppSettings(context: Context) {
         get() = McpServers.fromJson(prefs.getString(KEY_MCP_SERVERS, "") ?: "")
         set(value) = prefs.edit().putString(KEY_MCP_SERVERS, McpServers.toJson(value)).apply()
 
+    /** Overrides de MCP por projeto (`pasta -> servidor -> ligado`). */
+    private var mcpFolderOverrides: Map<String, Map<String, Boolean>>
+        get() = McpServers.parseOverrides(prefs.getString(KEY_MCP_FOLDER_OVERRIDES, "") ?: "")
+        set(value) {
+            val encoded = McpServers.overridesToJson(value)
+            if (encoded.isEmpty()) prefs.edit().remove(KEY_MCP_FOLDER_OVERRIDES).apply()
+            else prefs.edit().putString(KEY_MCP_FOLDER_OVERRIDES, encoded).apply()
+        }
+
+    /** Overrides de servidores MCP específicos da pasta [folder] (vazio para a raiz ou sem overrides). */
+    fun mcpOverridesFor(folder: String): Map<String, Boolean> =
+        if (folder.isEmpty()) emptyMap() else mcpFolderOverrides[folder].orEmpty()
+
+    /** Servidores MCP efetivos para a pasta [folder], aplicando os overrides dela sobre o padrão geral. */
+    fun mcpServersFor(folder: String): List<McpServer> =
+        if (folder.isEmpty()) mcpServers else McpServers.effectiveForFolder(mcpServers, mcpOverridesFor(folder))
+
+    /** Liga ou desliga o servidor MCP [serverName] só no projeto [folder]. */
+    fun setMcpEnabledForFolder(folder: String, serverName: String, enabled: Boolean) {
+        if (folder.isEmpty()) return
+        val global = mcpServers.firstOrNull { it.name == serverName } ?: return
+        mcpFolderOverrides = McpServers.withOverride(mcpFolderOverrides, folder, serverName, enabled, global.enabled)
+    }
+
+    /** Faz o projeto [folder] voltar a seguir o padrão geral de servidores MCP. */
+    fun clearMcpOverridesForFolder(folder: String) {
+        if (folder.isEmpty()) return
+        mcpFolderOverrides = McpServers.clearFolder(mcpFolderOverrides, folder)
+    }
+
+    /** Acompanha renomeação ou exclusão ([newName] == null) de um servidor MCP nos overrides por pasta. */
+    fun renameMcpServerOverrides(oldName: String, newName: String?) {
+        mcpFolderOverrides = McpServers.renameServer(mcpFolderOverrides, oldName, newName)
+    }
+
     /** Exporta ajustes simples para o backup cifrado "novo aparelho". */
     fun exportPreferences(): Map<String, Any?> = LinkedHashMap<String, Any?>().apply {
         for ((k, v) in prefs.all) {
@@ -421,8 +456,9 @@ class AppSettings(context: Context) {
         }
         // A tarefa continua na lista, desligada: sem a pasta, ela só falharia a cada hora marcada.
         changeTasksOf(folder) { it.copy(enabled = false, nextRunMs = 0L, attempts = 0) }
-        // A pasta não existe mais: a preferência de abrir direto nela também some.
+        // A pasta não existe mais: a preferência de abrir direto e overrides de MCP dela também somem.
         setDirectFolder(folder, false)
+        clearMcpOverridesForFolder(folder)
         if (chatFolder == folder) chatFolder = ""
     }
 
@@ -443,6 +479,7 @@ class AppSettings(context: Context) {
         if (old != new && old in folders) {
             prefs.edit().putStringSet(KEY_DIRECT_FOLDERS, DirectFolders.renamed(folders, old, new)).apply()
         }
+        if (old != new) mcpFolderOverrides = McpServers.renameFolder(mcpFolderOverrides, old, new)
         if (chatFolder == old) chatFolder = new
     }
 
@@ -629,6 +666,7 @@ class AppSettings(context: Context) {
         private const val KEY_SCHEDULED_TASKS = "scheduled_tasks"
         private const val KEY_SCHEDULE_SEEN = "schedule_seen"
         private const val KEY_MCP_SERVERS = "mcp_servers"
+        private const val KEY_MCP_FOLDER_OVERRIDES = "mcp_folder_overrides"
         private const val KEY_KEY_AGENTS = "key_agents|"
         private const val KEY_CONCISENESS = "conciseness"
         private const val KEY_OPEN_CODE_ECONOMY = "open_code_economy"

@@ -1609,6 +1609,9 @@
     <string name="tools_menu_desc">Extra tools and instructions for the agents</string>
     <string name="mcp_title">MCP servers</string>
     <string name="mcp_intro">They give the agents extra tools, such as a database or a browser. The ones turned on here work in every chat, from the next conversation on. Each one uses part of the context.</string>
+    <string name="mcp_intro_project">Toggling a server here applies only to project %1$s, from the next conversation on. Each enabled server uses part of the context.</string>
+    <string name="mcp_project_override">Differs from global default</string>
+    <string name="mcp_reset_project">Use global default in this project</string>
     <string name="mcp_add">Add a server</string>
     <string name="mcp_paste">Paste configuration (JSON)</string>
     <string name="mcp_edit">Edit</string>
