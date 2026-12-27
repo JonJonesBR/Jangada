@@ -238,7 +238,15 @@
     <string name="chat_cmd_clear">Clear the conversation and start a new one</string>
     <string name="chat_cmd_reset">Same as /new</string>
     <string name="chat_cmd_resume">Resume an earlier conversation</string>
+    <string name="chat_cmd_fork">Fork the conversation into a new session</string>
     <string name="chat_cmd_compact">Summarize the conversation to free up room</string>
+    <string name="chat_fork">Fork conversation</string>
+    <string name="chat_fork_desc">Opens a new session preserving history up to this turn</string>
+    <string name="chat_fork_empty">Send a message before forking</string>
+    <string name="chat_fork_wait">Wait for the reply to finish (or tap Stop) to fork the conversation.</string>
+    <string name="chat_forking">Forking conversation…</string>
+    <string name="chat_forked">Conversation forked — the original remains saved in History</string>
+    <string name="chat_fork_failed">Could not fork the conversation: %1$s</string>
     <string name="chat_terminal">Terminal</string>
     <string name="chat_working">Working…</string>
     <string name="chat_reloading">Reloading conversation…</string>

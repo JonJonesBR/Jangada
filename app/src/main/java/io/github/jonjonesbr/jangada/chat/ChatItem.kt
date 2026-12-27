@@ -391,6 +391,8 @@ interface AgentChat {
     val contextUsage: ContextUsage?
     /** O agente lista as conversas anteriores. */
     val supportsHistory: Boolean
+    /** O agente sabe bifurcar a conversa atual numa nova sessão (`session/fork` do ACP). */
+    val supportsFork: Boolean get() = false
     /** Comandos de barra que o agente oferece (sugestões ao digitar "/"). */
     val commands: List<SlashCommand> get() = emptyList()
     /** Tarefas que o agente deixou rodando em segundo plano (subagentes, comandos). Vazia se não há ou se o agente não informa. */

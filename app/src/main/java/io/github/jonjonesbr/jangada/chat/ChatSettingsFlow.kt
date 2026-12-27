@@ -45,6 +45,18 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
         rows += Sheet.Row(title = getString(R.string.chat_new), description = getString(R.string.chat_menu_new_desc), icon = "＋") {
             if (!activity.busyBlocks(R.string.chat_new_wait)) activity.newConversation()
         }
+        val currentChat = engine
+        if (currentChat?.supportsFork == true) {
+            val canFork = currentChat.sessionId != null && ChatHandoff.hasConversation(currentChat.items.toList())
+            rows += Sheet.Row(
+                title = getString(R.string.chat_fork),
+                description = getString(if (canFork) R.string.chat_fork_desc else R.string.chat_fork_empty),
+                icon = "↱",
+                enabled = canFork,
+            ) {
+                if (!activity.busyBlocks(R.string.chat_fork_wait)) activity.forkConversation()
+            }
+        }
         rows += Sheet.Row(title = getString(R.string.chat_menu_history), description = getString(R.string.chat_menu_history_desc), icon = "🕘") {
             activity.requestHistory()
         }

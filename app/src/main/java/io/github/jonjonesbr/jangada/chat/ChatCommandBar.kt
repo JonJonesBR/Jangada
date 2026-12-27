@@ -27,7 +27,7 @@ internal class ChatCommandBar(
     fun update(resumed: Boolean, chat: AgentChat?) {
         val text = input.text.toString()
         val next: List<Entry> = if (resumed && chat != null && input.width > 0) {
-            val commands = suggestionsFor(text, chat.supportsHistory, chat.commands, maxSuggestions)
+            val commands = suggestionsFor(text, chat.supportsHistory, chat.commands, maxSuggestions, chat.supportsFork)
             if (commands.isNotEmpty()) {
                 commands.map { Entry.Command(it) }
             } else {
@@ -89,6 +89,7 @@ internal class ChatCommandBar(
         AppCommand.CLEAR -> R.string.chat_cmd_clear
         AppCommand.RESET -> R.string.chat_cmd_reset
         AppCommand.RESUME -> R.string.chat_cmd_resume
+        AppCommand.FORK -> R.string.chat_cmd_fork
         AppCommand.COMPACT -> R.string.chat_cmd_compact
     }
 }

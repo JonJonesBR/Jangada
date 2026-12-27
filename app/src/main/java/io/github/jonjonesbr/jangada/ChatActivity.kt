@@ -66,6 +66,7 @@ import io.github.jonjonesbr.jangada.chat.Attachments
 import io.github.jonjonesbr.jangada.chat.ChatAdapter
 import io.github.jonjonesbr.jangada.chat.ChatDrafts
 import io.github.jonjonesbr.jangada.chat.ChatEngine
+import io.github.jonjonesbr.jangada.chat.ChatHandoff
 import io.github.jonjonesbr.jangada.chat.ChatItem
 import io.github.jonjonesbr.jangada.chat.ChatSummary
 import io.github.jonjonesbr.jangada.chat.LocalMessageEdits
@@ -239,6 +240,8 @@ class ChatActivity : JangadaActivity() {
     private var pendingSend: String? = null
     private var pendingHistory = false
     private var historyWakeAttempted = false
+    private var pendingFork = false
+    private var forkWakeAttempted = false
     /** Seletor de arquivos do sistema (vários arquivos, qualquer tipo). */
     private val attachPicker = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isNotEmpty()) prepareAttachments(uris)
@@ -529,6 +532,7 @@ class ChatActivity : JangadaActivity() {
         // Faixa de status: um relógio só, a cada segundo, para o tempo andar (ver statusClock).
         startStatusClock()
         showRequestedHistory()
+        runPendingFork()
     }
 
     override fun onPause() {
@@ -1131,6 +1135,7 @@ class ChatActivity : JangadaActivity() {
         // Comandos que o agente acabou de anunciar também podem entrar na sugestão.
         updateCommandSuggestions()
         showRequestedHistory()
+        runPendingFork()
     }
 
     private fun showRequestedHistory() {
@@ -1154,6 +1159,61 @@ class ChatActivity : JangadaActivity() {
         pendingHistory = true
         historyWakeAttempted = false
         showRequestedHistory()
+    }
+
+    /** Bifurca a conversa atual via `session/fork` (acorda o agente se estiver dormindo). */
+    internal fun forkConversation() {
+        if (busyBlocks(R.string.chat_fork_wait)) return
+        val chat = engine as? AcpChat ?: return
+        if (!chat.supportsFork || chat.forking) return
+        if (chat.sessionId == null || !ChatHandoff.hasConversation(chat.items.toList())) {
+            Toast.makeText(this, R.string.chat_fork_empty, Toast.LENGTH_SHORT).show()
+            return
+        }
+        pendingFork = true
+        forkWakeAttempted = false
+        runPendingFork()
+    }
+
+    private fun runPendingFork() {
+        val svc = service ?: return
+        val chat = engine as? AcpChat ?: run {
+            pendingFork = false
+            return
+        }
+        if (!pendingFork || !resumed || !started || isFinishing) return
+        if (chat.running && (!chat.sessionReady || chat.restoringConfig)) return
+        if (!chat.running && chat.supportsFork && !forkWakeAttempted) {
+            pendingFork = false
+            forkWakeAttempted = true
+            withRoom(svc) {
+                pendingFork = true
+                wake(svc)
+            }
+            return
+        }
+        pendingFork = false
+        forkWakeAttempted = false
+        if (busyBlocks(R.string.chat_fork_wait, chat) || chat.forking) return
+        if (!chat.running || !chat.supportsFork || chat.sessionId == null || !ChatHandoff.hasConversation(chat.items.toList())) {
+            Toast.makeText(this, getString(R.string.chat_fork_failed, getString(R.string.chat_acp_error)), Toast.LENGTH_LONG).show()
+            return
+        }
+        performFork(chat)
+    }
+
+    private fun performFork(chat: AcpChat) {
+        Toast.makeText(this, R.string.chat_forking, Toast.LENGTH_SHORT).show()
+        chat.forkSession { error ->
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                if (error != null) {
+                    Toast.makeText(this, getString(R.string.chat_fork_failed, error), Toast.LENGTH_LONG).show()
+                } else {
+                    list.post { scrollToEnd() }
+                }
+            }
+        }
     }
 
     /** A lista mostra o fim da conversa: o último item visível e inteiro até a borda de baixo. */
@@ -1313,6 +1373,7 @@ class ChatActivity : JangadaActivity() {
             is CommandSuggestion.App -> when (suggestion.command) {
                 AppCommand.NEW, AppCommand.CLEAR, AppCommand.RESET -> startNewConversationFromBox()
                 AppCommand.RESUME -> openHistoryFromBox()
+                AppCommand.FORK -> forkConversationFromBox()
                 AppCommand.COMPACT -> applyCommand(SlashCommand("compact", ""))
             }
         }
@@ -1384,19 +1445,39 @@ class ChatActivity : JangadaActivity() {
         requestHistory()
     }
 
+    /** /fork no campo (ou na sugestão): bifurca a conversa atual numa nova sessão. */
+    private fun forkConversationFromBox() {
+        if (busyBlocks(R.string.chat_fork_wait)) return
+        if (service == null) return
+        val chat = engine as? AcpChat ?: return
+        if (!chat.supportsFork || chat.forking) return
+        if (chat.sessionId == null || !ChatHandoff.hasConversation(chat.items.toList())) {
+            Toast.makeText(this, R.string.chat_fork_empty, Toast.LENGTH_SHORT).show()
+            return
+        }
+        input.setText("")
+        drafts.put(chatKey, "")
+        drafts.putAttachments(chatKey, emptyList())
+        forkConversation()
+    }
+
     private fun send() {
         dismissCommandSuggestions()
         if (preparing || attachmentJobs > 0) return
         val text = input.text.toString().trim()
         if (text.isEmpty() && pendingAttachments.isEmpty()) return
-        // /new, /clear, /reset e /resume sem anexos viram ações do próprio app (ver [classifySlashSend]).
-        when (classifySlashSend(text, pendingAttachments.isNotEmpty())) {
+        // /new, /clear, /reset, /resume e /fork sem anexos viram ações do próprio app (ver [classifySlashSend]).
+        when (classifySlashSend(text, pendingAttachments.isNotEmpty(), supportsFork = engine?.supportsFork == true)) {
             SlashSendAction.NEW_CONVERSATION -> {
                 startNewConversationFromBox()
                 return
             }
             SlashSendAction.OPEN_HISTORY -> {
                 openHistoryFromBox()
+                return
+            }
+            SlashSendAction.FORK_CONVERSATION -> {
+                forkConversationFromBox()
                 return
             }
             SlashSendAction.SEND_NORMAL -> Unit
@@ -1546,6 +1627,8 @@ class ChatActivity : JangadaActivity() {
      * Com o agente parado, reabrir soma um rodando: precisa de vaga.
      */
     internal fun reopenChat(svc: TerminalService, after: () -> Unit = {}, open: () -> AgentChat) {
+        pendingFork = false
+        forkWakeAttempted = false
         withRoom(svc) {
             svc.closeChat(agentId, folder) {
                 if (!isDestroyed) {

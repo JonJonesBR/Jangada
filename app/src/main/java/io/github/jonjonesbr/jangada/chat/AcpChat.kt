@@ -68,6 +68,7 @@ class AcpChat(
         override val sessionTimeout get() = context.getString(R.string.chat_acp_session_timeout)
         override fun reopenFailed(message: String) = context.getString(R.string.chat_acp_reopen_failed, message)
         override val newContext get() = context.getString(R.string.chat_acp_new_context)
+        override val forkedConversation get() = context.getString(R.string.chat_forked)
         override val interrupted get() = context.getString(R.string.chat_interrupted)
         override val refused get() = context.getString(R.string.chat_acp_refused)
         override val danglingRetry get() = context.getString(R.string.chat_dangling_retry)
@@ -136,6 +137,9 @@ class AcpChat(
     override val model: String?
         get() = configOptions.firstOrNull { it.category == "model" }?.currentName ?: stateMachine.agentTitle
     override val supportsHistory: Boolean get() = stateMachine.canList
+    override val supportsFork: Boolean get() = stateMachine.canFork
+    internal val forking: Boolean get() = stateMachine.forking
+    internal val restoringConfig: Boolean get() = stateMachine.restoring > 0
     internal val sessionReady: Boolean get() = stateMachine.ready
 
     /**
@@ -486,6 +490,11 @@ class AcpChat(
     /** Conversas anteriores na pasta de projetos (se o agente oferecer). */
     fun listSessions(callback: (List<ChatHistory.Conversation>?) -> Unit) {
         applyEffects(stateMachine.listSessions(callback))
+    }
+
+    /** Bifurca a conversa atual via `session/fork`; [callback] recebe null no sucesso ou o motivo da falha. */
+    fun forkSession(callback: (error: String?) -> Unit) {
+        applyEffects(stateMachine.forkSession(callback))
     }
 
     /** [callback] recebe null se a conversa foi apagada; senão, o motivo da falha. */

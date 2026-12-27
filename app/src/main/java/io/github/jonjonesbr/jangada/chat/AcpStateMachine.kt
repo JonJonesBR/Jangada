@@ -69,6 +69,7 @@ internal interface AcpStrings {
     val sessionTimeout: String
     fun reopenFailed(message: String): String
     val newContext: String
+    val forkedConversation: String
     val interrupted: String
     val refused: String
     val danglingRetry: String
@@ -106,6 +107,7 @@ internal open class DefaultAcpStrings : AcpStrings {
     override val sessionTimeout = "session_timeout"
     override fun reopenFailed(message: String) = "reopen_failed:$message"
     override val newContext = "new_context"
+    override val forkedConversation = "forked_conversation"
     override val interrupted = "interrupted"
     override val refused = "refused"
     override val danglingRetry = "dangling_retry"
@@ -202,6 +204,10 @@ internal class AcpStateMachine(
         private set
     @Volatile var canDelete: Boolean = false
         private set
+    @Volatile var canFork: Boolean = false
+        private set
+    @Volatile var forking: Boolean = false
+        private set
     @Volatile var commands: List<SlashCommand> = emptyList()
         private set
 
@@ -240,7 +246,7 @@ internal class AcpStateMachine(
     var danglingRetries: Int = 0
         private set
 
-    var restoring: Int = 0
+    @Volatile var restoring: Int = 0
         private set
     var restoringModel: Boolean = false
         private set
@@ -284,6 +290,7 @@ internal class AcpStateMachine(
         pendingChildUpdates.clear()
         catchUp.resetForStart()
         autoAnswered.clear()
+        forking = false
         running = true
         if (resume != null) sessionId = resume
         if (resume != null && items.isEmpty() && previousSameSessionItems.isNotEmpty()) {
@@ -337,6 +344,7 @@ internal class AcpStateMachine(
             val sessionCaps = caps.optJSONObject("sessionCapabilities")
             canList = sessionCaps?.has("list") == true && !sessionCaps.isNull("list")
             canDelete = sessionCaps?.has("delete") == true && !sessionCaps.isNull("delete")
+            canFork = sessionCaps?.has("fork") == true && !sessionCaps.isNull("fork")
             agentTitle = result.optJSONObject("agentInfo")?.let { info ->
                 listOf(info.optText("title").ifEmpty { info.optText("name") }, info.optText("version"))
                     .filter { it.isNotEmpty() }.joinToString(" ")
@@ -514,6 +522,7 @@ internal class AcpStateMachine(
         restoring = 0
         restoringModel = false
         loadingHistory = false
+        forking = false
         pendingChildUpdates.clear()
         catchUp.resetForStop()
         flushPendingText()
@@ -561,7 +570,7 @@ internal class AcpStateMachine(
             val item = ChatItem.User(text, attachments.map { it.name }, timestampMs = nowEpochMs)
             item.files = attachments.map { it.withoutImage() }
             addItem(item)
-            if (busy || !ready || restoring > 0) {
+            if (busy || !ready || restoring > 0 || forking) {
                 item.queued = true
                 queue += QueuedMessage(text, attachments, item)
                 setBusyState(true)
@@ -575,7 +584,7 @@ internal class AcpStateMachine(
         }
 
     private fun sendNext() {
-        if (restoring > 0 && queue.isNotEmpty()) return
+        if ((restoring > 0 || forking) && queue.isNotEmpty()) return
         val next = queue.removeFirstOrNull()
         if (next == null) {
             setBusyState(false)
@@ -853,7 +862,7 @@ internal class AcpStateMachine(
         if (restoring == 0 && ready && !loadingHistory && !catchUp.catchUpActive && queue.isNotEmpty()) sendNext()
     }
 
-    private fun parseConfig(result: JSONObject) {
+    private fun parseConfig(result: JSONObject, restore: Boolean = true) {
         val config = AcpParse.configOptions(result)
         if (config != null) {
             configOptions = config.map {
@@ -861,7 +870,7 @@ internal class AcpStateMachine(
             }
             emit(AcpEffect.SyncConfigOptions)
             emit(AcpEffect.NotifyChanged())
-            restoreChoices()
+            if (restore) restoreChoices()
             return
         }
         val list = AcpParse.legacyConfigOptions(result).map { read ->
@@ -875,7 +884,7 @@ internal class AcpStateMachine(
             configOptions = list
             emit(AcpEffect.SyncConfigOptions)
             emit(AcpEffect.NotifyChanged())
-            restoreChoices()
+            if (restore) restoreChoices()
         }
     }
 
@@ -927,6 +936,57 @@ internal class AcpStateMachine(
         request("session/delete", JSONObject().put("sessionId", id)) { _, error ->
             if (error == null) callback(null)
             else callback(error.optText("message").ifEmpty { strings.genericError })
+        }
+    }
+
+    /** Bifurca a conversa atual via `session/fork`, preservando o histórico até o turno atual numa nova sessão. */
+    fun forkSession(callback: (error: String?) -> Unit = {}): List<AcpEffect> = collectEffects {
+        val currentId = sessionId?.takeIf { it.isNotBlank() }
+        if (!canFork || !running || !ready || busy || loadingHistory || restoring > 0 || forking || catchUp.catchUpActive || currentId == null) {
+            callback(strings.genericError)
+            return@collectEffects
+        }
+        forking = true
+        catchUp.disarm()
+        emit(AcpEffect.NotifyChanged())
+        val params = JSONObject()
+            .put("sessionId", currentId)
+            .put("cwd", cwd)
+            .put("mcpServers", sessionServers())
+        request("session/fork", params) { result, error ->
+            forking = false
+            if (error != null) {
+                if (isStopped(error)) {
+                    callback(strings.agentStopped)
+                } else {
+                    callback(error.optText("message").ifEmpty { strings.genericError })
+                    if (queue.isNotEmpty() && ready && !loadingHistory && restoring == 0) sendNext()
+                }
+                emit(AcpEffect.NotifyChanged())
+                return@request
+            }
+            val resultObj = result
+            val newId = resultObj?.optText("sessionId").orEmpty()
+            if (resultObj == null || newId.isEmpty()) {
+                callback(strings.genericError)
+                if (queue.isNotEmpty() && ready && !loadingHistory && restoring == 0) sendNext()
+                emit(AcpEffect.NotifyChanged())
+                return@request
+            }
+            sessionId = newId
+            newConversation = false
+            interrupted = false
+            emit(AcpEffect.SetInterrupted(false))
+            danglingRetries = 0
+            circuitBreaker.reset()
+            turnHadFailure = false
+            autoCompactArmed = true
+            highContextWarned = false
+            parseConfig(resultObj, restore = false)
+            addItem(ChatItem.Info(strings.forkedConversation))
+            emit(AcpEffect.NotifyChanged())
+            callback(null)
+            if (queue.isNotEmpty() && ready && !loadingHistory && restoring == 0) sendNext()
         }
     }
 
@@ -1190,7 +1250,7 @@ internal class AcpStateMachine(
         val update = params?.optJSONObject("update") ?: return
         val kind = update.optText("sessionUpdate")
         if (catchUp.interceptUpdate(kind, update, nowElapsedMs)) return
-        if (loadingHistory && skipReplay && kind in REPLAYED) return
+        if (((loadingHistory && skipReplay) || forking) && kind in REPLAYED) return
         when (kind) {
             "agent_message_chunk" -> handleAgentMessageChunk(update, nowEpochMs)
             "agent_thought_chunk" -> handleAgentThoughtChunk(update)

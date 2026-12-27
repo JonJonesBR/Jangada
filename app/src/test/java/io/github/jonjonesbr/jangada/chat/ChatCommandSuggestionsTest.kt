@@ -21,6 +21,9 @@ class ChatCommandSuggestionsTest {
 
         assertFalse(offersApp(AppCommand.COMPACT, supportsHistory = true, agentCommands = semCompact))
         assertTrue(offersApp(AppCommand.COMPACT, supportsHistory = false, agentCommands = comCompact))
+
+        assertFalse(offersApp(AppCommand.FORK, supportsHistory = true, agentCommands = emptyList(), supportsFork = false))
+        assertTrue(offersApp(AppCommand.FORK, supportsHistory = false, agentCommands = emptyList(), supportsFork = true))
     }
 
     @Test
@@ -112,5 +115,24 @@ class ChatCommandSuggestionsTest {
         assertEquals(SlashSendAction.SEND_NORMAL, classifySlashSend("/new coisa", hasAttachments = false))
         assertEquals(SlashSendAction.SEND_NORMAL, classifySlashSend("new", hasAttachments = false))
         assertEquals(SlashSendAction.SEND_NORMAL, classifySlashSend("", hasAttachments = false))
+
+        // /fork só vira ação do app quando o agente suporta session/fork e não há anexos.
+        assertEquals(SlashSendAction.FORK_CONVERSATION, classifySlashSend("/fork", hasAttachments = false, supportsFork = true))
+        assertEquals(SlashSendAction.FORK_CONVERSATION, classifySlashSend(" /FORK ", hasAttachments = false, supportsFork = true))
+        assertEquals(SlashSendAction.SEND_NORMAL, classifySlashSend("/fork", hasAttachments = false, supportsFork = false))
+        assertEquals(SlashSendAction.SEND_NORMAL, classifySlashSend("/fork", hasAttachments = true, supportsFork = true))
+    }
+
+    @Test
+    fun suggestionsForIncluiForkSoQuandoSuportadoESemDuplicar() {
+        val agent = listOf(SlashCommand("fork", "Fork do agente"))
+        assertEquals(
+            listOf(CommandSuggestion.App(AppCommand.FORK)),
+            suggestionsFor("/fo", supportsHistory = true, agentCommands = agent, supportsFork = true),
+        )
+        assertEquals(
+            listOf(CommandSuggestion.Agent(SlashCommand("fork", "Fork do agente"))),
+            suggestionsFor("/fo", supportsHistory = true, agentCommands = agent, supportsFork = false),
+        )
     }
 }

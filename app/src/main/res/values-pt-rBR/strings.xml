@@ -236,7 +236,15 @@
     <string name="chat_cmd_clear">Limpar a conversa e começar uma nova</string>
     <string name="chat_cmd_reset">Igual a /new</string>
     <string name="chat_cmd_resume">Retomar uma conversa anterior</string>
+    <string name="chat_cmd_fork">Bifurcar a conversa em uma nova sessão</string>
     <string name="chat_cmd_compact">Resumir a conversa para liberar espaço</string>
+    <string name="chat_fork">Bifurcar conversa</string>
+    <string name="chat_fork_desc">Abre uma nova sessão preservando o histórico até este turno</string>
+    <string name="chat_fork_empty">Envie uma mensagem antes de bifurcar</string>
+    <string name="chat_fork_wait">Espere a resposta terminar (ou toque em Parar) para bifurcar a conversa.</string>
+    <string name="chat_forking">Bifurcando conversa…</string>
+    <string name="chat_forked">Conversa bifurcada — a original continua salva no Histórico</string>
+    <string name="chat_fork_failed">Não foi possível bifurcar a conversa: %1$s</string>
     <string name="chat_terminal">Terminal</string>
     <string name="chat_working">Trabalhando…</string>
     <string name="chat_reloading">Recarregando conversa…</string>

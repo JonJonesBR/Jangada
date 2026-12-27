@@ -55,6 +55,7 @@ class AcpStateMachineTest {
         loadSession: Boolean = true,
         list: Boolean = true,
         delete: Boolean = false,
+        fork: Boolean = false,
         image: Boolean = false,
         authMethods: JSONArray = JSONArray(),
     ): JSONObject = JSONObject()
@@ -68,6 +69,7 @@ class AcpStateMachineTest {
                     JSONObject().apply {
                         if (list) put("list", JSONObject())
                         if (delete) put("delete", JSONObject())
+                        if (fork) put("fork", JSONObject())
                     },
                 ),
         )
@@ -96,11 +98,12 @@ class AcpStateMachineTest {
         sm: AcpStateMachine,
         resume: String? = null,
         loadSession: Boolean = true,
+        fork: Boolean = false,
         sessionResult: JSONObject = JSONObject().put("sessionId", resume ?: "sess-1"),
     ): List<AcpEffect> {
         val startEffects = sm.start(resume = resume)
         val initId = sentByMethod(startEffects, "initialize").single().getInt("id")
-        val afterInit = sm.handle(rpcResult(initId, initResult(loadSession = loadSession)))
+        val afterInit = sm.handle(rpcResult(initId, initResult(loadSession = loadSession, fork = fork)))
         val expectedMethod = if (resume != null && loadSession) "session/load" else "session/new"
         val sessionId = sentByMethod(afterInit, expectedMethod).single().getInt("id")
         return sm.handle(rpcResult(sessionId, sessionResult))
@@ -1509,5 +1512,97 @@ class AcpStateMachineTest {
         }
         sm.handle(rpcResult(loadId, JSONObject().put("sessionId", "s-hist")))
         assertEquals(0, sm.items.filterIsInstance<ChatItem.Info>().count { it.text == "circuit_breaker" })
+    }
+
+    @Test
+    fun forkSessionAbreNovaSessaoPreservandoHistoricoEEnviaProximoTurnoNela() {
+        val sm = AcpStateMachine(
+            cwd = "/projeto",
+            appVersion = "1.0",
+            agentId = AcpStateMachine.CODEX_ID,
+            mcpServers = { _, _ -> JSONArray().put("srv-1") },
+        )
+        handshakeReady(sm, fork = true, sessionResult = JSONObject().put("sessionId", "s-orig"))
+        assertTrue(sm.canFork)
+
+        // Um turno completo antes da bifurcação.
+        val firstPromptId = sentByMethod(sm.sendMessage("oi"), "session/prompt").single().getInt("id")
+        sm.handle(sessionUpdate(chunk("agent_message_chunk", "olá")))
+        sm.handle(rpcResult(firstPromptId, JSONObject().put("stopReason", "end_turn")))
+        assertFalse(sm.busy)
+
+        var forkResult: String? = "pendente"
+        val forkEffects = sm.forkSession { forkResult = it }
+        assertTrue(sm.forking)
+        val forkReq = sentByMethod(forkEffects, "session/fork").single()
+        val forkParams = forkReq.getJSONObject("params")
+        assertEquals("s-orig", forkParams.getString("sessionId"))
+        assertEquals("/projeto", forkParams.getString("cwd"))
+        assertEquals("""["srv-1"]""", forkParams.getJSONArray("mcpServers").toString())
+
+        // Replay durante o fork é descartado e mensagem digitada durante o fork entra na fila.
+        sm.handle(sessionUpdate(chunk("user_message_chunk", "oi duplicado")))
+        val queuedEffects = sm.sendMessage("depois do fork")
+        assertTrue(sentByMethod(queuedEffects, "session/prompt").isEmpty())
+
+        val forkResponse = JSONObject()
+            .put("sessionId", "s-forked")
+            .put(
+                "configOptions",
+                JSONArray().put(configOptionJson("effort", "thought_level", "xhigh", listOf("medium", "high", "xhigh"))),
+            )
+        val afterFork = sm.handle(rpcResult(forkReq.getInt("id"), forkResponse))
+
+        assertNull(forkResult)
+        assertFalse(sm.forking)
+        assertEquals("s-forked", sm.sessionId)
+        // Não rebaixa nem dispara set_config_option sobre a configuração herdada pelo fork.
+        assertTrue(sentByMethod(afterFork, "session/set_config_option").isEmpty())
+        assertEquals("xhigh", sm.configOptions.single().current)
+        // Histórico preservado + aviso de bifurcação (sem o replay duplicado).
+        assertEquals(listOf("oi", "depois do fork"), sm.items.filterIsInstance<ChatItem.User>().map { it.text })
+        assertEquals(listOf("olá"), sm.items.filterIsInstance<ChatItem.Assistant>().map { it.text })
+        assertEquals(1, sm.items.filterIsInstance<ChatItem.Info>().count { it.text == "forked_conversation" })
+        // A mensagem enfileirada durante o fork sai já na nova sessão.
+        val nextPrompt = sentByMethod(afterFork, "session/prompt").single()
+        assertEquals("s-forked", nextPrompt.getJSONObject("params").getString("sessionId"))
+    }
+
+    @Test
+    fun forkSessionRecusaSemCapabilityDuranteTurnoETrataErroOuParada() {
+        val semFork = AcpStateMachine(cwd = "/p", appVersion = "1.0", agentId = AcpStateMachine.CODEX_ID)
+        handshakeReady(semFork, fork = false)
+        assertFalse(semFork.canFork)
+        var errSemCap: String? = null
+        val semCapEffects = semFork.forkSession { errSemCap = it }
+        assertTrue(sentByMethod(semCapEffects, "session/fork").isEmpty())
+        assertEquals("generic_error", errSemCap)
+
+        val sm = AcpStateMachine(cwd = "/p", appVersion = "1.0", agentId = AcpStateMachine.CODEX_ID)
+        handshakeReady(sm, fork = true, sessionResult = JSONObject().put("sessionId", "s-1"))
+
+        // Durante turno em andamento, não dispara session/fork.
+        val promptId = sentByMethod(sm.sendMessage("rodando"), "session/prompt").single().getInt("id")
+        var errBusy: String? = null
+        assertTrue(sentByMethod(sm.forkSession { errBusy = it }, "session/fork").isEmpty())
+        assertEquals("generic_error", errBusy)
+        sm.handle(rpcResult(promptId, JSONObject().put("stopReason", "end_turn")))
+
+        // Erro JSON-RPC preserva a sessão original sem marcar como bifurcada.
+        var errRpc: String? = null
+        val rpcReq = sentByMethod(sm.forkSession { errRpc = it }, "session/fork").single()
+        sm.handle(rpcError(rpcReq.getInt("id"), -32000, "thread não encontrada"))
+        assertEquals("thread não encontrada", errRpc)
+        assertFalse(sm.forking)
+        assertEquals("s-1", sm.sessionId)
+        assertEquals(0, sm.items.filterIsInstance<ChatItem.Info>().count { it.text == "forked_conversation" })
+
+        // Parada do processo no meio do fork encerra com erro de agente parado.
+        var errStop: String? = null
+        sm.forkSession { errStop = it }
+        assertTrue(sm.forking)
+        sm.onStopped()
+        assertFalse(sm.forking)
+        assertEquals("agent_stopped", errStop)
     }
 }
