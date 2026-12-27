@@ -21,12 +21,12 @@ class FileMentionSuggestionsTest {
             FileMentionSuggestions.activeMention("@Chat", 5),
         )
         assertEquals(
-            FileMentionSuggestions.MentionToken(6, 14, "src/App"),
-            FileMentionSuggestions.activeMention("olhe @src/App agora", 14),
+            FileMentionSuggestions.MentionToken(5, 13, "src/App"),
+            FileMentionSuggestions.activeMention("olhe @src/App agora", 13),
         )
         assertEquals(
-            FileMentionSuggestions.MentionToken(7, 11, "foo"),
-            FileMentionSuggestions.activeMention("veja (@foo)", 11),
+            FileMentionSuggestions.MentionToken(6, 10, "foo"),
+            FileMentionSuggestions.activeMention("veja (@foo)", 10),
         )
         assertEquals(
             FileMentionSuggestions.MentionToken(0, 1, ""),
