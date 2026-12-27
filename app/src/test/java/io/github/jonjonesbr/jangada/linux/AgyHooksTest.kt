@@ -305,13 +305,26 @@ class AgyHooksTest {
         assertTrue(fakeChop.setExecutable(true))
 
         val filtersFile = tmp.newFile("filters.yml")
-        filtersFile.writeText("filters:\n  \"adb logcat\":\n    tail: 80\n")
+        filtersFile.writeText(
+            "filters:\n" +
+                "  \"adb logcat\":\n    tail: 80\n" +
+                "  \"vitest\":\n    tail: 120\n" +
+                "  \"jest\":\n    tail: 120\n",
+        )
 
         val cases = listOf(
             "adb logcat -d" to "chop adb logcat -d",
             "FOO=1 adb logcat -d && echo ok" to "FOO=1 chop adb logcat -d && echo ok",
             "adb logcat -d | head -n 5" to null,
             "chop adb logcat -d" to null,
+            "vitest run" to "chop vitest run",
+            "CI=1 vitest run && echo ok" to "CI=1 chop vitest run && echo ok",
+            "jest --runInBand" to "chop jest --runInBand",
+            "vitest --watch" to null,
+            "jest --watchAll" to null,
+            "jest --json" to null,
+            "vitest --reporter=json" to null,
+            "vitest run | head -n 5" to null,
         )
         for ((cmd, expected) in cases) {
             val payload = JSONObject().put(

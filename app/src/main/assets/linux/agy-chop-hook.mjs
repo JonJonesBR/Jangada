@@ -19,6 +19,9 @@ const GIT_LOG_LIMIT_RE = /(?:^|\s)(?:-n\s*\d+|-\d+|--max-count(?:=\d+|\s+\d+))(?
 const GIT_STATUS_RE = /^git\s+status\b/;
 const GIT_STATUS_MACHINE_RE = /(?:^|\s)(?:--porcelain(?:=\S+)?|-z)(?:\s|$)/;
 const ADB_LOGCAT_RE = /^adb\s+logcat\b/;
+const VITEST_RE = /^vitest\b/;
+const JEST_RE = /^jest\b/;
+const TEST_SKIP_FLAGS_RE = /(?:^|\s)(?:--watch(?:All)?|-w|--ui|--json|--outputFile(?:=\S+)?|--reporters?(?:=|\s+)(?:json|junit|tap))(?:\s|$)/;
 const SHELL_SYNTAX_RE = /[;&|<>$`\n\r(){}]/;
 
 // Até [max] bytes a saída passa inteira. Diff vai até 30 KB (o limite do próprio Claude Code), porque
@@ -156,16 +159,49 @@ function chopFiltersPath() {
   return path.join(home, ".config", "chop", "filters.yml");
 }
 
-function hasCustomFiltersFile() {
+function readCustomFilterKeys() {
+  const file = chopFiltersPath();
   try {
-    return fs.lstatSync(chopFiltersPath()).isFile();
+    const st = fs.lstatSync(file);
+    if (!st.isFile() || st.size > 65536) return new Set();
+    const raw = fs.readFileSync(file, "utf8");
+    const keys = new Set();
+    let inFilters = false;
+    let keyIndent = -1;
+    for (const line of raw.split(/\r?\n/)) {
+      if (/^\s*(?:#.*)?$/.test(line)) continue;
+      if (/^filters\s*:\s*(?:#.*)?$/.test(line)) {
+        inFilters = true;
+        keyIndent = -1;
+        continue;
+      }
+      if (inFilters && /^\S/.test(line)) {
+        inFilters = false;
+        continue;
+      }
+      if (!inFilters) continue;
+      const indent = line.match(/^(\s+)/)?.[1].length ?? 0;
+      if (keyIndent < 0) keyIndent = indent;
+      if (indent !== keyIndent) continue;
+      const m = line.match(/^\s+(?:"([^"]+)"|'([^']+)'|([^:\s#][^:]*?))\s*:\s*(?:#.*)?$/);
+      if (m) keys.add((m[1] ?? m[2] ?? m[3]).trim());
+    }
+    return keys;
   } catch {
-    return false;
+    return new Set();
   }
 }
 
+function matchesCustomFallback(rest, keys) {
+  if (keys.has("adb logcat") && ADB_LOGCAT_RE.test(rest)) return true;
+  if (keys.has("vitest") && VITEST_RE.test(rest) && !TEST_SKIP_FLAGS_RE.test(rest)) return true;
+  if (keys.has("jest") && JEST_RE.test(rest) && !TEST_SKIP_FLAGS_RE.test(rest)) return true;
+  return false;
+}
+
 function rewriteCustomFallback(cmd) {
-  if (!hasCustomFiltersFile()) return "";
+  const keys = readCustomFilterKeys();
+  if (keys.size === 0) return "";
   let changed = false;
   let out = "";
   for (const { seg, sep } of splitLogicalParts(cmd)) {
@@ -174,7 +210,7 @@ function rewriteCustomFallback(cmd) {
     const prefix = envMatch ? envMatch[0] : "";
     const rest = trimmed.slice(prefix.length).trim();
     let nextSeg = seg;
-    if (ADB_LOGCAT_RE.test(rest)) {
+    if (matchesCustomFallback(rest, keys)) {
       const lead = seg.match(/^\s*/)[0];
       const trail = seg.match(/\s*$/)[0];
       nextSeg = `${lead}${prefix}chop ${rest}${trail}`;
@@ -396,6 +432,26 @@ function nativeHook() {
   }
   let output = raw;
   try {
+    const payload = JSON.parse(input);
+    if (!raw || !raw.trim()) {
+      if (!codex && payload?.tool_name === "Bash" && typeof payload.tool_input?.command === "string") {
+        const cmd = payload.tool_input.command;
+        if (!shouldSkipCommand(cmd)) {
+          const rewritten = rewriteCustomFallback(cmd);
+          if (rewritten && rewritten !== cmd) {
+            process.stdout.write(
+              JSON.stringify({
+                hookSpecificOutput: {
+                  hookEventName: "PreToolUse",
+                  updatedInput: { command: limited(rewritten, payload, "claude") },
+                },
+              }) + "\n",
+            );
+          }
+        }
+      }
+      return;
+    }
     const result = JSON.parse(raw);
     const update = result.hookSpecificOutput?.updatedInput;
     if (typeof update?.command === "string") {
@@ -405,7 +461,7 @@ function nativeHook() {
         if (!isPlainQuery(update.command)) return;
         result.hookSpecificOutput.permissionDecision = "allow";
       }
-      update.command = limited(update.command, JSON.parse(input), codex ? "codex" : "claude");
+      update.command = limited(update.command, payload, codex ? "codex" : "claude");
       output = JSON.stringify(result);
     }
   } catch {

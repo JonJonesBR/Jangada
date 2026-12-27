@@ -113,3 +113,28 @@ for (const command of ["npm install", "git push", "git diff; rm -rf x", "ls $(rm
 const claude = hook("npm install");
 assert.equal(claude.updatedInput.command, "chop npm install");
 assert.equal(claude.permissionDecision, undefined);
+
+// Fallback de filtros customizados no hook nativo (Claude Code): reescreve só quando a chave está em filters.yml.
+fs.writeFileSync(bin + "/chop-empty", "#!/bin/sh\ncat > /dev/null\n", { mode: 0o755 });
+const filtersFile = temp + "/filters.yml";
+fs.writeFileSync(filtersFile, 'filters:\n  "adb logcat":\n    tail: 80\n  "vitest":\n    tail: 120\n  "jest":\n    tail: 120\n');
+function hookFallback(command, flags = [], filters = filtersFile) {
+  const response = spawnSync(process.execPath, [script, "--native", ...flags], {
+    encoding: "utf8",
+    env: { ...process.env, JANGADA_CHOP_BIN: bin + "/chop-empty", JANGADA_CHOP_FILTERS: filters },
+    input: JSON.stringify({ session_id: "s", hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command } }),
+  });
+  assert.equal(response.status, 0, response.stderr);
+  return response.stdout.trim() ? JSON.parse(response.stdout).hookSpecificOutput : null;
+}
+assert.equal(hookFallback("vitest run")?.updatedInput?.command, "chop vitest run");
+assert.equal(hookFallback("jest --runInBand")?.updatedInput?.command, "chop jest --runInBand");
+assert.equal(hookFallback("adb logcat -d")?.updatedInput?.command, "chop adb logcat -d");
+assert.equal(hookFallback("vitest --watch"), null);
+assert.equal(hookFallback("jest --json"), null);
+assert.equal(hookFallback("jest --outputFile=out.json"), null);
+assert.equal(hookFallback("vitest run", ["--codex"]), null);
+const onlyLogcat = temp + "/filters-logcat.yml";
+fs.writeFileSync(onlyLogcat, 'filters:\n  "adb logcat":\n    tail: 80\n');
+assert.equal(hookFallback("vitest run", [], onlyLogcat), null);
+assert.equal(hookFallback("adb logcat -d", [], onlyLogcat)?.updatedInput?.command, "chop adb logcat -d");

@@ -12,3 +12,12 @@ filters:
   "gh run view":
     drop: ["^\\s*$", "^##\\[(group|endgroup)\\]"]
     tail: 120
+  "vitest":
+    drop: ["^(\\s|\\x1b\\[[0-9;]*m)*[✓✔]", "^\\s*$"]
+    tail: 120
+  "npx vitest":
+    drop: ["^(\\s|\\x1b\\[[0-9;]*m)*[✓✔]", "^\\s*$"]
+    tail: 120
+  "jest":
+    drop: ["^(\\s|\\x1b\\[[0-9;]*m)*(PASS\\b|[✓✔])", "^\\s*$"]
+    tail: 120
