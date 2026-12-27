@@ -1,0 +1,3 @@
+- Codex: "Fork conversation" menu option and /fork command to open a new session preserving history up to the current turn
+- Codex Economy (app and web panel): enabled by default, starts with Fast mode off, compacts at 180k tokens, caps parallel subagents, and offers a light-model preset
+- Fast mode quota warning (~2x), expanded extreme-effort guard (ultra/persistent), and leaner headless Codex calls

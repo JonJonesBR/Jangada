@@ -1,5 +1,15 @@
 # Novidades
 
+## 1.63.0
+
+**Novidades**
+- Codex: opção "Bifurcar conversa" no menu da conversa e comando `/fork` abrem uma nova sessão preservando o histórico até o turno atual, mantendo a conversa original salva no Histórico.
+
+**Gasta menos da sua cota**
+- Economia do Codex (app e painel do computador): ligada por padrão sem alterar o seu `config.toml`; mantém o modo Fast desligado ao iniciar, compacta mais cedo (180 mil tokens), limita subagentes paralelos e usa modelos mais baratos em subagentes e revisões, com opção de modelo leve para conversas novas.
+- Aviso de modo Fast: indica no chip do modelo e na escolha de opções que o modo Fast consome cerca de 2x a cota.
+- Proteção e ajustes de cota: guarda de esforço extremo estendida para `ultra` e `persistent`, papéis e chamadas headless do Codex mais econômicos (sem subagentes, sem modo Fast e com menos verbosidade) e instruções para subagentes leves no Codex.
+
 ## 1.62.0
 
 **Gasta menos da sua cota**
