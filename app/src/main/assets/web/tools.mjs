@@ -332,8 +332,8 @@ function drawServers(ctx, body, servers, folder) {
       `Toggling a server here applies only to project ${folder}, from the next conversation on. Each enabled server uses part of the context.`,
     )
     : tr(
-      "Dão ferramentas novas aos agentes e rodam com o mesmo acesso deles. Adicione só os que você conhece.",
-      "They give agents new tools and run with the same access. Add only the ones you know.",
+      "Dão ferramentas novas aos agentes e rodam com o mesmo acesso deles. Cada servidor ligado consome contexto em toda mensagem — prefira ferramentas de terminal quando houver e adicione só os que você conhece.",
+      "They give agents new tools and run with the same access. Each enabled server uses context on every message — prefer CLI tools when available and add only the ones you know.",
     );
   const group = el("div", { className: "settings-group" },
     el("div", { className: "section-title", textContent: tr("Servidores MCP", "MCP servers") }),

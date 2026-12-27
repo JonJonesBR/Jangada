@@ -101,6 +101,24 @@ internal object ClaudeParse {
         usage.optLong("input_tokens") + usage.optLong("cache_creation_input_tokens") +
             usage.optLong("cache_read_input_tokens") + usage.optLong("output_tokens")
 
+    /** Uso completo da resposta (tokens e breakdown de cache); devolve null quando sem tokens. */
+    fun contextUsage(usage: JSONObject, size: Long, nowMs: Long = 0L): ContextUsage? {
+        val input = usage.optLong("input_tokens").coerceAtLeast(0L)
+        val cacheCreate = usage.optLong("cache_creation_input_tokens").coerceAtLeast(0L)
+        val cacheRead = usage.optLong("cache_read_input_tokens").coerceAtLeast(0L)
+        val output = usage.optLong("output_tokens").coerceAtLeast(0L)
+        val used = input + cacheCreate + cacheRead + output
+        if (used <= 0L) return null
+        return ContextUsage(
+            used = used,
+            size = size,
+            inputTokens = input,
+            cacheReadTokens = cacheRead,
+            cacheCreateTokens = cacheCreate,
+            lastUsageAtMs = nowMs,
+        )
+    }
+
     /** Maior janela de contexto informada no "modelUsage" (0 quando não há nenhuma). */
     fun largestWindow(modelUsage: JSONObject): Long =
         modelUsage.keys().asSequence()

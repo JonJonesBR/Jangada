@@ -426,6 +426,10 @@
     <string name="chat_context_title">Contexto da conversa</string>
     <string name="chat_context_explain">%1$d%% da memória da conversa já está em uso. Compactar resume a conversa para ela continuar com mais espaço.</string>
     <string name="chat_context_explain_tokens">%1$d%% (~%2$dK tokens) da memória da conversa já estão em uso. Compactar resume a conversa, ou você pode continuar em conversa nova levando um resumo curto.</string>
+    <string name="chat_context_cache_line">Cache do prompt: %1$d%% lido (%2$s).</string>
+    <string name="chat_cache_warm">quente</string>
+    <string name="chat_cache_cold">frio</string>
+    <string name="chat_context_cache_compact_hint">Compactar com o cache quente gasta menos do que voltar depois de 1h.</string>
     <string name="chat_context_high_tokens">A conversa passou de ~%1$dK tokens. Compacte ou continue em conversa nova para poupar cota.</string>
     <string name="chat_chip_limits">⏱ %1$s</string>
     <string name="chat_chip_limits_high">⚠ %1$s</string>
@@ -455,6 +459,8 @@
     <string name="chat_chip_usage_description">Uso local: %1$s. Toque para detalhes.</string>
     <string name="agent_usage_description">Uso local: %1$s.</string>
     <string name="chat_compact_now">Compactar agora</string>
+    <string name="chat_compact_focus">Compactar com foco…</string>
+    <string name="chat_compact_focus_desc">Preenche /compact para indicar o que manter no resumo</string>
     <string name="chat_compacted">🗜️ Conversa compactada: as mensagens antigas viraram um resumo, e o agente continua a partir dele.</string>
     <string name="chat_permission_details">Detalhes</string>
     <string name="chat_permission_bar_count">Pedido de permissão (%1$d de %2$d)</string>
@@ -1182,6 +1188,9 @@
     <string name="cost_model_message">Ela tem cerca de %1$d mil tokens. O modelo novo relê tudo, e isso gasta mais do seu plano que o normal. Você pode compactar ou começar outra antes, e trocar depois.</string>
     <string name="cost_model_compact_desc">Resume a conversa com o modelo atual; depois é só escolher o novo</string>
     <string name="cost_model_anyway">Trocar assim mesmo</string>
+    <string name="cost_effort_title">Trocar o esforço nesta conversa longa?</string>
+    <string name="cost_effort_message">Ela tem cerca de %1$d mil tokens. Mudar o esforço pode invalidar o cache e fazer reler tudo. Você pode compactar ou começar outra antes, e trocar depois.</string>
+    <string name="cost_effort_compact_desc">Resume a conversa com o esforço atual; depois é só escolher o novo</string>
     <string name="settings_opencode_economy">Economia do OpenCode</string>
         <string name="settings_agent_calls">Agentes podem chamar outros</string>
     <string name="settings_agent_calls_desc">Liga o comando jangada-call no chat e no terminal. Papel que escreve só roda com o Aprovar tudo do chat que chamou.</string>
@@ -1604,8 +1613,8 @@
     <string name="tools_title">MCP e skills</string>
     <string name="tools_menu_desc">Ferramentas e instruções extras para os agentes</string>
     <string name="mcp_title">Servidores MCP</string>
-    <string name="mcp_intro">Dão ferramentas extras aos agentes, como um banco de dados ou um navegador. Os ligados aqui valem em todos os chats, a partir da próxima conversa. Cada um ocupa parte do contexto.</string>
-    <string name="mcp_intro_project">Marcar ou desmarcar aqui vale só para o projeto %1$s, a partir da próxima conversa. Cada servidor ligado ocupa parte do contexto.</string>
+    <string name="mcp_intro">Dão ferramentas extras aos agentes, como um banco de dados ou um navegador. Os ligados aqui carregam em todos os chats a partir da próxima conversa e consomem contexto em toda mensagem — prefira ferramentas de terminal quando houver e ligue só o que cada projeto precisa.</string>
+    <string name="mcp_intro_project">Marcar ou desmarcar aqui vale só para o projeto %1$s, a partir da próxima conversa. Cada servidor ligado consome contexto em toda mensagem.</string>
     <string name="mcp_project_override">Diferente do padrão geral</string>
     <string name="mcp_reset_project">Usar padrão geral neste projeto</string>
     <string name="mcp_add">Adicionar servidor</string>

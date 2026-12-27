@@ -237,9 +237,10 @@ test("showContextModal exibe progresso e botão de compactar envia /compact", as
     const { ctx, apiCalls } = makeModalsCtx();
     showContextModal(ctx, {
       key: "claude-code|app",
-      contextUsage: { used: 120000, size: 200000, percent: 60 },
+      contextUsage: { used: 120000, size: 200000, percent: 60, cacheHitPercent: 85, cacheWarm: true },
     });
     assert.equal(ctx.dom.modalBackdrop.classList.contains("hidden"), false);
+    assert.match(ctx.dom.modalBody.children[0].innerHTML, /85%/);
     const compactBtn = ctx.dom.modalBody.children.find((el) => el.tagName === "BUTTON");
     assert.ok(compactBtn);
 

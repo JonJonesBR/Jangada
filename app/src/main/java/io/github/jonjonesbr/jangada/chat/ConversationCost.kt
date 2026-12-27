@@ -24,6 +24,10 @@ object ConversationCost {
     fun warnsOnModelSwitch(state: State?, now: Long): Boolean =
         state != null && state.tokens >= LONG_TOKENS && !expired(state, now)
 
+    /** Trocar o nível de esforço com o cache ainda quente também pode invalidar o prefixo e reler tudo. */
+    fun warnsOnEffortSwitch(state: State?, now: Long): Boolean =
+        warnsOnModelSwitch(state, now)
+
     /** A próxima mensagem vai reler uma conversa longa porque passou mais de uma hora? */
     fun warnsOnReturn(state: State?, now: Long): Boolean =
         state != null && state.tokens >= LONG_TOKENS && expired(state, now)

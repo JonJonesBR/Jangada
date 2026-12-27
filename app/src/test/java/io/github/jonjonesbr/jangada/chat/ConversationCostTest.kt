@@ -75,4 +75,14 @@ class ConversationCostTest {
         assertFalse(ConversationCost.warnsOnModelSwitch(ConversationCost.State(40_000, at), at))
         assertFalse(ConversationCost.warnsOnModelSwitch(null, at))
     }
+
+    @Test
+    fun avisaNaTrocaDeEsforcoEnquantoCacheEstaQuente() {
+        val long = ConversationCost.State(150_000, at)
+
+        assertTrue(ConversationCost.warnsOnEffortSwitch(long, at + 60_000))
+        assertFalse(ConversationCost.warnsOnEffortSwitch(long, at + hour))
+        assertFalse(ConversationCost.warnsOnEffortSwitch(ConversationCost.State(80_000, at), at))
+        assertFalse(ConversationCost.warnsOnEffortSwitch(null, at))
+    }
 }

@@ -105,8 +105,8 @@ class ChatEngine(
     private var requestCounter = 0
     /** Maior janela de contexto que o Claude informou (0 = ainda não sabemos). */
     private var contextWindow = 0L
-    /** Tokens do último uso medido, para mostrar o percentual quando a janela chegar depois (ver [updateUsage]). */
-    private var lastContextTokens = 0L
+    /** Último uso medido (tokens + cache), para recalcular quando a janela chegar depois (ver [updateUsage]). */
+    private var lastUsage: ContextUsage? = null
     private val highContextAlert = HighContextAlert()
     private val circuitBreaker = CircuitBreaker()
     private var turnHadFailure = false
@@ -144,7 +144,7 @@ class ChatEngine(
         if (running) return
         val runGen = ++startGeneration
         contextUsage = null
-        lastContextTokens = 0L
+        lastUsage = null
         highContextAlert.reset()
         circuitBreaker.reset()
         turnHadFailure = false
@@ -431,7 +431,7 @@ class ChatEngine(
                 // A conversa foi compactada: o uso volta a ser medido no próximo turno.
                 "compact_boundary" -> {
                     contextUsage = null
-                    lastContextTokens = 0L
+                    lastUsage = null
                     highContextAlert.reset()
                     add(ChatItem.Info(context.getString(R.string.chat_compacted)))
                     changed()
@@ -541,12 +541,11 @@ class ChatEngine(
      */
     private fun updateUsage(usage: JSONObject?) {
         usage ?: return
-        val used = ClaudeParse.contextTokens(usage)
-        if (used <= 0) return
-        lastContextTokens = used
-        val warnedNow = highContextAlert.check(used)
+        val measured = ClaudeParse.contextUsage(usage, size = 0L, nowMs = System.currentTimeMillis()) ?: return
+        lastUsage = measured
+        val warnedNow = highContextAlert.check(measured.used)
         if (warnedNow) {
-            add(ChatItem.Info(context.getString(R.string.chat_context_high_tokens, ContextUsage(used, 0).usedK), freshHandoff = true))
+            add(ChatItem.Info(context.getString(R.string.chat_context_high_tokens, measured.usedK), freshHandoff = true))
         }
         // Ao retomar, a janela só chega no fim do primeiro turno ([updateWindow]). Até lá vale a que o Claude
         // informou da última vez para este modelo, ou o "[1m]" do nome; sem nenhuma, não se mostra percentual
@@ -556,7 +555,7 @@ class ChatEngine(
                 if (warnedNow) changed()
                 return
             }
-        contextUsage = ContextUsage(used, size)
+        contextUsage = measured.withSize(size)
         changed()
     }
 
@@ -568,8 +567,8 @@ class ChatEngine(
         contextWindow = largest
         model?.let { onWindowLearned?.invoke(it, largest) }
         // Sem uso mostrado ainda (janela desconhecida até agora), usa o último medido.
-        val used = contextUsage?.used ?: lastContextTokens
-        if (used > 0) contextUsage = ContextUsage(used, largest)
+        val base = contextUsage ?: lastUsage
+        if (base != null && base.used > 0) contextUsage = base.withSize(largest)
     }
 
     /** O CLI cancelou um pedido de permissão em aberto: o cartão fica recusado, sem resposta. */

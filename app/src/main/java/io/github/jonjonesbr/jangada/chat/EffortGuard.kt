@@ -3,12 +3,12 @@ package io.github.jonjonesbr.jangada.chat
 /**
  * Guarda de esforço extremo (`xhigh`/`max`): evita que um nível muito caro fique colado em
  * conversas novas. Na conversa em andamento, a pessoa pode escolhê-lo à vontade; em conversas
- * novas, o app não reaplica `xhigh`/`max` salvo e rebaixa para `high` (ou `medium`) quando o
- * agente sobe nele por conta própria.
+ * novas, o app não reaplica `xhigh`/`max` salvo e rebaixa para `medium` no Claude (ou `high`/`medium`
+ * no ACP) quando o agente sobe nele por conta própria.
  */
 object EffortGuard {
-    /** Esforço seguro ao rebaixar `xhigh`/`max` numa conversa nova. */
-    const val FALLBACK_EFFORT = "high"
+    /** Esforço seguro ao rebaixar `xhigh`/`max` numa conversa nova do Claude. */
+    const val FALLBACK_EFFORT = "medium"
 
     private val EXTREME_EFFORTS = setOf("xhigh", "max")
     private val EXTREME_ID_SUFFIX = Regex("^(.*?)(?:([-_/:]))(xhigh|max)$", RegexOption.IGNORE_CASE)

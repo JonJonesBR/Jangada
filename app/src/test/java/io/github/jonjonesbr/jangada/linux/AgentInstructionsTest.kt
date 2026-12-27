@@ -373,6 +373,15 @@ class AgentInstructionsTest {
     }
 
     @Test
+    fun claudeRecomendaHaikuEmSubagenteRotineiro() {
+        val claude = textFor("claude-code")
+        assertTrue(claude.contains("`haiku`"))
+        for (id in listOf("antigravity", "codex", "opencode")) {
+            assertFalse(id, textFor(id).contains("`haiku`"))
+        }
+    }
+
+    @Test
     fun textoContinuaCurto() {
         // Vai em toda conversa: uns 400 tokens no máximo.
         for (id in listOf("claude-code", "codex", "antigravity", "opencode")) {

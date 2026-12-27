@@ -28,7 +28,14 @@ class LanJsonTest {
         override val busy = true
         override val running = true
         override val interrupted = false
-        override val contextUsage = ContextUsage(2500, 10000)
+        override val contextUsage = ContextUsage(
+            used = 2500,
+            size = 10000,
+            inputTokens = 100,
+            cacheReadTokens = 1900,
+            cacheCreateTokens = 0,
+            lastUsageAtMs = System.currentTimeMillis(),
+        )
         override val supportsHistory = true
         override val commands = listOf(SlashCommand("compact", "Compactar conversa"))
         override val turnStartedAtMs = 10_000L
@@ -90,7 +97,10 @@ class LanJsonTest {
         assertEquals("claude-code|app", json.getString("key"))
         assertEquals("WAITING", json.getString("state"))
         assertEquals(1, json.getInt("pendingPermissions"))
-        assertEquals(25, json.getJSONObject("contextUsage").getInt("percent"))
+        val cu = json.getJSONObject("contextUsage")
+        assertEquals(25, cu.getInt("percent"))
+        assertEquals(95, cu.getInt("cacheHitPercent"))
+        assertTrue(cu.getBoolean("cacheWarm"))
         assertEquals(15, json.getInt("turnElapsedSec"))
         assertEquals(1, json.getJSONArray("commands").length())
         assertEquals(1, json.getJSONArray("configOptions").length())

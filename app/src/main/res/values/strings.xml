@@ -428,6 +428,10 @@
     <string name="chat_context_title">Conversation context</string>
     <string name="chat_context_explain">%1$d%% of the conversation’s memory is in use. Compacting summarizes the conversation so it can keep going with more room.</string>
     <string name="chat_context_explain_tokens">%1$d%% (~%2$dK tokens) of the conversation’s memory is in use. Compacting summarizes the conversation, or you can continue in a fresh conversation with a short summary.</string>
+    <string name="chat_context_cache_line">Prompt cache: %1$d%% read (%2$s).</string>
+    <string name="chat_cache_warm">warm</string>
+    <string name="chat_cache_cold">cold</string>
+    <string name="chat_context_cache_compact_hint">Compacting while warm costs less than returning after 1h.</string>
     <string name="chat_context_high_tokens">Conversation passed ~%1$dK tokens. Compact or continue in a new conversation to save quota.</string>
     <string name="chat_chip_limits">⏱ %1$s</string>
     <string name="chat_chip_limits_high">⚠ %1$s</string>
@@ -457,6 +461,8 @@
     <string name="chat_chip_usage_description">Local usage: %1$s. Tap for details.</string>
     <string name="agent_usage_description">Local usage: %1$s.</string>
     <string name="chat_compact_now">Compact now</string>
+    <string name="chat_compact_focus">Compact with focus…</string>
+    <string name="chat_compact_focus_desc">Fills /compact so you can say what to keep in the summary</string>
     <string name="chat_compacted">🗜️ Conversation compacted: older messages became a summary, and the agent continues from it.</string>
     <string name="chat_permission_details">Details</string>
     <string name="chat_permission_bar_count">Permission request (%1$d of %2$d)</string>
@@ -1186,6 +1192,9 @@
     <string name="cost_model_message">It has about %1$dK tokens. The new model rereads all of it, which uses more of your plan than usual. You can compact it or start another one first, then switch.</string>
     <string name="cost_model_compact_desc">Summarizes the conversation with the current model; then choose the new one</string>
     <string name="cost_model_anyway">Switch anyway</string>
+    <string name="cost_effort_title">Switch effort in this long conversation?</string>
+    <string name="cost_effort_message">It has about %1$dK tokens. Changing effort can invalidate the prompt cache and reread all of it. You can compact it or start another one first, then switch.</string>
+    <string name="cost_effort_compact_desc">Summarizes the conversation with the current effort; then choose the new one</string>
     <string name="settings_opencode_economy">OpenCode economy</string>
         <string name="settings_agent_calls">Agents can call each other</string>
     <string name="settings_agent_calls_desc">Adds the jangada-call command to chats and the terminal. A writing role only runs when the calling chat has Approve all on.</string>
@@ -1608,8 +1617,8 @@
     <string name="tools_title">MCP and skills</string>
     <string name="tools_menu_desc">Extra tools and instructions for the agents</string>
     <string name="mcp_title">MCP servers</string>
-    <string name="mcp_intro">They give the agents extra tools, such as a database or a browser. The ones turned on here work in every chat, from the next conversation on. Each one uses part of the context.</string>
-    <string name="mcp_intro_project">Toggling a server here applies only to project %1$s, from the next conversation on. Each enabled server uses part of the context.</string>
+    <string name="mcp_intro">They give the agents extra tools, such as a database or a browser. Enabled servers load in every chat from the next conversation on and use context on every message — prefer CLI tools when available and enable only what each project needs.</string>
+    <string name="mcp_intro_project">Toggling a server here applies only to project %1$s, from the next conversation on. Each enabled server uses context on every message.</string>
     <string name="mcp_project_override">Differs from global default</string>
     <string name="mcp_reset_project">Use global default in this project</string>
     <string name="mcp_add">Add a server</string>

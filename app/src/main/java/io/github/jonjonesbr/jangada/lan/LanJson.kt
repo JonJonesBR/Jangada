@@ -96,13 +96,15 @@ object LanJson {
             .put("limits", limits?.let { limitsToJson(it) } ?: JSONObject.NULL)
 
         chat.contextUsage?.let { usage ->
-            obj.put(
-                "contextUsage",
-                JSONObject()
-                    .put("used", usage.used)
-                    .put("size", usage.size)
-                    .put("percent", usage.percent),
-            )
+            val cu = JSONObject()
+                .put("used", usage.used)
+                .put("size", usage.size)
+                .put("percent", usage.percent)
+            usage.cacheHitPercent?.let { hit ->
+                cu.put("cacheHitPercent", hit)
+                cu.put("cacheWarm", usage.isCacheWarm())
+            }
+            obj.put("contextUsage", cu)
         }
 
         val modes = JSONArray()

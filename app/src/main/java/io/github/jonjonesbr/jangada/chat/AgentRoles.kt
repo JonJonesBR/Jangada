@@ -47,7 +47,7 @@ object AgentRoles {
         "codex" to "gpt-6.2-sol",
         "antigravity" to AGY_NEON_HIGH,
     )
-    private val reviewEfforts = mapOf("claude-code" to "high", "codex" to "medium")
+    private val reviewEfforts = mapOf("claude-code" to "medium", "codex" to "medium")
 
     val ALL = listOf(
         Role(

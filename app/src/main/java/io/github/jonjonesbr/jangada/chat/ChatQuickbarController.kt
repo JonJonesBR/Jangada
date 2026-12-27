@@ -252,7 +252,16 @@ internal class ChatQuickbarController(private val activity: ChatActivity) {
         val canCompact = activity.isClaude || (chat as? AcpChat)?.commands?.any { it.name == "compact" } == true
         val canFresh = !chat.busy && ChatHandoff.hasConversation(chat.items.toList())
         val rows = mutableListOf<Sheet.Row>()
-        if (canCompact) rows += Sheet.Row(title = activity.getString(R.string.chat_compact_now), enabled = !chat.busy) { activity.sendAwake("/compact") }
+        if (canCompact) {
+            rows += Sheet.Row(title = activity.getString(R.string.chat_compact_now), enabled = !chat.busy) {
+                activity.sendAwake("/compact")
+            }
+            rows += Sheet.Row(
+                title = activity.getString(R.string.chat_compact_focus),
+                description = activity.getString(R.string.chat_compact_focus_desc),
+                enabled = !chat.busy,
+            ) { activity.prepareFocusedCompact() }
+        }
         rows += Sheet.Row(
             title = activity.getString(R.string.chat_handoff_fresh),
             description = activity.getString(R.string.chat_handoff_fresh_desc),
@@ -263,9 +272,24 @@ internal class ChatQuickbarController(private val activity: ChatActivity) {
         if (activity.recipe?.id == OpenCodeAuth.AGENT_ID) rows += activity.chatSettings.openCodeEconomyRow()
         if (activity.recipe?.id == AcpChat.AGY_ID) rows += activity.chatSettings.agyEconomyRow()
         if (activity.isClaude) rows += activity.chatSettings.codeModeRow()
+        val baseMessage = activity.getString(R.string.chat_context_explain_tokens, usage.percent, usage.usedK)
+        val cacheHit = usage.cacheHitPercent
+        val message = if (cacheHit != null) {
+            val warm = usage.isCacheWarm(System.currentTimeMillis())
+            val state = activity.getString(if (warm) R.string.chat_cache_warm else R.string.chat_cache_cold)
+            val cacheLine = activity.getString(R.string.chat_context_cache_line, cacheHit, state)
+            val hint = if (warm && canCompact && usage.used >= ConversationCost.LONG_TOKENS) {
+                "\n" + activity.getString(R.string.chat_context_cache_compact_hint)
+            } else {
+                ""
+            }
+            "$baseMessage\n\n$cacheLine$hint"
+        } else {
+            baseMessage
+        }
         Sheet(activity)
             .title(activity.getString(R.string.chat_context_title))
-            .message(activity.getString(R.string.chat_context_explain_tokens, usage.percent, usage.usedK))
+            .message(message)
             .rows(rows)
             .show()
     }

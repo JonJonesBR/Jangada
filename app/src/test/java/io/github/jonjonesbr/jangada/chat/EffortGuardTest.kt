@@ -31,9 +31,9 @@ class EffortGuardTest {
     }
 
     @Test
-    fun rebaixaEsforcoExtremoParaHigh() {
-        assertEquals("high", EffortGuard.stepDownEffort("xhigh"))
-        assertEquals("high", EffortGuard.stepDownEffort("max"))
+    fun rebaixaEsforcoExtremoParaMedium() {
+        assertEquals("medium", EffortGuard.stepDownEffort("xhigh"))
+        assertEquals("medium", EffortGuard.stepDownEffort("max"))
         assertNull(EffortGuard.stepDownEffort("high"))
         assertNull(EffortGuard.stepDownEffort("medium"))
         assertNull(EffortGuard.stepDownEffort(""))

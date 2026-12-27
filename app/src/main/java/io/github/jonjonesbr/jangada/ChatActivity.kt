@@ -1313,14 +1313,7 @@ class ChatActivity : JangadaActivity() {
             is CommandSuggestion.App -> when (suggestion.command) {
                 AppCommand.NEW, AppCommand.CLEAR, AppCommand.RESET -> startNewConversationFromBox()
                 AppCommand.RESUME -> openHistoryFromBox()
-                AppCommand.COMPACT -> {
-                    // Sem o serviço ligado, nada enviaria: o texto fica na caixa.
-                    if (service == null) return
-                    input.setText("")
-                    drafts.put(chatKey, "")
-                    drafts.putAttachments(chatKey, emptyList())
-                    sendAwake("/compact")
-                }
+                AppCommand.COMPACT -> applyCommand(SlashCommand("compact", ""))
             }
         }
     }
@@ -1622,6 +1615,19 @@ class ChatActivity : JangadaActivity() {
                 .putExtra(ChangesActivity.EXTRA_REVIEW_BASE, reviewBase)
                 .putExtra(EXTRA_AGENT_ID, agentId),
         )
+    }
+
+    /** Preenche "/compact " no início da caixa para enviar direto ou acrescentar foco. */
+    internal fun prepareFocusedCompact() {
+        val typed = input.text.toString().trimStart()
+        val next = when {
+            typed.isEmpty() || typed == "/compact" -> "/compact "
+            typed.startsWith("/compact ") -> typed
+            else -> "/compact $typed"
+        }
+        input.setText(next)
+        input.setSelection(input.text.length)
+        input.requestFocus()
     }
 
     /** Põe um pedido pronto na caixa, depois do que já foi digitado, sem enviar: o usuário confere antes. */

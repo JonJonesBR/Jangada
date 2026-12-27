@@ -229,7 +229,11 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
     private fun claudeEffortRow(): Sheet.Row {
         val current = currentClaudeEffort()
         return Sheet.Row(title = getString(R.string.chat_setting_effort), value = effortLabel(current), icon = "⚡") {
-            chooseClaude(R.string.chat_setting_effort, AppSettings.CHAT_EFFORTS, current, ::effortLabel, effortOverride = { it }) {
+            chooseClaude(
+                R.string.chat_setting_effort, AppSettings.CHAT_EFFORTS, current, ::effortLabel,
+                confirm = activity.costWarnings::beforeEffortSwitch,
+                effortOverride = { it },
+            ) {
                 if (!EffortGuard.isExtremeEffort(it)) settings.chatEffort = it
             }
         }

@@ -217,6 +217,9 @@ export function showContextModal(ctx, chat) {
       return;
     }
     const warn = isContextWarning(cu) ? "warn" : "";
+    const cacheNote = typeof cu.cacheHitPercent === "number"
+      ? `<div class="muted">${tr("Cache do prompt", "Prompt cache")}: ${cu.cacheHitPercent}% (${cu.cacheWarm ? tr("quente", "warm") : tr("frio", "cold")})</div>`
+      : "";
     const info = document.createElement("div");
     info.className = "modal-field";
     info.innerHTML = `
@@ -225,6 +228,7 @@ export function showContextModal(ctx, chat) {
         <strong>${cu.percent}%</strong>
       </div>
       <div class="progress-track"><div class="progress-fill ${warn}" style="width:${cu.percent}%"></div></div>
+      ${cacheNote}
     `;
     body.appendChild(info);
 

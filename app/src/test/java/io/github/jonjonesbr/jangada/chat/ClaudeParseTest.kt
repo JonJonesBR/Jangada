@@ -178,6 +178,28 @@ class ClaudeParseTest {
     }
 
     @Test
+    fun contextUsageExtraiMetricasDeCacheEPreservaNoWithSize() {
+        val at = 1_000_000L
+        val usage = JSONObject(
+            """{"input_tokens":100,"cache_creation_input_tokens":100,"cache_read_input_tokens":800,"output_tokens":50}""",
+        )
+        val parsed = ClaudeParse.contextUsage(usage, size = 0L, nowMs = at)!!
+        assertEquals(1050L, parsed.used)
+        assertEquals(80, parsed.cacheHitPercent)
+        assertTrue(parsed.isCacheWarm(at + 60_000L))
+        assertFalse(parsed.isCacheWarm(at + ConversationCost.CACHE_MS))
+
+        val resized = parsed.withSize(200_000L)
+        assertEquals(200_000L, resized.size)
+        assertEquals(80, resized.cacheHitPercent)
+        assertTrue(resized.isCacheWarm(at + 60_000L))
+
+        val withoutCache = ClaudeParse.contextUsage(JSONObject("""{"input_tokens":500,"output_tokens":50}"""), 200_000L, at)!!
+        assertNull(withoutCache.cacheHitPercent)
+        assertNull(ClaudeParse.contextUsage(JSONObject("{}"), 200_000L, at))
+    }
+
+    @Test
     fun janelaEAMaiorDosModelos() {
         val modelUsage = JSONObject(
             """{"claude-haiku-4-5-20251001":{"contextWindow":200000},"claude-opus-4-7[1m]":{"contextWindow":1000000}}""",

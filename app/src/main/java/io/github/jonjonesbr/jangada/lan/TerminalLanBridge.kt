@@ -19,6 +19,7 @@ import io.github.jonjonesbr.jangada.chat.ChatDrafts
 import io.github.jonjonesbr.jangada.chat.ChatEngine
 import io.github.jonjonesbr.jangada.chat.ChatItem
 import io.github.jonjonesbr.jangada.chat.ClaudeModels
+import io.github.jonjonesbr.jangada.chat.EffortGuard
 import io.github.jonjonesbr.jangada.chat.PermissionCard
 import io.github.jonjonesbr.jangada.chat.noticeId
 import io.github.jonjonesbr.jangada.chat.readOnlyCopy
@@ -88,7 +89,7 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
                 id = "claude_effort",
                 name = service.getString(R.string.lan_effort_label),
                 category = "thought_level",
-                current = settings.chatEffort,
+                current = chat.effectiveEffort,
                 choices = listOf(
                     "" to service.getString(R.string.lan_default_label),
                     "low" to service.getString(R.string.effort_low),
@@ -506,13 +507,32 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
                 JSONObject().put("ok", true)
             }
             is ChatEngine -> {
+                val effortOverride: String?
                 when (optionId) {
-                    "claude_model" -> settings.chatModel = value
-                    "claude_effort" -> settings.chatEffort = value
+                    "claude_model" -> {
+                        if (value !in ClaudeModels.ALIASES) {
+                            return@onMain JSONObject().put("ok", false).put("error", "invalid_value")
+                        }
+                        settings.chatModel = value
+                        effortOverride = chat.effectiveEffort.takeIf(EffortGuard::isExtremeEffort)
+                    }
+                    "claude_effort" -> {
+                        if (value !in AppSettings.CHAT_EFFORTS) {
+                            return@onMain JSONObject().put("ok", false).put("error", "invalid_value")
+                        }
+                        if (!EffortGuard.isExtremeEffort(value)) settings.chatEffort = value
+                        effortOverride = value
+                    }
                     else -> return@onMain JSONObject().put("ok", false).put("error", "option_not_found")
                 }
                 if (!chat.busy) {
-                    service.openChat(slot.agentId, slot.folder, resume = chat.sessionId, restart = true)
+                    service.openChat(
+                        slot.agentId,
+                        slot.folder,
+                        resume = chat.sessionId,
+                        restart = true,
+                        effortOverride = effortOverride,
+                    )
                 }
                 JSONObject().put("ok", true).put("restarted", !chat.busy)
             }

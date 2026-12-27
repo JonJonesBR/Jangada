@@ -38,7 +38,7 @@ class AgentRolesTest {
         val planejador = AgentRoles.byId(AgentRoles.PLANEJADOR)!!
         for (role in listOf(revisor, planejador)) {
             assertEquals("sonnet", role.model("claude-code"))
-            assertEquals("high", role.effort("claude-code"))
+            assertEquals("medium", role.effort("claude-code"))
             assertEquals("gpt-6.2-sol", role.model("codex"))
             assertEquals("medium", role.effort("codex"))
         }

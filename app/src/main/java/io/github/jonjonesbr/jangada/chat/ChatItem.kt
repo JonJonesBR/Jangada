@@ -250,8 +250,15 @@ class Question(val text: String, val header: String, val options: List<QuestionO
 
 class QuestionOption(val label: String, val description: String)
 
-/** Quanto da janela de contexto a conversa ocupa: tokens usados e tamanho da janela. */
-class ContextUsage(val used: Long, val size: Long) {
+/** Quanto da janela de contexto a conversa ocupa: tokens usados, janela e métricas de cache (quando disponíveis). */
+class ContextUsage(
+    val used: Long,
+    val size: Long,
+    val inputTokens: Long = 0L,
+    val cacheReadTokens: Long = 0L,
+    val cacheCreateTokens: Long = 0L,
+    val lastUsageAtMs: Long = 0L,
+) {
     /** Percentual usado, de 0 a 100 (arredondado; 0 sem tamanho conhecido). */
     val percent: Int
         get() = if (size <= 0) 0 else ((used * 100 + size / 2) / size).toInt().coerceIn(0, 100)
@@ -259,6 +266,26 @@ class ContextUsage(val used: Long, val size: Long) {
     /** Uso aproximado em milhares de tokens, arredondado. */
     val usedK: Int
         get() = ((used + 500L) / 1000L).toInt().coerceAtLeast(0)
+
+    /** Total de tokens de entrada (sem saída) para calcular a taxa de acerto do cache. */
+    val totalInputTokens: Long
+        get() = (inputTokens + cacheReadTokens + cacheCreateTokens).coerceAtLeast(0L)
+
+    /** Verdadeiro quando o agente informou leitura ou criação de prompt cache nesta resposta. */
+    val hasCacheStats: Boolean
+        get() = (cacheReadTokens > 0L || cacheCreateTokens > 0L) && totalInputTokens > 0L
+
+    /** Percentual da entrada servido do cache (0 a 100), ou null quando não há métricas de cache. */
+    val cacheHitPercent: Int?
+        get() = if (!hasCacheStats) null else ((cacheReadTokens * 100L + totalInputTokens / 2L) / totalInputTokens).toInt().coerceIn(0, 100)
+
+    /** Verdadeiro quando a última resposta ocorreu dentro da janela de 1h do cache. */
+    fun isCacheWarm(nowMs: Long = System.currentTimeMillis()): Boolean =
+        lastUsageAtMs > 0L && nowMs >= lastUsageAtMs && nowMs - lastUsageAtMs < ConversationCost.CACHE_MS
+
+    /** Mantém o uso e as métricas de cache trocando apenas o tamanho conhecido da janela. */
+    fun withSize(newSize: Long): ContextUsage =
+        ContextUsage(used, newSize, inputTokens, cacheReadTokens, cacheCreateTokens, lastUsageAtMs)
 
     /** Contexto alto pelo percentual ou pelo volume absoluto (janelas grandes, ex.: 1M). */
     fun isHigh(percentLimit: Int = HIGH_PERCENT, tokenLimit: Long = HIGH_TOKENS): Boolean =

@@ -54,6 +54,24 @@ internal class ConversationCostFlow(private val activity: ChatActivity) {
             )
     }
 
+    /** Antes de trocar o esforço do Claude: avisa se a conversa está longa com cache quente. */
+    fun beforeEffortSwitch(switch: () -> Unit) = check(ConversationCost::warnsOnEffortSwitch, switch) { state ->
+        Sheet(activity)
+            .title(activity.getString(R.string.cost_effort_title))
+            .message(activity.getString(R.string.cost_effort_message, state.tokensK))
+            .rows(
+                listOf(
+                    Sheet.Row(
+                        title = activity.getString(R.string.chat_compact_now),
+                        description = activity.getString(R.string.cost_effort_compact_desc),
+                        icon = "🗜",
+                    ) { activity.sendAwake("/compact") },
+                    freshRow(),
+                    Sheet.Row(title = activity.getString(R.string.cost_model_anyway), icon = "⚡") { switch() },
+                ),
+            )
+    }
+
     private fun freshRow() = Sheet.Row(
         title = activity.getString(R.string.chat_handoff_fresh),
         description = activity.getString(R.string.chat_handoff_fresh_desc),
