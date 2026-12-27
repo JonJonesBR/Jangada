@@ -11,6 +11,7 @@
 - Proteção contra esforço extremo: ao abrir conversa nova com esforço máximo, o app avisa ou reduz para poupar cota, e o alerta de 3 falhas seguidas oferece parar, recomeçar com resumo ou trocar modelo/esforço.
 - Claude Code: alerta ao chegar a 180 mil tokens com atalho para continuar em conversa nova.
 - Buscas e testes mais leves: lista global de arquivos ignorados para o `ripgrep` (lockfiles, builds e minificados), limpeza de plugins legados do Antigravity e filtros do `chop` para `vitest` e `jest`.
+- Servidores MCP: corrigida falha no Android ao abrir servidores MCP ou renomear projetos.
 
 ## 1.60.0
 

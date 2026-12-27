@@ -25,8 +25,8 @@ data class McpServer(
 /** Leituras e formatos dos servidores MCP. Puro, para os testes. */
 object McpServers {
     val VALID_NAME = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
-    private val REFERENCE = Regex("""\$\{([A-Za-z_][A-Za-z0-9_]*)}""")
-    private val LOCAL_HTTP = Regex("""http://(localhost|127\.0\.0\.1|\[::1])([:/].*)?""", RegexOption.IGNORE_CASE)
+    private val REFERENCE = Regex("""\$\{([A-Za-z_][A-Za-z0-9_]*)\}""")
+    private val LOCAL_HTTP = Regex("""http://(localhost|127\.0\.0\.1|\[::1\])([:/].*)?""", RegexOption.IGNORE_CASE)
 
     class Invalid(val reason: Reason) : Exception(reason.name)
     enum class Reason { NAME, TARGET, INSECURE_URL, VALUES, JSON }
