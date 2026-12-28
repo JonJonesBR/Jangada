@@ -1,5 +1,14 @@
 # Novidades
 
+## 1.64.0
+
+**Novidades**
+- Chat: opção "Tirar foto" ao anexar arquivos para fotografar direto pela câmera do celular e enviar na conversa.
+
+**Gasta menos da sua cota**
+- Economia do OpenCode (app e painel do computador): agora funciona também sem o plano Go usando o modelo grátis sem retenção de dados, compactando mais cedo e usando modelos baratos em títulos, resumos, compactação e exploração.
+- Catálogo grátis completo no OpenCode: nova opção opcional que escolhe modelos grátis especializados (planejamento, código, auxiliares e chamadas entre agentes) a partir do catálogo ativo.
+
 ## 1.63.0
 
 **Novidades**

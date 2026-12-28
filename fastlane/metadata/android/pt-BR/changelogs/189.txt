@@ -1,0 +1,3 @@
+- Chat: opção "Tirar foto" ao anexar arquivos para fotografar direto pela câmera do celular e enviar na conversa
+- Economia do OpenCode (app e painel web): funciona também sem plano Go usando modelo grátis sem retenção, com compactação antecipada e modelos baratos em tarefas auxiliares
+- Nova opção "Catálogo grátis completo" no OpenCode para usar modelos grátis especializados em planejamento, código, auxiliares e chamadas entre agentes

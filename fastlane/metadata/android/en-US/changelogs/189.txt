@@ -1,0 +1,3 @@
+- Chat: "Take photo" option when attaching files to capture a picture directly from the camera and send it in the conversation
+- OpenCode Economy (app and web panel): now also works without a Go plan using a zero-retention free model, with earlier compaction and cheap helper models
+- New "Full free catalog" option in OpenCode to pick specialized free models for planning, coding, helpers, and inter-agent calls
