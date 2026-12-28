@@ -160,9 +160,18 @@ internal class AgentCallHost(
         val agyEconomy = if (callerKey == null) settings.agyEconomy != AgyEconomy.OFF
         else settings.agyEconomyFor(callerKey)
         val openCodeModel = if (call.agent == AcpChat.OPENCODE_ID) {
+            val limits = PlanLimitsStore(context).load(AcpChat.OPENCODE_ID)
+            val savedModel = settings.acpDefault(AcpChat.OPENCODE_ID, "model")?.first
+            val openCodeMode = if (callerKey == null) settings.openCodeEconomy
+            else settings.openCodeEconomyModeFor(callerKey)
+            val goAvailable = OpenCodeEconomy.isGoAvailable(settings.openCodeGoConnected, limits, savedModel)
             OpenCodeEconomy.callModel(
-                OpenCodeEconomy.isGoExhausted(PlanLimitsStore(context).load(AcpChat.OPENCODE_ID)),
-                settings.acpDefault(AcpChat.OPENCODE_ID, "model")?.first,
+                goExhausted = OpenCodeEconomy.isGoExhausted(limits),
+                savedModel = savedModel,
+                goAvailable = goAvailable,
+                mode = openCodeMode,
+                roleId = role.id,
+                availableFreeModels = settings.openCodeFreeModels,
             )
         } else {
             null

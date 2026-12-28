@@ -41,7 +41,7 @@ class AcpChat(
     /** Instrução de concisão a prefixar na primeira mensagem de uma conversa nova (ver Conciseness). */
     private val concisionPrefix: () -> String = { "" },
     /** Preset de economia deste trabalho, lido na subida do agente (ver OpenCodeEconomy/OpenCodePreset). */
-    private val economy: () -> Boolean = { false },
+    private val openCodeEconomyMode: () -> String = { OpenCodeEconomy.OFF },
     /** Preset de economia do agy deste trabalho, lido na subida do agente (ver AgyEconomy). */
     private val agyEconomy: () -> Boolean = { false },
     /** Conversa nova do agy começa no modelo leve? (ver AgyEconomy.LIGHT) */
@@ -114,6 +114,7 @@ class AcpChat(
         sessionTimeoutMs = { SESSION_TIMEOUT_MS },
         autoCompactSetting = autoCompact,
         concisionPrefix = concisionPrefix,
+        openCodeEconomyMode = { runCatching { openCodeEconomyMode() }.getOrDefault(OpenCodeEconomy.OFF) },
         agyEconomy = { runCatching { agyEconomy() }.getOrDefault(false) },
         agyLightModel = { runCatching { agyLightModel() }.getOrDefault(false) },
         codexEconomy = { runCatching { codexEconomy() }.getOrDefault(false) },
@@ -232,18 +233,38 @@ class AcpChat(
     }
 
     private fun buildLaunchEnv(): String = when (agentId) {
-        OPENCODE_ID -> if (runCatching { economy() }.getOrDefault(false)) {
-            val exhausted = OpenCodeEconomy.isGoExhausted(limitsStore.load(OPENCODE_ID))
-            val saved = appSettings.acpDefault(OPENCODE_ID, "model")?.first
-            val presetModel = OpenCodeEconomy.modelFor(exhausted, saved)
-            val chatModel = OpenCodeEconomy.chatModel(exhausted, saved)
-            runCatching { OpenCodePreset.ensure(linux, presetModel, chatModel) }
-                .onFailure { Log.w(TAG, "preset de economia", it) }
-                .getOrNull()
-                ?.let { "export OPENCODE_CONFIG=${AgentRecipe.q(it)}; " }
-                .orEmpty()
-        } else {
-            ""
+        OPENCODE_ID -> {
+            val mode = runCatching { openCodeEconomyMode() }.getOrDefault(OpenCodeEconomy.OFF)
+            if (mode != OpenCodeEconomy.OFF) {
+                val limits = limitsStore.load(OPENCODE_ID)
+                val exhausted = OpenCodeEconomy.isGoExhausted(limits)
+                val saved = appSettings.acpDefault(OPENCODE_ID, "model")?.first
+                val goAvailable = OpenCodeEconomy.isGoAvailable(appSettings.openCodeGoConnected, limits, saved)
+                val availableFree = appSettings.openCodeFreeModels
+                val autoCompactSetting = runCatching { autoCompact() }.getOrDefault(AutoCompact.DEFAULT)
+                val presetModel = OpenCodeEconomy.modelFor(exhausted, saved, goAvailable, mode, availableFree)
+                val chatModel = OpenCodeEconomy.chatModel(exhausted, saved, goAvailable, mode, availableFree)
+                val helperModel = OpenCodeEconomy.helperModelFor(exhausted, saved, goAvailable, mode, availableFree)
+                val planModel = OpenCodeEconomy.planModelFor(mode, availableFree)
+                val buildModel = OpenCodeEconomy.buildModelFor(mode, availableFree)
+                runCatching {
+                    OpenCodePreset.ensure(
+                        linux = linux,
+                        model = presetModel,
+                        chatModel = chatModel,
+                        autoCompactSetting = autoCompactSetting,
+                        helperModel = helperModel,
+                        planModel = planModel,
+                        buildModel = buildModel,
+                    )
+                }
+                    .onFailure { Log.w(TAG, "preset de economia", it) }
+                    .getOrNull()
+                    ?.let { "export OPENCODE_CONFIG=${AgentRecipe.q(it)}; " }
+                    .orEmpty()
+            } else {
+                ""
+            }
         }
         AGY_ID -> AgyEconomy.sessionEnv(
             economyOn = runCatching { agyEconomy() }.getOrDefault(false),
@@ -572,6 +593,17 @@ class AcpChat(
 
     private fun syncConfigOptions() {
         configOptions = stateMachine.configOptions.map { it.toChatOption() }
+        if (agentId == OPENCODE_ID) {
+            val choices = configOptions.firstOrNull { it.category == "model" }?.choices
+            if (!choices.isNullOrEmpty()) {
+                val hasGo = choices.any { OpenCodeEconomy.isGoModel(it.first) }
+                if (appSettings.openCodeGoConnected != hasGo) appSettings.openCodeGoConnected = hasGo
+                val freeIds = choices.mapNotNullTo(LinkedHashSet()) { it.first.takeIf(OpenCodeEconomy::isFreeModel) }
+                if (freeIds.isNotEmpty() && appSettings.openCodeFreeModels != freeIds) {
+                    appSettings.openCodeFreeModels = freeIds
+                }
+            }
+        }
     }
 
     private fun scheduleTimer(token: AcpTimerToken, delayMs: Long) {

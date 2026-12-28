@@ -174,6 +174,7 @@ internal class AcpStateMachine(
     private val sessionTimeoutMs: () -> Long = { SESSION_TIMEOUT_MS },
     private val autoCompactSetting: () -> String = { AutoCompact.DEFAULT },
     private val concisionPrefix: () -> String = { "" },
+    private val openCodeEconomyMode: () -> String = { OpenCodeEconomy.OFF },
     private val agyEconomy: () -> Boolean = { false },
     private val agyLightModel: () -> Boolean = { false },
     private val codexEconomy: () -> Boolean = { false },
@@ -740,6 +741,16 @@ internal class AcpStateMachine(
         if (!newConversation) return null
         val choices = configOptions.firstOrNull { it.category == category }?.choices ?: return null
         return when {
+            agentId == OPENCODE_ID && category == "model" -> {
+                val mode = openCodeEconomyMode()
+                val fullFree = mode == OpenCodeEconomy.FREE
+                val goPresent = choices.any { OpenCodeEconomy.isGoModel(it.first) }
+                if (fullFree || (mode == OpenCodeEconomy.ON && !goPresent)) {
+                    OpenCodeEconomy.pickModel(choices, fullFreeCatalog = fullFree)
+                } else {
+                    null
+                }
+            }
             agentId == AGY_ID && agyLightModel() -> when (category) {
                 "model" -> AgyEconomy.pickModel(choices)
                 "thought_level" -> AgyEconomy.pickEffort(choices)
@@ -762,11 +773,20 @@ internal class AcpStateMachine(
         guardExtremeOptions(batch)
     }
 
-    /** Padrão salvo para [category], descartando `xhigh`/`max` ao abrir uma conversa nova. */
+    /** Padrão salvo para [category], descartando `xhigh`/`max` ao abrir uma conversa nova e modelos indisponíveis. */
     private fun safeSavedDefault(category: String): String? {
         val saved = savedOptionDefault(agentId, category) ?: return null
-        if (!newConversation) return saved
         val option = configOptions.firstOrNull { it.category == category }
+        // Modelo/opção que não existe mais no catálogo (ex.: modelo grátis que rodou fora ou Go desconectado)
+        // cai para presetDefault quando há preset ativo.
+        if (option != null && option.choices.none { it.first == saved }) return null
+        // No modo catálogo grátis completo do OpenCode, não restaura um modelo salvo do Go.
+        if (newConversation && agentId == OPENCODE_ID && category == "model" &&
+            openCodeEconomyMode() == OpenCodeEconomy.FREE && OpenCodeEconomy.isGoModel(saved)
+        ) {
+            return null
+        }
+        if (!newConversation) return saved
         val name = option?.choices?.firstOrNull { it.first == saved }?.second.orEmpty()
         return saved.takeUnless { EffortGuard.isExtremeOption(category, saved, name) }
     }

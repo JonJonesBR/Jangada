@@ -1237,14 +1237,15 @@
     <string name="call_error_folder">Invalid folder: %1$s</string>
     <string name="call_error_write">To write, call from a chat with Approve all on</string>
     <string name="call_error_outside">This folder belongs to another job: %1$s</string>
-    <string name="settings_opencode_economy_desc">Only in OpenCode chats, with the Go plan connected. Uses a cheap model for titles and summaries, and for the conversation too if you have not picked another. On Go models, it compacts earlier. When the Go quota runs out, it switches to a free model.</string>
+    <string name="settings_opencode_economy_desc">Only in OpenCode chats. Uses a cheap model for titles, summaries, compaction and exploration, and compacts earlier (on Go and free models). Without Go, or when Go quota runs out, it uses a zero-retention free model. \"Full free catalog\" unlocks specialized free models (planning, coding, helpers and agent calls), which may retain data for training under each provider\'s terms.</string>
     <string name="settings_opencode_economy_label">OpenCode economy: %1$s</string>
     <string name="opencode_economy_title">OpenCode economy</string>
     <string name="opencode_economy_on">On</string>
+    <string name="opencode_economy_free">On (full free catalog)</string>
     <string name="opencode_economy_off">Off</string>
     <string name="opencode_economy_global">Follow the general setting (%1$s)</string>
     <string name="opencode_economy_from_general">Follows the general setting</string>
-    <string name="opencode_economy_note">Applies when the agent starts: stop it and send the message again to apply now. Your opencode.json is not changed.</string>
+    <string name="opencode_economy_note">Applies when the agent starts: stop it and send the message again to apply now. \"On\" works with Go or the zero-retention free model; \"Full free catalog\" picks specialized free models from the live catalog (providers may retain data for training). Your opencode.json is not changed.</string>
 
     <string name="settings_agy_economy">Antigravity (agy) economy</string>
     <string name="settings_agy_economy_desc">Compacts the conversation earlier. With the light model, new conversations also start on a model that uses less, with medium effort, and answers may get worse on hard tasks. Applies when the agent starts; your agy settings are not changed.</string>

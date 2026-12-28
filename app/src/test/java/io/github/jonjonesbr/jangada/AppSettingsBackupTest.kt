@@ -54,7 +54,7 @@ class AppSettingsBackupTest {
         setAutoCompactOfJob(key, AutoCompact.JOB.last())
         setCodeModeOfJob(key, CodeMode.ON)
         setConcisenessOfJob(key, Conciseness.JOB.last())
-        setOpenCodeEconomyOfJob(key, OpenCodeEconomy.ON)
+        setOpenCodeEconomyOfJob(key, OpenCodeEconomy.FREE)
         setAgyEconomyOfJob(key, AgyEconomy.JOB.last())
         setCodexEconomyOfJob(key, CodexEconomy.JOB.last())
         setClaudeEconomyOfJob(key, ClaudeEconomy.ON)
@@ -123,6 +123,8 @@ class AppSettingsBackupTest {
             pendingUpdateStamp = "v1.54.1"
             pendingUpdateBaseTimeMs = 0L
             setUpdateHttpCache("etag", "{}")
+            openCodeGoConnected = true
+            openCodeFreeModels = setOf(OpenCodeEconomy.FREE_BUILD_MODEL)
         }
         val new = AppSettings(FakePrefsContext())
         restore(old, new)
@@ -130,6 +132,8 @@ class AppSettingsBackupTest {
         assertEquals("", new.pendingUpdateStamp)
         assertEquals("", new.updateCheckEtag)
         assertEquals("", new.updateCachedJson)
+        assertEquals(null, new.openCodeGoConnected)
+        assertEquals(emptySet<String>(), new.openCodeFreeModels)
     }
 
     /** O arquivo feito até a 1.54.0 não diz o tipo dos números. */

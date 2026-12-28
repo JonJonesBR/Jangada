@@ -516,7 +516,7 @@ class TerminalService : Service() {
                 // Sem system prompt por sessão no ACP: a instrução é prefixada na primeira mensagem.
                 concisionPrefix = { Conciseness.promptPrefix(settings.conciseness, settings.concisenessOfJob(key)) },
                 // Preset de economia do OpenCode deste trabalho, lido quando o agente inicia.
-                economy = { settings.openCodeEconomyFor(key) },
+                openCodeEconomyMode = { settings.openCodeEconomyModeFor(key) },
                 // Preset de economia do agy deste trabalho, lido quando o agente inicia.
                 agyEconomy = { settings.agyEconomyFor(key) },
                 agyLightModel = { settings.agyLightModelFor(key) },

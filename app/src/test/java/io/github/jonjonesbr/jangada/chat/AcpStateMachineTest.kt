@@ -644,6 +644,111 @@ class AcpStateMachineTest {
         assertEquals("gpt-6.2-sol", sent.single().getJSONObject("params").getString("value"))
     }
 
+    @Test
+    fun economiaDoOpenCodeEscolheModeloGratisEContornaRotacao() {
+        val onlyFree = JSONObject().put("sessionId", "sess-oc-free").put(
+            "configOptions",
+            JSONArray().put(
+                configOptionJson(
+                    "model",
+                    "model",
+                    "opencode/mimo-v2.6-flash-free",
+                    listOf(
+                        "opencode/mimo-v2.6-flash-free",
+                        "opencode/deepseek-v4.1-flash-free",
+                        "opencode/flint-v1.1-free",
+                        "opencode/hy4-flash-free",
+                    ),
+                ),
+            ),
+        )
+        val withGo = JSONObject().put("sessionId", "sess-oc-go").put(
+            "configOptions",
+            JSONArray().put(
+                configOptionJson(
+                    "model",
+                    "model",
+                    "opencode-go/deepseek-v4-pro",
+                    listOf(
+                        "opencode-go/deepseek-v4-pro",
+                        "opencode/deepseek-v4.1-flash-free",
+                        "opencode/flint-v1.1-free",
+                        "opencode/hy4-flash-free",
+                    ),
+                ),
+            ),
+        )
+
+        // ON sem Go cai no grátis seguro (deepseek-v4.1-flash-free).
+        val onWithoutGo = AcpStateMachine(
+            cwd = "/p",
+            appVersion = "1.0",
+            agentId = AcpStateMachine.OPENCODE_ID,
+            openCodeEconomyMode = { OpenCodeEconomy.ON },
+        )
+        val onFreeSent = sentByMethod(
+            handshakeReady(onWithoutGo, loadSession = false, sessionResult = onlyFree),
+            "session/set_config_option",
+        )
+        assertEquals("opencode/deepseek-v4.1-flash-free", onFreeSent.single().getJSONObject("params").getString("value"))
+
+        // ON com Go presente não força modelo grátis.
+        val onWithGo = AcpStateMachine(
+            cwd = "/p",
+            appVersion = "1.0",
+            agentId = AcpStateMachine.OPENCODE_ID,
+            openCodeEconomyMode = { OpenCodeEconomy.ON },
+        )
+        assertTrue(
+            sentByMethod(
+                handshakeReady(onWithGo, loadSession = false, sessionResult = withGo),
+                "session/set_config_option",
+            ).isEmpty(),
+        )
+
+        // FREE ignora modelo Go salvo e sobe no principal do catálogo grátis completo (flint-v1.1-free).
+        val freeIgnoringGo = AcpStateMachine(
+            cwd = "/p",
+            appVersion = "1.0",
+            agentId = AcpStateMachine.OPENCODE_ID,
+            savedOptionDefault = { _, cat -> if (cat == "model") "opencode-go/deepseek-v4-pro" else null },
+            openCodeEconomyMode = { OpenCodeEconomy.FREE },
+        )
+        val freeSent = sentByMethod(
+            handshakeReady(freeIgnoringGo, loadSession = false, sessionResult = withGo),
+            "session/set_config_option",
+        )
+        assertEquals("opencode/flint-v1.1-free", freeSent.single().getJSONObject("params").getString("value"))
+
+        // FREE preserva escolha grátis salva enquanto ela ainda existe no catálogo.
+        val freeSaved = AcpStateMachine(
+            cwd = "/p",
+            appVersion = "1.0",
+            agentId = AcpStateMachine.OPENCODE_ID,
+            savedOptionDefault = { _, cat -> if (cat == "model") "opencode/hy4-flash-free" else null },
+            openCodeEconomyMode = { OpenCodeEconomy.FREE },
+        )
+        val savedSent = sentByMethod(
+            handshakeReady(freeSaved, loadSession = false, sessionResult = withGo),
+            "session/set_config_option",
+        )
+        assertEquals("opencode/hy4-flash-free", savedSent.single().getJSONObject("params").getString("value"))
+
+        // FREE cai para a lista de preferência quando o modelo salvo saiu do catálogo.
+        val freeRotated = AcpStateMachine(
+            cwd = "/p",
+            appVersion = "1.0",
+            agentId = AcpStateMachine.OPENCODE_ID,
+            savedOptionDefault = { _, cat -> if (cat == "model") "opencode/antigo-free" else null },
+            openCodeEconomyMode = { OpenCodeEconomy.FREE },
+        )
+        val rotatedSent = sentByMethod(
+            handshakeReady(freeRotated, loadSession = false, sessionResult = onlyFree),
+            "session/set_config_option",
+        )
+        assertEquals("opencode/flint-v1.1-free", rotatedSent.single().getJSONObject("params").getString("value"))
+    }
+
     // ---- Cenário 4: Permissões, deduplicação, subagente e interrupt() ----
 
     @Test

@@ -522,7 +522,9 @@ export function renderSettingsBody(ctx, cfg) {
     ["off", tr("Desligada", "Off")], ["on", tr("Ligada", "On")],
   ]);
   addSelect(gEconomy, tr("Economia do OpenCode", "OpenCode Economy"), "openCodeEconomy", cfg.openCodeEconomy, [
-    ["off", tr("Desligada", "Off")], ["on", tr("Ligada", "On")],
+    ["off", tr("Desligada", "Off")],
+    ["on", tr("Ligada", "On")],
+    ["free", tr("Ligada (catálogo grátis completo)", "On (full free catalog)")],
   ]);
   addSelect(gEconomy, tr("Economia do agy", "agy Economy"), "agyEconomy", cfg.agyEconomy, [
     ["off", tr("Desligada", "Off")], ["on", tr("Ligada", "On")], ["light", tr("Ligada, com modelo leve", "On, with a light model")],

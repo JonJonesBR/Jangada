@@ -1,5 +1,6 @@
 package io.github.jonjonesbr.jangada.linux
 
+import io.github.jonjonesbr.jangada.chat.AutoCompact
 import io.github.jonjonesbr.jangada.chat.OpenCodeEconomy
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
@@ -53,17 +54,37 @@ class OpenCodePresetTest {
         assertEquals(OpenCodeEconomy.MODEL, agents.getJSONObject("title").getString("model"))
         assertEquals(OpenCodeEconomy.MODEL, agents.getJSONObject("summary").getString("model"))
         assertEquals(OpenCodeEconomy.MODEL, agents.getJSONObject("compaction").getString("model"))
+        assertEquals(OpenCodeEconomy.MODEL, agents.getJSONObject("explore").getString("model"))
         // Nenhum temporário do app fica para trás.
         assertFalse(Files.list(file.parent).use { s -> s.anyMatch { it.fileName.toString().startsWith(".jangada-") } })
     }
 
     @Test
-    fun gravaPresetComModeloGratisQuandoInformado() {
+    fun gravaPresetComModeloGratisEModoCatalogoCompleto() {
         val root = rootfs()
         val file = OpenCodePreset.ensure(root, OpenCodeEconomy.FREE_MODEL)!!
         val json = JSONObject(file.text())
         assertEquals(OpenCodeEconomy.FREE_MODEL, json.getString("model"))
         assertEquals(OpenCodeEconomy.FREE_MODEL, json.getJSONObject("agents").getJSONObject("compaction").getString("model"))
+        assertEquals(OpenCodeEconomy.FREE_MODEL, json.getJSONObject("agents").getJSONObject("explore").getString("model"))
+        assertEquals("25%", json.getJSONObject("compaction").getString("buffer"))
+        assertEquals(12000, json.getJSONObject("compaction").getJSONObject("keep").getInt("tokens"))
+
+        val fullFile = OpenCodePreset.ensure(
+            root = root,
+            model = OpenCodeEconomy.FREE_BUILD_MODEL,
+            chatModel = OpenCodeEconomy.FREE_BUILD_MODEL,
+            autoCompactSetting = AutoCompact.OFF,
+            helperModel = OpenCodeEconomy.FREE_LIGHT_MODEL,
+            planModel = OpenCodeEconomy.FREE_PLAN_MODEL,
+            buildModel = OpenCodeEconomy.FREE_BUILD_MODEL,
+        )!!
+        val fullJson = JSONObject(fullFile.text())
+        assertFalse(fullJson.has("compaction"))
+        val agents = fullJson.getJSONObject("agents")
+        assertEquals(OpenCodeEconomy.FREE_PLAN_MODEL, agents.getJSONObject("plan").getString("model"))
+        assertEquals(OpenCodeEconomy.FREE_BUILD_MODEL, agents.getJSONObject("build").getString("model"))
+        assertEquals(OpenCodeEconomy.FREE_LIGHT_MODEL, agents.getJSONObject("explore").getString("model"))
     }
 
     @Test

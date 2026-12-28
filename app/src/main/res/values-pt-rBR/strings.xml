@@ -1233,14 +1233,15 @@
     <string name="call_error_folder">Pasta inválida: %1$s</string>
     <string name="call_error_write">Para escrever, chame por um chat com o Aprovar tudo ligado</string>
     <string name="call_error_outside">Esta pasta é de outro trabalho: %1$s</string>
-    <string name="settings_opencode_economy_desc">Só nos chats do OpenCode, com o plano Go conectado. Usa um modelo barato nos títulos e resumos, e também na conversa se você não escolheu outro. Nos modelos do Go, compacta mais cedo. Quando a cota do Go acaba, passa a um modelo gratuito.</string>
+    <string name="settings_opencode_economy_desc">Só nos chats do OpenCode. Usa um modelo barato em títulos, resumos, compactação e exploração, e compacta mais cedo (nos modelos Go e grátis). Sem conta Go, ou quando a cota do Go acaba, usa o modelo grátis sem retenção. \"Catálogo grátis completo\" libera modelos grátis especializados (planejamento, código, auxiliares e chamadas entre agentes), que podem reter dados para treino conforme o provedor.</string>
     <string name="settings_opencode_economy_label">Economia do OpenCode: %1$s</string>
     <string name="opencode_economy_title">Economia do OpenCode</string>
     <string name="opencode_economy_on">Ligada</string>
+    <string name="opencode_economy_free">Ligada (catálogo grátis completo)</string>
     <string name="opencode_economy_off">Desligada</string>
     <string name="opencode_economy_global">Segue o geral (%1$s)</string>
     <string name="opencode_economy_from_general">Segue o geral</string>
-    <string name="opencode_economy_note">Vale quando o agente inicia: pare e envie a mensagem de novo para aplicar agora. O seu opencode.json não é alterado.</string>
+    <string name="opencode_economy_note">Vale quando o agente inicia: pare e envie a mensagem de novo para aplicar agora. \"Ligada\" funciona com o Go ou com o modelo grátis sem retenção; \"Catálogo grátis completo\" escolhe modelos grátis especializados do catálogo ativo (provedores podem reter dados para treino). O seu opencode.json não é alterado.</string>
 
     <string name="settings_agy_economy">Economia do agy</string>
     <string name="settings_agy_economy_desc">Compacta a conversa mais cedo. Com o modelo leve, conversas novas também começam num modelo que gasta menos, com esforço médio, e as respostas podem piorar em tarefas difíceis. Vale quando o agente inicia; os ajustes do agy não são alterados.</string>

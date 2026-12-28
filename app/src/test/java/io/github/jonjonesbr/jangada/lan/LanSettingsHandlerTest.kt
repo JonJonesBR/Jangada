@@ -68,4 +68,13 @@ class LanSettingsHandlerTest {
             assertEquals(value, answer.getString("codexEconomy"))
         }
     }
+
+    @Test
+    fun economiaDoOpenCodeValeNoPainel() {
+        for (value in listOf("off", "on", "free")) {
+            val answer = handler.updateSettings(JSONObject().put("openCodeEconomy", value))
+            assertEquals(value, settings.openCodeEconomy)
+            assertEquals(value, answer.getString("openCodeEconomy"))
+        }
+    }
 }

@@ -244,10 +244,11 @@ class AppSettings(context: Context) {
         }
     }
 
-    /** O estado das atualizações do app é deste aparelho: não entra no backup, nem volta dos backups antigos que o têm. */
+    /** O estado das atualizações e do OpenCode local é deste aparelho: não entra no backup, nem volta dos backups antigos. */
     private fun isUpdateState(key: String): Boolean =
         key == KEY_LAST_INSTALLED_UPDATE || key == KEY_PENDING_UPDATE_STAMP || key == KEY_PENDING_UPDATE_BASE_TIME_MS ||
-            key.startsWith(KEY_UPDATE_ETAG) || key.startsWith(KEY_UPDATE_JSON)
+            key.startsWith(KEY_UPDATE_ETAG) || key.startsWith(KEY_UPDATE_JSON) ||
+            key == KEY_OPENCODE_GO_CONNECTED || key == KEY_OPENCODE_FREE_MODELS
 
     /** Restaura ajustes importados do backup cifrado "novo aparelho". */
     fun importPreferences(values: Map<String, Any?>) {
@@ -359,7 +360,7 @@ class AppSettings(context: Context) {
     /** O nível que vale para o trabalho [key]: o dele, ou o geral (ver Conciseness.effective). */
     fun concisenessFor(key: String): String = Conciseness.effective(conciseness, concisionPrefs.getString(key, null))
 
-    /** Preset de economia do OpenCode, ajuste geral (ver OpenCodeEconomy): "on" ou "off". */
+    /** Preset de economia do OpenCode, ajuste geral (ver OpenCodeEconomy): "off", "on" ou "free". */
     var openCodeEconomy: String
         get() = OpenCodeEconomy.normalizeGeneral(prefs.getString(KEY_OPEN_CODE_ECONOMY, OpenCodeEconomy.OFF))
         set(value) = prefs.edit().putString(KEY_OPEN_CODE_ECONOMY, OpenCodeEconomy.normalizeGeneral(value)).apply()
@@ -374,9 +375,49 @@ class AppSettings(context: Context) {
         else openCodeEconomyPrefs.edit().putString(key, OpenCodeEconomy.normalizeJob(value)).apply()
     }
 
+    /** Modo efetivo de economia do OpenCode para o trabalho [key]: "off", "on" ou "free". */
+    fun openCodeEconomyModeFor(key: String): String =
+        OpenCodeEconomy.valueFor(openCodeEconomy, openCodeEconomyPrefs.getString(key, null))
+
     /** Se o preset de economia vale para o trabalho [key]: o dele, ou o geral (ver OpenCodeEconomy.effective). */
     fun openCodeEconomyFor(key: String): Boolean =
         OpenCodeEconomy.effective(openCodeEconomy, openCodeEconomyPrefs.getString(key, null))
+
+    /** Se o trabalho [key] usa o catálogo grátis completo do OpenCode (ver OpenCodeEconomy.usesFullFreeCatalog). */
+    fun openCodeFreeCatalogFor(key: String): Boolean =
+        OpenCodeEconomy.usesFullFreeCatalog(openCodeEconomy, openCodeEconomyPrefs.getString(key, null))
+
+    /**
+     * Último estado observado da conta OpenCode Go neste aparelho (atualizado pelo ACP e pela tela de
+     * contas). Null enquanto nunca foi observado; não entra no backup cifrado.
+     */
+    var openCodeGoConnected: Boolean?
+        get() = when (prefs.getString(KEY_OPENCODE_GO_CONNECTED, null)) {
+            "true" -> true
+            "false" -> false
+            else -> null
+        }
+        set(value) {
+            val editor = prefs.edit()
+            if (value == null) editor.remove(KEY_OPENCODE_GO_CONNECTED)
+            else editor.putString(KEY_OPENCODE_GO_CONNECTED, if (value) "true" else "false")
+            editor.apply()
+        }
+
+    /**
+     * Modelos grátis do OpenCode observados por último no catálogo vivo do ACP neste aparelho.
+     * Usado para adaptar o preset e o `jangada-call` quando modelos promocionais saem do catálogo;
+     * não entra no backup cifrado.
+     */
+    var openCodeFreeModels: Set<String>
+        get() = prefs.getStringSet(KEY_OPENCODE_FREE_MODELS, null)?.toSet().orEmpty()
+        set(value) {
+            val clean = value.filterTo(LinkedHashSet(), OpenCodeEconomy::isFreeModel)
+            val editor = prefs.edit()
+            if (clean.isEmpty()) editor.remove(KEY_OPENCODE_FREE_MODELS)
+            else editor.putStringSet(KEY_OPENCODE_FREE_MODELS, clean)
+            editor.apply()
+        }
 
     /** Preset de economia do agy, ajuste geral (ver AgyEconomy): um de AgyEconomy.GENERAL. */
     var agyEconomy: String
@@ -719,6 +760,8 @@ class AppSettings(context: Context) {
         private const val UPDATE_CACHE = "stable"
         private const val KEY_UPDATE_ETAG = "update_etag|"
         private const val KEY_UPDATE_JSON = "update_json|"
+        private const val KEY_OPENCODE_GO_CONNECTED = "opencode_go_connected"
+        private const val KEY_OPENCODE_FREE_MODELS = "opencode_free_models"
     }
 }
 

@@ -536,6 +536,24 @@ test("renderSettingsBody oferece a compactação por tamanho e por percentual", 
   }
 });
 
+test("renderSettingsBody oferece os tres modos da economia do OpenCode", () => {
+  const env = installRichDomStub();
+  try {
+    const { ctx } = makeModalsCtx();
+    renderSettingsBody(ctx, { openCodeEconomy: "free" });
+    const all = [];
+    const walk = (el) => { all.push(el); for (const c of el.children ?? []) walk(c); };
+    walk(ctx.dom.modalBody);
+    const selects = all.filter((el) => el.tagName === "SELECT");
+    const openCodeSel = selects.find((s) => s.children.some((o) => o.value === "free"));
+    assert.ok(openCodeSel);
+    assert.deepEqual(openCodeSel.children.map((o) => o.value), ["off", "on", "free"]);
+    assert.equal(openCodeSel.children.find((o) => o.selected).value, "free");
+  } finally {
+    env.restore();
+  }
+});
+
 test("sem HTTPS, a tela não mostra o formulário de chaves e explica como ativar", () => {
   const env = installRichDomStub();
   const before = Object.getOwnPropertyDescriptor(globalThis, "location");

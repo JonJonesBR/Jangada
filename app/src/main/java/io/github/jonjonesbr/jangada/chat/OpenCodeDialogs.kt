@@ -6,6 +6,7 @@ import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Toast
+import io.github.jonjonesbr.jangada.AppSettings
 import io.github.jonjonesbr.jangada.ChatActivity
 import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.agents.AgentRecipe
@@ -73,7 +74,11 @@ internal class OpenCodeDialogs(private val activity: ChatActivity) {
     fun openAccounts() {
         runOpenCodeTask(getString(R.string.opencode_auth_loading), { OpenCodeAuth.list(linux) }) { accounts ->
             if (accounts == null) openCodeToast(getString(R.string.opencode_auth_read_failed))
-            else showOpenCodeAccounts(accounts)
+            else {
+                AppSettings(activity).openCodeGoConnected =
+                    accounts.any { it.integration == "opencode-go" && it.active }
+                showOpenCodeAccounts(accounts)
+            }
         }
     }
 
@@ -83,11 +88,12 @@ internal class OpenCodeDialogs(private val activity: ChatActivity) {
         if (accounts.isEmpty()) sheet.message(getString(R.string.opencode_auth_none))
         accounts.forEach { account ->
             val provider = OpenCodeAuth.displayName(account.integration)
+            val hasOtherGo = accounts.any { it !== account && it.integration == "opencode-go" && it.active }
             sheet.row(Sheet.Row(
                 title = account.label.ifBlank { provider },
                 description = if (account.active) provider else "$provider · ${getString(R.string.opencode_auth_inactive)}",
                 icon = "🔑",
-            ) { confirmRemoveOpenCodeAccount(account) })
+            ) { confirmRemoveOpenCodeAccount(account, hasOtherGo) })
         }
         sheet.row(Sheet.Row(
             title = getString(R.string.opencode_auth_add),
@@ -198,6 +204,7 @@ internal class OpenCodeDialogs(private val activity: ChatActivity) {
     /** Conecta a integração [id] com a chave já conferida (ou que não deu para conferir). */
     private fun connectOpenCodeKey(id: String, name: String, key: String) {
         runOpenCodeTask(getString(R.string.opencode_auth_connecting, name), { OpenCodeAuth.login(linux, id, key) }) { ok ->
+            if (ok == true && id == "opencode-go") AppSettings(activity).openCodeGoConnected = true
             openCodeToast(getString(if (ok == true) R.string.opencode_auth_added else R.string.opencode_auth_add_failed))
         }
     }
@@ -217,7 +224,7 @@ internal class OpenCodeDialogs(private val activity: ChatActivity) {
     }
 
     /** Confirma a remoção de uma conta; a conta sai só com o OK. */
-    private fun confirmRemoveOpenCodeAccount(account: OpenCodeAuth.Account) {
+    private fun confirmRemoveOpenCodeAccount(account: OpenCodeAuth.Account, hasOtherGo: Boolean) {
         val name = account.label.ifBlank { OpenCodeAuth.displayName(account.integration) }
         if (account.label.isBlank()) {
             // Sem rótulo, o logout do OpenCode pergunta qual conta no terminal: remove por lá.
@@ -239,6 +246,9 @@ internal class OpenCodeDialogs(private val activity: ChatActivity) {
             .setMessage(R.string.opencode_auth_remove_message)
             .setPositiveButton(R.string.opencode_auth_remove) { _, _ ->
                 runOpenCodeTask(getString(R.string.opencode_auth_removing), { OpenCodeAuth.remove(linux, account) }) { ok ->
+                    if (ok == true && account.integration == "opencode-go") {
+                        AppSettings(activity).openCodeGoConnected = hasOtherGo
+                    }
                     openCodeToast(getString(if (ok == true) R.string.opencode_auth_removed else R.string.opencode_auth_remove_failed))
                 }
             }
@@ -253,6 +263,7 @@ internal class OpenCodeDialogs(private val activity: ChatActivity) {
             .setMessage(R.string.opencode_auth_free_message)
             .setPositiveButton(R.string.opencode_auth_free) { _, _ ->
                 runOpenCodeTask(getString(R.string.opencode_auth_removing), { OpenCodeAuth.removeAll(linux) }) { left ->
+                    if (left == 0) AppSettings(activity).openCodeGoConnected = false
                     openCodeToast(
                         when {
                             left == null -> getString(R.string.opencode_auth_read_failed)
