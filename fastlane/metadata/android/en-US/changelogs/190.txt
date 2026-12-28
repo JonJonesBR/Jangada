@@ -1,0 +1,3 @@
+- Command Code Economy (app and web panel): enabled by default with 256k auto-compaction without silently editing settings.json, plus light model and :free catalog modes
+- Inter-agent calls (jangada-call): now supports Command Code with role presets (read/write), turn limit, and automatic :free fallback when credits run out
+- Optional Settings button to fill only missing recommended keys in ~/.commandcode/settings.json

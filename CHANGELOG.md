@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.65.0
+
+**Gasta menos da sua cota**
+- Economia do Command Code (app e painel do computador): ligada por padrão sem alterar o seu `settings.json`, compactando mais cedo em 256 mil tokens; inclui modos opcionais para começar em modelo leve ou usar modelos `:free` do catálogo vivo (com supressão de avisos falsos de créditos baixos).
+- Chamadas entre agentes (`jangada-call`): agora suporta o Command Code com papéis de leitura e escrita, teto de 25 turnos e queda automática para modelos `:free` quando os créditos acabam.
+- Preset opcional do Command Code: novo botão nas Configurações para preencher, só com sua confirmação, apenas as chaves recomendadas que faltarem em `~/.commandcode/settings.json` (compactação em 256 mil tokens, limite de 25 turnos de subagentes e modelos auxiliares).
+
 ## 1.64.0
 
 **Novidades**

@@ -1,0 +1,3 @@
+- Economia do Command Code (app e painel web): ligada por padrão com compactação em 256 mil tokens sem alterar o settings.json, com opções de modelo leve e catálogo :free
+- Chamadas entre agentes (jangada-call): agora suporta o Command Code por papel (leitura ou escrita), com teto de turnos e queda automática para modelos :free sem créditos
+- Preset opcional nas Configurações para preencher apenas chaves ausentes em ~/.commandcode/settings.json
