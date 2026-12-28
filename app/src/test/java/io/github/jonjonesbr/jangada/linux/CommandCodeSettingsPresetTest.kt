@@ -8,7 +8,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
+import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
 
 class CommandCodeSettingsPresetTest {
@@ -18,6 +20,12 @@ class CommandCodeSettingsPresetTest {
 
     private fun rootfs() = tmp.newFolder("rootfs").toPath().also {
         Files.createDirectories(it.resolve("root"))
+    }
+
+    private fun Path.readText(): String = String(Files.readAllBytes(this), StandardCharsets.UTF_8)
+
+    private fun Path.writeText(text: String) {
+        Files.write(this, text.toByteArray(StandardCharsets.UTF_8))
     }
 
     @Test
@@ -30,7 +38,7 @@ class CommandCodeSettingsPresetTest {
         assertTrue(Files.isRegularFile(file))
         assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file)))
 
-        val json = JSONObject(Files.readString(file))
+        val json = JSONObject(file.readText())
         assertEquals(CommandCodeEconomy.COMPACT_TOKENS, json.getJSONObject("autoCompact").getLong("default"))
         assertEquals(CommandCodeEconomy.SUBAGENT_MAX_TURNS, json.getInt("subagentMaxTurns"))
         val fm = json.getJSONObject("featureModels")
@@ -41,7 +49,7 @@ class CommandCodeSettingsPresetTest {
         assertFalse(fm.has("planning"))
         assertFalse(fm.has("implementation"))
         // Nenhum arquivo temporário restante.
-        assertEquals(listOf("settings.json"), Files.list(file.parent).use { s -> s.map { it.fileName.toString() }.toList() })
+        assertEquals(listOf("settings.json"), file.parent.toFile().list()?.toList().orEmpty())
     }
 
     @Test
@@ -49,8 +57,7 @@ class CommandCodeSettingsPresetTest {
         val root = rootfs()
         val file = root.resolve("root/.commandcode/settings.json")
         Files.createDirectories(file.parent)
-        Files.writeString(
-            file,
+        file.writeText(
             """
             {
               "theme": "dark",
@@ -66,7 +73,7 @@ class CommandCodeSettingsPresetTest {
         val status = CommandCodeSettingsPreset.apply(root, "recursive/flint-v1.1:free")
         assertEquals(CommandCodeSettingsPreset.Status.APPLIED, status)
 
-        val json = JSONObject(Files.readString(file))
+        val json = JSONObject(file.readText())
         assertEquals("dark", json.getString("theme"))
         assertEquals(180_000L, json.getJSONObject("autoCompact").getLong("default"))
         assertEquals("fast", json.getJSONObject("autoCompact").getString("mode"))
@@ -91,10 +98,10 @@ class CommandCodeSettingsPresetTest {
         val root = rootfs()
         val file = root.resolve("root/.commandcode/settings.json")
         Files.createDirectories(file.parent)
-        Files.writeString(file, "{ quebrado")
+        file.writeText("{ quebrado")
 
         assertEquals(CommandCodeSettingsPreset.Status.INVALID_JSON, CommandCodeSettingsPreset.apply(root))
-        assertEquals("{ quebrado", Files.readString(file))
+        assertEquals("{ quebrado", file.readText())
     }
 
     @Test
@@ -107,10 +114,10 @@ class CommandCodeSettingsPresetTest {
 
         val root2 = rootfs()
         val dir2 = root2.resolve("root/.commandcode").also { Files.createDirectories(it) }
-        val outsideFile = outside.resolve("alvo.json").also { Files.writeString(it, "{}") }
+        val outsideFile = outside.resolve("alvo.json").also { it.writeText("{}") }
         Files.createSymbolicLink(dir2.resolve("settings.json"), outsideFile)
         assertEquals(CommandCodeSettingsPreset.Status.FAILED, CommandCodeSettingsPreset.apply(root2))
-        assertEquals("{}", Files.readString(outsideFile))
+        assertEquals("{}", outsideFile.readText())
     }
 
     @Test
