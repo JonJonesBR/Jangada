@@ -1,5 +1,6 @@
 package io.github.jonjonesbr.jangada
 
+import io.github.jonjonesbr.jangada.chat.ChatAttachmentPickerFlow
 import io.github.jonjonesbr.jangada.chat.ChatCommandBar
 import io.github.jonjonesbr.jangada.chat.ChatMessageActionsFlow
 import io.github.jonjonesbr.jangada.chat.ChatPointsFlow
@@ -242,9 +243,10 @@ class ChatActivity : JangadaActivity() {
     private var historyWakeAttempted = false
     private var pendingFork = false
     private var forkWakeAttempted = false
-    /** Seletor de arquivos do sistema (vários arquivos, qualquer tipo). */
-    private val attachPicker = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
-        if (uris.isNotEmpty()) prepareAttachments(uris)
+    /** Menu de anexos ("Escolher arquivos" / "Tirar foto") e retorno da câmera. */
+    private val attachmentPicker = ChatAttachmentPickerFlow(this, { linux }, ::trackAttachments, ::prepareAttachments) {
+        pendingAttachments += it
+        renderAttachments()
     }
     /** Texto da conversa à espera de o usuário escolher onde salvar (ver [exportConversation]). */
     private var pendingExport: String? = null
@@ -305,6 +307,7 @@ class ChatActivity : JangadaActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        attachmentPicker.restoreState(savedInstanceState)
         setContentView(R.layout.activity_chat)
         settings = AppSettings(this)
         linux = LinuxEnv(this)
@@ -401,7 +404,7 @@ class ChatActivity : JangadaActivity() {
         restoreDraftAttachments()
         findViewById<View>(R.id.chat_home).setOnClickListener { goHome() }
         sendButton.setOnClickListener { send() }
-        findViewById<View>(R.id.chat_attach).setOnClickListener { pickAttachment() }
+        findViewById<View>(R.id.chat_attach).setOnClickListener { attachmentPicker.showMenu() }
         voice.bind(findViewById(R.id.chat_voice))
         stopButton.setOnClickListener { engine?.interrupt() }
         jumpEnd.setOnClickListener { scrollToEnd() }
@@ -517,6 +520,7 @@ class ChatActivity : JangadaActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_PENDING_SEND, pendingSend)
+        attachmentPicker.saveState(outState)
     }
 
     override fun onResume() {
@@ -1553,13 +1557,6 @@ class ChatActivity : JangadaActivity() {
     }
 
     // ---- Anexos ----
-
-    private fun pickAttachment() {
-        runCatching { attachPicker.launch("*/*") }.onFailure { err ->
-            android.util.Log.w("ChatActivity", "Falha ao abrir seletor de anexo", err)
-            Toast.makeText(this, R.string.chat_attach_failed, Toast.LENGTH_SHORT).show()
-        }
-    }
 
     /** Prepara os arquivos fora da thread principal e os põe na fila de anexos. */
     private fun prepareAttachments(uris: List<Uri>) {

@@ -69,4 +69,29 @@ class AttachmentOrientationTest {
             imagem.height > imagem.width,
         )
     }
+
+    @Test
+    fun fotoDaCameraSaiEmPeViaPrepareFile() {
+        val original = Bitmap.createBitmap(400, 200, Bitmap.Config.ARGB_8888)
+        original.eraseColor(Color.BLUE)
+        FileOutputStream(arquivo).use { original.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        original.recycle()
+        ExifInterface(arquivo.absolutePath).apply {
+            setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_ROTATE_90.toString())
+            saveAttributes()
+        }
+
+        val linux = LinuxEnv(context)
+        val anexo = Attachments.prepareFile(linux, arquivo, "image/jpeg")
+        copiado = anexo
+        val codificada = anexo.imageBase64
+        assertNotNull("o anexo da câmera não trouxe a imagem codificada", codificada)
+        val bytes = Base64.decode(codificada!!, Base64.DEFAULT)
+        val imagem = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        assertNotNull("a imagem do anexo não abre", imagem)
+        assertTrue(
+            "a foto da câmera saiu deitada: ${imagem!!.width}x${imagem.height} (deveria ser em pé)",
+            imagem.height > imagem.width,
+        )
+    }
 }

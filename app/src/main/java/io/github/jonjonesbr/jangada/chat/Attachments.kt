@@ -40,36 +40,47 @@ object Attachments {
     fun prepare(context: Context, linux: LinuxEnv, uri: Uri): Attachment {
         val resolver = context.contentResolver
         val mime = resolver.getType(uri) ?: "application/octet-stream"
-        val name = safeName(displayName(context, uri) ?: "anexo")
-        val dir = attachmentsDir(linux.rootfs)
-        val target = unique(dir, name)
-        try {
+        val name = displayName(context, uri) ?: "anexo"
+        return store(linux.rootfs, name, mime) { target ->
             resolver.openInputStream(uri)?.use { input -> copyLimited(input, target) }
                 ?: throw IOException("could not read the file")
+        }
+    }
+
+    /** Grava [bytes] direto em ~/projetos/anexos e prepara o anexo (rodar fora da thread principal). */
+    fun prepareBytes(linux: LinuxEnv, rawName: String, mimeType: String, bytes: ByteArray): Attachment =
+        store(linux.rootfs, rawName, mimeType) { target ->
+            copyLimited(bytes.inputStream(), target)
+        }
+
+    /** Copia um arquivo regular local para ~/projetos/anexos e prepara o anexo (rodar fora da thread principal). */
+    fun prepareFile(linux: LinuxEnv, source: File, mimeType: String, rawName: String = source.name): Attachment =
+        prepareFile(linux.rootfs, source, mimeType, rawName)
+
+    internal fun prepareFile(rootfs: File, source: File, mimeType: String, rawName: String = source.name): Attachment {
+        val sourcePath = source.toPath()
+        if (!Files.isRegularFile(sourcePath, LinkOption.NOFOLLOW_LINKS)) {
+            throw IOException("not a regular file")
+        }
+        return store(rootfs, rawName, mimeType) { target ->
+            Files.newInputStream(sourcePath, LinkOption.NOFOLLOW_LINKS).use { input ->
+                copyLimited(input, target)
+            }
+        }
+    }
+
+    private fun store(rootfs: File, rawName: String, mimeType: String, write: (File) -> Unit): Attachment {
+        val mime = mimeType.ifBlank { "application/octet-stream" }
+        val name = safeName(rawName.ifBlank { "anexo" })
+        val dir = attachmentsDir(rootfs)
+        val target = unique(dir, name)
+        try {
+            write(target)
         } catch (e: FileAlreadyExistsException) {
             // Apareceu outro arquivo com esse nome na corrida: não é nosso, não apaga.
             throw e
         } catch (e: Exception) {
             // Cópia pela metade não fica na pasta de anexos.
-            target.delete()
-            throw e
-        }
-        val guestPath = "/root/${LinuxEnv.WORKSPACE}/$DIR/${target.name}"
-        val image = if (mime.startsWith("image/")) encodeImage(target) else null
-        return Attachment(target.name, guestPath, if (image != null) "image/jpeg" else mime, image)
-    }
-
-    /** Grava [bytes] direto em ~/projetos/anexos e prepara o anexo (rodar fora da thread principal). */
-    fun prepareBytes(linux: LinuxEnv, rawName: String, mimeType: String, bytes: ByteArray): Attachment {
-        val mime = mimeType.ifBlank { "application/octet-stream" }
-        val name = safeName(rawName.ifBlank { "anexo" })
-        val dir = attachmentsDir(linux.rootfs)
-        val target = unique(dir, name)
-        try {
-            copyLimited(bytes.inputStream(), target)
-        } catch (e: FileAlreadyExistsException) {
-            throw e
-        } catch (e: Exception) {
             target.delete()
             throw e
         }

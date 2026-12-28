@@ -345,6 +345,9 @@
     <string name="chat_prepare_adapter_missing">Executable %1$s is still missing from the agent PATH after installation.</string>
     <string name="chat_attachment_progress">Preparing attachments…</string>
     <string name="chat_attach">Attach</string>
+    <string name="chat_attach_choose_files">Choose files</string>
+    <string name="chat_attach_take_photo">Take photo</string>
+    <string name="chat_attach_no_camera">No camera app available</string>
     <string name="chat_attach_failed">Some files couldn’t be attached</string>
     <string name="chat_attach_too_large">Files larger than %1$d MB can’t be attached</string>
     <string name="chat_history_unsupported">%s doesn’t share its past conversations with the app</string>

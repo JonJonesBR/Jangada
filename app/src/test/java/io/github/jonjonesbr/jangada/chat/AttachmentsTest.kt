@@ -111,4 +111,42 @@ class AttachmentsTest {
         Attachments.copyLimited(ByteArrayInputStream("olá".toByteArray()), reservado)
         assertEquals("olá", reservado.readText())
     }
+
+    @Test
+    fun prepareFileCopiaParaAnexosEGeraNomeUnico() {
+        val rootfs = java.nio.file.Files.createTempDirectory("rootfs").toFile().apply { deleteOnExit() }
+        val origem = java.nio.file.Files.createTempDirectory("camera").toFile().apply { deleteOnExit() }
+        val foto = File(origem, "foto-teste.jpg").apply { writeText("bytes-1") }
+
+        val primeiro = Attachments.prepareFile(rootfs, foto, "image/jpeg")
+        assertEquals("foto-teste.jpg", primeiro.name)
+        assertEquals("/root/projetos/anexos/foto-teste.jpg", primeiro.guestPath)
+        assertEquals("bytes-1", File(rootfs, "root/projetos/anexos/foto-teste.jpg").readText())
+
+        foto.writeText("bytes-2")
+        val segundo = Attachments.prepareFile(rootfs, foto, "image/jpeg")
+        assertEquals("foto-teste-2.jpg", segundo.name)
+        assertEquals("/root/projetos/anexos/foto-teste-2.jpg", segundo.guestPath)
+        assertEquals("bytes-1", File(rootfs, "root/projetos/anexos/foto-teste.jpg").readText())
+        assertEquals("bytes-2", File(rootfs, "root/projetos/anexos/foto-teste-2.jpg").readText())
+    }
+
+    @Test
+    fun prepareFileRecusaLinkSimbolico() {
+        val rootfs = java.nio.file.Files.createTempDirectory("rootfs").toFile().apply { deleteOnExit() }
+        val origem = java.nio.file.Files.createTempDirectory("camera").toFile().apply { deleteOnExit() }
+        val alvo = File(origem, "segredo.txt").apply { writeText("nao-ler") }
+        val link = java.nio.file.Files.createSymbolicLink(
+            File(origem, "foto.jpg").toPath(),
+            alvo.toPath(),
+        ).toFile()
+
+        try {
+            Attachments.prepareFile(rootfs, link, "image/jpeg")
+            fail("deveria recusar link simbólico")
+        } catch (_: java.io.IOException) {
+            // Esperado.
+        }
+        assertTrue(!File(rootfs, "root/projetos/anexos/foto.jpg").exists())
+    }
 }

@@ -343,6 +343,9 @@
     <string name="chat_prepare_adapter_missing">O executável %1$s continua ausente do PATH do agente após a instalação.</string>
     <string name="chat_attachment_progress">Preparando anexos…</string>
     <string name="chat_attach">Anexar</string>
+    <string name="chat_attach_choose_files">Escolher arquivos</string>
+    <string name="chat_attach_take_photo">Tirar foto</string>
+    <string name="chat_attach_no_camera">Nenhum app de câmera disponível</string>
     <string name="chat_attach_failed">Alguns arquivos não puderam ser anexados</string>
     <string name="chat_attach_too_large">Arquivos maiores que %1$d MB não podem ser anexados</string>
     <string name="chat_history_unsupported">O %s não compartilha as conversas anteriores com o app</string>
