@@ -8,6 +8,7 @@ import io.github.jonjonesbr.jangada.chat.AutoCompact
 import io.github.jonjonesbr.jangada.chat.ClaudeEconomy
 import io.github.jonjonesbr.jangada.chat.CodeMode
 import io.github.jonjonesbr.jangada.chat.CodexEconomy
+import io.github.jonjonesbr.jangada.chat.CommandCodeEconomy
 import io.github.jonjonesbr.jangada.chat.Conciseness
 import io.github.jonjonesbr.jangada.chat.McpServer
 import io.github.jonjonesbr.jangada.chat.McpServers
@@ -30,6 +31,7 @@ class AppSettings(context: Context) {
     private val openCodeEconomyPrefs = jobFiles.getValue("open_code_economy")
     private val agyEconomyPrefs = jobFiles.getValue("agy_economy")
     private val codexEconomyPrefs = jobFiles.getValue("codex_economy")
+    private val commandCodeEconomyPrefs = jobFiles.getValue("command_code_economy")
     private val claudeEconomyPrefs = jobFiles.getValue("claude_economy")
 
     /** Modo Simples: chat e caixa de texto por padrão. Modo Pro: terminal primeiro. */
@@ -244,11 +246,12 @@ class AppSettings(context: Context) {
         }
     }
 
-    /** O estado das atualizações e do OpenCode local é deste aparelho: não entra no backup, nem volta dos backups antigos. */
+    /** O estado das atualizações e dos catálogos locais é deste aparelho: não entra no backup, nem volta dos backups antigos. */
     private fun isUpdateState(key: String): Boolean =
         key == KEY_LAST_INSTALLED_UPDATE || key == KEY_PENDING_UPDATE_STAMP || key == KEY_PENDING_UPDATE_BASE_TIME_MS ||
             key.startsWith(KEY_UPDATE_ETAG) || key.startsWith(KEY_UPDATE_JSON) ||
-            key == KEY_OPENCODE_GO_CONNECTED || key == KEY_OPENCODE_FREE_MODELS
+            key == KEY_OPENCODE_GO_CONNECTED || key == KEY_OPENCODE_FREE_MODELS ||
+            key == KEY_COMMAND_CODE_FREE_MODELS
 
     /** Restaura ajustes importados do backup cifrado "novo aparelho". */
     fun importPreferences(values: Map<String, Any?>) {
@@ -465,6 +468,44 @@ class AppSettings(context: Context) {
     fun codexLightModelFor(key: String): Boolean =
         CodexEconomy.startsLight(codexEconomy, codexEconomyPrefs.getString(key, null))
 
+    /** Economia do Command Code, ajuste geral (ver CommandCodeEconomy): "off", "on" (padrão), "light" ou "free". */
+    var commandCodeEconomy: String
+        get() = CommandCodeEconomy.normalizeGeneral(prefs.getString(KEY_COMMAND_CODE_ECONOMY, CommandCodeEconomy.DEFAULT))
+        set(value) = prefs.edit().putString(KEY_COMMAND_CODE_ECONOMY, CommandCodeEconomy.normalizeGeneral(value)).apply()
+
+    /** Economia do Command Code de um trabalho ([key] = TerminalService.chatKey); "global" segue o geral. */
+    fun commandCodeEconomyOfJob(key: String): String =
+        CommandCodeEconomy.normalizeJob(commandCodeEconomyPrefs.getString(key, null))
+
+    /** Guarda a economia do Command Code de um trabalho; "global" tira a chave (o trabalho volta a seguir o geral). */
+    fun setCommandCodeEconomyOfJob(key: String, value: String) {
+        if (value == CommandCodeEconomy.GLOBAL) commandCodeEconomyPrefs.edit().remove(key).apply()
+        else commandCodeEconomyPrefs.edit().putString(key, CommandCodeEconomy.normalizeJob(value)).apply()
+    }
+
+    /** Modo efetivo de economia do Command Code para o trabalho [key]: "off", "on", "light" ou "free". */
+    fun commandCodeEconomyModeFor(key: String): String =
+        CommandCodeEconomy.valueFor(commandCodeEconomy, commandCodeEconomyPrefs.getString(key, null))
+
+    /** Se a economia do Command Code vale para o trabalho [key] (ver CommandCodeEconomy.effective). */
+    fun commandCodeEconomyFor(key: String): Boolean =
+        CommandCodeEconomy.effective(commandCodeEconomy, commandCodeEconomyPrefs.getString(key, null))
+
+    /**
+     * Modelos `:free` do Command Code observados por último no catálogo vivo do ACP neste aparelho.
+     * Usado para adaptar o `jangada-call` e o preset opcional quando modelos rotacionam;
+     * não entra no backup cifrado.
+     */
+    var commandCodeFreeModels: Set<String>
+        get() = prefs.getStringSet(KEY_COMMAND_CODE_FREE_MODELS, null)?.toSet().orEmpty()
+        set(value) {
+            val clean = value.filterTo(LinkedHashSet(), CommandCodeEconomy::isFreeModel)
+            val editor = prefs.edit()
+            if (clean.isEmpty()) editor.remove(KEY_COMMAND_CODE_FREE_MODELS)
+            else editor.putStringSet(KEY_COMMAND_CODE_FREE_MODELS, clean)
+            editor.apply()
+        }
+
     /** Economia do Claude, ajuste geral (ver ClaudeEconomy): "on" ou "off". */
     var claudeEconomy: String
         get() = ClaudeEconomy.normalizeGeneral(prefs.getString(KEY_CLAUDE_ECONOMY, ClaudeEconomy.OFF))
@@ -659,8 +700,10 @@ class AppSettings(context: Context) {
         prefs.edit().putString("$KEY_UPDATE_ETAG$UPDATE_CACHE", etag).putString("$KEY_UPDATE_JSON$UPDATE_CACHE", json).apply()
 
     companion object {
-        private val JOB_FILES =
-            listOf("auto_compact", "code_mode", "conciseness", "open_code_economy", "agy_economy", "codex_economy", "claude_economy")
+        private val JOB_FILES = listOf(
+            "auto_compact", "code_mode", "conciseness", "open_code_economy",
+            "agy_economy", "codex_economy", "command_code_economy", "claude_economy",
+        )
 
         /** No backup, os ajustes por trabalho vão junto dos gerais, com este prefixo e o nome do arquivo. */
         private const val JOB_KEY = "job:"
@@ -738,6 +781,7 @@ class AppSettings(context: Context) {
         private const val KEY_OPEN_CODE_ECONOMY = "open_code_economy"
         private const val KEY_AGY_ECONOMY = "agy_economy"
         private const val KEY_CODEX_ECONOMY = "codex_economy"
+        private const val KEY_COMMAND_CODE_ECONOMY = "command_code_economy"
         private const val KEY_CLAUDE_ECONOMY = "claude_economy"
         private const val KEY_AGENT_CALLS = "agent_calls"
         private const val KEY_CALL_ROLE = "call_role|"
@@ -762,6 +806,7 @@ class AppSettings(context: Context) {
         private const val KEY_UPDATE_JSON = "update_json|"
         private const val KEY_OPENCODE_GO_CONNECTED = "opencode_go_connected"
         private const val KEY_OPENCODE_FREE_MODELS = "opencode_free_models"
+        private const val KEY_COMMAND_CODE_FREE_MODELS = "command_code_free_models"
     }
 }
 

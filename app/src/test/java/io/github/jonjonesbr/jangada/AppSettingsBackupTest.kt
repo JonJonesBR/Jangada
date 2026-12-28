@@ -5,6 +5,7 @@ import io.github.jonjonesbr.jangada.chat.AutoCompact
 import io.github.jonjonesbr.jangada.chat.ClaudeEconomy
 import io.github.jonjonesbr.jangada.chat.CodeMode
 import io.github.jonjonesbr.jangada.chat.CodexEconomy
+import io.github.jonjonesbr.jangada.chat.CommandCodeEconomy
 import io.github.jonjonesbr.jangada.chat.Conciseness
 import io.github.jonjonesbr.jangada.chat.OpenCodeEconomy
 import io.github.jonjonesbr.jangada.service.ScheduledTask
@@ -57,12 +58,14 @@ class AppSettingsBackupTest {
         setOpenCodeEconomyOfJob(key, OpenCodeEconomy.FREE)
         setAgyEconomyOfJob(key, AgyEconomy.JOB.last())
         setCodexEconomyOfJob(key, CodexEconomy.JOB.last())
+        setCommandCodeEconomyOfJob(key, CommandCodeEconomy.FREE)
         setClaudeEconomyOfJob(key, ClaudeEconomy.ON)
     }
 
     private fun AppSettings.allOfJob(key: String) = listOf(
         autoCompactOfJob(key), codeModeOfJob(key), concisenessOfJob(key),
-        openCodeEconomyOfJob(key), agyEconomyOfJob(key), codexEconomyOfJob(key), claudeEconomyOfJob(key),
+        openCodeEconomyOfJob(key), agyEconomyOfJob(key), codexEconomyOfJob(key),
+        commandCodeEconomyOfJob(key), claudeEconomyOfJob(key),
     )
 
     @Test
@@ -125,6 +128,7 @@ class AppSettingsBackupTest {
             setUpdateHttpCache("etag", "{}")
             openCodeGoConnected = true
             openCodeFreeModels = setOf(OpenCodeEconomy.FREE_BUILD_MODEL)
+            commandCodeFreeModels = setOf("recursive/flint-v1.1:free")
         }
         val new = AppSettings(FakePrefsContext())
         restore(old, new)
@@ -134,6 +138,7 @@ class AppSettingsBackupTest {
         assertEquals("", new.updateCachedJson)
         assertEquals(null, new.openCodeGoConnected)
         assertEquals(emptySet<String>(), new.openCodeFreeModels)
+        assertEquals(emptySet<String>(), new.commandCodeFreeModels)
     }
 
     /** O arquivo feito até a 1.54.0 não diz o tipo dos números. */

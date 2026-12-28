@@ -11,6 +11,7 @@ import io.github.jonjonesbr.jangada.chat.AcpChat
 import io.github.jonjonesbr.jangada.chat.AgentChat
 import io.github.jonjonesbr.jangada.chat.AgentRoles
 import io.github.jonjonesbr.jangada.chat.AgyEconomy
+import io.github.jonjonesbr.jangada.chat.CommandCodeEconomy
 import io.github.jonjonesbr.jangada.chat.OpenCodeEconomy
 import io.github.jonjonesbr.jangada.chat.PlanLimitsStore
 import io.github.jonjonesbr.jangada.linux.CallServer
@@ -176,11 +177,25 @@ internal class AgentCallHost(
         } else {
             null
         }
+        val commandCodeModel = if (call.agent == AcpChat.COMMAND_CODE_ID) {
+            val limits = PlanLimitsStore(context).load(AcpChat.COMMAND_CODE_ID)
+            val commandCodeMode = if (callerKey == null) settings.commandCodeEconomy
+            else settings.commandCodeEconomyModeFor(callerKey)
+            CommandCodeEconomy.callModel(
+                mode = commandCodeMode,
+                roleId = role.id,
+                creditsExhausted = CommandCodeEconomy.isCreditsExhausted(limits),
+                availableFreeModels = settings.commandCodeFreeModels,
+            )
+        } else {
+            null
+        }
         val result = HeadlessAgent.run(
             linux, call.agent, role, cwd, call.prompt,
             onStart = { call.registerProcess(it) },
             agyEconomy = agyEconomy,
             openCodeModel = openCodeModel,
+            commandCodeModel = commandCodeModel,
             texts = texts,
         )
         val text = if (result.text.length > CARD_TEXT_LIMIT) result.text.take(CARD_TEXT_LIMIT) + "…" else result.text

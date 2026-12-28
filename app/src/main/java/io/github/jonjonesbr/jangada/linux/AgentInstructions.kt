@@ -46,13 +46,14 @@ object AgentInstructions {
         "- For routine subagents (search, exploration, mechanical checks), set model to `flash` or `flash_lite` instead of `inherit`.".takeIf { agentId == "antigravity" },
         "- For routine subagents (search, logs, triage), set model to `haiku` instead of inheriting the main model.".takeIf { agentId == "claude-code" },
         "- For routine subagents (search, logs, triage), prefer `gpt-6-luna` or `gpt-6.2-sol` and avoid running many in parallel.".takeIf { agentId == "codex" },
+        "- Keep subagents short and scoped; stop stalled ones instead of letting them loop.".takeIf { agentId == "command-code" },
         "- One task per conversation: when it is finished, say so and suggest starting a new one.",
     ).joinToString("\n")
 
     /** Seção que só entra com as chamadas entre agentes ligadas (ver AgentRoles/jangada-call). */
     val CALLS = """
         ## Calling another agent (Jangada)
-        Use `jangada-call --agent ID [--role ROLE] "request"` to delegate one turn with Jangada's role presets. IDs: claude-code, opencode, codex, antigravity. Roles: revisor (review), planejador (plan), implementador (implement), orquestrador (coordinate). No nested calls. Handle small tasks directly. For separable work prefer a cheaper installed agent when savings justify handoff. Send goal, scope, file locations and constraints. Request concise findings with line references or changes and checks. Verify before integrating.
+        Use `jangada-call --agent ID [--role ROLE] "request"` to delegate one turn with Jangada's role presets. IDs: claude-code, opencode, codex, antigravity, command-code. Roles: revisor (review), planejador (plan), implementador (implement), orquestrador (coordinate). No nested calls. Handle small tasks directly. For separable work prefer a cheaper installed agent when savings justify handoff. Send goal, scope, file locations and constraints. Request concise findings with line references or changes and checks. Verify before integrating.
     """.trimIndent()
 
     /** Arquivo maior que isso não é lido nem alterado pelo app. */

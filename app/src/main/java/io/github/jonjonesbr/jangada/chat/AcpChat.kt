@@ -50,6 +50,8 @@ class AcpChat(
     private val codexEconomy: () -> Boolean = { false },
     /** Conversa nova do Codex começa no modelo leve? (ver CodexEconomy.LIGHT) */
     private val codexLightModel: () -> Boolean = { false },
+    /** Economia do Command Code deste trabalho (ver CommandCodeEconomy). */
+    private val commandCodeEconomyMode: () -> String = { CommandCodeEconomy.OFF },
     /** Trabalho deste chat (ver TerminalService.chatKey): vai no ambiente para o `jangada-call`. */
     private val callerKey: String = "",
     /** Servidores MCP do app no formato do ACP; recebe se o agente aceita os remotos (HTTP e SSE). */
@@ -119,6 +121,7 @@ class AcpChat(
         agyLightModel = { runCatching { agyLightModel() }.getOrDefault(false) },
         codexEconomy = { runCatching { codexEconomy() }.getOrDefault(false) },
         codexLightModel = { runCatching { codexLightModel() }.getOrDefault(false) },
+        commandCodeEconomyMode = { runCatching { commandCodeEconomyMode() }.getOrDefault(CommandCodeEconomy.OFF) },
         autoApprove = { autoApprove },
         savedOptionDefault = { id, category -> appSettings.acpDefault(id, category)?.first },
         // Erros e avisos do ACP passam pela máquina de estados (não por [ProcessChat.add]).
@@ -383,7 +386,14 @@ class AcpChat(
                             limitsStore.save(agentId, found)
                             if (running) {
                                 val at = System.currentTimeMillis()
-                                warnLimits(windowsToWarn(old, found, at, dropOther = agentId == AGY_ID))
+                                val dropOther = agentId == AGY_ID || (
+                                    agentId == COMMAND_CODE_ID &&
+                                        CommandCodeEconomy.shouldDropCreditsWarning(
+                                            currentModel = configOptions.firstOrNull { it.category == "model" }?.current,
+                                            mode = runCatching { commandCodeEconomyMode() }.getOrDefault(CommandCodeEconomy.OFF),
+                                        )
+                                    )
+                                warnLimits(windowsToWarn(old, found, at, dropOther = dropOther))
                                 changed()
                             }
                         }
@@ -601,6 +611,15 @@ class AcpChat(
                 val freeIds = choices.mapNotNullTo(LinkedHashSet()) { it.first.takeIf(OpenCodeEconomy::isFreeModel) }
                 if (freeIds.isNotEmpty() && appSettings.openCodeFreeModels != freeIds) {
                     appSettings.openCodeFreeModels = freeIds
+                }
+            }
+        }
+        if (agentId == COMMAND_CODE_ID) {
+            val choices = configOptions.firstOrNull { it.category == "model" }?.choices
+            if (!choices.isNullOrEmpty()) {
+                val freeIds = choices.mapNotNullTo(LinkedHashSet()) { it.first.takeIf(CommandCodeEconomy::isFreeModel) }
+                if (freeIds.isNotEmpty() && appSettings.commandCodeFreeModels != freeIds) {
+                    appSettings.commandCodeFreeModels = freeIds
                 }
             }
         }

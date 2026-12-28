@@ -304,6 +304,7 @@ class AgentInstructionsTest {
         val ligado = AgentInstructions.block(true, Conciseness.NORMAL, calls = true)!!
         assertTrue(ligado.contains(AgentInstructions.CALLS))
         assertTrue(ligado.contains("jangada-call"))
+        assertTrue(ligado.contains("command-code"))
         assertFalse(block.contains("jangada-call"))
         val root = rootfs()
         val file = root.resolve("root/.codex/AGENTS.md")
@@ -392,9 +393,18 @@ class AgentInstructionsTest {
     }
 
     @Test
+    fun commandCodeAvisaSobreLimiteDeTurnosDeSubagente() {
+        val cmdText = textFor("command-code")
+        assertTrue(cmdText.contains("Keep subagents short and scoped"))
+        for (id in listOf("antigravity", "claude-code", "codex", "opencode")) {
+            assertFalse(id, textFor(id).contains("Keep subagents short and scoped"))
+        }
+    }
+
+    @Test
     fun textoContinuaCurto() {
         // Vai em toda conversa: uns 400 tokens no máximo.
-        for (id in listOf("claude-code", "codex", "antigravity", "opencode")) {
+        for (id in listOf("claude-code", "codex", "antigravity", "opencode", "command-code")) {
             assertTrue("$id: ${textFor(id).length}", textFor(id).length < 1800)
         }
     }

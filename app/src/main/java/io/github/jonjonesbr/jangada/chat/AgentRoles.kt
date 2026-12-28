@@ -34,6 +34,10 @@ object AgentRoles {
     private const val GO_FLASH = "opencode-go/deepseek-v4.1-flash"
     private const val GO_PRO = "opencode-go/deepseek-v4-pro"
 
+    /** Modelos do Command Code: Flash para implementação (esforço low), Pro para revisão/planejamento. */
+    private const val CMD_FLASH = "deepseek/deepseek-v4.1-flash"
+    private const val CMD_PRO = "deepseek/deepseek-v4-pro"
+
     /** Modelos do Antigravity (agy): Hydrogen para volume/implementação, Neon para revisão/planejamento. */
     const val AGY_HYDROGEN = "gemini-4-hydrogen-low"
     const val AGY_NEON = "gemini-4-neon-medium"
@@ -46,6 +50,7 @@ object AgentRoles {
         "opencode" to GO_PRO,
         "codex" to "gpt-6.2-sol",
         "antigravity" to AGY_NEON_HIGH,
+        "command-code" to CMD_PRO,
     )
     private val reviewEfforts = mapOf("claude-code" to "medium", "codex" to "medium")
 
@@ -74,8 +79,9 @@ object AgentRoles {
                 "opencode" to GO_FLASH,
                 "codex" to "gpt-6.2-sol",
                 "antigravity" to AGY_HYDROGEN,
+                "command-code" to CMD_FLASH,
             ),
-            mapOf("claude-code" to "low", "codex" to "medium"),
+            mapOf("claude-code" to "low", "codex" to "medium", "command-code" to "low"),
         ),
         Role(
             ORQUESTRADOR, Scope.WRITE,
@@ -87,6 +93,7 @@ object AgentRoles {
                 "opencode" to GO_PRO,
                 "codex" to "gpt-6.3-astra",
                 "antigravity" to AGY_NEON,
+                "command-code" to CMD_PRO,
             ),
             mapOf("codex" to "medium"),
         ),

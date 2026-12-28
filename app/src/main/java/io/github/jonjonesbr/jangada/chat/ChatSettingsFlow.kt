@@ -106,6 +106,7 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
         if (recipe?.id == OpenCodeAuth.AGENT_ID) rows += openCodeEconomyRow()
         if (recipe?.id == AcpChat.AGY_ID) rows += agyEconomyRow()
         if (recipe?.id == AcpChat.CODEX_ID) rows += codexEconomyRow()
+        if (recipe?.id == AcpChat.COMMAND_CODE_ID) rows += commandCodeEconomyRow()
         if (isClaude) rows += claudeEconomyRow()
         if (isClaude) rows += codeModeRow()
         // O chip 🛡 só aparece quando há modo ou pedido pendente; o menu dá acesso ao "Aprovar tudo"
@@ -208,6 +209,7 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
         if (recipe?.id == OpenCodeAuth.AGENT_ID) rows += openCodeEconomyRow()
         if (recipe?.id == AcpChat.AGY_ID) rows += agyEconomyRow()
         if (recipe?.id == AcpChat.CODEX_ID) rows += codexEconomyRow()
+        if (recipe?.id == AcpChat.COMMAND_CODE_ID) rows += commandCodeEconomyRow()
         // Sem ajustes do agente (ou sem chat pronto), o painel mostra a pasta e a visualização, que são do app.
         if (!isClaude) rows += optionRows(engine as? AcpChat)
         // Agente pronto que não oferece modos: diz que ele pergunta antes de agir (em vez de sumir sem explicação).
@@ -735,6 +737,45 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
         Sheet(activity)
             .title(getString(R.string.codex_economy_title))
             .message(getString(R.string.codex_economy_note))
+            .rows(rows)
+            .show()
+    }
+
+    /** Economia do Command Code deste trabalho (ver CommandCodeEconomy). */
+    private fun commandCodeEconomyRow(): Sheet.Row {
+        val job = settings.commandCodeEconomyOfJob(chatKey)
+        val fromGeneral = job == CommandCodeEconomy.GLOBAL
+        return Sheet.Row(
+            title = getString(R.string.command_code_economy_title),
+            description = if (fromGeneral) getString(R.string.command_code_economy_from_general) else null,
+            value = commandCodeEconomyText(activity, if (fromGeneral) settings.commandCodeEconomy else job),
+            icon = "💰",
+        ) { chooseCommandCodeEconomy() }
+    }
+
+    /**
+     * Escolha da economia do Command Code deste trabalho: o ajuste geral, desligada, ligada
+     * (compactação em 256 mil tokens), ligada com modelo leve ou ligada com modelos `:free`.
+     */
+    private fun chooseCommandCodeEconomy() {
+        val job = settings.commandCodeEconomyOfJob(chatKey)
+        val rows = mutableListOf(
+            Sheet.Row(
+                title = getString(
+                    R.string.command_code_economy_global,
+                    commandCodeEconomyText(activity, settings.commandCodeEconomy),
+                ),
+                checked = job == CommandCodeEconomy.GLOBAL,
+            ) { settings.setCommandCodeEconomyOfJob(chatKey, CommandCodeEconomy.GLOBAL) },
+        )
+        rows += CommandCodeEconomy.GENERAL.map { value ->
+            Sheet.Row(title = commandCodeEconomyText(activity, value), checked = job == value) {
+                settings.setCommandCodeEconomyOfJob(chatKey, value)
+            }
+        }
+        Sheet(activity)
+            .title(getString(R.string.command_code_economy_title))
+            .message(getString(R.string.command_code_economy_note))
             .rows(rows)
             .show()
     }

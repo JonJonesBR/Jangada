@@ -749,6 +749,113 @@ class AcpStateMachineTest {
         assertEquals("opencode/flint-v1.1-free", rotatedSent.single().getJSONObject("params").getString("value"))
     }
 
+    @Test
+    fun economiaDoCommandCodeCompactaEm256kEAplicaModosLeveEGratis() {
+        val session = JSONObject().put("sessionId", "sess-cmd").put(
+            "configOptions",
+            JSONArray()
+                .put(
+                    configOptionJson(
+                        "model",
+                        "model",
+                        "deepseek/deepseek-v4-pro",
+                        listOf(
+                            "deepseek/deepseek-v4-pro",
+                            "deepseek/deepseek-v4.1-flash",
+                            "recursive/flint-v1.1:free",
+                            "stealth/crux-alpha:free",
+                        ),
+                    ),
+                )
+                .put(configOptionJson("reasoning_effort", "thought_level", "high", listOf("off", "low", "high", "max"))),
+        )
+
+        // ON não troca o modelo principal, mas dispara /compact em 256K numa janela de 1M.
+        var setting = AutoCompact.DEFAULT
+        val onSm = AcpStateMachine(
+            cwd = "/p",
+            appVersion = "1.0",
+            agentId = AcpStateMachine.COMMAND_CODE_ID,
+            autoCompactSetting = { setting },
+            commandCodeEconomyMode = { CommandCodeEconomy.ON },
+        )
+        assertTrue(sentByMethod(handshakeReady(onSm, loadSession = false, sessionResult = session), "session/set_config_option").isEmpty())
+        onSm.handle(
+            sessionUpdate(
+                JSONObject()
+                    .put("sessionUpdate", "available_commands_update")
+                    .put("availableCommands", JSONArray().put(JSONObject().put("name", "compact").put("description", "Compactar"))),
+            ),
+        )
+        val p1 = sentByMethod(onSm.sendMessage("oi"), "session/prompt").single().getInt("id")
+        onSm.handle(sessionUpdate(JSONObject().put("sessionUpdate", "usage_update").put("used", 256_000L).put("size", 1_000_000L)))
+        val compact = sentByMethod(onSm.handle(rpcResult(p1, JSONObject())), "session/prompt").single()
+        assertEquals("/compact", compact.getJSONObject("params").getJSONArray("prompt").getJSONObject(0).getString("text"))
+
+        // Com AutoCompact desligado, respeita o desligamento e não compacta.
+        setting = AutoCompact.OFF
+        val offCompact = AcpStateMachine(
+            cwd = "/p",
+            appVersion = "1.0",
+            agentId = AcpStateMachine.COMMAND_CODE_ID,
+            autoCompactSetting = { setting },
+            commandCodeEconomyMode = { CommandCodeEconomy.ON },
+        )
+        handshakeReady(offCompact, loadSession = false, sessionResult = session)
+        offCompact.handle(
+            sessionUpdate(
+                JSONObject()
+                    .put("sessionUpdate", "available_commands_update")
+                    .put("availableCommands", JSONArray().put(JSONObject().put("name", "compact").put("description", "Compactar"))),
+            ),
+        )
+        val pOff = sentByMethod(offCompact.sendMessage("oi"), "session/prompt").single().getInt("id")
+        offCompact.handle(sessionUpdate(JSONObject().put("sessionUpdate", "usage_update").put("used", 300_000L).put("size", 1_000_000L)))
+        assertTrue(sentByMethod(offCompact.handle(rpcResult(pOff, JSONObject())), "session/prompt").isEmpty())
+
+        // LIGHT inicia no modelo leve (deepseek-v4.1-flash) e esforço low.
+        val lightSm = AcpStateMachine(
+            cwd = "/p",
+            appVersion = "1.0",
+            agentId = AcpStateMachine.COMMAND_CODE_ID,
+            commandCodeEconomyMode = { CommandCodeEconomy.LIGHT },
+        )
+        val lightSent = sentByMethod(
+            handshakeReady(lightSm, loadSession = false, sessionResult = session),
+            "session/set_config_option",
+        ).associate { it.getJSONObject("params").getString("configId") to it.getJSONObject("params").getString("value") }
+        assertEquals("deepseek/deepseek-v4.1-flash", lightSent["model"])
+        assertEquals("low", lightSent["reasoning_effort"])
+
+        // FREE ignora modelo pago salvo e inicia no :free preferido (recursive/flint-v1.1:free).
+        val freeIgnoringPaid = AcpStateMachine(
+            cwd = "/p",
+            appVersion = "1.0",
+            agentId = AcpStateMachine.COMMAND_CODE_ID,
+            savedOptionDefault = { _, cat -> if (cat == "model") "deepseek/deepseek-v4-pro" else null },
+            commandCodeEconomyMode = { CommandCodeEconomy.FREE },
+        )
+        val freeSent = sentByMethod(
+            handshakeReady(freeIgnoringPaid, loadSession = false, sessionResult = session),
+            "session/set_config_option",
+        )
+        assertEquals("recursive/flint-v1.1:free", freeSent.single().getJSONObject("params").getString("value"))
+
+        // FREE preserva modelo :free salvo enquanto existe no catálogo.
+        val freeSaved = AcpStateMachine(
+            cwd = "/p",
+            appVersion = "1.0",
+            agentId = AcpStateMachine.COMMAND_CODE_ID,
+            savedOptionDefault = { _, cat -> if (cat == "model") "stealth/crux-alpha:free" else null },
+            commandCodeEconomyMode = { CommandCodeEconomy.FREE },
+        )
+        val savedSent = sentByMethod(
+            handshakeReady(freeSaved, loadSession = false, sessionResult = session),
+            "session/set_config_option",
+        )
+        assertEquals("stealth/crux-alpha:free", savedSent.single().getJSONObject("params").getString("value"))
+    }
+
     // ---- Cenário 4: Permissões, deduplicação, subagente e interrupt() ----
 
     @Test

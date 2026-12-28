@@ -21,6 +21,8 @@ object HeadlessAgent {
     const val MAX_OUTPUT = 64_000
     /** Pedido máximo aceito. */
     const val MAX_PROMPT = 32_000
+    /** Teto de turnos de uma chamada headless ao Command Code (evita loops longos). */
+    const val COMMAND_CODE_MAX_TURNS = 25
 
     /** Config do OpenCode para papel de leitura: sem editar arquivos e sem shell. */
     private const val READ_ONLY_CONFIG = "{\n" +
@@ -38,7 +40,7 @@ object HeadlessAgent {
     class Result(val ok: Boolean, val text: String)
 
     /** Agentes que aceitam chamada hoje (os mesmos que o seletor oferece). */
-    val AGENTS = listOf("claude-code", "opencode", "codex", "antigravity")
+    val AGENTS = listOf("claude-code", "opencode", "codex", "antigravity", "command-code")
 
     private const val CODEX_SANDBOX_UNAVAILABLE = 78
 
@@ -78,10 +80,15 @@ object HeadlessAgent {
         readOnlyConfig: String?,
         agyEconomy: Boolean = false,
         openCodeModel: String? = null,
+        commandCodeModel: String? = null,
     ): String? {
         val q = AgentRecipe.q(prompt)
         val read = role.scope == AgentRoles.Scope.READ
-        val roleModel = if (agentId == "opencode" && !openCodeModel.isNullOrBlank()) openCodeModel else role.model(agentId)
+        val roleModel = when {
+            agentId == "opencode" && !openCodeModel.isNullOrBlank() -> openCodeModel
+            agentId == "command-code" && !commandCodeModel.isNullOrBlank() -> commandCodeModel
+            else -> role.model(agentId)
+        }
         val model = roleModel?.let { " --model ${AgentRecipe.q(it)}" }.orEmpty()
         val effort = role.effort(agentId)
         val rolePrompt = " --append-system-prompt ${AgentRecipe.q(role.prompt)}"
@@ -124,6 +131,16 @@ object HeadlessAgent {
                 val qWithRole = AgentRecipe.q(prefixedPrompt(role, prompt))
                 env + timeout + "agy $perms$model -p $qWithRole"
             }
+            "command-code" -> {
+                // Em headless (-p), --permission-mode yolo não libera escrita: precisa de --yolo.
+                val perms = if (read) "--permission-mode plan" else "--yolo"
+                // Se o modelo foi trocado por override (ex.: :free), omite --effort para evitar nível incompatível.
+                val modelOverridden = !commandCodeModel.isNullOrBlank() && commandCodeModel != role.model(agentId)
+                val effortArg = if (modelOverridden) "" else effort?.let { " --effort ${AgentRecipe.q(it)}" }.orEmpty()
+                val qWithRole = AgentRecipe.q(prefixedPrompt(role, prompt))
+                timeout + "cmd -p $qWithRole --output-format text --no-session --skip-onboarding " +
+                    "--max-turns $COMMAND_CODE_MAX_TURNS $perms$model$effortArg"
+            }
             else -> null
         }
     }
@@ -141,6 +158,7 @@ object HeadlessAgent {
         onStart: ((Process) -> Unit)? = null,
         agyEconomy: Boolean = false,
         openCodeModel: String? = null,
+        commandCodeModel: String? = null,
         texts: CallTexts,
     ): Result = runWith(
         agentId = agentId,
@@ -150,6 +168,7 @@ object HeadlessAgent {
         onStart = onStart,
         agyEconomy = agyEconomy,
         openCodeModel = openCodeModel,
+        commandCodeModel = commandCodeModel,
         texts = texts,
         readOnlyConfig = {
             if (agentId == "opencode" && role.scope == AgentRoles.Scope.READ) readOnlyConfig(linux) else null
@@ -167,6 +186,7 @@ object HeadlessAgent {
         onStart: ((Process) -> Unit)? = null,
         agyEconomy: Boolean = false,
         openCodeModel: String? = null,
+        commandCodeModel: String? = null,
         texts: CallTexts,
         readOnlyConfig: () -> String?,
         execute: (script: String, onStart: (Process) -> Unit, onLine: (String) -> Unit) -> Int,
@@ -176,7 +196,7 @@ object HeadlessAgent {
         val needsReadConfig = agentId == "opencode" && role.scope == AgentRoles.Scope.READ
         val config = if (needsReadConfig) readOnlyConfig() else null
         if (needsReadConfig && config == null) return Result(false, texts.of(R.string.call_error_read_config))
-        val body = command(agentId, role, prompt, config, agyEconomy, openCodeModel)
+        val body = command(agentId, role, prompt, config, agyEconomy, openCodeModel, commandCodeModel)
             ?: return Result(false, texts.of(R.string.call_error_agent, agentId))
         val collector = OutputCollector(agentId)
         // O filho não pode chamar outro: a profundidade já é 1.

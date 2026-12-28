@@ -18,8 +18,8 @@
     "en": "An agent that learns how you write code."
   },
   "account": {
-    "pt": "Pede uma conta do Command Code com créditos ou um plano pago.",
-    "en": "Needs a Command Code account with credits or a paid plan."
+    "pt": "Pede uma conta do Command Code (tem modelos :free, créditos e planos pagos).",
+    "en": "Needs a Command Code account (includes :free models, credits, or a paid plan)."
   },
   "note": {
     "pt": "Na primeira vez, entre com: cmd login",

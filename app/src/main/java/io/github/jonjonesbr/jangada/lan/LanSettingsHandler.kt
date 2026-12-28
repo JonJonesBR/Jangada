@@ -12,6 +12,7 @@ import io.github.jonjonesbr.jangada.chat.AgyEconomy
 import io.github.jonjonesbr.jangada.chat.AutoCompact
 import io.github.jonjonesbr.jangada.chat.CodeMode
 import io.github.jonjonesbr.jangada.chat.CodexEconomy
+import io.github.jonjonesbr.jangada.chat.CommandCodeEconomy
 import io.github.jonjonesbr.jangada.chat.ClaudeEconomy
 import io.github.jonjonesbr.jangada.chat.ClaudeModels
 import io.github.jonjonesbr.jangada.chat.Conciseness
@@ -94,6 +95,7 @@ internal class LanSettingsHandler(
             .put("openCodeEconomy", settings.openCodeEconomy)
             .put("agyEconomy", settings.agyEconomy)
             .put("codexEconomy", settings.codexEconomy)
+            .put("commandCodeEconomy", settings.commandCodeEconomy)
             .put("agentCalls", settings.agentCalls)
             .put("callRoles", callRolesArr)
             .put("keepCpuAwake", settings.keepCpuAwake)
@@ -163,6 +165,10 @@ internal class LanSettingsHandler(
         }
         if (patch.has("codexEconomy")) {
             settings.codexEconomy = CodexEconomy.normalizeGeneral(patch.optString("codexEconomy", CodexEconomy.OFF))
+        }
+        if (patch.has("commandCodeEconomy")) {
+            settings.commandCodeEconomy =
+                CommandCodeEconomy.normalizeGeneral(patch.optString("commandCodeEconomy", CommandCodeEconomy.OFF))
         }
         if (patch.has("agentCalls")) {
             settings.agentCalls = patch.optBoolean("agentCalls", settings.agentCalls)

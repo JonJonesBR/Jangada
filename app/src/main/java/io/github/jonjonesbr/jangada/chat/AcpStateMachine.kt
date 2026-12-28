@@ -179,6 +179,7 @@ internal class AcpStateMachine(
     private val agyLightModel: () -> Boolean = { false },
     private val codexEconomy: () -> Boolean = { false },
     private val codexLightModel: () -> Boolean = { false },
+    private val commandCodeEconomyMode: () -> String = { CommandCodeEconomy.OFF },
     private val autoApprove: () -> Boolean = { false },
     private val savedOptionDefault: (agentId: String, category: String) -> String? = { _, _ -> null },
     /** Item novo na conversa (a tela usa para persistir avisos efêmeros; ver [ChatNotices]). */
@@ -711,6 +712,8 @@ internal class AcpStateMachine(
         val economyLimit = when {
             agentId == AGY_ID && setting != AutoCompact.OFF && agyEconomy() -> AgyEconomy.COMPACT_TOKENS
             agentId == CODEX_ID && setting != AutoCompact.OFF && codexEconomy() -> CodexEconomy.COMPACT_TOKENS
+            agentId == COMMAND_CODE_ID && setting != AutoCompact.OFF && commandCodeEconomyMode() != CommandCodeEconomy.OFF ->
+                CommandCodeEconomy.COMPACT_TOKENS
             else -> null
         }
         val userLimit = AutoCompact.sizeKOf(setting)?.let { it * 1000L }
@@ -761,6 +764,11 @@ internal class AcpStateMachine(
                 "thought_level" -> CodexEconomy.pickEffort(choices)
                 else -> null
             }
+            agentId == COMMAND_CODE_ID -> when (category) {
+                "model" -> CommandCodeEconomy.pickModel(choices, commandCodeEconomyMode())
+                "thought_level" -> CommandCodeEconomy.pickEffort(choices, commandCodeEconomyMode())
+                else -> null
+            }
             else -> null
         }
     }
@@ -783,6 +791,12 @@ internal class AcpStateMachine(
         // No modo catálogo grátis completo do OpenCode, não restaura um modelo salvo do Go.
         if (newConversation && agentId == OPENCODE_ID && category == "model" &&
             openCodeEconomyMode() == OpenCodeEconomy.FREE && OpenCodeEconomy.isGoModel(saved)
+        ) {
+            return null
+        }
+        // No modo grátis do Command Code, não restaura um modelo pago salvo em conversa nova.
+        if (newConversation && agentId == COMMAND_CODE_ID && category == "model" &&
+            commandCodeEconomyMode() == CommandCodeEconomy.FREE && !CommandCodeEconomy.isFreeModel(saved)
         ) {
             return null
         }

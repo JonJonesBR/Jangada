@@ -1,6 +1,7 @@
 package io.github.jonjonesbr.jangada
 
 import android.app.ActivityManager
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -22,14 +23,17 @@ import io.github.jonjonesbr.jangada.chat.ClaudeEconomy
 import io.github.jonjonesbr.jangada.chat.claudeEconomyText
 import io.github.jonjonesbr.jangada.chat.CodeMode
 import io.github.jonjonesbr.jangada.chat.CodexEconomy
+import io.github.jonjonesbr.jangada.chat.CommandCodeEconomy
 import io.github.jonjonesbr.jangada.chat.Conciseness
 import io.github.jonjonesbr.jangada.chat.OpenCodeEconomy
 import io.github.jonjonesbr.jangada.chat.autoCompactText
 import io.github.jonjonesbr.jangada.chat.codeModeText
 import io.github.jonjonesbr.jangada.chat.codexEconomyText
+import io.github.jonjonesbr.jangada.chat.commandCodeEconomyText
 import io.github.jonjonesbr.jangada.chat.concisenessText
 import io.github.jonjonesbr.jangada.chat.openCodeEconomyText
 import io.github.jonjonesbr.jangada.chat.agyEconomyText
+import io.github.jonjonesbr.jangada.linux.CommandCodeSettingsPreset
 import io.github.jonjonesbr.jangada.linux.HeadlessAgent
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.terminal.TerminalThemes
@@ -110,6 +114,7 @@ class SettingsActivity : JangadaActivity() {
             getString(R.string.settings_opencode_economy),
             getString(R.string.settings_agy_economy),
             getString(R.string.settings_codex_economy),
+            getString(R.string.settings_command_code_economy),
             getString(R.string.settings_advanced),
             getString(R.string.settings_linux),
             getString(R.string.settings_updates_section),
@@ -127,6 +132,7 @@ class SettingsActivity : JangadaActivity() {
             getString(R.string.settings_opencode_economy),
             getString(R.string.settings_agy_economy),
             getString(R.string.settings_codex_economy),
+            getString(R.string.settings_command_code_economy),
         )
         val needle = query.trim()
         val hideAdvanced = SettingsSearch.hidesAdvanced(AppSettings(this).simpleMode, showAllSettings, needle)
@@ -505,6 +511,62 @@ class SettingsActivity : JangadaActivity() {
                         }
                     },
                 )
+                .show()
+        }
+
+        // Economia do Command Code (ver CommandCodeEconomy): não altera settings.json em silêncio.
+        val commandCodeButton = findViewById<Button>(R.id.settings_command_code_economy)
+        fun showCommandCodeEconomy() {
+            val value = commandCodeEconomyText(this, settings.commandCodeEconomy)
+            commandCodeButton.text = value
+            commandCodeButton.contentDescription = getString(R.string.settings_command_code_economy_label, value)
+        }
+        showCommandCodeEconomy()
+        commandCodeButton.setOnClickListener {
+            Sheet(this)
+                .title(getString(R.string.command_code_economy_title))
+                .rows(
+                    CommandCodeEconomy.GENERAL.map { value ->
+                        Sheet.Row(
+                            title = commandCodeEconomyText(this, value),
+                            checked = value == settings.commandCodeEconomy,
+                        ) {
+                            settings.commandCodeEconomy = value
+                            showCommandCodeEconomy()
+                        }
+                    },
+                )
+                .show()
+        }
+
+        // Preset opcional em ~/.commandcode/settings.json: só roda quando a pessoa confirma.
+        val commandCodePresetButton = findViewById<Button>(R.id.settings_command_code_apply_preset)
+        commandCodePresetButton.setOnClickListener {
+            val helperModel = CommandCodeEconomy.helperModel(
+                settings.commandCodeEconomy,
+                settings.commandCodeFreeModels,
+            )
+            AlertDialog.Builder(this)
+                .setTitle(R.string.command_code_preset_dialog_title)
+                .setMessage(getString(R.string.command_code_preset_dialog_message, helperModel))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.command_code_preset_dialog_confirm) { _, _ ->
+                    commandCodePresetButton.isEnabled = false
+                    thread(name = "command-code-preset") {
+                        val status = CommandCodeSettingsPreset.apply(linuxForTips, helperModel)
+                        runOnUiThread {
+                            if (isDestroyed || isFinishing) return@runOnUiThread
+                            commandCodePresetButton.isEnabled = true
+                            val messageRes = when (status) {
+                                CommandCodeSettingsPreset.Status.APPLIED -> R.string.command_code_preset_applied
+                                CommandCodeSettingsPreset.Status.ALREADY_CONFIGURED -> R.string.command_code_preset_already
+                                CommandCodeSettingsPreset.Status.INVALID_JSON -> R.string.command_code_preset_invalid
+                                CommandCodeSettingsPreset.Status.FAILED -> R.string.command_code_preset_failed
+                            }
+                            Toast.makeText(this, messageRes, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
                 .show()
         }
 

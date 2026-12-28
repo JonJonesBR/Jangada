@@ -102,6 +102,38 @@ class HeadlessAgentTest {
     }
 
     @Test
+    fun commandCodeUsaModoLeituraYoloLimiteDeTurnosEOverrideDeModelo() {
+        assertTrue("command-code" in HeadlessAgent.AGENTS)
+        val reviewer = role(AgentRoles.REVISOR)
+        val read = HeadlessAgent.command("command-code", reviewer, "revise isto", null)!!
+        assertTrue(read.contains("cmd -p"))
+        assertTrue(read.contains("--output-format text"))
+        assertTrue(read.contains("--no-session"))
+        assertTrue(read.contains("--skip-onboarding"))
+        assertTrue(read.contains("--max-turns 25"))
+        assertTrue(read.contains("--permission-mode plan"))
+        assertFalse(read.contains("--yolo"))
+        assertTrue(read.contains("--model 'deepseek/deepseek-v4-pro'"))
+        assertFalse(read.contains("--effort"))
+        assertTrue(read.contains(reviewer.prompt))
+        assertTrue(read.contains("revise isto"))
+
+        val impl = role(AgentRoles.IMPLEMENTADOR)
+        val write = HeadlessAgent.command("command-code", impl, "faça isto", null)!!
+        assertTrue(write.contains("--yolo"))
+        assertFalse(write.contains("--permission-mode plan"))
+        assertTrue(write.contains("--model 'deepseek/deepseek-v4.1-flash'"))
+        assertTrue(write.contains("--effort 'low'"))
+
+        val freeOverride = HeadlessAgent.command(
+            "command-code", impl, "faça isto", null,
+            commandCodeModel = "recursive/flint-v1.1:free",
+        )!!
+        assertTrue(freeOverride.contains("--model 'recursive/flint-v1.1:free'"))
+        assertFalse(freeOverride.contains("--effort"))
+    }
+
+    @Test
     fun codexUsaModeloEsforcoESandboxDoPapel() {
         for (readRole in listOf(AgentRoles.REVISOR, AgentRoles.PLANEJADOR)) {
             val read = HeadlessAgent.command("codex", role(readRole), "revise", null)!!

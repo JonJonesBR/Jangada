@@ -554,6 +554,24 @@ test("renderSettingsBody oferece os tres modos da economia do OpenCode", () => {
   }
 });
 
+test("renderSettingsBody oferece os quatro modos da economia do Command Code", () => {
+  const env = installRichDomStub();
+  try {
+    const { ctx } = makeModalsCtx();
+    renderSettingsBody(ctx, { commandCodeEconomy: "light" });
+    const all = [];
+    const walk = (el) => { all.push(el); for (const c of el.children ?? []) walk(c); };
+    walk(ctx.dom.modalBody);
+    const selects = all.filter((el) => el.tagName === "SELECT");
+    const cmdSel = selects.find((s) => s.children.length === 4 && s.children.some((o) => o.value === "free"));
+    assert.ok(cmdSel);
+    assert.deepEqual(cmdSel.children.map((o) => o.value), ["off", "on", "light", "free"]);
+    assert.equal(cmdSel.children.find((o) => o.selected).value, "light");
+  } finally {
+    env.restore();
+  }
+});
+
 test("sem HTTPS, a tela não mostra o formulário de chaves e explica como ativar", () => {
   const env = installRichDomStub();
   const before = Object.getOwnPropertyDescriptor(globalThis, "location");

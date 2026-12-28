@@ -1271,6 +1271,26 @@
     <string name="codex_economy_global">Follow the general setting (%1$s)</string>
     <string name="codex_economy_from_general">Follows the general setting</string>
     <string name="codex_economy_note">Applies when the agent starts: stop it and send the message again to apply now. Keeps Fast mode off by default, compacts at 180K tokens, limits parallel subagents to 2 (on GPT-6 Luna) and uses GPT-6.2 Sol for reviews. The light model starts new conversations on GPT-6.2 Sol (medium). Your config.toml is not changed.</string>
+
+    <string name="settings_command_code_economy">Command Code economy</string>
+    <string name="settings_command_code_economy_desc">Compacts earlier in chat (256K tokens) to keep quality high and avoid heavy cache reads on 1M-context models, and falls back to :free models on jangada-call when credits run out. With the light model, new conversations start on a fast boosted model (DeepSeek v4.1 Flash, GLM 5.3 Flash or MiniMax M3). With :free models, new conversations use the free catalog (up to 1,000 req/day) and silence low-credit alerts. Your ~/.commandcode/settings.json is never changed automatically.</string>
+    <string name="settings_command_code_economy_label">Command Code economy: %1$s</string>
+    <string name="settings_command_code_apply_preset">Apply recommended defaults to settings.json…</string>
+    <string name="command_code_economy_title">Command Code economy</string>
+    <string name="command_code_economy_on">On</string>
+    <string name="command_code_economy_light">On, with a light model</string>
+    <string name="command_code_economy_free">On (:free models)</string>
+    <string name="command_code_economy_off">Off</string>
+    <string name="command_code_economy_global">Follow the general setting (%1$s)</string>
+    <string name="command_code_economy_from_general">Follows the general setting</string>
+    <string name="command_code_economy_note">Compaction at 256K tokens applies on the next turn; light or :free model selection applies to new conversations. Your ~/.commandcode/settings.json is never changed automatically.</string>
+    <string name="command_code_preset_dialog_title">Update ~/.commandcode/settings.json?</string>
+    <string name="command_code_preset_dialog_message">Fills only missing keys in ~/.commandcode/settings.json, without overwriting anything you already set:\n\n• autoCompact.default = 256000\n• subagentMaxTurns = 25\n• featureModels (subagents, compaction, titleGeneration, tasteLearning) = %1$s</string>
+    <string name="command_code_preset_dialog_confirm">Apply</string>
+    <string name="command_code_preset_applied">Recommended defaults added to ~/.commandcode/settings.json.</string>
+    <string name="command_code_preset_already">Those keys are already configured in ~/.commandcode/settings.json.</string>
+    <string name="command_code_preset_invalid">Could not update: ~/.commandcode/settings.json is not valid JSON.</string>
+    <string name="command_code_preset_failed">Could not update ~/.commandcode/settings.json.</string>
     <string name="chat_auto_compacting">Compacting the conversation automatically (context at %1$d%%).</string>
     <string name="chat_dangling_retry">The agent ended the turn without doing what it announced. Asking it to continue.</string>
     <string name="opencode_auth_row">Accounts and keys</string>

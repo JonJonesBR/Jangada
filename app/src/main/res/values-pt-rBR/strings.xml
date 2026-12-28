@@ -1267,6 +1267,26 @@
     <string name="codex_economy_global">Segue o geral (%1$s)</string>
     <string name="codex_economy_from_general">Segue o geral</string>
     <string name="codex_economy_note">Vale quando o agente inicia: pare e envie a mensagem de novo para aplicar agora. Mantém o modo Fast desligado por padrão, compacta em 180 mil tokens, limita subagentes paralelos a 2 (no GPT-6 Luna) e usa GPT-6.2 Sol em revisões. O modelo leve inicia conversas novas no GPT-6.2 Sol (médio). O seu config.toml não é alterado.</string>
+
+    <string name="settings_command_code_economy">Economia do Command Code</string>
+    <string name="settings_command_code_economy_desc">Compacta mais cedo no chat (256 mil tokens) para manter a qualidade e evitar leitura cara de cache em modelos de 1M, e usa modelos :free no jangada-call quando os créditos acabam. Com o modelo leve, conversas novas começam num modelo rápido e barato (DeepSeek v4.1 Flash, GLM 5.3 Flash ou MiniMax M3). Com modelos :free, conversas novas usam o catálogo grátis (até 1.000 req/dia) e silenciam avisos de créditos baixos. O seu ~/.commandcode/settings.json nunca é alterado sozinho.</string>
+    <string name="settings_command_code_economy_label">Economia do Command Code: %1$s</string>
+    <string name="settings_command_code_apply_preset">Aplicar ajustes recomendados no settings.json…</string>
+    <string name="command_code_economy_title">Economia do Command Code</string>
+    <string name="command_code_economy_on">Ligada</string>
+    <string name="command_code_economy_light">Ligada, com modelo leve</string>
+    <string name="command_code_economy_free">Ligada (modelos :free)</string>
+    <string name="command_code_economy_off">Desligada</string>
+    <string name="command_code_economy_global">Segue o geral (%1$s)</string>
+    <string name="command_code_economy_from_general">Segue o geral</string>
+    <string name="command_code_economy_note">A compactação em 256 mil tokens vale já no próximo turno; a escolha do modelo leve ou :free vale em conversas novas. O seu ~/.commandcode/settings.json nunca é alterado sozinho.</string>
+    <string name="command_code_preset_dialog_title">Atualizar ~/.commandcode/settings.json?</string>
+    <string name="command_code_preset_dialog_message">Preenche apenas as chaves que faltam em ~/.commandcode/settings.json, sem sobrescrever nada do que você já configurou:\n\n• autoCompact.default = 256000\n• subagentMaxTurns = 25\n• featureModels (subagents, compaction, titleGeneration, tasteLearning) = %1$s</string>
+    <string name="command_code_preset_dialog_confirm">Aplicar</string>
+    <string name="command_code_preset_applied">Ajustes recomendados adicionados em ~/.commandcode/settings.json.</string>
+    <string name="command_code_preset_already">Essas chaves já estão configuradas em ~/.commandcode/settings.json.</string>
+    <string name="command_code_preset_invalid">Não deu para atualizar: ~/.commandcode/settings.json não é um JSON válido.</string>
+    <string name="command_code_preset_failed">Não deu para atualizar ~/.commandcode/settings.json.</string>
     <string name="chat_auto_compacting">Compactando a conversa automaticamente (contexto em %1$d%%).</string>
     <string name="chat_dangling_retry">O agente encerrou a resposta sem fazer o que anunciou. Pedindo para continuar.</string>
     <string name="opencode_auth_row">Contas e chaves</string>
