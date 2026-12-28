@@ -18,7 +18,7 @@ class CommandCodeSettingsPresetTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    private fun rootfs() = tmp.newFolder("rootfs").toPath().also {
+    private fun rootfs() = tmp.newFolder().toPath().also {
         Files.createDirectories(it.resolve("root"))
     }
 

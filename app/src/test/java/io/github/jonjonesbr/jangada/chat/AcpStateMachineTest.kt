@@ -813,19 +813,25 @@ class AcpStateMachineTest {
         offCompact.handle(sessionUpdate(JSONObject().put("sessionUpdate", "usage_update").put("used", 300_000L).put("size", 1_000_000L)))
         assertTrue(sentByMethod(offCompact.handle(rpcResult(pOff, JSONObject())), "session/prompt").isEmpty())
 
-        // LIGHT inicia no modelo leve (deepseek-v4.1-flash) e esforço low.
+        // LIGHT inicia no modelo leve (deepseek-v4.1-flash) e, após o retorno do modelo, aplica esforço low.
         val lightSm = AcpStateMachine(
             cwd = "/p",
             appVersion = "1.0",
             agentId = AcpStateMachine.COMMAND_CODE_ID,
             commandCodeEconomyMode = { CommandCodeEconomy.LIGHT },
         )
-        val lightSent = sentByMethod(
+        val modelReq = sentByMethod(
             handshakeReady(lightSm, loadSession = false, sessionResult = session),
             "session/set_config_option",
-        ).associate { it.getJSONObject("params").getString("configId") to it.getJSONObject("params").getString("value") }
-        assertEquals("deepseek/deepseek-v4.1-flash", lightSent["model"])
-        assertEquals("low", lightSent["reasoning_effort"])
+        ).single()
+        assertEquals("model", modelReq.getJSONObject("params").getString("configId"))
+        assertEquals("deepseek/deepseek-v4.1-flash", modelReq.getJSONObject("params").getString("value"))
+        val afterModel = sentByMethod(
+            lightSm.handle(rpcResult(modelReq.getInt("id"), JSONObject())),
+            "session/set_config_option",
+        ).single()
+        assertEquals("reasoning_effort", afterModel.getJSONObject("params").getString("configId"))
+        assertEquals("low", afterModel.getJSONObject("params").getString("value"))
 
         // FREE ignora modelo pago salvo e inicia no :free preferido (recursive/flint-v1.1:free).
         val freeIgnoringPaid = AcpStateMachine(
