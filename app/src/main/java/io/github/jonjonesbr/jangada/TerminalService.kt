@@ -473,7 +473,13 @@ class TerminalService : Service() {
         val callToken = newCallToken()
         val chat: AgentChat = if (agentId == CLAUDE) {
             val isNewConversation = resume == null && !continueLast
-            var claudeEffort = effortOverride ?: settings.chatEffort
+            // Retomar a mesma conversa (acordar, trocar a compactação ou o Code Mode) mantém o
+            // esforço extremo escolhido nela, que não fica salvo como padrão.
+            val carriedEffort = (current as? ChatEngine)
+                ?.takeIf { !isNewConversation && effortOverride == null && (resume == null || it.sessionId == resume) }
+                ?.effectiveEffort
+                ?.takeIf(EffortGuard::isExtremeEffort)
+            var claudeEffort = effortOverride ?: carriedEffort ?: settings.chatEffort
             var effortLoweredFrom: String? = null
             if (isNewConversation && effortOverride == null) {
                 EffortGuard.stepDownEffort(claudeEffort)?.let { safe ->

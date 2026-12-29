@@ -244,9 +244,14 @@
                 <RadioButton android:id="@+id/effort_low" style="@style/SettingsOption" android:text="@string/effort_low" />
                 <RadioButton android:id="@+id/effort_medium" style="@style/SettingsOption" android:text="@string/effort_medium" />
                 <RadioButton android:id="@+id/effort_high" style="@style/SettingsOption" android:text="@string/effort_high" />
-                <RadioButton android:id="@+id/effort_xhigh" style="@style/SettingsOption" android:text="@string/effort_xhigh" />
-                <RadioButton android:id="@+id/effort_max" style="@style/SettingsOption" android:text="@string/effort_max" />
             </RadioGroup>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/settings_effort_extreme_note"
+                android:textColor="@color/setup_muted_text"
+                android:textSize="13sp" />
 
             <TextView
                 style="@style/HomeSection"

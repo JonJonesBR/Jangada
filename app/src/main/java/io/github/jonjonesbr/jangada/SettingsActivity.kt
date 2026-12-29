@@ -202,7 +202,7 @@ class SettingsActivity : JangadaActivity() {
 
         val efforts = mapOf(
             R.id.effort_default to "", R.id.effort_low to "low", R.id.effort_medium to "medium",
-            R.id.effort_high to "high", R.id.effort_xhigh to "xhigh", R.id.effort_max to "max",
+            R.id.effort_high to "high",
         )
         val effort = findViewById<RadioGroup>(R.id.settings_effort_group)
         effort.check(efforts.entries.firstOrNull { it.value == settings.chatEffort }?.key ?: R.id.effort_default)

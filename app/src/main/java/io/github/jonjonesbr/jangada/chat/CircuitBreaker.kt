@@ -36,7 +36,20 @@ class CircuitBreaker(val threshold: Int = DEFAULT_THRESHOLD) {
         tripped = false
     }
 
+    /** Como um lote de resultados de ferramenta conta para o disjuntor. */
+    enum class BatchOutcome { FAILURE, SUCCESS, NONE }
+
     companion object {
         const val DEFAULT_THRESHOLD = 3
+
+        /**
+         * Um lote de resultados (as chamadas em paralelo voltam juntas) conta como uma falha só, e
+         * as falhas que a própria pessoa causou ([causedByUser]: Parar, permissão recusada) não contam.
+         */
+        fun batchOutcome(errors: Int, successes: Int, causedByUser: Int): BatchOutcome = when {
+            errors > causedByUser -> BatchOutcome.FAILURE
+            successes > 0 -> BatchOutcome.SUCCESS
+            else -> BatchOutcome.NONE
+        }
     }
 }

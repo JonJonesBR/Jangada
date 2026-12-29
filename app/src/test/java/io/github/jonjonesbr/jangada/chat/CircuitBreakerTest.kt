@@ -42,6 +42,18 @@ class CircuitBreakerTest {
     }
 
     @Test
+    fun loteParaleloContaUmaFalhaENaoContaOQueAPessoaCausou() {
+        // Três ferramentas em paralelo falhando: uma falha só, não o cartão.
+        assertEquals(CircuitBreaker.BatchOutcome.FAILURE, CircuitBreaker.batchOutcome(errors = 3, successes = 0, causedByUser = 0))
+        // Duas recusas de permissão e nenhuma outra falha: nada conta.
+        assertEquals(CircuitBreaker.BatchOutcome.NONE, CircuitBreaker.batchOutcome(errors = 2, successes = 0, causedByUser = 2))
+        // Uma recusa e uma falha real: conta a falha real.
+        assertEquals(CircuitBreaker.BatchOutcome.FAILURE, CircuitBreaker.batchOutcome(errors = 2, successes = 1, causedByUser = 1))
+        // Recusa ao lado de um sucesso: o sucesso zera a sequência.
+        assertEquals(CircuitBreaker.BatchOutcome.SUCCESS, CircuitBreaker.batchOutcome(errors = 1, successes = 1, causedByUser = 1))
+    }
+
+    @Test
     fun resetLimpaEstado() {
         val cb = CircuitBreaker(threshold = 2)
         assertFalse(cb.onFailure())

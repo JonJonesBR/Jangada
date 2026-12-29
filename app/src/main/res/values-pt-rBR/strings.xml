@@ -598,6 +598,7 @@
     <string name="settings_agent_defaults_none">Nada guardado ainda. Escolha um modelo no chat de um agente para guardá-lo.</string>
     <string name="settings_agent_defaults_clear">Limpar</string>
     <string name="settings_effort">Esforço do Claude no chat</string>
+    <string name="settings_effort_extreme_note">Extra alto e Máximo valem só para a conversa aberta: escolha no chip do modelo, dentro do chat.</string>
     <string name="settings_other_agents">Nos outros agentes, toque no nome do modelo no topo do chat para trocar modelo, esforço e modo.</string>
 
     <string name="settings_advanced">Avançado (Pro)</string>

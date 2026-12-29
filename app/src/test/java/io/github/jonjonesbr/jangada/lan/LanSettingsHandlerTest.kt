@@ -24,11 +24,24 @@ class LanSettingsHandlerTest {
     )
 
     @Test
-    fun todoEsforcoDoAppValeNoPainel() {
-        for (effort in listOf("low", "medium", "high", "xhigh", "max", "")) {
+    fun todoEsforcoPadraoDoAppValeNoPainel() {
+        val options = handler.updateSettings(JSONObject()).getJSONArray("chatEffortOptions")
+        val values = (0 until options.length()).map { options.getString(it) }
+        assertEquals(listOf("", "low", "medium", "high"), values)
+        for (effort in values) {
             val answer = handler.updateSettings(JSONObject().put("chatEffort", effort))
             assertEquals(effort, settings.chatEffort)
             assertEquals(effort, answer.getString("chatEffort"))
+        }
+    }
+
+    /** Extra alto e Máximo valem só na conversa: como padrão, seriam rebaixados na conversa nova seguinte. */
+    @Test
+    fun esforcoExtremoNaoViraPadraoPeloPainel() {
+        settings.chatEffort = "high"
+        for (effort in listOf("xhigh", "max")) {
+            handler.updateSettings(JSONObject().put("chatEffort", effort))
+            assertEquals("high", settings.chatEffort)
         }
     }
 
@@ -44,9 +57,9 @@ class LanSettingsHandlerTest {
 
     @Test
     fun esforcoDesconhecidoNaoMudaOAjuste() {
-        settings.chatEffort = "xhigh"
+        settings.chatEffort = "high"
         handler.updateSettings(JSONObject().put("chatEffort", "turbo"))
-        assertEquals("xhigh", settings.chatEffort)
+        assertEquals("high", settings.chatEffort)
     }
 
     /** O painel monta a lista com o que o app aceita: toda opção enviada precisa valer de volta. */
