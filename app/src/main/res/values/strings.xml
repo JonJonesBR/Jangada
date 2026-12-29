@@ -1770,6 +1770,8 @@
     <string name="chat_circuit_breaker">3 failures in a row. You can stop, start a fresh conversation with a summary, or switch model/effort.</string>
     <string name="chat_change_model_or_effort">Change model or effort</string>
     <string name="changes_review_diff">Review changes</string>
+    <string name="changes_review_diff_confirm">The review opens a new conversation with this agent, and the open conversation stays in History. In Claude Code, it starts in Plan mode, which only reads files. In other agents, the request says not to change anything, but the permission mode that is on still applies.</string>
+    <string name="changes_review_diff_open">Open review</string>
     <string name="changes_review_diff_prompt">Review only the current uncommitted git diff in this folder. Focus on concrete bugs, regressions, security issues, and missing tests, citing file:line. Do not modify any files.</string>
     <string name="changes_review_diff_files">Changed files</string>
     <string name="changes_untracked_short">new</string>

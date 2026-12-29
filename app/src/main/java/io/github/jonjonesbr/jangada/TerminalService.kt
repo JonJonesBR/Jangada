@@ -454,6 +454,8 @@ class TerminalService : Service() {
         restart: Boolean = false,
         scheduledApproval: Boolean? = null,
         effortOverride: String? = null,
+        /** Modo de permissão só desta conversa (ex.: "plan" na revisão); não vira o modo salvo. */
+        modeOverride: String? = null,
     ): AgentChat {
         val key = chatKey(agentId, folder)
         val slot = chats[key]
@@ -491,7 +493,7 @@ class TerminalService : Service() {
                 linux, settings.askPermissions, settings.chatModel, claudeEffort, effortLoweredFrom, Workspace.path(folder),
                 autoCompact = settings.autoCompactFor(key),
                 economy = settings.claudeEconomyFor(key),
-                savedMode = settings.claudeMode,
+                savedMode = modeOverride ?: settings.claudeMode,
                 onModeChosen = { settings.claudeMode = it },
                 savedWindow = { settings.claudeWindow(it) },
                 onWindowLearned = { model, size -> settings.setClaudeWindow(model, size) },
