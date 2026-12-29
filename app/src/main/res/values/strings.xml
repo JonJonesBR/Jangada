@@ -600,6 +600,7 @@
     <string name="settings_agent_defaults_none">None yet. Pick a model in an agent\'s chat to remember it.</string>
     <string name="settings_agent_defaults_clear">Clear</string>
     <string name="settings_effort">Claude chat effort</string>
+    <string name="settings_effort_extreme_note">Extra high and Maximum apply only to the open conversation: pick them from the model chip in the chat.</string>
     <string name="settings_other_agents">For the other agents, tap the model name at the top of the chat to change model, effort and mode.</string>
 
     <string name="settings_advanced">Advanced (Pro)</string>

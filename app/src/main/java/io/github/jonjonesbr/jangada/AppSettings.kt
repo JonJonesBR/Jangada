@@ -10,6 +10,7 @@ import io.github.jonjonesbr.jangada.chat.CodeMode
 import io.github.jonjonesbr.jangada.chat.CodexEconomy
 import io.github.jonjonesbr.jangada.chat.CommandCodeEconomy
 import io.github.jonjonesbr.jangada.chat.Conciseness
+import io.github.jonjonesbr.jangada.chat.EffortGuard
 import io.github.jonjonesbr.jangada.chat.McpServer
 import io.github.jonjonesbr.jangada.chat.McpServers
 import io.github.jonjonesbr.jangada.chat.OpenCodeEconomy
@@ -726,6 +727,11 @@ class AppSettings(context: Context) {
 
         /** Níveis de esforço do Claude, no app e no painel do computador ("" = padrão). */
         val CHAT_EFFORTS = listOf("", "low", "medium", "high", "xhigh", "max")
+        /**
+         * Níveis que podem ser o padrão de conversas novas: sem `xhigh`/`max`, que valem só para a
+         * conversa aberta (ver EffortGuard). Um padrão extremo seria rebaixado na conversa nova seguinte.
+         */
+        val CHAT_DEFAULT_EFFORTS = CHAT_EFFORTS.filterNot(EffortGuard::isExtremeEffort)
         /** Escolhas do tamanho do texto do chat (multiplicam o tamanho padrão). */
         val CHAT_TEXT_SCALES = listOf(0.85f, 1f, 1.15f, 1.3f, 1.5f)
         /** Escolhas de [chatStallSeconds], em segundos (1, 2, 5 e 10 minutos). */
