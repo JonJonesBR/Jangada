@@ -130,6 +130,14 @@
     <string name="home_jobs_empty">Nenhum trabalho aberto. Comece um para conversar com um agente numa pasta.</string>
     <string name="home_job_pick_agent">Qual agente?</string>
     <string name="home_job_pick_folder">Qual pasta?</string>
+    <string name="home_job_search_folder">Buscar pasta…</string>
+    <string name="home_job_search_desc">Filtra a lista pelo nome</string>
+    <string name="home_job_search_filter">Pasta: “%1$s”</string>
+    <string name="home_job_search_clear">Toque para mostrar todas as pastas</string>
+    <string name="home_job_search_title">Buscar pasta</string>
+    <string name="home_job_search_hint">Nome da pasta</string>
+    <string name="home_job_search_go">Buscar</string>
+    <string name="home_job_search_none">Nenhuma pasta encontrada</string>
     <string name="home_job_chat">Chat</string>
     <string name="home_job_open">aberto</string>
     <string name="home_job_how_title">Como trabalhar em %1$s?</string>

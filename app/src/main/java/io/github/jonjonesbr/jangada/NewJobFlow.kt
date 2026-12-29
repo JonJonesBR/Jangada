@@ -2,6 +2,8 @@ package io.github.jonjonesbr.jangada
 
 import android.app.AlertDialog
 import android.graphics.Typeface
+import android.text.InputType
+import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
@@ -125,42 +127,85 @@ internal class NewJobFlow(private val activity: HomeActivity) {
         }
     }
 
-    /** Painel de pastas: a raiz, cada subpasta (com o branch) e a última usada marcada. */
-    private fun showJobFolders(recipe: AgentRecipe, folders: List<Workspace.Folder>, fresh: Boolean) {
+    /** Painel de pastas: a última usada primeiro, a raiz, cada subpasta (com o branch) e busca quando há muitas. */
+    private fun showJobFolders(recipe: AgentRecipe, folders: List<Workspace.Folder>, fresh: Boolean, query: String = "") {
         val last = AppSettings(activity).chatFolder
+        val ordered = if (last.isEmpty()) folders else {
+            val (recent, others) = folders.partition { it.name == last }
+            recent + others
+        }
+        val shown = if (query.isBlank()) ordered else ordered.filter { it.name.contains(query, ignoreCase = true) }
         val rows = mutableListOf<Sheet.Row>()
-        // Em vez de um segundo botão na Home, a escolha de começar do zero fica aqui, explícita.
-        rows += Sheet.Row(
-            title = getString(R.string.home_start_fresh),
-            description = getString(R.string.home_start_fresh_desc),
-            checked = fresh,
-        ) { showJobFolders(recipe, folders, !fresh) }
-        // Sem nenhum projeto ainda, criar um vem antes da pasta geral, que não tem "Voltar a um ponto".
-        val general = jobFolderRow(recipe, null, checked = last.isEmpty() && folders.isNotEmpty(), fresh = fresh)
-        if (folders.isNotEmpty()) rows += general
-        // Novo projeto: pasta nova em ~/projetos (com git, se marcado) e o trabalho abre nela.
-        rows += Sheet.Row(
-            title = getString(R.string.project_new),
-            icon = "＋",
-            description = getString(R.string.project_new_desc),
-        ) {
-            activity.askNewProject(activity.linux) { created, gitOutput, hostOutput ->
-                if (hostOutput != null) {
-                    Toast.makeText(activity, R.string.host_new_failed, Toast.LENGTH_LONG).show()
-                } else if (gitOutput != null) {
-                    Toast.makeText(activity, R.string.project_git_failed, Toast.LENGTH_LONG).show()
-                }
-                activity.openJob(recipe, created, fresh)
+        if (folders.size > SEARCH_FROM || query.isNotBlank()) {
+            rows += Sheet.Row(
+                title = if (query.isBlank()) getString(R.string.home_job_search_folder)
+                else getString(R.string.home_job_search_filter, query),
+                description = if (query.isBlank()) getString(R.string.home_job_search_desc)
+                else getString(R.string.home_job_search_clear),
+                icon = "🔍",
+            ) {
+                if (query.isBlank()) askSearchFolder(recipe, folders, fresh)
+                else showJobFolders(recipe, folders, fresh)
             }
         }
-        rows += Sheet.Row(
-            title = getString(R.string.clone_new),
-            icon = "⇣",
-            description = getString(R.string.clone_new_desc),
-        ) { startClone(recipe, fresh) }
-        if (folders.isEmpty()) rows += general
-        for (item in folders) rows += jobFolderRow(recipe, item, checked = item.name == last, fresh = fresh)
+        if (query.isBlank()) {
+            // Em vez de um segundo botão na Home, a escolha de começar do zero fica aqui, explícita.
+            rows += Sheet.Row(
+                title = getString(R.string.home_start_fresh),
+                description = getString(R.string.home_start_fresh_desc),
+                checked = fresh,
+            ) { showJobFolders(recipe, folders, !fresh) }
+            // Sem nenhum projeto ainda, criar um vem antes da pasta geral, que não tem "Voltar a um ponto".
+            val general = jobFolderRow(recipe, null, checked = last.isEmpty() && folders.isNotEmpty(), fresh = fresh)
+            if (folders.isNotEmpty()) rows += general
+            // Novo projeto: pasta nova em ~/projetos (com git, se marcado) e o trabalho abre nela.
+            rows += Sheet.Row(
+                title = getString(R.string.project_new),
+                icon = "＋",
+                description = getString(R.string.project_new_desc),
+            ) {
+                activity.askNewProject(activity.linux) { created, gitOutput, hostOutput ->
+                    if (hostOutput != null) {
+                        Toast.makeText(activity, R.string.host_new_failed, Toast.LENGTH_LONG).show()
+                    } else if (gitOutput != null) {
+                        Toast.makeText(activity, R.string.project_git_failed, Toast.LENGTH_LONG).show()
+                    }
+                    activity.openJob(recipe, created, fresh)
+                }
+            }
+            rows += Sheet.Row(
+                title = getString(R.string.clone_new),
+                icon = "⇣",
+                description = getString(R.string.clone_new_desc),
+            ) { startClone(recipe, fresh) }
+            if (folders.isEmpty()) rows += general
+        }
+        if (shown.isEmpty() && query.isNotBlank()) {
+            rows += Sheet.Row(getString(R.string.home_job_search_none), enabled = false) {}
+        }
+        for (item in shown) rows += jobFolderRow(recipe, item, checked = item.name == last, fresh = fresh)
         Sheet(activity).title(getString(R.string.home_job_pick_folder)).rows(rows).show()
+    }
+
+    /** Pede o nome (ou parte do nome) da pasta e reabre o painel já filtrado. */
+    private fun askSearchFolder(recipe: AgentRecipe, folders: List<Workspace.Folder>, fresh: Boolean) {
+        val input = EditText(activity).apply {
+            setSingleLine(true)
+            hint = getString(R.string.home_job_search_hint)
+            inputType = InputType.TYPE_CLASS_TEXT
+        }
+        fun reopen(query: String) {
+            activity.mainHandler.post {
+                if (!activity.isFinishing && !activity.isDestroyed) showJobFolders(recipe, folders, fresh, query)
+            }
+        }
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.home_job_search_title)
+            .setView(input)
+            .setPositiveButton(R.string.home_job_search_go) { _, _ -> reopen(input.text.toString().trim()) }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> reopen("") }
+            .setOnCancelListener { reopen("") }
+            .show()
     }
 
     /**
@@ -296,5 +341,9 @@ internal class NewJobFlow(private val activity: HomeActivity) {
             .setView(ScrollView(activity).apply { addView(text) })
             .setPositiveButton(android.R.string.ok, null)
             .show()
+    }
+
+    private companion object {
+        const val SEARCH_FROM = 6
     }
 }
