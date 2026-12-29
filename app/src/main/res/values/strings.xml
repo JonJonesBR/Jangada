@@ -1437,7 +1437,6 @@
     <string name="project_history_action_unavailable">Unavailable for this agent</string>
     <string name="project_history_delete_busy">Close the open conversation or terminal and try again.</string>
     <string name="project_history_resume">Resume conversation</string>
-    <string name="project_history_back">Back to conversations</string>
     <string name="project_history_untitled">Untitled conversation</string>
     <string name="project_history_deleting">Deleting conversations…</string>
     <string name="project_history_preparing">Preparing download…</string>

@@ -5,7 +5,9 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.InputType
 import android.text.format.DateUtils
+import android.widget.EditText
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import io.github.jonjonesbr.jangada.agents.AgentCatalog
@@ -22,6 +24,7 @@ import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.ui.Sheet
 import io.github.jonjonesbr.jangada.ui.showBatchSelection
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /** Histórico por pasta, acessível sem abrir ou trocar os chats em uso. */
@@ -131,6 +134,9 @@ internal class ProjectHistoryFlow(
             activity.getString(R.string.project_history_unavailable, it.joinToString(", "))
         }
         val sheet = Sheet(activity).title(title)
+        if (entries.isNotEmpty()) sheet.row(Sheet.Row(title = activity.getString(R.string.chat_history_search), icon = "🔎") {
+            askSearch(folder, entries, unavailable)
+        })
         if (coverage != null) sheet.message(coverage)
         else if (entries.isEmpty()) sheet.message(activity.getString(R.string.chat_history_empty))
         val deletable = entries.filter { canDelete(folder, it) }
@@ -165,10 +171,93 @@ internal class ProjectHistoryFlow(
         }).show()
     }
 
+    /** Busca nas conversas já carregadas: título em todos os agentes e conteúdo nas do Claude. */
+    private fun askSearch(folder: String, entries: List<Entry>, unavailable: List<String>) {
+        val field = EditText(activity).apply {
+            setSingleLine(true)
+            hint = activity.getString(R.string.chat_history_search_hint)
+            inputType = InputType.TYPE_CLASS_TEXT
+        }
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.chat_history_search)
+            .setView(field)
+            .setPositiveButton(R.string.chat_history_search_go) { _, _ ->
+                val text = field.text.toString().trim()
+                if (text.isNotEmpty()) searchConversations(folder, entries, unavailable, text)
+                else main.post { if (alive) showList(folder, entries, unavailable) }
+            }
+            .setNegativeButton(android.R.string.cancel) { _, _ ->
+                main.post { if (alive) showList(folder, entries, unavailable) }
+            }
+            .setOnCancelListener { main.post { if (alive) showList(folder, entries, unavailable) } }
+            .show()
+    }
+
+    private fun searchConversations(folder: String, entries: List<Entry>, unavailable: List<String>, query: String) {
+        if (!entries.any { it.agent.id == TerminalService.CLAUDE }) {
+            showSearchResults(folder, entries, unavailable, query, emptyList())
+            return
+        }
+        val cancelled = AtomicBoolean(false)
+        val progress = AlertDialog.Builder(activity)
+            .setMessage(R.string.chat_history_loading)
+            .setNegativeButton(android.R.string.cancel) { _, _ -> cancelled.set(true) }
+            .setOnCancelListener { cancelled.set(true) }
+            .show()
+        thread(name = "project-history-search") {
+            val matches = runCatching {
+                ChatHistory.search(linux(), Workspace.path(folder), query, cancelled = { cancelled.get() || !alive })
+            }.getOrDefault(emptyList())
+            main.post {
+                if (!alive) return@post
+                if (progress.isShowing) progress.dismiss()
+                if (!cancelled.get()) showSearchResults(folder, entries, unavailable, query, matches)
+            }
+        }
+    }
+
+    /** Título em qualquer agente, mais o trecho das conversas do Claude em que a palavra apareceu. */
+    private fun showSearchResults(
+        folder: String,
+        entries: List<Entry>,
+        unavailable: List<String>,
+        query: String,
+        claudeMatches: List<ChatHistory.Match>,
+    ) {
+        val hits = LinkedHashMap<Entry, String?>()
+        entries.filter { it.conversation.title.contains(query, ignoreCase = true) }.forEach { hits[it] = null }
+        for (match in claudeMatches) {
+            val entry = entries.firstOrNull {
+                it.agent.id == TerminalService.CLAUDE && it.conversation.id == match.conversation.id
+            } ?: continue
+            if (entry !in hits) hits[entry] = match.snippet
+        }
+        if (hits.isEmpty()) {
+            toast(R.string.chat_history_search_none)
+            return
+        }
+        val ordered = hits.keys.sortedByDescending { it.conversation.updatedAt }
+        val afterDeletion: (Set<Entry>) -> Unit = { deleted -> showList(folder, entries.filterNot { it in deleted }, unavailable) }
+        Sheet(activity).title(activity.getString(R.string.chat_history_search_results, query))
+            .rows(ordered.map { entry ->
+                Sheet.Row(titleOf(entry), description = hits[entry] ?: descriptionOf(entry)) {
+                    showActions(folder, entry, afterDeletion)
+                }
+            })
+            .show()
+    }
+
     private fun showActions(folder: String, entry: Entry, afterDeletion: (Set<Entry>) -> Unit) {
         val back = { afterDeletion(emptySet()) }
         val canDelete = canDelete(folder, entry)
         Sheet(activity).title(titleOf(entry)).message(descriptionOf(entry)).rows(listOf(
+            Sheet.Row(
+                activity.getString(R.string.project_history_resume),
+                description = if (!entry.canDownload) activity.getString(R.string.project_history_action_unavailable) else null,
+                enabled = entry.canDownload,
+            ) {
+                resume(folder, entry, back)
+            },
             Sheet.Row(
                 activity.getString(R.string.project_history_download),
                 description = if (!entry.canDownload) activity.getString(R.string.project_history_action_unavailable) else null,
@@ -184,14 +273,6 @@ internal class ProjectHistoryFlow(
                 enabled = canDelete,
                 destructive = true,
             ) { confirmDelete(folder, listOf(entry), afterDeletion) },
-            Sheet.Row(
-                activity.getString(R.string.project_history_resume),
-                description = if (!entry.canDownload) activity.getString(R.string.project_history_action_unavailable) else null,
-                enabled = entry.canDownload,
-            ) {
-                resume(folder, entry, back)
-            },
-            Sheet.Row(activity.getString(R.string.project_history_back), action = back),
         )).onDismiss(back).show()
     }
 

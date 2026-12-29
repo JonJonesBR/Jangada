@@ -1433,7 +1433,6 @@
     <string name="project_history_action_unavailable">Indisponível para este agente</string>
     <string name="project_history_delete_busy">Feche a conversa ou o terminal em uso e tente novamente.</string>
     <string name="project_history_resume">Retomar conversa</string>
-    <string name="project_history_back">Voltar às conversas</string>
     <string name="project_history_untitled">Conversa sem título</string>
     <string name="project_history_deleting">Apagando conversas…</string>
     <string name="project_history_preparing">Preparando download…</string>
