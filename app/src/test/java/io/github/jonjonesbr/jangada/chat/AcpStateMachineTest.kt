@@ -1633,6 +1633,27 @@ class AcpStateMachineTest {
     }
 
     @Test
+    fun falhasDepoisDoPararNaoDisparamCircuitBreaker() {
+        val sm = AcpStateMachine(cwd = "/p", appVersion = "1.0", agentId = AcpStateMachine.AGY_ID)
+        handshakeReady(sm, loadSession = false, sessionResult = JSONObject().put("sessionId", "s-cb-stop"))
+        sm.sendMessage("rode")
+        sm.interrupt()
+        for (i in 1..3) {
+            sm.handle(
+                sessionUpdate(
+                    JSONObject()
+                        .put("sessionUpdate", "tool_call")
+                        .put("toolCallId", "p-$i")
+                        .put("name", "bash")
+                        .put("title", "Cmd $i")
+                        .put("status", "failed"),
+                ),
+            )
+        }
+        assertTrue(sm.items.filterIsInstance<ChatItem.Info>().none { it.text == "circuit_breaker" })
+    }
+
+    @Test
     fun tresFalhasDeFerramentaNoMesmoTurnoDisparamCircuitBreakerUmaVez() {
         val sm = AcpStateMachine(cwd = "/p", appVersion = "1.0", agentId = AcpStateMachine.AGY_ID)
         handshakeReady(sm, loadSession = false, sessionResult = JSONObject().put("sessionId", "s-cb1"))

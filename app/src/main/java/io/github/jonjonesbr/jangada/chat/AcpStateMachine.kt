@@ -1517,7 +1517,8 @@ internal class AcpStateMachine(
             tool.mark(next, nowElapsedMs)
             if (!wasDone && !loadingHistory && !catchUp.catchUpActive) {
                 when (next) {
-                    ToolState.FAILED -> recordCircuitFailure()
+                    // Depois do Parar, a falha das ações interrompidas é da parada, não do agente.
+                    ToolState.FAILED -> if (!cancelling) recordCircuitFailure()
                     ToolState.DONE -> recordCircuitSuccess()
                     else -> Unit
                 }

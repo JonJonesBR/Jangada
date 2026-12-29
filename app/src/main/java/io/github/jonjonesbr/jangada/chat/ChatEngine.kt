@@ -110,6 +110,8 @@ class ChatEngine(
     private val highContextAlert = HighContextAlert()
     private val circuitBreaker = CircuitBreaker()
     private var turnHadFailure = false
+    /** Recusas de permissão ainda sem o resultado da ferramenta: a falha que vier delas não conta no disjuntor. */
+    private var deniedTools = 0
     private var effortNoticeShown = false
     private val limitsStore by lazy { PlanLimitsStore(context) }
 
@@ -148,6 +150,7 @@ class ChatEngine(
         highContextAlert.reset()
         circuitBreaker.reset()
         turnHadFailure = false
+        deniedTools = 0
         sentThisRun = false
         if (resume == null && !continueLast && effortLoweredFrom != null && !effortNoticeShown) {
             effortNoticeShown = true
@@ -404,6 +407,7 @@ class ChatEngine(
         val response = if (allow) {
             JSONObject().put("behavior", "allow").put("updatedInput", input)
         } else {
+            deniedTools++
             JSONObject().put("behavior", "deny").put("message", denyMessage)
         }
         send(
@@ -459,6 +463,7 @@ class ChatEngine(
                 endStreaming()
                 val cancelled = cancelling
                 cancelling = false
+                deniedTools = 0
                 // Parada pelo usuário (error_during_execution) não aparece; outro erro durante o Parar, sim.
                 val outcome = ClaudeParse.resultOutcome(json, cancelled)
                 when (outcome) {
@@ -693,6 +698,8 @@ class ChatEngine(
 
     private fun handleToolResults(message: JSONObject?, structured: JSONObject?) {
         val results = ClaudeParse.toolResults(message) ?: return
+        var errors = 0
+        var successes = 0
         for (result in results) {
             // O objeto vale para a mensagem toda: com mais de um resultado, não dá para saber de qual é.
             val own = structured.takeIf { results.size == 1 }
@@ -702,9 +709,17 @@ class ChatEngine(
                 it.mark(if (result.isError) ToolState.FAILED else ToolState.DONE, SystemClock.elapsedRealtime())
                 it.output = ToolOutput.fromClaude(result.content)
                 if (!wasDone) {
-                    if (result.isError) recordCircuitFailure() else recordCircuitSuccess()
+                    if (result.isError) errors++ else successes++
                 }
             }
+        }
+        // Com Parar, toda falha do lote é da parada; senão, cada recusa de permissão explica uma falha.
+        val causedByUser = if (cancelling) errors else minOf(errors, deniedTools)
+        deniedTools -= minOf(errors, deniedTools)
+        when (CircuitBreaker.batchOutcome(errors, successes, causedByUser)) {
+            CircuitBreaker.BatchOutcome.FAILURE -> recordCircuitFailure()
+            CircuitBreaker.BatchOutcome.SUCCESS -> recordCircuitSuccess()
+            CircuitBreaker.BatchOutcome.NONE -> Unit
         }
         changed()
     }
