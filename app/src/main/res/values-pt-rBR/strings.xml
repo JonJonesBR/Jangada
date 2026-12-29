@@ -1765,6 +1765,8 @@
     <string name="chat_circuit_breaker">3 falhas seguidas. Você pode parar, começar uma conversa nova com resumo ou trocar o modelo/esforço.</string>
     <string name="chat_change_model_or_effort">Trocar modelo ou esforço</string>
     <string name="changes_review_diff">Revisar mudanças</string>
+    <string name="changes_review_diff_confirm">A revisão abre uma conversa nova com este agente, e a conversa aberta continua no Histórico. No Claude Code, ela começa no modo Planejar, que só lê os arquivos. Nos outros agentes, o pedido diz para não alterar nada, mas vale o modo de permissão que estiver ligado.</string>
+    <string name="changes_review_diff_open">Abrir revisão</string>
     <string name="changes_review_diff_prompt">Revise apenas o git diff atual (mudanças ainda sem commit) nesta pasta. Foque em bugs concretos, regressões, segurança e testes faltando, citando arquivo:linha. Não altere nenhum arquivo.</string>
     <string name="changes_review_diff_files">Arquivos alterados</string>
     <string name="changes_untracked_short">novo</string>

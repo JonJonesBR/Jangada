@@ -77,7 +77,8 @@ class AgentRecipeTest {
             for (tool in listOf("git", "agy")) {
                 File(bin, tool).apply { writeText("#!/bin/sh\nexit 1\n"); setExecutable(true) }
             }
-            val legacyContext = File(home, ".gemini/config/plugins/context").apply { mkdirs() }
+            // "usage" foi instalado pelo app (tem a cópia dele); "context" é um plugin da própria pessoa.
+            val ownContext = File(home, ".gemini/config/plugins/context").apply { mkdirs() }
             val legacyUsage = File(home, ".gemini/config/plugins/usage").apply { mkdirs() }
             val legacyClone = File(home, ".local/share/jangada/agy-plugins/usage").apply { mkdirs() }
             // O aviso sai na língua do app.
@@ -86,7 +87,7 @@ class AgentRecipeTest {
                 assertEquals(output, 0, code)
                 assertEquals(output, 1, output.lines().count { it.startsWith(warning) })
             }
-            assertFalse(legacyContext.exists())
+            assertTrue("plugin da pessoa com o mesmo nome fica", ownContext.exists())
             assertFalse(legacyUsage.exists())
             assertFalse(legacyClone.exists())
         } finally {
