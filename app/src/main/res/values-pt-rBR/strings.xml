@@ -1750,6 +1750,8 @@
     <string name="schedule_approves_all">⚠ Aprova tudo sozinho, sem perguntar</string>
     <string name="schedule_battery_note">Com a economia de bateria ligada para o Jangada, o Android pode cortar a rede com o celular parado. Dá para desligar em Ajustes › Avançado.</string>
     <string name="schedule_saved">Agendado</string>
+    <string name="schedule_run_now">Executar agora</string>
+    <string name="schedule_run_unavailable">Não dá para executar agora: o agente não está instalado ou a pasta não existe mais.</string>
     <string name="schedule_delete_title">Apagar esta tarefa?</string>
     <string name="schedule_notify_title">Uma tarefa agendada não rodou</string>
     <string name="schedule_result_started">Foi enviada ao agente.</string>

@@ -1,6 +1,7 @@
 package io.github.jonjonesbr.jangada
 
 import android.app.AlertDialog
+import android.content.Intent
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
@@ -105,9 +106,31 @@ class ScheduledTasksActivity : JangadaActivity() {
             addView(text(last, 13f, R.color.setup_muted_text))
         }
         addView(LinearLayout(here).apply {
+            addView(button(R.string.schedule_run_now, R.color.accent_text) { runNow(task) })
             addView(button(R.string.mcp_edit, R.color.accent_text) { ScheduleForm(here) { render() }.show(task) })
             addView(button(R.string.chat_delete, R.color.setup_error_text) { confirmDelete(task) })
         })
+    }
+
+    /** Executa o pedido agora, como na hora marcada: abre a conversa nova do agente na pasta da tarefa e envia. */
+    private fun runNow(task: ScheduledTask) {
+        val linux = LinuxEnv(this)
+        val recipe = AgentCatalog.load(this).firstOrNull { it.id == task.agentId && it.hasChat }
+        val installed = AgentPrefs.installedCommands(this).orEmpty()
+        val available = linux.isReady && recipe != null && recipe.command in installed &&
+            Workspace.existing(linux.rootfs, task.folder) == task.folder
+        if (!available) {
+            Toast.makeText(this, R.string.schedule_run_unavailable, Toast.LENGTH_LONG).show()
+            return
+        }
+        startActivity(
+            Intent(this, ChatActivity::class.java)
+                .putExtra(ChatActivity.EXTRA_AGENT_ID, task.agentId)
+                .putExtra(ChatActivity.EXTRA_FOLDER, task.folder)
+                .putExtra(ChatActivity.EXTRA_NEW, true)
+                .putExtra(ChatActivity.EXTRA_SEND, task.text)
+                .putExtra(ChatActivity.EXTRA_APPROVE_ALL, ScheduleHost.approvesAll(this, task)),
+        )
     }
 
     /** Nova tarefa: o agente, a pasta e o formulário. */

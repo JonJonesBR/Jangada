@@ -1754,6 +1754,8 @@
     <string name="schedule_approves_all">⚠ Approves everything by itself, without asking</string>
     <string name="schedule_battery_note">With battery saving on for Jangada, Android can cut the network while the phone is idle. You can turn it off in Settings › Advanced.</string>
     <string name="schedule_saved">Scheduled</string>
+    <string name="schedule_run_now">Run now</string>
+    <string name="schedule_run_unavailable">Can’t run now: the agent isn’t installed or the folder no longer exists.</string>
     <string name="schedule_delete_title">Delete this task?</string>
     <string name="schedule_notify_title">A scheduled task didn’t run</string>
     <string name="schedule_result_started">It was sent to the agent.</string>

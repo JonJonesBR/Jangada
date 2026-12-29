@@ -239,6 +239,8 @@ class ChatActivity : JangadaActivity() {
     private var restoringAttachments = emptyList<Triple<String, String, String>>()
     /** Texto pedido por [EXTRA_SEND] (ex.: pedir o commit), enviado quando o chat deste trabalho estiver ligado. */
     private var pendingSend: String? = null
+    /** "Aprovar tudo" pedido junto de uma conversa nova (ver [EXTRA_APPROVE_ALL]); null = o ajuste normal vale. */
+    private var pendingApproval: Boolean? = null
     private var pendingHistory = false
     private var historyWakeAttempted = false
     private var pendingFork = false
@@ -395,6 +397,14 @@ class ChatActivity : JangadaActivity() {
             intent.getStringExtra(EXTRA_SEND)
         }
         intent.removeExtra(EXTRA_SEND)
+        pendingApproval = if (savedInstanceState != null) {
+            if (savedInstanceState.getBoolean(STATE_PENDING_APPROVAL_SET, false)) {
+                savedInstanceState.getBoolean(STATE_PENDING_APPROVAL, false)
+            } else null
+        } else {
+            approvalRequested(intent)
+        }
+        intent.removeExtra(EXTRA_APPROVE_ALL)
         if (attachmentDraft.key != chatKey) {
             pendingAttachments.clear()
             attachmentDraft.key = chatKey
@@ -498,17 +508,21 @@ class ChatActivity : JangadaActivity() {
         // O pedido de envio vale só para este trabalho (a troca de trabalho acima leva o extra junto).
         intent.getStringExtra(EXTRA_SEND)?.let { pendingSend = it }
         intent.removeExtra(EXTRA_SEND)
+        if (intent.getBooleanExtra(EXTRA_NEW, false)) pendingApproval = approvalRequested(intent)
+        intent.removeExtra(EXTRA_APPROVE_ALL)
         takeShared(intent)
         if (intent.getBooleanExtra(EXTRA_NEW, false)) {
             val svc = service
             if (svc != null) {
                 intent.removeExtra(EXTRA_NEW)
+                val approval = pendingApproval
+                pendingApproval = null
                 val active = svc.chat(agentId, folder)
                 if (active != null && busyBlocks(R.string.chat_new_wait, active)) {
                     pendingSend = null
                     return
                 }
-                reopenChat(svc) { svc.openChat(agentId, folder = folder, restart = true) }
+                reopenChat(svc) { svc.openChat(agentId, folder = folder, restart = true, scheduledApproval = approval) }
                 return
             }
             // Serviço ainda desligado: deixa EXTRA_NEW na intent para onConnected abrir a conversa nova.
@@ -520,6 +534,10 @@ class ChatActivity : JangadaActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_PENDING_SEND, pendingSend)
+        pendingApproval?.let {
+            outState.putBoolean(STATE_PENDING_APPROVAL_SET, true)
+            outState.putBoolean(STATE_PENDING_APPROVAL, it)
+        }
         attachmentPicker.saveState(outState)
     }
 
@@ -686,12 +704,14 @@ class ChatActivity : JangadaActivity() {
                 fresh -> openWhenReady(svc, requestEpoch) {
                     withRoom(svc) {
                         if (!consumeRequest()) return@withRoom
+                        val approval = pendingApproval
+                        pendingApproval = null
                         val active = svc.chat(agentId, folder)
                         if (active != null && busyBlocks(R.string.chat_new_wait, active)) {
                             pendingSend = null
                             attach(active)
                         } else {
-                            attach(svc.openChat(agentId, folder = folder, restart = true))
+                            attach(svc.openChat(agentId, folder = folder, restart = true, scheduledApproval = approval))
                         }
                     }
                 }
@@ -969,6 +989,15 @@ class ChatActivity : JangadaActivity() {
         input.requestFocus()
         flushPendingSend()
     }
+
+    /**
+     * "Aprovar tudo" pedido junto de uma conversa nova (ver [EXTRA_APPROVE_ALL]); null quando a intent
+     * não pede conversa nova ou não traz o extra, para valer o ajuste normal do agente.
+     */
+    private fun approvalRequested(intent: Intent): Boolean? =
+        if (intent.getBooleanExtra(EXTRA_NEW, false) && intent.hasExtra(EXTRA_APPROVE_ALL)) {
+            intent.getBooleanExtra(EXTRA_APPROVE_ALL, false)
+        } else null
 
     /**
      * Envia o pedido de [EXTRA_SEND] pelo mesmo caminho do botão Enviar, quando o chat deste
@@ -1860,6 +1889,8 @@ class ChatActivity : JangadaActivity() {
         const val EXTRA_RESUME = "resume"
         const val EXTRA_SHOW_HISTORY = "show_history"
         const val EXTRA_NEW = "new"
+        /** "Aprovar tudo" da tarefa executada na hora (ver ScheduledTasksActivity.runNow); só com [EXTRA_NEW]. */
+        const val EXTRA_APPROVE_ALL = "approve_all"
         /** Conversa nova só se este par agente+pasta ainda não tiver chat aberto (reaproveita se tiver). */
         const val EXTRA_NEW_IF_NONE = "new_if_none"
         /** Pasta do trabalho (agente + pasta) que a tela abre; sem ela, a última pasta usada. */
@@ -1871,6 +1902,8 @@ class ChatActivity : JangadaActivity() {
         /** Texto que a tela envia ao agente assim que o chat deste trabalho estiver ligado (ex.: pedir o commit). */
         const val EXTRA_SEND = "send_text"
         private const val STATE_PENDING_SEND = "pending_send"
+        private const val STATE_PENDING_APPROVAL_SET = "pending_approval_set"
+        private const val STATE_PENDING_APPROVAL = "pending_approval"
         /** Tamanho máximo do pedido lido no anúncio do leitor de tela. */
         private const val ANNOUNCE_MAX = 120
     }
