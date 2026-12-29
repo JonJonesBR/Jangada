@@ -10,6 +10,7 @@
 -keep class io.github.jonjonesbr.jangada.chat.Attachment { *; }
 -keep class io.github.jonjonesbr.jangada.chat.Attachments { *; }
 -keep class io.github.jonjonesbr.jangada.chat.Attachments$* { *; }
+-keep class io.github.jonjonesbr.jangada.chat.CameraPhotos { *; }
 -keep class io.github.jonjonesbr.jangada.chat.AutoCompact { *; }
 -keep class io.github.jonjonesbr.jangada.chat.AutoCompact$* { *; }
 -keep class io.github.jonjonesbr.jangada.chat.ChatDrafts { *; }
