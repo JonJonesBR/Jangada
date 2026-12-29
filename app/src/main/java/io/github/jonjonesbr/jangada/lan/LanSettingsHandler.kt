@@ -78,7 +78,7 @@ internal class LanSettingsHandler(
             .put("chatModel", settings.chatModel)
             .put("chatModelOptions", JSONArray(ClaudeModels.ALIASES))
             .put("chatEffort", settings.chatEffort)
-            .put("chatEffortOptions", JSONArray(AppSettings.CHAT_EFFORTS))
+            .put("chatEffortOptions", JSONArray(AppSettings.CHAT_DEFAULT_EFFORTS))
             .put("chatView", settings.chatView)
             .put("autoCompact", settings.autoCompact)
             .put("autoCompactOptions", JSONArray(AutoCompact.GENERAL))
@@ -124,7 +124,7 @@ internal class LanSettingsHandler(
         }
         if (patch.has("chatEffort")) {
             val v = patch.optString("chatEffort", "").trim().lowercase()
-            if (v in AppSettings.CHAT_EFFORTS) settings.chatEffort = v
+            if (v in AppSettings.CHAT_DEFAULT_EFFORTS) settings.chatEffort = v
         }
         if (patch.has("chatView")) {
             val v = patch.optString("chatView", settings.chatView)

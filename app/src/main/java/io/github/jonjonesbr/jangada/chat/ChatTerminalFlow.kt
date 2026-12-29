@@ -37,7 +37,9 @@ internal class ChatTerminalFlow(private val activity: ChatActivity) {
                 else -> " --resume ${AgentRecipe.q(id)}"
             }
             val model = activity.settings.chatModel.takeIf { it.isNotEmpty() }?.let { " --model $it" } ?: ""
-            val effort = activity.settings.chatEffort.takeIf { it.isNotEmpty() }?.let { " --effort $it" } ?: ""
+            // Retomando a conversa, vale o esforço dela (pode ser um extremo escolhido só nela).
+            val chosen = (activity.engine as? ChatEngine)?.effectiveEffort?.takeIf { id != null } ?: activity.settings.chatEffort
+            val effort = chosen.takeIf { it.isNotEmpty() }?.let { " --effort $it" } ?: ""
             script = claudeLaunchScript(model + effort + resume)
         } else {
             script = recipe?.launchScript(Workspace.path(activity.folder)) ?: return
