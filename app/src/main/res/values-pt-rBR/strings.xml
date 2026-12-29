@@ -1131,6 +1131,7 @@
     <string name="chat_handoff_review_hint">Resumo para enviar ao próximo agente</string>
     <string name="chat_handoff_warning">O resumo pode ter trechos sensíveis e vai para outro agente, talvez de outra empresa. Revise antes de continuar.</string>
     <string name="chat_handoff_go">Continuar</string>
+    <string name="chat_handoff_other_agent">Outro agente</string>
     <string name="chat_handoff_header">Esta conversa veio de outro agente (%1$s), cuja sessão não dá para migrar. Use este resumo como contexto; não presuma que está completo.</string>
     <string name="chat_handoff_original">Pedido original</string>
     <string name="chat_handoff_recent">Últimas mensagens</string>

@@ -453,6 +453,13 @@ class AcpStateMachineTest {
         assertEquals("usage_limit:GO", goInfo.text)
         assertNull(goInfo.url)
 
+        // 5) cota do Codex (sem errorName): aviso de cota com "Continuar com outro agente", sem contar falha
+        val codexId = sentByMethod(smLimits.sendMessage("4"), "session/prompt").single().getInt("id")
+        smLimits.handle(rpcError(codexId, -32603, "You've hit your usage limit. Upgrade to Pro or try again in 3 hours."))
+        val codexInfo = smLimits.items.filterIsInstance<ChatItem.Info>().last()
+        assertEquals("usage_limit:QUOTA", codexInfo.text)
+        assertTrue(codexInfo.handoff)
+
         val authId = sentByMethod(smLimits.sendMessage("3"), "session/prompt").single().getInt("id")
         smLimits.handle(rpcError(authId, -32000, "Login needed"))
         assertTrue(smLimits.items.last() is ChatItem.Login)
@@ -1685,6 +1692,8 @@ class AcpStateMachineTest {
         assertTrue(card.stopTurn)
         assertTrue(card.freshHandoff)
         assertTrue(card.changeModel)
+        // Falhas seguidas muitas vezes são a cota acabando: o cartão também oferece outro agente.
+        assertTrue(card.handoff)
     }
 
     @Test

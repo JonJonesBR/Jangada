@@ -309,6 +309,7 @@ class ClaudeParseTest {
     fun limiteEsgotadoReconheceTextoDeCota() {
         assertTrue(ClaudeParse.isLimitText("Claude AI usage limit reached|1793862000"))
         assertTrue(ClaudeParse.isLimitText("You've hit your limit · resets 5pm"))
+        assertTrue(ClaudeParse.isLimitText("Credit balance is too low"))
         // Erro comum, sem relação com cota: não vira link de troca de agente.
         assertFalse(ClaudeParse.isLimitText("Erro de rede ao falar com a API"))
     }
