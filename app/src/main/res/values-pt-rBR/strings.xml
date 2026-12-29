@@ -345,6 +345,7 @@
     <string name="chat_attach">Anexar</string>
     <string name="chat_attach_choose_files">Escolher arquivos</string>
     <string name="chat_attach_take_photo">Tirar foto</string>
+    <string name="chat_attach_paste_image">Colar imagem</string>
     <string name="chat_attach_no_camera">Nenhum app de câmera disponível</string>
     <string name="chat_attach_failed">Alguns arquivos não puderam ser anexados</string>
     <string name="chat_attach_too_large">Arquivos maiores que %1$d MB não podem ser anexados</string>

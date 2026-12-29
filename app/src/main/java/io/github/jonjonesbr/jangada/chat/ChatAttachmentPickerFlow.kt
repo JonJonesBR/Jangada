@@ -2,6 +2,8 @@ package io.github.jonjonesbr.jangada.chat
 
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -140,17 +142,57 @@ internal class ChatAttachmentPickerFlow(
         pendingPhotoPath = savedInstanceState?.getString(STATE_PENDING_CAMERA_PHOTO)
     }
 
-    /** Abre o painel para escolher entre arquivos do aparelho ou tirar uma foto. */
+    /** Abre o painel para escolher entre colar uma imagem, arquivos do aparelho ou tirar uma foto. */
     fun showMenu() {
+        val pasted = clipboardImage()
+        val rows = mutableListOf(
+            Sheet.Row(title = activity.getString(R.string.chat_attach_choose_files), icon = "📎") { pickFiles() },
+            Sheet.Row(title = activity.getString(R.string.chat_attach_take_photo), icon = "📷") { takePhoto() },
+        )
+        if (pasted != null) {
+            rows.add(0, Sheet.Row(title = activity.getString(R.string.chat_attach_paste_image), icon = "🖼") {
+                pasteImage(pasted)
+            })
+        }
         Sheet(activity)
             .title(activity.getString(R.string.chat_attach))
-            .rows(
-                listOf(
-                    Sheet.Row(title = activity.getString(R.string.chat_attach_choose_files), icon = "📎") { pickFiles() },
-                    Sheet.Row(title = activity.getString(R.string.chat_attach_take_photo), icon = "📷") { takePhoto() },
-                ),
-            )
+            .rows(rows)
             .show()
+    }
+
+    /** Primeira imagem content:// da área de transferência (print da tela, foto copiada); null se não há. */
+    private fun clipboardImage(): Uri? = runCatching {
+        val clip = activity.getSystemService(ClipboardManager::class.java)?.primaryClip ?: return@runCatching null
+        (0 until clip.itemCount).firstNotNullOfOrNull { index ->
+            val uri = clip.getItemAt(index).uri ?: return@firstNotNullOfOrNull null
+            if (uri.scheme != ContentResolver.SCHEME_CONTENT) return@firstNotNullOfOrNull null
+            val type = activity.contentResolver.getType(uri) ?: return@firstNotNullOfOrNull null
+            uri.takeIf { type.startsWith("image/") }
+        }
+    }.getOrNull()
+
+    /** Copia a imagem colada para ~/projetos/anexos e a põe na fila de anexos, como a foto da câmera. */
+    private fun pasteImage(uri: Uri) {
+        onTracking(true)
+        thread(name = "attachments") {
+            val result = runCatching { Attachments.prepare(activity, linux(), uri) }
+            activity.runOnUiThread {
+                if (activity.isDestroyed) return@runOnUiThread
+                onTracking(false)
+                result.fold(
+                    onSuccess = onAttachmentReady,
+                    onFailure = { err ->
+                        Log.w("ChatActivity", "Falha ao preparar imagem colada", err)
+                        if (err is AttachmentTooLargeException) {
+                            val mb = Attachments.MAX_ATTACHMENT_BYTES / (1024 * 1024)
+                            Toast.makeText(activity, activity.getString(R.string.chat_attach_too_large, mb), Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(activity, R.string.chat_attach_failed, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                )
+            }
+        }
     }
 
     private fun pickFiles() {

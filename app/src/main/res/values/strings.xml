@@ -347,6 +347,7 @@
     <string name="chat_attach">Attach</string>
     <string name="chat_attach_choose_files">Choose files</string>
     <string name="chat_attach_take_photo">Take photo</string>
+    <string name="chat_attach_paste_image">Paste image</string>
     <string name="chat_attach_no_camera">No camera app available</string>
     <string name="chat_attach_failed">Some files couldn’t be attached</string>
     <string name="chat_attach_too_large">Files larger than %1$d MB can’t be attached</string>
