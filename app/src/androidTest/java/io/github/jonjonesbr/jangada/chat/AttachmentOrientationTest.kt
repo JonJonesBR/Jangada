@@ -11,7 +11,9 @@ import io.github.jonjonesbr.jangada.linux.Fs
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.LinuxFixture
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Test
@@ -67,6 +69,34 @@ class AttachmentOrientationTest {
         assertTrue(
             "a foto saiu deitada: ${imagem!!.width}x${imagem.height} (deveria ser em pé)",
             imagem.height > imagem.width,
+        )
+    }
+
+    @Test
+    fun fotoDaCameraPerdeALocalizacaoEMantemAOrientacao() {
+        val original = Bitmap.createBitmap(400, 200, Bitmap.Config.ARGB_8888)
+        original.eraseColor(Color.GREEN)
+        FileOutputStream(arquivo).use { original.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        original.recycle()
+        ExifInterface(arquivo.absolutePath).apply {
+            setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_ROTATE_90.toString())
+            // setLatLong só existe a partir da API 29: grava as marcas de GPS direto.
+            setAttribute(ExifInterface.TAG_GPS_LATITUDE, "22/1,49/1,3684/100")
+            setAttribute(ExifInterface.TAG_GPS_LATITUDE_REF, "S")
+            setAttribute(ExifInterface.TAG_GPS_LONGITUDE, "43/1,3/1,1404/100")
+            setAttribute(ExifInterface.TAG_GPS_LONGITUDE_REF, "W")
+            saveAttributes()
+        }
+        assertNotNull(ExifInterface(arquivo.absolutePath).getAttribute(ExifInterface.TAG_GPS_LATITUDE))
+
+        CameraPhotos.stripLocation(arquivo)
+
+        val depois = ExifInterface(arquivo.absolutePath)
+        assertNull(depois.getAttribute(ExifInterface.TAG_GPS_LATITUDE))
+        assertNull(depois.getAttribute(ExifInterface.TAG_GPS_LONGITUDE))
+        assertEquals(
+            ExifInterface.ORIENTATION_ROTATE_90,
+            depois.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL),
         )
     }
 

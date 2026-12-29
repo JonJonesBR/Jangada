@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
@@ -68,6 +69,32 @@ internal object CameraPhotos {
         if (candidate.parent != folderPath) return null
         if (Files.isSymbolicLink(candidate)) return null
         return candidate.toFile()
+    }
+
+    /** Marcas de localização (GPS) que a câmera grava no EXIF da foto. */
+    private val GPS_TAGS = listOf(
+        ExifInterface.TAG_GPS_ALTITUDE, ExifInterface.TAG_GPS_ALTITUDE_REF, ExifInterface.TAG_GPS_AREA_INFORMATION,
+        ExifInterface.TAG_GPS_DATESTAMP, ExifInterface.TAG_GPS_DEST_BEARING, ExifInterface.TAG_GPS_DEST_BEARING_REF,
+        ExifInterface.TAG_GPS_DEST_DISTANCE, ExifInterface.TAG_GPS_DEST_DISTANCE_REF, ExifInterface.TAG_GPS_DEST_LATITUDE,
+        ExifInterface.TAG_GPS_DEST_LATITUDE_REF, ExifInterface.TAG_GPS_DEST_LONGITUDE, ExifInterface.TAG_GPS_DEST_LONGITUDE_REF,
+        ExifInterface.TAG_GPS_DIFFERENTIAL, ExifInterface.TAG_GPS_DOP, ExifInterface.TAG_GPS_IMG_DIRECTION,
+        ExifInterface.TAG_GPS_IMG_DIRECTION_REF, ExifInterface.TAG_GPS_LATITUDE, ExifInterface.TAG_GPS_LATITUDE_REF,
+        ExifInterface.TAG_GPS_LONGITUDE, ExifInterface.TAG_GPS_LONGITUDE_REF, ExifInterface.TAG_GPS_MAP_DATUM,
+        ExifInterface.TAG_GPS_MEASURE_MODE, ExifInterface.TAG_GPS_PROCESSING_METHOD, ExifInterface.TAG_GPS_SATELLITES,
+        ExifInterface.TAG_GPS_SPEED, ExifInterface.TAG_GPS_SPEED_REF, ExifInterface.TAG_GPS_STATUS,
+        ExifInterface.TAG_GPS_TIMESTAMP, ExifInterface.TAG_GPS_TRACK, ExifInterface.TAG_GPS_TRACK_REF,
+        ExifInterface.TAG_GPS_VERSION_ID,
+    )
+
+    /**
+     * Tira a localização (GPS) do EXIF da foto antes de ela ir para ~/projetos/anexos, onde os
+     * agentes leem e podem até levá-la a um commit. A orientação fica, para a foto sair em pé.
+     */
+    fun stripLocation(file: File) {
+        val exif = ExifInterface(file.absolutePath)
+        if (GPS_TAGS.none { exif.getAttribute(it) != null }) return
+        for (tag in GPS_TAGS) exif.setAttribute(tag, null)
+        exif.saveAttributes()
     }
 
     /** Remove um arquivo temporário do cache, sem falhar se já sumiu. */
@@ -237,7 +264,7 @@ internal class ChatAttachmentPickerFlow(
         }
     }
 
-    /** Copia a foto para ~/projetos/anexos (EXIF e redimensionamento) e limpa o temporário do cache. */
+    /** Copia a foto para ~/projetos/anexos (sem a localização) e limpa o temporário do cache. */
     private fun prepareCameraPhoto(photo: File) {
         onTracking(true)
         thread(name = "attachments") {
@@ -246,6 +273,8 @@ internal class ChatAttachmentPickerFlow(
                 if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || Files.size(path) <= 0L) {
                     Result.failure(IOException("empty camera photo"))
                 } else {
+                    runCatching { CameraPhotos.stripLocation(photo) }
+                        .onFailure { Log.w("ChatActivity", "Falha ao tirar a localização da foto", it) }
                     Result.success(Attachments.prepareFile(linux(), photo, "image/jpeg"))
                 }
             } catch (e: Exception) {

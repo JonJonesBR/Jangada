@@ -1,0 +1,6 @@
+- Extra high and Maximum effort stay in the conversation and survive resuming it or opening it in the terminal
+- Models with -max in the name no longer count as extreme effort
+- 3-failures alert ignores Stop, denied permissions and parallel tools
+- Review changes asks first and opens in Claude Code Plan mode
+- Camera photos go to attachments without location data
+- Cleaning up old Antigravity plugins keeps your own

@@ -454,6 +454,8 @@ class TerminalService : Service() {
         restart: Boolean = false,
         scheduledApproval: Boolean? = null,
         effortOverride: String? = null,
+        /** Modo de permissão só desta conversa (ex.: "plan" na revisão); não vira o modo salvo. */
+        modeOverride: String? = null,
     ): AgentChat {
         val key = chatKey(agentId, folder)
         val slot = chats[key]
@@ -471,7 +473,13 @@ class TerminalService : Service() {
         val callToken = newCallToken()
         val chat: AgentChat = if (agentId == CLAUDE) {
             val isNewConversation = resume == null && !continueLast
-            var claudeEffort = effortOverride ?: settings.chatEffort
+            // Retomar a mesma conversa (acordar, trocar a compactação ou o Code Mode) mantém o
+            // esforço extremo escolhido nela, que não fica salvo como padrão.
+            val carriedEffort = (current as? ChatEngine)
+                ?.takeIf { !isNewConversation && effortOverride == null && (resume == null || it.sessionId == resume) }
+                ?.effectiveEffort
+                ?.takeIf(EffortGuard::isExtremeEffort)
+            var claudeEffort = effortOverride ?: carriedEffort ?: settings.chatEffort
             var effortLoweredFrom: String? = null
             if (isNewConversation && effortOverride == null) {
                 EffortGuard.stepDownEffort(claudeEffort)?.let { safe ->
@@ -485,7 +493,7 @@ class TerminalService : Service() {
                 linux, settings.askPermissions, settings.chatModel, claudeEffort, effortLoweredFrom, Workspace.path(folder),
                 autoCompact = settings.autoCompactFor(key),
                 economy = settings.claudeEconomyFor(key),
-                savedMode = settings.claudeMode,
+                savedMode = modeOverride ?: settings.claudeMode,
                 onModeChosen = { settings.claudeMode = it },
                 savedWindow = { settings.claudeWindow(it) },
                 onWindowLearned = { model, size -> settings.setClaudeWindow(model, size) },

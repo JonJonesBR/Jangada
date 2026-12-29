@@ -37,14 +37,14 @@ if [ -d "$plugins/context-mode" ] && [ -d "$plugins/antigravity-plugin-context-m
   rm -rf "$HOME/.gemini/antigravity-cli/mcp/antigravity-plugin-context-mode_context-mode"
 fi
 # Plugins de painel lateral do app desktop (sem efeito no CLI) instalados por versões antigas:
-# remove para não injetar skills inúteis no prompt do agente.
+# remove para não injetar skills inúteis no prompt do agente. Só sai o que o app instalou (a cópia
+# dele fica em $base): um plugin da própria pessoa com o mesmo nome continua.
 for old in context usage; do
+  [ -d "$base/$old" ] && [ ! -L "$base/$old" ] || continue
   if [ -d "$plugins/$old" ] && [ ! -L "$plugins/$old" ]; then
     agy plugin uninstall "$old" </dev/null || true
     rm -rf "$plugins/$old"
   fi
-  if [ -d "$base/$old" ] && [ ! -L "$base/$old" ]; then
-    rm -rf "$base/$old"
-  fi
+  rm -rf "$base/$old"
 done
 exit 0

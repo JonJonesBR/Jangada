@@ -613,6 +613,7 @@
     <string name="settings_agent_defaults_none">Nada guardado ainda. Escolha um modelo no chat de um agente para guardá-lo.</string>
     <string name="settings_agent_defaults_clear">Limpar</string>
     <string name="settings_effort">Esforço do Claude no chat</string>
+    <string name="settings_effort_extreme_note">Extra alto e Máximo valem só para a conversa aberta: escolha no chip do modelo, dentro do chat.</string>
     <string name="settings_other_agents">Nos outros agentes, toque no nome do modelo no topo do chat para trocar modelo, esforço e modo.</string>
 
     <string name="settings_advanced">Avançado (Pro)</string>
@@ -1145,6 +1146,7 @@
     <string name="chat_handoff_review_hint">Resumo para enviar ao próximo agente</string>
     <string name="chat_handoff_warning">O resumo pode ter trechos sensíveis e vai para outro agente, talvez de outra empresa. Revise antes de continuar.</string>
     <string name="chat_handoff_go">Continuar</string>
+    <string name="chat_handoff_other_agent">Outro agente</string>
     <string name="chat_handoff_header">Esta conversa veio de outro agente (%1$s), cuja sessão não dá para migrar. Use este resumo como contexto; não presuma que está completo.</string>
     <string name="chat_handoff_original">Pedido original</string>
     <string name="chat_handoff_recent">Últimas mensagens</string>
@@ -1782,6 +1784,8 @@
     <string name="chat_circuit_breaker">3 falhas seguidas. Você pode parar, começar uma conversa nova com resumo ou trocar o modelo/esforço.</string>
     <string name="chat_change_model_or_effort">Trocar modelo ou esforço</string>
     <string name="changes_review_diff">Revisar mudanças</string>
+    <string name="changes_review_diff_confirm">A revisão abre uma conversa nova com este agente, e a conversa aberta continua no Histórico. No Claude Code, ela começa no modo Planejar, que só lê os arquivos. Nos outros agentes, o pedido diz para não alterar nada, mas vale o modo de permissão que estiver ligado.</string>
+    <string name="changes_review_diff_open">Abrir revisão</string>
     <string name="changes_review_diff_prompt">Revise apenas o git diff atual (mudanças ainda sem commit) nesta pasta. Foque em bugs concretos, regressões, segurança e testes faltando, citando arquivo:linha. Não altere nenhum arquivo.</string>
     <string name="changes_review_diff_files">Arquivos alterados</string>
     <string name="changes_untracked_short">novo</string>

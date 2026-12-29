@@ -615,6 +615,7 @@
     <string name="settings_agent_defaults_none">None yet. Pick a model in an agent\'s chat to remember it.</string>
     <string name="settings_agent_defaults_clear">Clear</string>
     <string name="settings_effort">Claude chat effort</string>
+    <string name="settings_effort_extreme_note">Extra high and Maximum apply only to the open conversation: pick them from the model chip in the chat.</string>
     <string name="settings_other_agents">For the other agents, tap the model name at the top of the chat to change model, effort and mode.</string>
 
     <string name="settings_advanced">Advanced (Pro)</string>
@@ -1149,6 +1150,7 @@
     <string name="chat_handoff_review_hint">Summary to send to the next agent</string>
     <string name="chat_handoff_warning">The summary may contain sensitive parts and goes to another agent, possibly from another company. Review it before continuing.</string>
     <string name="chat_handoff_go">Continue</string>
+    <string name="chat_handoff_other_agent">Another agent</string>
     <string name="chat_handoff_header">This conversation comes from another agent (%1$s) whose session can’t be moved. Use this summary as context; don’t assume it is complete.</string>
     <string name="chat_handoff_original">Original request</string>
     <string name="chat_handoff_recent">Recent messages</string>
@@ -1786,6 +1788,8 @@
     <string name="chat_circuit_breaker">3 failures in a row. You can stop, start a fresh conversation with a summary, or switch model/effort.</string>
     <string name="chat_change_model_or_effort">Change model or effort</string>
     <string name="changes_review_diff">Review changes</string>
+    <string name="changes_review_diff_confirm">The review opens a new conversation with this agent, and the open conversation stays in History. In Claude Code, it starts in Plan mode, which only reads files. In other agents, the request says not to change anything, but the permission mode that is on still applies.</string>
+    <string name="changes_review_diff_open">Open review</string>
     <string name="changes_review_diff_prompt">Review only the current uncommitted git diff in this folder. Focus on concrete bugs, regressions, security issues, and missing tests, citing file:line. Do not modify any files.</string>
     <string name="changes_review_diff_files">Changed files</string>
     <string name="changes_untracked_short">new</string>

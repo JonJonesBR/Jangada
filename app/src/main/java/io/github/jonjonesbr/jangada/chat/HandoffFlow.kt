@@ -119,7 +119,8 @@ internal class HandoffFlow(private val activity: ChatActivity) {
             activity.runOnUiThread {
                 starting = false
                 if (activity.isDestroyed || activity.isFinishing || repo == null) return@runOnUiThread
-                review(items, repo) { summary -> activity.reopenWithSummary(summary) }
+                // "Outro agente" no resumo leva à lista de agentes, para quem quer trocar de agente.
+                review(items, repo, onOtherAgent = { start() }) { summary -> activity.reopenWithSummary(summary) }
             }
         }
     }
@@ -160,7 +161,12 @@ internal class HandoffFlow(private val activity: ChatActivity) {
     }
 
     /** Mostra o resumo num campo editável; só Continuar entrega o texto para [onConfirm]. */
-    private fun review(items: List<ChatItem>, repo: Repo, onConfirm: (String) -> Unit) {
+    private fun review(
+        items: List<ChatItem>,
+        repo: Repo,
+        onOtherAgent: (() -> Unit)? = null,
+        onConfirm: (String) -> Unit,
+    ) {
         val labels = ChatHandoff.Labels(
             header = activity.getString(R.string.chat_handoff_header, activity.agentName),
             originalTitle = activity.getString(R.string.chat_handoff_original),
@@ -241,12 +247,13 @@ internal class HandoffFlow(private val activity: ChatActivity) {
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT),
         )
         openDialog?.dismiss()
-        val dialog = AlertDialog.Builder(activity)
+        val builder = AlertDialog.Builder(activity)
             .setTitle(R.string.chat_handoff_review_title)
             .setView(content)
             .setPositiveButton(R.string.chat_handoff_go) { _, _ -> onConfirm(field.text.toString()) }
             .setNegativeButton(android.R.string.cancel, null)
-            .create()
+        if (onOtherAgent != null) builder.setNeutralButton(R.string.chat_handoff_other_agent) { _, _ -> onOtherAgent() }
+        val dialog = builder.create()
         dialog.setOnDismissListener {
             handler.removeCallbacks(scan)
             if (pendingScan === scan) pendingScan = null

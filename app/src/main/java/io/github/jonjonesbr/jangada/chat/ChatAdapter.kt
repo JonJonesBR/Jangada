@@ -708,12 +708,13 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
         if (url != null) action(item.urlLabel ?: url) { activity.openInfoUrl(url) }
         if (item.stopTurn && activity.engine?.busy == true) action(getString(R.string.chat_stop), R.color.setup_error_text) { activity.stopTurn() }
         if (item.continueAgent) action(getString(R.string.chat_stuck_continue)) { activity.continueAgent() }
+        // Outro agente primeiro: com a cota no fim, é o que continua o trabalho.
+        if (item.handoff) action(getString(R.string.chat_handoff)) { activity.startHandoff() }
         if (item.freshHandoff) action(getString(R.string.chat_handoff_fresh)) { activity.startFreshHandoff() }
         if (item.changeModel) {
             val labelRes = if (item.stopTurn) R.string.chat_change_model_or_effort else R.string.chat_change_model
             action(getString(labelRes)) { activity.showModelSheet() }
         }
-        if (item.handoff) action(getString(R.string.chat_handoff)) { activity.startHandoff() }
         if (details != null) action(getString(R.string.chat_error_details)) { activity.showDetails(R.string.chat_error_details, details) }
         return box
     }

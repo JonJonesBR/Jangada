@@ -30,6 +30,23 @@ class AcpParseTest {
         assertFalse(AcpParse.isQuotaText("Tudo certo"))
     }
 
+    /** Cota e créditos nas palavras de outros agentes e provedores: viram o aviso que oferece outro agente. */
+    @Test
+    fun limiteDeOutrosAgentesEProvedores() {
+        val quota = AcpParse.UsageLimit.QUOTA
+        assertEquals(quota, AcpParse.usageLimit(JSONObject("""{"code":-32603,"message":"You've hit your usage limit. Upgrade to Pro or try again in 3 hours."}""")))
+        assertEquals(quota, AcpParse.usageLimit(JSONObject("""{"code":-32603,"message":"Provider error","data":{"error":{"type":"insufficient_quota"}}}""")))
+        assertEquals(quota, AcpParse.usageLimit(JSONObject("""{"code":-32603,"message":"Insufficient credits to run this request"}""")))
+        assertEquals(quota, AcpParse.usageLimit(JSONObject("""{"code":-32603,"message":"Your credit balance is too low to access the Anthropic API."}""")))
+        assertEquals(quota, AcpParse.usageLimit(JSONObject("""{"code":-32603,"message":"You exceeded your current quota, please check your plan and billing details."}""")))
+        // Erros que não são de cota continuam erros comuns.
+        assertNull(AcpParse.usageLimit(JSONObject("""{"code":-32603,"message":"Context window exceeded"}""")))
+        assertNull(AcpParse.usageLimit(JSONObject("""{"code":-32603,"message":"Network error: connection reset"}""")))
+        // Na resposta comum, só as frases próprias de cota esgotada.
+        assertTrue(AcpParse.isQuotaText("You've hit your usage limit. Try again in 2 hours."))
+        assertFalse(AcpParse.isQuotaText("Ajustei o usage limit do config para 10 requisições."))
+    }
+
     @Test
     fun codigoMenos32000ENoticaComoLogin() {
         // Código -32000 é o erro de autenticação do protocolo, mesmo sem palavra-chave na mensagem.

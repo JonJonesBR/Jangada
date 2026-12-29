@@ -529,14 +529,24 @@ class ChatActivity : JangadaActivity() {
             val svc = service
             if (svc != null) {
                 intent.removeExtra(EXTRA_NEW)
+                val readOnly = intent.getBooleanExtra(EXTRA_READ_ONLY, false)
+                intent.removeExtra(EXTRA_READ_ONLY)
                 val approval = pendingApproval
                 pendingApproval = null
                 val active = svc.chat(agentId, folder)
                 if (active != null && busyBlocks(R.string.chat_new_wait, active)) {
-                    pendingSend = null
+                    keepPendingInBox()
                     return
                 }
-                reopenChat(svc) { svc.openChat(agentId, folder = folder, restart = true, scheduledApproval = approval) }
+                reopenChat(svc) {
+                    svc.openChat(
+                        agentId,
+                        folder = folder,
+                        restart = true,
+                        scheduledApproval = approval,
+                        modeOverride = readOnlyMode(readOnly),
+                    )
+                }
                 return
             }
             // Serviço ainda desligado: deixa EXTRA_NEW na intent para onConnected abrir a conversa nova.
@@ -717,15 +727,25 @@ class ChatActivity : JangadaActivity() {
                 }
                 fresh -> openWhenReady(svc, requestEpoch) {
                     withRoom(svc) {
+                        val readOnly = intent.getBooleanExtra(EXTRA_READ_ONLY, false)
                         if (!consumeRequest()) return@withRoom
+                        intent.removeExtra(EXTRA_READ_ONLY)
                         val approval = pendingApproval
                         pendingApproval = null
                         val active = svc.chat(agentId, folder)
                         if (active != null && busyBlocks(R.string.chat_new_wait, active)) {
-                            pendingSend = null
                             attach(active)
+                            keepPendingInBox()
                         } else {
-                            attach(svc.openChat(agentId, folder = folder, restart = true, scheduledApproval = approval))
+                            attach(
+                                svc.openChat(
+                                    agentId,
+                                    folder = folder,
+                                    restart = true,
+                                    scheduledApproval = approval,
+                                    modeOverride = readOnlyMode(readOnly),
+                                ),
+                            )
                         }
                     }
                 }
@@ -1051,6 +1071,21 @@ class ChatActivity : JangadaActivity() {
         input.setSelection(input.text.length)
         send()
     }
+
+    /**
+     * O chat está ocupado e não pôde abrir a conversa nova: o pedido fica na caixa, sem enviar,
+     * para a pessoa mandar quando o turno acabar (antes, ele se perdia com a tela de origem já fechada).
+     */
+    private fun keepPendingInBox() {
+        val text = pendingSend ?: return
+        pendingSend = null
+        val typed = input.text.toString().trimEnd()
+        input.setText(if (typed.isBlank()) text else typed + "\n" + text)
+        input.setSelection(input.text.length)
+    }
+
+    /** Modo só de leitura da conversa nova: o Planejar do Claude; os agentes ACP seguem o modo deles. */
+    private fun readOnlyMode(readOnly: Boolean): String? = if (readOnly && agentId == TerminalService.CLAUDE) "plan" else null
 
     /**
      * Título: o agente na primeira linha; na segunda, a pasta em que ele trabalha ("~/projetos" na
@@ -1924,6 +1959,8 @@ class ChatActivity : JangadaActivity() {
         const val EXTRA_NEW = "new"
         /** "Aprovar tudo" da tarefa executada na hora (ver ScheduledTasksActivity.runNow); só com [EXTRA_NEW]. */
         const val EXTRA_APPROVE_ALL = "approve_all"
+        /** Com [EXTRA_NEW]: a conversa nova do Claude abre no modo Planejar (só lê), sem mudar o modo salvo. */
+        const val EXTRA_READ_ONLY = "read_only"
         /** Conversa nova só se este par agente+pasta ainda não tiver chat aberto (reaproveita se tiver). */
         const val EXTRA_NEW_IF_NONE = "new_if_none"
         /** Pasta do trabalho (agente + pasta) que a tela abre; sem ela, a última pasta usada. */

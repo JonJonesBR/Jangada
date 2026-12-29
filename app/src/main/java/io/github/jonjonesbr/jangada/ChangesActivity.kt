@@ -163,7 +163,7 @@ class ChangesActivity : JangadaActivity() {
         findViewById<View>(R.id.changes_projects).setOnClickListener {
             startActivity(Intent(this, ProjectsActivity::class.java))
         }
-        reviewDiffButton.setOnClickListener { reviewDiffWithAgent() }
+        reviewDiffButton.setOnClickListener { confirmReviewDiff() }
         askAgentButton.setOnClickListener { askAgentToCommit() }
         messageField.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -318,6 +318,17 @@ class ChangesActivity : JangadaActivity() {
      * Abre uma conversa limpa no chat do agente desta tela para revisar apenas o `git diff` atual
      * (ver [DiffReviewPrompt] e [ChatActivity.EXTRA_NEW]). A tela de mudanças fecha em seguida.
      */
+    /** A revisão abre uma conversa nova no lugar da aberta: pergunta antes. */
+    private fun confirmReviewDiff() {
+        if (agentId == null) return
+        AlertDialog.Builder(this)
+            .setTitle(R.string.changes_review_diff)
+            .setMessage(R.string.changes_review_diff_confirm)
+            .setPositiveButton(R.string.changes_review_diff_open) { _, _ -> reviewDiffWithAgent() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private fun reviewDiffWithAgent() {
         val agent = agentId ?: return
         val prompt = DiffReviewPrompt.build(
@@ -334,6 +345,7 @@ class ChangesActivity : JangadaActivity() {
                 .putExtra(ChatActivity.EXTRA_AGENT_ID, agent)
                 .putExtra(ChatActivity.EXTRA_FOLDER, folder)
                 .putExtra(ChatActivity.EXTRA_NEW, true)
+                .putExtra(ChatActivity.EXTRA_READ_ONLY, true)
                 .putExtra(ChatActivity.EXTRA_SEND, prompt)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
         )

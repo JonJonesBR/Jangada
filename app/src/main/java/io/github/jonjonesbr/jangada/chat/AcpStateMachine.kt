@@ -802,7 +802,7 @@ internal class AcpStateMachine(
         }
         if (!newConversation) return saved
         val name = option?.choices?.firstOrNull { it.first == saved }?.second.orEmpty()
-        return saved.takeUnless { EffortGuard.isExtremeOption(category, saved, name) }
+        return saved.takeUnless { EffortGuard.isExtremeOption(category, saved, name, option?.choices.orEmpty()) }
     }
 
     /**
@@ -816,7 +816,7 @@ internal class AcpStateMachine(
             if (option.category != "model" && option.category != "thought_level") continue
             if (option.category in beingApplied || choicesBeforeStop[option.category] != null) continue
             if (!effortGuarded.add(option.category)) continue
-            if (!EffortGuard.isExtremeOption(option.category, option.current, option.currentName)) continue
+            if (!EffortGuard.isExtremeOption(option.category, option.current, option.currentName, option.choices)) continue
             val lower = EffortGuard.stepDownOption(option.category, option.current, option.choices)
             if (lower != null) {
                 val previousName = option.currentName
@@ -848,7 +848,7 @@ internal class AcpStateMachine(
         }
         if (remember && remembered(option)) {
             val name = option.choices.firstOrNull { it.first == value }?.second ?: value
-            if (!EffortGuard.isExtremeOption(option.category, value, name)) {
+            if (!EffortGuard.isExtremeOption(option.category, value, name, option.choices)) {
                 emit(AcpEffect.SaveOptionDefault(agentId, option.category, value, name))
             }
             restored += option.category
@@ -1517,7 +1517,8 @@ internal class AcpStateMachine(
             tool.mark(next, nowElapsedMs)
             if (!wasDone && !loadingHistory && !catchUp.catchUpActive) {
                 when (next) {
-                    ToolState.FAILED -> recordCircuitFailure()
+                    // Depois do Parar, a falha das ações interrompidas é da parada, não do agente.
+                    ToolState.FAILED -> if (!cancelling) recordCircuitFailure()
                     ToolState.DONE -> recordCircuitSuccess()
                     else -> Unit
                 }
@@ -1534,6 +1535,8 @@ internal class AcpStateMachine(
                     text = strings.circuitBreaker,
                     stopTurn = true,
                     freshHandoff = true,
+                    // Falhas seguidas muitas vezes são a cota acabando: outro agente fica a um toque.
+                    handoff = true,
                     changeModel = true,
                 ),
             )
