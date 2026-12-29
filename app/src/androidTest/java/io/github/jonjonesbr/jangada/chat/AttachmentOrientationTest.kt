@@ -80,7 +80,11 @@ class AttachmentOrientationTest {
         original.recycle()
         ExifInterface(arquivo.absolutePath).apply {
             setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_ROTATE_90.toString())
-            setLatLong(-22.8269, -43.0539)
+            // setLatLong só existe a partir da API 29: grava as marcas de GPS direto.
+            setAttribute(ExifInterface.TAG_GPS_LATITUDE, "22/1,49/1,3684/100")
+            setAttribute(ExifInterface.TAG_GPS_LATITUDE_REF, "S")
+            setAttribute(ExifInterface.TAG_GPS_LONGITUDE, "43/1,3/1,1404/100")
+            setAttribute(ExifInterface.TAG_GPS_LONGITUDE_REF, "W")
             saveAttributes()
         }
         assertNotNull(ExifInterface(arquivo.absolutePath).getAttribute(ExifInterface.TAG_GPS_LATITUDE))
