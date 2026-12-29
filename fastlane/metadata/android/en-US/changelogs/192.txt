@@ -1,0 +1,3 @@
+- Running out of quota in Codex, Command Code or other providers now shows the notice with "Continue with another agent"
+- The repeated-failures card also offers continuing with another agent
+- The "Continue in a new conversation" summary has an "Another agent" button

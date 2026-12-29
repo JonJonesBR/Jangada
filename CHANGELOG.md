@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.65.2
+
+**Consertos**
+- Continuar com outro agente quando a cota acaba: o aviso de cota agora aparece também no Codex, no Command Code e nos provedores do OpenCode fora do plano Go (limite de uso, cota excedida, créditos insuficientes). Antes, essas mensagens viravam um erro comum, e o cartão de falhas só oferecia "Continuar em conversa nova", que reabria o mesmo agente.
+- O cartão de falhas seguidas também oferece "Continuar com outro agente", e esse botão vem primeiro nos avisos.
+- O resumo de "Continuar em conversa nova" ganhou o botão "Outro agente", que abre a lista de agentes.
+
 ## 1.65.1
 
 **Consertos**

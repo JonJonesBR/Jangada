@@ -1,0 +1,3 @@
+- Cota esgotada no Codex, no Command Code ou em outros provedores agora mostra o aviso com "Continuar com outro agente"
+- O cartão de falhas seguidas também oferece continuar com outro agente
+- O resumo de "Continuar em conversa nova" tem o botão "Outro agente"
