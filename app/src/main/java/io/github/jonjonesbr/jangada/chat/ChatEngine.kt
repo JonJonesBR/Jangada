@@ -732,6 +732,8 @@ class ChatEngine(
                     text = context.getString(R.string.chat_circuit_breaker),
                     stopTurn = true,
                     freshHandoff = true,
+                    // Falhas seguidas muitas vezes são a cota acabando: outro agente fica a um toque.
+                    handoff = true,
                     changeModel = true,
                 ),
             )

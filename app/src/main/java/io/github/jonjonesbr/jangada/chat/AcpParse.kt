@@ -35,14 +35,34 @@ internal object AcpParse {
             name == "provider.go-limit" -> UsageLimit.GO
             name == "provider.free-limit" -> UsageLimit.FREE
             error.optString("message").contains("Free usage limit reached", ignoreCase = true) -> UsageLimit.FREE
-            isQuotaText(error.optString("message")) -> UsageLimit.QUOTA
+            isLimitText(errorDetail(error)) -> UsageLimit.QUOTA
             else -> null
         }
     }
 
-    /** Cota do modelo esgotada (agy/Google: "Individual quota reached", RESOURCE_EXHAUSTED, código 429). */
+    /**
+     * Fim da cota, dos créditos ou do limite de uso, nas palavras que os agentes e provedores usam:
+     * agy/Google ("Individual quota reached", RESOURCE_EXHAUSTED), Claude e Codex ("usage limit",
+     * "hit your limit"), OpenAI ("insufficient_quota"), Anthropic pela API ("credit balance is too low")
+     * e créditos do Command Code. Só para mensagens de erro: numa resposta comum, ver [isQuotaText].
+     */
+    private val LIMIT_TEXT = Regex(
+        "quota (?:reached|exceeded)|exceeded your (?:current )?quota|insufficient_quota|resource_exhausted|" +
+            "usage[ _]limit|limit reached|hit your (?:usage )?limit|credit balance is too low|" +
+            "(?:out of|insufficient|not enough|no remaining) credits|credits? (?:exhausted|ran out|have run out)",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** O texto de um erro diz que a cota, os créditos ou o limite de uso acabaram. */
+    fun isLimitText(text: String): Boolean = LIMIT_TEXT.containsMatchIn(text)
+
+    /**
+     * Cota esgotada dita na própria resposta do agente (o agy escreve "Individual quota reached" como
+     * texto). Mais estreito que [isLimitText], para uma resposta que só fala de limites não virar aviso.
+     */
     fun isQuotaText(text: String): Boolean =
-        text.contains("quota reached", ignoreCase = true) || text.contains("RESOURCE_EXHAUSTED")
+        text.contains("quota reached", ignoreCase = true) || text.contains("RESOURCE_EXHAUSTED") ||
+            Regex("you've hit your (?:usage )?limit", RegexOption.IGNORE_CASE).containsMatchIn(text)
 
     /**
      * Nome da ferramenta como o agente a chama (ex.: "shell"); o "title" é o rótulo humano.
