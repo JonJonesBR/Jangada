@@ -31,10 +31,19 @@ object EffortGuard {
         return cleanName.isNotEmpty() && EXTREME_NAME_WORD.containsMatchIn(cleanName)
     }
 
-    /** Verdadeiro se a opção ACP ([category] `"model"` ou `"thought_level"`) está em `xhigh`/`max`. */
-    fun isExtremeOption(category: String, value: String, name: String = ""): Boolean = when (category) {
+    /**
+     * Verdadeiro se a opção ACP ([category] `"model"` ou `"thought_level"`) está em `xhigh`/`max`.
+     * Num modelo, o sufixo só conta como esforço quando [choices] traz a variante irmã segura
+     * (`-high`/`-medium`): sem ela, `-max` ou `-ultra` fazem parte do nome (ex.: `gpt-5.1-codex-max`).
+     */
+    fun isExtremeOption(
+        category: String,
+        value: String,
+        name: String = "",
+        choices: List<Pair<String, String>> = emptyList(),
+    ): Boolean = when (category) {
         "thought_level" -> isExtremeEffort(value) || isExtremeModel(value, name)
-        "model" -> isExtremeModel(value, name)
+        "model" -> isExtremeModel(value, name) && pickSafeModel(value, name, choices) != null
         else -> false
     }
 
@@ -53,7 +62,7 @@ object EffortGuard {
         choices: List<Pair<String, String>>,
     ): Pair<String, String>? {
         val currentName = choices.firstOrNull { it.first == currentId }?.second.orEmpty()
-        if (!isExtremeOption(category, currentId, currentName)) return null
+        if (!isExtremeOption(category, currentId, currentName, choices)) return null
         return when (category) {
             "thought_level" -> pickSafeEffort(currentId, choices)
             "model" -> pickSafeModel(currentId, currentName, choices)

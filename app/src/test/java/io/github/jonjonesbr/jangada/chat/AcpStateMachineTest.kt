@@ -1535,6 +1535,25 @@ class AcpStateMachineTest {
     }
 
     @Test
+    fun modeloComMaxNoNomeNaoEhRebaixadoESeLembra() {
+        val sm = AcpStateMachine(cwd = "/p", appVersion = "1.0", agentId = "codex")
+        val choices = listOf("gpt-5.1-codex", "gpt-5.1-codex-max")
+        val modelOption = configOptionJson(id = "model", category = "model", current = "gpt-5.1-codex-max", choices = choices)
+        val effects = handshakeReady(
+            sm,
+            loadSession = false,
+            sessionResult = JSONObject()
+                .put("sessionId", "s-codex-max")
+                .put("configOptions", JSONArray().put(modelOption)),
+        )
+        assertTrue(sentByMethod(effects, "session/set_config_option").isEmpty())
+        assertTrue(sm.items.filterIsInstance<ChatItem.Info>().isEmpty())
+
+        val chooseEffects = sm.setOption(sm.configOptions.single(), "gpt-5.1-codex-max")
+        assertTrue(chooseEffects.any { it is AcpEffect.SaveOptionDefault })
+    }
+
+    @Test
     fun novaConversaIgnoraPadraoSalvoExtremo() {
         val sm = AcpStateMachine(
             cwd = "/p",
