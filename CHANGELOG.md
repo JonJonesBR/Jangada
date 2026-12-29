@@ -1,5 +1,15 @@
 # Novidades
 
+## 1.65.1
+
+**Consertos**
+- Esforço: Extra alto e Máximo deixam de aparecer como padrão nos Ajustes e no painel do computador, porque viravam medium na conversa nova seguinte. Eles se escolhem no chip do modelo, só para a conversa aberta, e agora continuam ao retomar a mesma conversa (acordar, trocar a compactação ou o Code Mode) e ao abrir no terminal.
+- Modelos com -max, -ultra ou -xhigh no nome só contam como esforço extremo quando existe a versão -high ou -medium do mesmo modelo: o gpt-5.1-codex-max, por exemplo, volta a ser lembrado e não gera aviso.
+- Alerta de 3 falhas seguidas: não conta as ações interrompidas pelo Parar nem as que falharam porque você recusou a permissão, e várias ferramentas em paralelo falhando juntas contam como uma falha só.
+- Revisar mudanças: pergunta antes de abrir a conversa nova (a aberta continua no Histórico) e, no Claude Code, abre no modo Planejar, que só lê. Com o chat ocupado, o pedido fica na caixa de mensagem.
+- Foto pela câmera: a localização (GPS) sai do arquivo antes de ele ir para ~/projetos/anexos.
+- Antigravity: a limpeza dos plugins antigos context e usage só remove os que o app instalou.
+
 ## 1.65.0
 
 **Gasta menos da sua cota**

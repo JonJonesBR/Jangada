@@ -1,0 +1,6 @@
+- Esforço Extra alto e Máximo fica só na conversa e não se perde ao retomá-la ou abrir no terminal
+- Modelos com -max no nome deixam de contar como esforço extremo
+- Alerta de 3 falhas não conta o Parar, recusas nem ferramentas em paralelo
+- Revisar mudanças pergunta antes e abre no modo Planejar do Claude Code
+- Foto da câmera vai para os anexos sem a localização
+- Limpeza de plugins antigos do Antigravity não apaga os seus
