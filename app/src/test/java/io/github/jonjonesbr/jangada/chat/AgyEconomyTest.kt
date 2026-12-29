@@ -147,7 +147,7 @@ class AgyEconomyTest {
             "gemini-4-neon-high" to "Neon (High)",
             "gemini-4-neon-xhigh" to "Neon (XHigh)",
         )
-        assertTrue(EffortGuard.isExtremeOption("model", "gemini-4-neon-xhigh", "Neon (XHigh)"))
+        assertTrue(EffortGuard.isExtremeOption("model", "gemini-4-neon-xhigh", "Neon (XHigh)", choices))
         assertEquals("gemini-4-neon-high", EffortGuard.stepDownOption("model", "gemini-4-neon-xhigh", choices)?.first)
     }
 }
