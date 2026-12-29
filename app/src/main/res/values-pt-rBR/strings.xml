@@ -1374,6 +1374,7 @@
     <string name="project_files_no_app">Nenhum app deste celular abre esse arquivo. Tente compartilhar ou salvar.</string>
     <string name="project_files_no_space">Falta espaço livre para copiar o arquivo</string>
     <string name="project_files_edit">Editar texto</string>
+    <string name="project_files_ask_agent">Perguntar ao agente sobre este arquivo</string>
     <string name="project_files_save">Salvar</string>
     <string name="project_files_invalid_name">Informe um nome de arquivo ou pasta válido</string>
     <string name="project_files_delete_title">Apagar %1$s?</string>

@@ -1,6 +1,7 @@
 package io.github.jonjonesbr.jangada
 
 import android.app.AlertDialog
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.text.InputType
 import android.view.Gravity
@@ -9,6 +10,8 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Toast
+import io.github.jonjonesbr.jangada.agents.AgentCatalog
+import io.github.jonjonesbr.jangada.agents.AgentRecipe
 import io.github.jonjonesbr.jangada.chat.CodeHighlight
 import io.github.jonjonesbr.jangada.chat.CodeSpans
 import io.github.jonjonesbr.jangada.linux.ProjectFiles
@@ -62,6 +65,11 @@ internal class ProjectFilesFlow(
         } else {
             sheet.row(Sheet.Row(activity.getString(R.string.project_files_open)) { export.open(project, folder, entry.name) })
             sheet.row(Sheet.Row(activity.getString(R.string.project_files_edit)) { openEditor(folder, entry.name) })
+            if (chatAgents().isNotEmpty()) {
+                sheet.row(Sheet.Row(activity.getString(R.string.project_files_ask_agent)) {
+                    askAgent(folder, entry.name)
+                })
+            }
             sheet.row(Sheet.Row(activity.getString(R.string.project_files_share)) { export.share(project, folder, entry.name) })
             sheet.row(Sheet.Row(activity.getString(R.string.project_files_save_phone)) { export.save(project, folder, entry.name) })
         }
@@ -205,6 +213,42 @@ internal class ProjectFilesFlow(
                 }
             }
             input.requestFocus()
+        }
+    }
+
+    /** Agentes com chat instalados: quem pode ser perguntado sobre um arquivo do projeto. */
+    private fun chatAgents(): List<AgentRecipe> {
+        val installed = AgentPrefs.installedCommands(activity).orEmpty()
+        return AgentCatalog.load(activity).filter { it.hasChat && it.command in installed }
+    }
+
+    /**
+     * Abre o chat do agente na pasta deste projeto, com `@caminho` na caixa para a pessoa completar
+     * a pergunta. Reaproveita a conversa aberta do agente na pasta, se houver; senão abre uma nova.
+     */
+    private fun askAgent(folder: List<String>, name: String) {
+        val agents = chatAgents()
+        if (agents.isEmpty()) {
+            toast(R.string.schedule_no_agent)
+            return
+        }
+        val relative = (folder + name).joinToString("/")
+        fun open(agent: AgentRecipe) {
+            activity.startActivity(
+                Intent(activity, ChatActivity::class.java)
+                    .putExtra(ChatActivity.EXTRA_AGENT_ID, agent.id)
+                    .putExtra(ChatActivity.EXTRA_FOLDER, project)
+                    .putExtra(ChatActivity.EXTRA_NEW_IF_NONE, true)
+                    .putExtra(ChatActivity.EXTRA_SHARED_TEXT, "@$relative "),
+            )
+        }
+        if (agents.size == 1) {
+            open(agents.single())
+        } else {
+            Sheet(activity)
+                .title(activity.getString(R.string.home_job_pick_agent))
+                .rows(agents.map { agent -> Sheet.Row(agent.name) { open(agent) } })
+                .show()
         }
     }
 

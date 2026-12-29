@@ -1378,6 +1378,7 @@
     <string name="project_files_no_app">No app on this phone opens this file. Try sharing or saving it.</string>
     <string name="project_files_no_space">Not enough free space to copy the file</string>
     <string name="project_files_edit">Edit text</string>
+    <string name="project_files_ask_agent">Ask the agent about this file</string>
     <string name="project_files_save">Save</string>
     <string name="project_files_invalid_name">Enter a valid file or folder name</string>
     <string name="project_files_delete_title">Delete %1$s?</string>
