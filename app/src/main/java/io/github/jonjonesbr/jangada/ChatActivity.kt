@@ -241,6 +241,10 @@ class ChatActivity : JangadaActivity() {
     private var pendingSend: String? = null
     /** "Aprovar tudo" pedido junto de uma conversa nova (ver [EXTRA_APPROVE_ALL]); null = o ajuste normal vale. */
     private var pendingApproval: Boolean? = null
+    /** Painel da conversa vazia e os atalhos de primeira mensagem (ver [updateStarters]). */
+    private lateinit var emptyPanel: View
+    private lateinit var starters: View
+    private lateinit var starterChanges: View
     private var pendingHistory = false
     private var historyWakeAttempted = false
     private var pendingFork = false
@@ -320,6 +324,16 @@ class ChatActivity : JangadaActivity() {
         listFrame = findViewById(R.id.chat_list_frame)
         jumpEnd = findViewById(R.id.chat_jump_end)
         empty = findViewById(R.id.chat_empty)
+        emptyPanel = findViewById(R.id.chat_empty_panel)
+        starters = findViewById(R.id.chat_starters)
+        starterChanges = findViewById(R.id.chat_starter_changes)
+        findViewById<View>(R.id.chat_starter_explain).setOnClickListener {
+            fillStarter(R.string.chat_starter_explain_prompt)
+        }
+        starterChanges.setOnClickListener { fillStarter(R.string.chat_starter_changes_prompt) }
+        findViewById<View>(R.id.chat_starter_plan).setOnClickListener {
+            fillStarter(R.string.chat_starter_plan_prompt)
+        }
         status = findViewById(R.id.chat_status)
         val statusText: TextView = findViewById(R.id.chat_status_text)
         val statusSpinner: View = findViewById(R.id.chat_status_spinner)
@@ -835,7 +849,7 @@ class ChatActivity : JangadaActivity() {
     /** Adaptador em instalação: texto de "preparando" e campo de texto desligado. */
     private fun showPreparing() {
         setPreparing(true)
-        empty.visibility = View.VISIBLE
+        emptyPanel.visibility = View.VISIBLE
         listFrame.visibility = View.GONE
         prepareActions.visibility = View.GONE
         empty.text = getString(R.string.chat_preparing, agentName)
@@ -864,7 +878,7 @@ class ChatActivity : JangadaActivity() {
     /** Falha: últimas linhas do log, com Tentar de novo e Detalhes. O campo segue desligado até dar certo. */
     private fun showPrepareFailure(log: String, then: () -> Unit) {
         setPreparing(true)
-        empty.visibility = View.VISIBLE
+        emptyPanel.visibility = View.VISIBLE
         listFrame.visibility = View.GONE
         empty.text = getString(R.string.chat_prepare_failed, agentName) + "\n\n" + log.lines().takeLast(6).joinToString("\n")
         prepareActions.visibility = View.VISIBLE
@@ -930,6 +944,24 @@ class ChatActivity : JangadaActivity() {
         preparing = on
         input.isEnabled = !on
         updateSendButton()
+        updateStarters()
+    }
+
+    /** Sugestões de primeira mensagem: só na conversa vazia e com o agente pronto (sem preparo nem falha). */
+    internal fun updateStarters() {
+        val chat = engine
+        val ready = !preparing && emptyPanel.visibility == View.VISIBLE && chat != null && chat.items.isEmpty()
+        starters.visibility = if (ready) View.VISIBLE else View.GONE
+        if (ready) starterChanges.visibility = if (quickbarController.changedCount > 0) View.VISIBLE else View.GONE
+    }
+
+    /** Põe a sugestão na caixa, para editar antes de enviar; não manda nada sozinho. */
+    private fun fillStarter(text: Int) {
+        val prompt = getString(text)
+        val typed = input.text.toString().trimEnd()
+        input.setText(if (typed.isEmpty()) prompt else typed + "\n" + prompt)
+        input.setSelection(input.text.length)
+        input.requestFocus()
     }
 
     private fun updateSendButton() {
@@ -1158,13 +1190,14 @@ class ChatActivity : JangadaActivity() {
         if (viewState.shouldRefreshChanges) readChanges(force = true)
         changesBusy = chat.busy
         // Vazia é o que a tela mostra (só raciocínio, no Normal, não deve deixar a lista em branco).
-        empty.visibility = if (viewState.showEmpty) View.VISIBLE else View.GONE
+        emptyPanel.visibility = if (viewState.showEmpty) View.VISIBLE else View.GONE
         listFrame.visibility = if (viewState.showEmpty) View.GONE else View.VISIBLE
         list.post { updateJumpButton() }
         updateStatus(chat, summary)
         continueChip.visibility = if (viewState.showContinueChip) View.VISIBLE else View.GONE
         updatePermissionBar(chat, summary)
         updateQuickbar(chat, summary)
+        updateStarters()
         // Comandos que o agente acabou de anunciar também podem entrar na sugestão.
         updateCommandSuggestions()
         showRequestedHistory()

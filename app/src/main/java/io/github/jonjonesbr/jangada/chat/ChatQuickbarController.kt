@@ -39,6 +39,8 @@ internal class ChatQuickbarController(private val activity: ChatActivity) {
 
     /** Arquivos alterados da pasta (git status); null = não lido ou sem git. */
     private var changedFiles: Int? = null
+    /** Contagem pronta para os atalhos da conversa vazia (0 = nada alterado ou ainda sem leitura). */
+    val changedCount: Int get() = changedFiles ?: 0
     /** Número da leitura de mudanças mais nova: resultado de uma leitura anterior é descartado. */
     private var changesGeneration = 0
     /** Última contagem e a "impressão" do índice do git: voltar ao chat não sobe o proot sem mudança. */
@@ -197,6 +199,7 @@ internal class ChatQuickbarController(private val activity: ChatActivity) {
         } else {
             views.quickbar.visibility = View.VISIBLE
         }
+        activity.updateStarters()
     }
 
     /**

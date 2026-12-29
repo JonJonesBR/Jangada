@@ -116,18 +116,62 @@
             android:visibility="gone" />
     </FrameLayout>
 
-    <TextView
-        android:id="@+id/chat_empty"
+    <!-- Conversa vazia (ou preparando): descrição e, quando o agente está pronto, sugestões para a primeira mensagem. -->
+    <ScrollView
+        android:id="@+id/chat_empty_panel"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:gravity="center"
-        android:lineSpacingMultiplier="1.25"
-        android:padding="32dp"
-        android:text="@string/chat_empty"
-        android:textColor="@color/setup_muted_text"
-        android:textSize="15sp"
-        android:visibility="gone" />
+        android:fillViewport="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="24dp">
+
+            <TextView
+                android:id="@+id/chat_empty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:lineSpacingMultiplier="1.25"
+                android:text="@string/chat_empty"
+                android:textColor="@color/setup_muted_text"
+                android:textSize="15sp" />
+
+            <!-- Sugestões: preenchem a caixa, sem enviar, para a pessoa ler e editar antes. -->
+            <LinearLayout
+                android:id="@+id/chat_starters"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <Button
+                    android:id="@+id/chat_starter_explain"
+                    style="@style/CardTextButton"
+                    android:layout_width="match_parent"
+                    android:text="@string/chat_starter_explain" />
+
+                <Button
+                    android:id="@+id/chat_starter_changes"
+                    style="@style/CardTextButton"
+                    android:layout_width="match_parent"
+                    android:text="@string/chat_starter_changes"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/chat_starter_plan"
+                    style="@style/CardTextButton"
+                    android:layout_width="match_parent"
+                    android:text="@string/chat_starter_plan" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
 
     <!-- Falha ao preparar o adaptador: tentar de novo ou ver o log completo. -->
     <LinearLayout

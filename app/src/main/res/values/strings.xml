@@ -275,6 +275,12 @@
     <string name="chat_empty">Talk to %1$s here. It works in the ~/projetos folder.\n\nTap &gt;_ at the top to open the agent’s full screen.</string>
     <string name="chat_empty_folder">Talk to %1$s here. It works in the ~/projetos/%2$s folder.\n\nTap &gt;_ at the top to open the agent’s full screen.</string>
     <string name="chat_empty_worktree">Talk to %1$s here. It works in the isolated copy ~/projetos/%2$s, from %3$s.\n\nTap &gt;_ at the top to open the agent’s full screen.</string>
+    <string name="chat_starter_explain">Explain this folder</string>
+    <string name="chat_starter_changes">Review uncommitted changes</string>
+    <string name="chat_starter_plan">Plan before changing</string>
+    <string name="chat_starter_explain_prompt">Explain what’s in this folder and how it’s organized, in a few lines.</string>
+    <string name="chat_starter_changes_prompt">Review the uncommitted changes in this project and tell me what needs attention.</string>
+    <string name="chat_starter_plan_prompt">Make a plan before touching the files: ask what I want to change and show me the steps.</string>
     <string name="chat_allow">Allow</string>
     <string name="chat_deny">Deny</string>
     <string name="chat_copied">Copied</string>

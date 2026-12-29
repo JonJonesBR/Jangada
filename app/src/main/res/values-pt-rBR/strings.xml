@@ -273,6 +273,12 @@
     <string name="chat_empty">Converse com o %1$s aqui. Ele trabalha na pasta ~/projetos.\n\nToque em &gt;_ no topo para abrir a tela completa do agente.</string>
     <string name="chat_empty_folder">Converse com o %1$s aqui. Ele trabalha na pasta ~/projetos/%2$s.\n\nToque em &gt;_ no topo para abrir a tela completa do agente.</string>
     <string name="chat_empty_worktree">Converse com o %1$s aqui. Ele trabalha na cópia isolada ~/projetos/%2$s, de %3$s.\n\nToque em &gt;_ no topo para abrir a tela completa do agente.</string>
+    <string name="chat_starter_explain">Explicar esta pasta</string>
+    <string name="chat_starter_changes">Revisar mudanças sem commit</string>
+    <string name="chat_starter_plan">Planejar antes de mudar</string>
+    <string name="chat_starter_explain_prompt">Explique o que tem nesta pasta e como está organizada, em poucas linhas.</string>
+    <string name="chat_starter_changes_prompt">Revise as mudanças que ainda não foram commitadas neste projeto e me diga o que precisa de atenção.</string>
+    <string name="chat_starter_plan_prompt">Faça um plano antes de mexer nos arquivos: pergunte o que eu quero mudar e me mostre os passos.</string>
     <string name="chat_allow">Permitir</string>
     <string name="chat_deny">Recusar</string>
     <string name="chat_copied">Copiado</string>
