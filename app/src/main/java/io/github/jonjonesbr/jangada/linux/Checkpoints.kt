@@ -7,6 +7,7 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /**
  * Pontos do chat: como estavam os arquivos de um projeto antes de cada mensagem. O trabalho é do script
@@ -35,6 +36,7 @@ internal object Checkpoints {
     /** O que o script guarda para cada projeto, além do nome dele. */
     private val SUFFIXES = listOf(LIST, "$LIST.new", ".lock", ".git", ".git.new")
     private const val SAVE_LIMIT_MS = 12_000L
+    private const val VIEW_LIMIT_MS = 30_000L
     private const val END_LIMIT_MS = 5_000L
     private const val MAX_LABEL = 200
     private const val TOO_BIG = 3
@@ -121,14 +123,15 @@ internal object Checkpoints {
     }
 
     fun preview(linux: LinuxEnv, folder: String, point: Point): Preview {
-        val (code, output) = run(linux, command("ver", folder, point.kind, point.tree))
+        val (code, output) = run(linux, command("ver", folder, point.kind, point.tree), VIEW_LIMIT_MS)
         val changes = if (code == 0) parseChanges(output) else null
         return if (changes != null) Preview.Ready(changes) else Preview.Failed(failure(code))
     }
 
     /** Volta os arquivos. O estado de agora vira um ponto com [label], para dar para desfazer. Null se deu certo. */
     fun restore(linux: LinuxEnv, folder: String, point: Point, now: String, label: String): Failure? {
-        val (code, _) = run(linux, command("voltar", folder, point.kind, point.tree, now, label.take(MAX_LABEL)))
+        // Sem prazo: encerrar um "voltar" no meio deixaria os arquivos restaurados pela metade.
+        val (code, _) = run(linux, command("voltar", folder, point.kind, point.tree, now, label.take(MAX_LABEL)), null)
         return if (code == 0) null else failure(code)
     }
 
@@ -141,14 +144,44 @@ internal object Checkpoints {
     private fun command(action: String, folder: String, vararg args: String): String =
         (listOf(action, Workspace.path(folder)) + args).joinToString(" ", prefix = "exec bash $SCRIPT ") { AgentRecipe.q(it) }
 
-    private fun run(linux: LinuxEnv, command: String): Pair<Int, String> {
+    private fun run(linux: LinuxEnv, command: String, limitMs: Long?): Pair<Int, String> {
         val process = linux.startProcess(command, login = false, secrets = false)
+        // Saída e erro em threads próprias: sem drenar o stderr, um erro grande por lá trava o processo.
+        val output = StringBuffer()
+        val reader = thread(isDaemon = true, name = "jangada-pontos-out") {
+            runCatching {
+                process.inputStream.bufferedReader().use { out -> output.append(out.readText()) }
+            }
+        }
+        val errors = thread(isDaemon = true, name = "jangada-pontos-err") {
+            runCatching {
+                process.errorStream.bufferedReader().use { err ->
+                    val buffer = CharArray(4096)
+                    while (err.read(buffer) >= 0) {
+                        // Descarta: quem decide o resultado é o código de saída.
+                    }
+                }
+            }
+        }
         return try {
             process.outputStream.close()
-            val output = process.inputStream.bufferedReader().readText()
-            process.waitFor() to output
+            val code = if (limitMs != null) {
+                if (process.waitFor(limitMs, TimeUnit.MILLISECONDS)) {
+                    process.exitValue()
+                } else {
+                    ProcessEnd.force(process)
+                    process.waitFor(END_LIMIT_MS, TimeUnit.MILLISECONDS)
+                    -1
+                }
+            } else {
+                process.waitFor()
+                process.exitValue()
+            }
+            reader.join(END_LIMIT_MS)
+            errors.join(END_LIMIT_MS)
+            code to output.toString()
         } finally {
-            process.destroy()
+            if (process.isAlive) ProcessEnd.force(process)
         }
     }
 
