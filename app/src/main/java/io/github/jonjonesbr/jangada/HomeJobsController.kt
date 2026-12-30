@@ -559,12 +559,13 @@ internal class HomeJobsController(
         val active = jobFilter == value
         val chip = TextView(activity).apply {
             text = label
-            textSize = 14f
+            textSize = activity.resources.getDimension(R.dimen.home_text_body)
             setTextColor(activity.getColor(R.color.accent_text))
             typeface = if (active) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             gravity = Gravity.CENTER
             minHeight = activity.dp(48)
-            setPadding(activity.dp(16), 0, activity.dp(16), 0)
+            val pad = activity.resources.getDimensionPixelSize(R.dimen.card_padding)
+            setPadding(pad, 0, pad, 0)
             setBackgroundResource(R.drawable.card_bg)
             // O leitor de tela precisa saber qual filtro está escolhido (o negrito não conta).
             isSelected = active

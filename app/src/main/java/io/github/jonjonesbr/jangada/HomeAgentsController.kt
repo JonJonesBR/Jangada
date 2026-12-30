@@ -686,9 +686,9 @@ internal class HomeAgentsController(
         val text = TextView(activity).apply {
             this.text = task.logText().ifEmpty { "—" }
             typeface = Typeface.MONOSPACE
-            textSize = 14f
+            textSize = activity.resources.getDimension(R.dimen.home_text_body)
             setTextIsSelectable(true)
-            val pad = (16 * activity.resources.displayMetrics.density).toInt()
+            val pad = activity.resources.getDimensionPixelSize(R.dimen.card_padding)
             setPadding(pad, pad, pad, pad)
         }
         AlertDialog.Builder(activity)

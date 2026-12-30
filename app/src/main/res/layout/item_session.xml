@@ -3,12 +3,12 @@
     android:id="@+id/session_row"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="8dp"
+    android:layout_marginBottom="@dimen/card_gap"
     android:background="@drawable/card_bg"
     android:gravity="center_vertical"
     android:minHeight="56dp"
     android:orientation="horizontal"
-    android:paddingStart="16dp">
+    android:paddingStart="@dimen/card_padding">
 
     <TextView
         android:layout_width="wrap_content"
@@ -17,7 +17,7 @@
         android:importantForAccessibility="no"
         android:text="●"
         android:textColor="@color/setup_done_text"
-        android:textSize="12sp" />
+        android:textSize="@dimen/home_text_micro" />
 
     <LinearLayout
         android:layout_width="0dp"
@@ -30,7 +30,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textColor="@color/setup_text"
-            android:textSize="16sp" />
+            android:textSize="@dimen/home_text_title_card" />
 
         <TextView
             android:layout_width="wrap_content"
@@ -38,14 +38,14 @@
             android:id="@+id/session_detail"
             android:text="@string/session_back"
             android:textColor="@color/setup_muted_text"
-            android:textSize="12sp" />
+            android:textSize="@dimen/home_text_micro" />
 
         <TextView
             android:id="@+id/session_review"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textColor="@color/accent_text"
-            android:textSize="12sp"
+            android:textSize="@dimen/home_text_micro"
             android:visibility="gone" />
     </LinearLayout>
 

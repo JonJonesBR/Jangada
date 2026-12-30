@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="home_gutter">16dp</dimen>
+    <dimen name="home_top">24dp</dimen>
+    <dimen name="home_gap_block">12dp</dimen>
+    <dimen name="home_gap_section">24dp</dimen>
+    <dimen name="home_section_bottom">10dp</dimen>
+    <dimen name="card_padding">16dp</dimen>
+    <dimen name="card_gap">10dp</dimen>
+
+    <dimen name="home_text_title">24sp</dimen>
+    <dimen name="home_text_heading">18sp</dimen>
+    <dimen name="home_text_title_card">16sp</dimen>
+    <dimen name="home_text_body">14sp</dimen>
+    <dimen name="home_text_caption">13sp</dimen>
+    <dimen name="home_text_micro">12sp</dimen>
+</resources>
