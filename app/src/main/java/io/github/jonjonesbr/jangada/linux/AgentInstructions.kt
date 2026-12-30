@@ -53,7 +53,7 @@ object AgentInstructions {
     /** Seção que só entra com as chamadas entre agentes ligadas (ver AgentRoles/jangada-call). */
     val CALLS = """
         ## Calling another agent (Jangada)
-        Use `jangada-call --agent ID [--role ROLE] "request"` to delegate one turn with Jangada's role presets. IDs: claude-code, opencode, codex, antigravity, command-code. Roles: revisor (review), planejador (plan), implementador (implement), orquestrador (coordinate). No nested calls. Handle small tasks directly. For separable work prefer a cheaper installed agent when savings justify handoff. Send goal, scope, file locations and constraints. Request concise findings with line references or changes and checks. Verify before integrating.
+        Use `jangada-call --agent auto --role ROLE "request"` to let Jangada pick the best available agent by remaining quota, or pass `--agent ID` (claude-code, opencode, codex, antigravity, command-code). Run `jangada-call --status` to see installed agents and quota pressure. Roles: auxiliar (fast read-only triage/search/log summary), planejador (plan), revisor (independent review & verdict, prefers a different agent), implementador (implement), orquestrador (coordinate). No nested calls. Handle small tasks directly; delegate repetitive read-only work to `auxiliar` and final/critical checks to `revisor`. Send goal, scope, file locations and constraints. Request concise findings with line references or changes and checks. Verify before integrating.
     """.trimIndent()
 
     /** Arquivo maior que isso não é lido nem alterado pelo app. */

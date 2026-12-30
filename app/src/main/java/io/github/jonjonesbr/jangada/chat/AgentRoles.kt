@@ -9,6 +9,9 @@ object AgentRoles {
     /** O que o agente chamado pode fazer na pasta. */
     enum class Scope { READ, WRITE }
 
+    /** Nível de esforço/custo esperado do papel (usado para escolher modelo leve ou forte). */
+    enum class Tier(val id: String) { LIGHT(TIER_LIGHT), CRITICAL(TIER_CRITICAL) }
+
     /**
      * Um papel: [prompt] é a instrução fixa (em inglês, porque é lida pelos agentes) e
      * [models] e [efforts] fixam modelo e esforço por agente (id da receita).
@@ -23,8 +26,13 @@ object AgentRoles {
     ) {
         fun model(agentId: String): String? = models[agentId]
         fun effort(agentId: String): String? = efforts[agentId]
+        val tier: Tier get() = tierOf(id)
     }
 
+    const val TIER_LIGHT = "light"
+    const val TIER_CRITICAL = "critical"
+
+    const val AUXILIAR = "auxiliar"
     const val REVISOR = "revisor"
     const val PLANEJADOR = "planejador"
     const val IMPLEMENTADOR = "implementador"
@@ -43,7 +51,8 @@ object AgentRoles {
     const val AGY_NEON = "gemini-4-neon-medium"
     const val AGY_NEON_HIGH = "gemini-4-neon-high"
 
-    /** Apelido, e não uma versão: acompanha o Sonnet atual. */
+    /** Apelidos que acompanham as versões atuais do Claude. */
+    private const val CLAUDE_HAIKU = "haiku"
     private const val CLAUDE_SONNET = "sonnet"
     private val reviewModels = mapOf(
         "claude-code" to CLAUDE_SONNET,
@@ -56,10 +65,25 @@ object AgentRoles {
 
     val ALL = listOf(
         Role(
+            AUXILIAR, Scope.READ,
+            "You are a fast helper called by another agent. Perform the requested read-only search, " +
+                "log inspection, triage or summary concisely, quoting file:line. Do not change any file. " +
+                "Answer in the language of the request.",
+            mapOf(
+                "claude-code" to CLAUDE_HAIKU,
+                "opencode" to GO_FLASH,
+                "codex" to "gpt-6-luna",
+                "antigravity" to AGY_HYDROGEN,
+                "command-code" to CMD_FLASH,
+            ),
+            mapOf("claude-code" to "low", "codex" to "low", "command-code" to "low"),
+        ),
+        Role(
             REVISOR, Scope.READ,
-            "You are a reviewer called by another agent. Read the code and report concrete problems " +
-                "(correctness, security, missing tests), quoting file:line. Do not change any file. " +
-                "Answer with a short list, in the language of the request.",
+            "You are an independent reviewer and judge called by another agent. Inspect the code or diff, " +
+                "report concrete problems (correctness, security, regressions, missing tests) quoting file:line, " +
+                "and finish with a clear verdict (APPROVED or NEEDS CHANGES, in the language of the request). " +
+                "Do not change any file. Answer with a short list.",
             reviewModels, reviewEfforts,
         ),
         Role(
@@ -100,6 +124,14 @@ object AgentRoles {
     )
 
     fun byId(id: String): Role? = ALL.firstOrNull { it.id == id }
+
+    /** Classificação leve/crítico usada nos overrides de modelo e nos perfis de economia. */
+    fun tierOf(roleId: String): Tier = when (roleId) {
+        AUXILIAR, IMPLEMENTADOR -> Tier.LIGHT
+        else -> Tier.CRITICAL
+    }
+
+    fun isLight(roleId: String): Boolean = tierOf(roleId) == Tier.LIGHT
 
     /** Papel efetivo: o fixo dos Ajustes vence o pedido; sem fixo válido, vale o pedido. */
     fun resolve(fixedId: String, requestedId: String): Role? =

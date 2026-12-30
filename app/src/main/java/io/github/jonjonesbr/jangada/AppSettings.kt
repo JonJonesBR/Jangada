@@ -2,6 +2,7 @@ package io.github.jonjonesbr.jangada
 
 import android.content.Context
 import android.content.SharedPreferences
+import io.github.jonjonesbr.jangada.chat.AgentEcosystem
 import io.github.jonjonesbr.jangada.chat.AgentRoles
 import io.github.jonjonesbr.jangada.chat.AgyEconomy
 import io.github.jonjonesbr.jangada.chat.AutoCompact
@@ -16,6 +17,7 @@ import io.github.jonjonesbr.jangada.chat.McpServers
 import io.github.jonjonesbr.jangada.chat.OpenCodeEconomy
 import io.github.jonjonesbr.jangada.service.ScheduledTask
 import io.github.jonjonesbr.jangada.service.Schedules
+import io.github.jonjonesbr.jangada.linux.HeadlessAgent
 import io.github.jonjonesbr.jangada.linux.ProjectOps
 
 /** Preferências do usuário (tela de configurações). */
@@ -539,6 +541,50 @@ class AppSettings(context: Context) {
     fun setCallRole(agentId: String, roleId: String) =
         prefs.edit().putString("$KEY_CALL_ROLE$agentId", if (AgentRoles.byId(roleId) == null) "" else roleId).apply()
 
+    /** Perfil de equilíbrio das chamadas automáticas (`--agent auto`): balanced, economy ou quality. */
+    var callProfile: String
+        get() = AgentEcosystem.normalizeProfile(prefs.getString(KEY_CALL_PROFILE, AgentEcosystem.PROFILE_BALANCED))
+        set(value) = prefs.edit().putString(KEY_CALL_PROFILE, AgentEcosystem.normalizeProfile(value)).apply()
+
+    /** Se [agentId] pode ser chamado pelo `jangada-call` (true por padrão). */
+    fun callAgentEnabled(agentId: String): Boolean =
+        prefs.getBoolean("$KEY_CALL_ENABLED$agentId", true)
+
+    /** Liga ou desliga [agentId] para chamadas entre agentes. */
+    fun setCallAgentEnabled(agentId: String, enabled: Boolean) =
+        prefs.edit().putBoolean("$KEY_CALL_ENABLED$agentId", enabled).apply()
+
+    /** Teto de cota de [agentId] na escolha automática (70, 80, 90 ou 100 = sem reserva). */
+    fun callQuotaCap(agentId: String): Int =
+        AgentEcosystem.normalizeQuotaCap(prefs.getInt("$KEY_CALL_QUOTA_CAP$agentId", AgentEcosystem.DEFAULT_QUOTA_CAP))
+
+    /** Guarda o teto de cota de [agentId] na escolha automática. */
+    fun setCallQuotaCap(agentId: String, cap: Int) =
+        prefs.edit().putInt("$KEY_CALL_QUOTA_CAP$agentId", AgentEcosystem.normalizeQuotaCap(cap)).apply()
+
+    /** Agente preferido para [roleId] em `--agent auto` ("" = escolha automática por cota). */
+    fun callRoleAgent(roleId: String): String =
+        prefs.getString("$KEY_CALL_ROLE_AGENT$roleId", null)?.takeIf { it in HeadlessAgent.AGENTS } ?: ""
+
+    /** Guarda o agente preferido para [roleId]; id desconhecido volta a "" (automático). */
+    fun setCallRoleAgent(roleId: String, agentId: String) =
+        prefs.edit().putString(
+            "$KEY_CALL_ROLE_AGENT$roleId",
+            if (agentId in HeadlessAgent.AGENTS) agentId else "",
+        ).apply()
+
+    /** Override opcional de modelo de [agentId] para o nível [tier] (`light` ou `critical`); "" = padrão. */
+    fun callModel(agentId: String, tier: String): String =
+        AgentEcosystem.normalizeModelOverride(prefs.getString("$KEY_CALL_MODEL$agentId|$tier", null))
+
+    /** Guarda ou limpa o override de modelo de [agentId] para [tier]. */
+    fun setCallModel(agentId: String, tier: String, model: String) {
+        val normalized = AgentEcosystem.normalizeModelOverride(model)
+        val key = "$KEY_CALL_MODEL$agentId|$tier"
+        if (normalized.isEmpty()) prefs.edit().remove(key).apply()
+        else prefs.edit().putString(key, normalized).apply()
+    }
+
     /** Compactação automática de um trabalho ([key] = TerminalService.chatKey): um de AutoCompact.JOB; "global" segue o geral. */
     fun autoCompactOfJob(key: String): String = AutoCompact.normalizeJob(jobPrefs.getString(key, null))
 
@@ -791,6 +837,11 @@ class AppSettings(context: Context) {
         private const val KEY_CLAUDE_ECONOMY = "claude_economy"
         private const val KEY_AGENT_CALLS = "agent_calls"
         private const val KEY_CALL_ROLE = "call_role|"
+        private const val KEY_CALL_PROFILE = "call_profile"
+        private const val KEY_CALL_ENABLED = "call_enabled|"
+        private const val KEY_CALL_QUOTA_CAP = "call_quota_cap|"
+        private const val KEY_CALL_ROLE_AGENT = "call_role_agent|"
+        private const val KEY_CALL_MODEL = "call_model|"
         private const val KEY_AUTO_CLEAN = "auto_clean"
         private const val KEY_LAST_AUTO_CLEAN = "last_auto_clean_at"
         private const val KEY_ATTACHMENT_RETENTION_DAYS = "attachment_retention_days"

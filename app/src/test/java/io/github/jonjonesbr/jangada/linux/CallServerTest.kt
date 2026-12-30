@@ -29,7 +29,7 @@ class CallServerTest {
 
     private fun start(handler: (CallServer.Call) -> CallServer.Reply): CallServer {
         Files.createDirectories(root.resolve("root/.config/jangada"))
-        val created = CallServer({ id, _ -> "texto $id" }, handler)
+        val created = CallServer({ id, _ -> "texto $id" }, handle = handler)
         assertTrue(created.start(root))
         server = created
         return created
@@ -310,6 +310,94 @@ class CallServerTest {
         val (c2, o2) = runJangadaCall(home, "--agent", "opencode&role=implementador", "--role", "revisor 1", "teste")
         assertEquals(o2, 0, c2)
         assertEquals("opencode&role=implementador|revisor 1|teste", o2)
+
+        val (c3, o3) = runJangadaCall(home, "--role", "auxiliar", "resuma")
+        assertEquals(o3, 0, c3)
+        assertEquals("auto|auxiliar|resuma", o3)
+    }
+
+    @Test
+    fun statusExigeTokenEFuncionaViaScript() {
+        assumeTrue(File("/bin/sh").canExecute() && hasCmd("curl"))
+        Files.createDirectories(root.resolve("root/.config/jangada"))
+        val created = CallServer(
+            texts = { id, _ -> "texto $id" },
+            statusProvider = { CallServer.Reply(200, "profile=balanced\nopencode: status=ready\n") },
+        ) { CallServer.Reply(200, "ok") }
+        assertTrue(created.start(root))
+        server = created
+        val token = conf(root)["token"]!!
+
+        assertEquals(403, request(created.port, "GET", "/status").first)
+        assertEquals(405, request(created.port, "POST", "/status", mapOf("X-Jangada-Token" to token)).first)
+        val (code, body) = request(created.port, "GET", "/status", mapOf("X-Jangada-Token" to token))
+        assertEquals(200, code)
+        assertTrue(body.contains("profile=balanced"))
+
+        val home = Files.createDirectories(root.parent.resolve("home-status"))
+        val confDir = Files.createDirectories(home.resolve(".config/jangada"))
+        Files.copy(root.resolve("root/.config/jangada/call.conf"), confDir.resolve("call.conf"))
+        val (sc, so) = runJangadaCall(home, "--status")
+        assertEquals(so, 0, sc)
+        assertTrue(so.contains("opencode: status=ready"))
+    }
+
+    @Test
+    fun filaCurtaAguardaPrimeiraChamadaELiberaSegunda() {
+        Files.createDirectories(root.resolve("root/.config/jangada"))
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val created = CallServer(
+            texts = { id, _ -> "texto $id" },
+            queueWaitMs = 5_000L,
+        ) { call ->
+            if (call.prompt == "1") {
+                entered.countDown()
+                release.await(5, TimeUnit.SECONDS)
+            }
+            CallServer.Reply(200, "ok-${call.prompt}")
+        }
+        assertTrue(created.start(root))
+        server = created
+        val headers = mapOf("X-Jangada-Token" to conf(root)["token"]!!)
+        val t1 = thread(isDaemon = true) {
+            request(created.port, "POST", "/call?agent=auto&role=auxiliar", headers, "1")
+        }
+        assertTrue(entered.await(5, TimeUnit.SECONDS))
+        var secondReply: Pair<Int, String>? = null
+        val t2 = thread(isDaemon = true) {
+            secondReply = request(created.port, "POST", "/call?agent=auto&role=auxiliar", headers, "2")
+        }
+        Thread.sleep(150)
+        release.countDown()
+        t1.join(5_000)
+        t2.join(5_000)
+        assertEquals(200 to "ok-2", secondReply)
+    }
+
+    @Test
+    fun executeLocalECancelActiveCallEncerraProcessoAtivo() {
+        assumeTrue(File("/bin/sh").canExecute())
+        val started = CountDownLatch(1)
+        var proc: Process? = null
+        val created = start { call ->
+            val p = ProcessBuilder("/bin/sh", "-c", "sleep 30").start()
+            proc = p
+            call.registerProcess(p)
+            started.countDown()
+            p.waitFor()
+            CallServer.Reply(500, "cancelado")
+        }
+        val worker = thread(isDaemon = true) {
+            created.executeLocal("auto", "revisor", "/root/projetos", "tok", "revise")
+        }
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+        assertTrue(created.hasActiveCall)
+        assertTrue(created.cancelActiveCall())
+        assertTrue("processo não foi encerrado", proc!!.waitFor(5, TimeUnit.SECONDS))
+        assertFalse(proc!!.isAlive)
+        worker.join(3_000)
+        assertFalse(created.hasActiveCall)
     }
 
     private fun callScript(): File =

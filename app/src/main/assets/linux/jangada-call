@@ -2,12 +2,13 @@
 # Chama outro agente pelo app Jangada (um turno só, sem abrir chat).
 # Gerado pelo Jangada; some quando o app desinstala a integração.
 #
-# uso: jangada-call --agent ID [--role PAPEL] [--cwd PASTA] [pedido]
+# uso: jangada-call [--agent ID|auto] [--role PAPEL] [--cwd PASTA] [pedido]
+#      jangada-call --status
 #       sem pedido nos argumentos, lê o pedido da entrada padrão
 #
-# PAPEL: revisor | planejador | implementador | orquestrador (opcional quando o
-#        agente tem um papel fixo nos Ajustes do Jangada)
-# ID:    claude-code | opencode | codex | antigravity | command-code
+# PAPEL: auxiliar | revisor | planejador | implementador | orquestrador (opcional quando o
+#        agente tem um papel fixo nos Ajustes do Jangada; obrigatório com --agent auto)
+# ID:    auto | claude-code | opencode | codex | antigravity | command-code
 
 conf="$HOME/.config/jangada/call.conf"
 if [ ! -r "$conf" ]; then
@@ -31,8 +32,11 @@ done < "$conf"
 agent=""
 role=""
 cwd="$PWD"
+status_only=0
 while [ $# -gt 0 ]; do
   case "$1" in
+    --status)
+      status_only=1; shift ;;
     --agent)
       if [ $# -lt 2 ]; then echo "jangada-call: falta o valor de $1" >&2; exit 2; fi
       agent="$2"; shift 2 ;;
@@ -49,7 +53,8 @@ while [ $# -gt 0 ]; do
     --cwd=*)
       cwd="${1#--cwd=}"; shift ;;
     --help|-h)
-      echo "uso: jangada-call --agent claude-code|opencode|codex|antigravity|command-code [--role revisor|planejador|implementador|orquestrador] [--cwd PASTA] [pedido]"
+      echo "uso: jangada-call [--agent auto|claude-code|opencode|codex|antigravity|command-code] [--role auxiliar|revisor|planejador|implementador|orquestrador] [--cwd PASTA] [pedido]"
+      echo "     jangada-call --status"
       exit 0
       ;;
     --) shift; break ;;
@@ -61,8 +66,39 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# IPv6 (o app cai para ::1 quando o IPv4 não abre) vai entre colchetes na URL.
+case "$host" in
+  *:*) base="http://[$host]:$port" ;;
+  *) base="http://$host:$port" ;;
+esac
+
+if [ "$status_only" -eq 1 ]; then
+  if [ -z "$port" ] || [ -z "$token" ]; then
+    echo "jangada-call: configuração incompleta" >&2
+    exit 2
+  fi
+  tmp=$(mktemp) || exit 1
+  out="$tmp.out"
+  err="$tmp.err"
+  trap 'rm -f "$tmp" "$out" "$err"' EXIT INT TERM
+  code=$(curl -sS -o "$out" -w '%{http_code}' --max-time 15 \
+    -H "X-Jangada-Token: $token" \
+    "$base/status" 2>"$err")
+  cat "$out" 2>/dev/null
+  if [ "$code" != "200" ]; then
+    cat "$err" >&2 2>/dev/null
+    exit 1
+  fi
+  exit 0
+fi
+
+# Sem --agent mas com --role, usa escolha automática por cota.
+if [ -z "$agent" ] && [ -n "$role" ]; then
+  agent="auto"
+fi
+
 if [ -z "$agent" ] || [ -z "$port" ] || [ -z "$token" ]; then
-  echo "uso: jangada-call --agent ID [--role PAPEL] [--cwd PASTA] [pedido]" >&2
+  echo "uso: jangada-call [--agent auto|ID] [--role PAPEL] [--cwd PASTA] [pedido]" >&2
   exit 2
 fi
 
@@ -101,12 +137,6 @@ out="$tmp.out"
 err="$tmp.err"
 trap 'rm -f "$tmp" "$out" "$err"' EXIT INT TERM
 printf '%s' "$prompt" > "$tmp"
-
-# IPv6 (o app cai para ::1 quando o IPv4 não abre) vai entre colchetes na URL.
-case "$host" in
-  *:*) base="http://[$host]:$port" ;;
-  *) base="http://$host:$port" ;;
-esac
 
 q_agent=$(urlencode "$agent")
 q_role=$(urlencode "$role")

@@ -1425,6 +1425,14 @@ class ChatActivity : JangadaActivity() {
         engine?.interrupt()
     }
 
+    /** Verdadeiro quando há uma chamada entre agentes em execução no momento. */
+    internal fun hasActiveAgentCall(): Boolean = service?.hasActiveAgentCall() == true
+
+    /** Botão "Cancelar chamada" do cartão de delegação entre agentes. */
+    internal fun cancelAgentCall() {
+        service?.cancelActiveAgentCall()
+    }
+
     /** Link "Continuar com outro agente" do aviso de cota esgotada; é o mesmo fluxo do item do menu. */
     internal fun startHandoff() {
         handoff.start()

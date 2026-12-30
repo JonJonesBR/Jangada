@@ -649,6 +649,9 @@ abstract class ProcessChat(protected val linux: LinuxEnv, private val tag: Strin
     /** Aviso do app na conversa (ex.: resultado de um agente chamado); sempre na thread principal. */
     override fun addInfo(text: String, isError: Boolean) = add(ChatItem.Info(text, isError))
 
+    /** Aviso completo do app na conversa (com detalhes ou botão de ação); sempre na thread principal. */
+    override fun addInfo(item: ChatItem.Info) = add(item)
+
     protected fun changed(throttle: Boolean = false) {
         if (!throttle) {
             main.removeCallbacks(notifyRunnable)

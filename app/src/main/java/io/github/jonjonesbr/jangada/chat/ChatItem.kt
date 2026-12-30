@@ -147,6 +147,8 @@ sealed class ChatItem {
         val freshHandoff: Boolean = false,
         /** Mostra o aviso como cartão discreto com opção "Parar" quando há turno ativo (disjuntor humano). */
         val stopTurn: Boolean = false,
+        /** Mostra o aviso como cartão com opção "Cancelar chamada" enquanto a chamada delegada estiver ativa. */
+        var cancelCall: Boolean = false,
     ) : ChatItem()
     /** Raciocínio do agente: sempre guardado na conversa; a tela decide se mostra (ver [ChatView]). */
     class Thinking(var text: String) : ChatItem()
@@ -405,6 +407,8 @@ interface AgentChat {
     fun stopBackground(taskId: String) {}
     /** Acrescenta um aviso do app à conversa (ex.: o resultado de um agente chamado pelo próprio agente). */
     fun addInfo(text: String, isError: Boolean = false) {}
+    /** Acrescenta um aviso completo [ChatItem.Info] (com detalhes ou ação) à conversa. */
+    fun addInfo(item: ChatItem.Info) = addInfo(item.text, item.isError)
     /** Cutuca o agente que ficou esperando uma aprovação fora de turno (agy): manda uma mensagem curta. Sem efeito nos outros. */
     fun continueStuck() {}
     /** O agente está recarregando a conversa anterior (session/load): ainda não aceita turno; mensagens ficam na fila. */

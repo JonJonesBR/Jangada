@@ -25,7 +25,12 @@ import java.util.concurrent.TimeUnit
  * Um pedido de cada vez: o segundo recebe 429 (cada agente chamado é um processo pesado).
  * As conexões passam por um pool com teto; com fila e threads ocupadas, a resposta é 503.
  */
-class CallServer(private val texts: CallTexts, private val handle: (Call) -> Reply) {
+class CallServer(
+    private val texts: CallTexts,
+    private val statusProvider: (() -> Reply)? = null,
+    private val queueWaitMs: Long = 0L,
+    private val handle: (Call) -> Reply,
+) {
 
     /** Pedido do `jangada-call`. [chat] vazio quando veio de um terminal. */
     class Call(
@@ -56,6 +61,7 @@ class CallServer(private val texts: CallTexts, private val handle: (Call) -> Rep
     private val activeLock = Any()
     private var activeProcess: Process? = null
     private var activeWorker: Thread? = null
+    private var activeCancelled = false
     val hasActiveCall: Boolean get() = synchronized(activeLock) { activeWorker != null }
     @Volatile private var stopped = false
 
@@ -177,14 +183,47 @@ class CallServer(private val texts: CallTexts, private val handle: (Call) -> Rep
         }
     }
 
+    /** Cancela a chamada em andamento, se houver. Devolve true quando havia um turno ativo. */
+    fun cancelActiveCall(): Boolean {
+        val toKill: Process?
+        val worker: Thread?
+        synchronized(activeLock) {
+            toKill = activeProcess
+            activeProcess = null
+            worker = activeWorker
+            if (toKill != null || worker != null) activeCancelled = true
+        }
+        if (toKill == null && worker == null) return false
+        toKill?.let { ProcessEnd.later(it) }
+        worker?.interrupt()
+        return true
+    }
+
+    /**
+     * Executa uma chamada local (ex.: ação do chat) compartilhando o mesmo semáforo e controle de
+     * cancelamento das chamadas HTTP do `jangada-call`.
+     */
+    fun executeLocal(agent: String, role: String, cwd: String, chat: String, prompt: String): Reply {
+        if (!busy.tryAcquire()) return Reply(429, texts.of(R.string.call_error_busy))
+        val call = Call(
+            agent = agent,
+            role = role,
+            cwd = cwd,
+            chat = chat,
+            prompt = prompt,
+            onProcess = { registerActiveProcess(it) },
+        )
+        return runExclusive(call)
+    }
+
     private fun registerActiveProcess(process: Process) {
-        val alreadyStopped = synchronized(activeLock) {
-            if (stopped) true else {
+        val reject = synchronized(activeLock) {
+            if (stopped || activeCancelled) true else {
                 activeProcess = process
                 false
             }
         }
-        if (alreadyStopped) ProcessEnd.later(process)
+        if (reject) ProcessEnd.later(process)
     }
 
     private fun acceptLoop(server: ServerSocket) {
@@ -212,8 +251,16 @@ class CallServer(private val texts: CallTexts, private val handle: (Call) -> Rep
             val request = runCatching { LanHttp.parseRequest(c.getInputStream(), MAX_BODY) }.getOrNull()
             val reply = when {
                 request == null -> Reply(400, texts.of(R.string.call_error_request))
-                request.path != "/call" -> Reply(404, texts.of(R.string.call_error_request))
+                request.path != "/call" && request.path != "/status" -> Reply(404, texts.of(R.string.call_error_request))
                 request.headers["x-jangada-token"] != token || token.isEmpty() -> Reply(403, texts.of(R.string.call_error_token))
+                request.path == "/status" -> when (request.method) {
+                    "GET" -> runCatching { statusProvider?.invoke() ?: Reply(404, texts.of(R.string.call_error_request)) }
+                        .getOrElse {
+                            Log.w(TAG, "status falhou", it)
+                            Reply(500, texts.of(R.string.call_error_run, it.message.orEmpty()))
+                        }
+                    else -> Reply(405, texts.of(R.string.call_error_request))
+                }
                 request.method != "POST" -> Reply(405, texts.of(R.string.call_error_request))
                 else -> runCall(request)
             }
@@ -222,20 +269,31 @@ class CallServer(private val texts: CallTexts, private val handle: (Call) -> Rep
     }
 
     private fun runCall(request: LanHttp.HttpRequest): Reply {
-        if (!busy.tryAcquire()) return Reply(429, texts.of(R.string.call_error_busy))
+        val acquired = try {
+            if (queueWaitMs > 0L) busy.tryAcquire(queueWaitMs, TimeUnit.MILLISECONDS) else busy.tryAcquire()
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return Reply(503, texts.of(R.string.call_error_stopped))
+        }
+        if (!acquired) return Reply(429, texts.of(R.string.call_error_busy))
+        val call = Call(
+            agent = request.query["agent"].orEmpty(),
+            role = request.query["role"].orEmpty(),
+            cwd = request.headers["x-jangada-cwd"].orEmpty(),
+            chat = request.headers["x-jangada-chat"].orEmpty(),
+            prompt = request.body.toString(Charsets.UTF_8),
+            onProcess = { registerActiveProcess(it) },
+        )
+        return runExclusive(call)
+    }
+
+    private fun runExclusive(call: Call): Reply {
         try {
             synchronized(activeLock) {
                 if (stopped) return Reply(503, texts.of(R.string.call_error_stopped))
+                activeCancelled = false
                 activeWorker = Thread.currentThread()
             }
-            val call = Call(
-                agent = request.query["agent"].orEmpty(),
-                role = request.query["role"].orEmpty(),
-                cwd = request.headers["x-jangada-cwd"].orEmpty(),
-                chat = request.headers["x-jangada-chat"].orEmpty(),
-                prompt = request.body.toString(Charsets.UTF_8),
-                onProcess = { registerActiveProcess(it) },
-            )
             if (call.agent.isEmpty()) return Reply(400, texts.of(R.string.call_error_no_agent))
             return runCatching { handle(call) }
                 .getOrElse {
@@ -246,6 +304,7 @@ class CallServer(private val texts: CallTexts, private val handle: (Call) -> Rep
             synchronized(activeLock) {
                 activeProcess = null
                 activeWorker = null
+                activeCancelled = false
             }
             busy.release()
         }

@@ -200,6 +200,7 @@ object OpenCodeEconomy {
     ): String? {
         if (mode == FREE) {
             val prefs = when (roleId) {
+                AgentRoles.AUXILIAR -> FREE_LIGHT_PREFERENCES
                 AgentRoles.REVISOR, AgentRoles.PLANEJADOR -> FREE_PLAN_PREFERENCES
                 else -> FREE_BUILD_PREFERENCES
             }

@@ -672,7 +672,7 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             removeAllViews()
-            if (item.stopTurn) {
+            if (item.stopTurn || item.cancelCall) {
                 setBackgroundResource(R.drawable.card_bg)
                 setPadding(dp(14), dp(10), dp(14), dp(10))
             } else {
@@ -707,6 +707,7 @@ internal class ChatAdapter(private val activity: ChatActivity) : BaseAdapter() {
         val url = item.url
         if (url != null) action(item.urlLabel ?: url) { activity.openInfoUrl(url) }
         if (item.stopTurn && activity.engine?.busy == true) action(getString(R.string.chat_stop), R.color.setup_error_text) { activity.stopTurn() }
+        if (item.cancelCall && activity.hasActiveAgentCall()) action(getString(R.string.call_cancel), R.color.setup_error_text) { activity.cancelAgentCall() }
         if (item.continueAgent) action(getString(R.string.chat_stuck_continue)) { activity.continueAgent() }
         // Outro agente primeiro: com a cota no fim, é o que continua o trabalho.
         if (item.handoff) action(getString(R.string.chat_handoff)) { activity.startHandoff() }

@@ -402,6 +402,14 @@ class AgentInstructionsTest {
     }
 
     @Test
+    fun chamadasEntreAgentesDocumentamAutoStatusEAuxiliar() {
+        val withCalls = AgentInstructions.block(memoryTips = true, concision = Conciseness.NORMAL, calls = true)!!
+        assertTrue(withCalls.contains("--agent auto --role ROLE"))
+        assertTrue(withCalls.contains("jangada-call --status"))
+        assertTrue(withCalls.contains("auxiliar"))
+    }
+
+    @Test
     fun textoContinuaCurto() {
         // Vai em toda conversa: uns 400 tokens no máximo.
         for (id in listOf("claude-code", "codex", "antigravity", "opencode", "command-code")) {

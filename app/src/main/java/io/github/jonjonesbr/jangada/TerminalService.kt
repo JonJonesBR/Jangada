@@ -590,6 +590,19 @@ class TerminalService : Service() {
     /** Chamado pelo fluxo de restauração depois que a extração do Linux terminou. */
     fun resumeCallServerAfterReset(resetToken: Long) = agentCallHost.resumeAfterReset(resetToken)
 
+    /** Verdadeiro quando há uma chamada entre agentes em execução no momento. */
+    fun hasActiveAgentCall(): Boolean = agentCallHost.hasActiveCall
+
+    /** Cancela a chamada entre agentes em execução, se houver. */
+    fun cancelActiveAgentCall(): Boolean = agentCallHost.cancelActiveCall()
+
+    /** Pede uma revisão independente (outro agente, papel revisor) para a conversa atual. */
+    fun judgeWithAnotherAgent(agentId: String, folder: String, prompt: String): Boolean {
+        val key = chatKey(agentId, folder)
+        val slot = chats[key] ?: return false
+        return agentCallHost.runReviewCall(key, folder, slot.callToken, prompt)
+    }
+
     /** Fecha o trabalho do par ([agentId], [folder]); [then] roda depois que o agente terminou de sair. */
     fun closeChat(agentId: String, folder: String, then: (() -> Unit)? = null) {
         val key = chatKey(agentId, folder)

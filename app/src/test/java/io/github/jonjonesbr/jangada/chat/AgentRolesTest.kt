@@ -11,7 +11,8 @@ class AgentRolesTest {
     @Test
     fun idsSaoUnicosEConhecidos() {
         assertEquals(AgentRoles.IDS.size, AgentRoles.IDS.distinct().size)
-        assertEquals(4, AgentRoles.IDS.size)
+        assertEquals(5, AgentRoles.IDS.size)
+        assertEquals(AgentRoles.AUXILIAR, AgentRoles.byId("auxiliar")?.id)
         assertEquals(AgentRoles.REVISOR, AgentRoles.byId("revisor")?.id)
         assertNull(AgentRoles.byId("outro"))
         assertNull(AgentRoles.byId(""))
@@ -19,10 +20,16 @@ class AgentRolesTest {
 
     @Test
     fun leituraNaoEscreve() {
+        assertEquals(AgentRoles.Scope.READ, AgentRoles.byId(AgentRoles.AUXILIAR)!!.scope)
         assertEquals(AgentRoles.Scope.READ, AgentRoles.byId(AgentRoles.REVISOR)!!.scope)
         assertEquals(AgentRoles.Scope.READ, AgentRoles.byId(AgentRoles.PLANEJADOR)!!.scope)
         assertEquals(AgentRoles.Scope.WRITE, AgentRoles.byId(AgentRoles.IMPLEMENTADOR)!!.scope)
         assertEquals(AgentRoles.Scope.WRITE, AgentRoles.byId(AgentRoles.ORQUESTRADOR)!!.scope)
+        assertTrue(AgentRoles.isLight(AgentRoles.AUXILIAR))
+        assertTrue(AgentRoles.isLight(AgentRoles.IMPLEMENTADOR))
+        assertEquals(AgentRoles.Tier.CRITICAL, AgentRoles.tierOf(AgentRoles.REVISOR))
+        assertEquals(AgentRoles.Tier.CRITICAL, AgentRoles.tierOf(AgentRoles.PLANEJADOR))
+        assertEquals(AgentRoles.Tier.CRITICAL, AgentRoles.tierOf(AgentRoles.ORQUESTRADOR))
     }
 
     @Test
@@ -57,6 +64,13 @@ class AgentRolesTest {
         assertNotEquals(implementador.model("opencode"), revisor.model("opencode"))
         assertNotEquals(implementador.model("command-code"), revisor.model("command-code"))
         assertNotEquals(implementador.model("antigravity"), revisor.model("antigravity"))
+        val auxiliar = AgentRoles.byId(AgentRoles.AUXILIAR)!!
+        assertEquals("haiku", auxiliar.model("claude-code"))
+        assertEquals("low", auxiliar.effort("claude-code"))
+        assertEquals("gpt-6-luna", auxiliar.model("codex"))
+        assertEquals("opencode-go/deepseek-v4.1-flash", auxiliar.model("opencode"))
+        assertEquals("deepseek/deepseek-v4.1-flash", auxiliar.model("command-code"))
+        assertEquals("gemini-4-hydrogen-low", auxiliar.model("antigravity"))
     }
 
     @Test

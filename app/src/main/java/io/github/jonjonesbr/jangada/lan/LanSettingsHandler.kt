@@ -8,8 +8,13 @@ import io.github.jonjonesbr.jangada.AppSettings
 import io.github.jonjonesbr.jangada.MemoryReport
 import io.github.jonjonesbr.jangada.SecretStore
 import io.github.jonjonesbr.jangada.TerminalService
+import io.github.jonjonesbr.jangada.chat.AcpChat
+import io.github.jonjonesbr.jangada.chat.AgentEcosystem
+import io.github.jonjonesbr.jangada.chat.AgentRoles
 import io.github.jonjonesbr.jangada.chat.AgyEconomy
 import io.github.jonjonesbr.jangada.chat.AutoCompact
+import io.github.jonjonesbr.jangada.chat.CallStats
+import io.github.jonjonesbr.jangada.chat.CallStatsStore
 import io.github.jonjonesbr.jangada.chat.CodeMode
 import io.github.jonjonesbr.jangada.chat.CodexEconomy
 import io.github.jonjonesbr.jangada.chat.CommandCodeEconomy
@@ -59,8 +64,9 @@ internal class LanSettingsHandler(
         // Opções de "Dormir após inatividade" vêm do app para a web não divergir da lista do Android.
         val sleepArr = JSONArray()
         for (minutes in AppSettings.SLEEP_AFTER_MINUTES) sleepArr.put(minutes)
-        // Papéis fixos dos agentes chamados, na ordem de HeadlessAgent.AGENTS e só com receitas existentes.
+        // Papéis fixos e ajustes do ecossistema dos agentes chamados, na ordem de HeadlessAgent.AGENTS.
         val callRolesArr = JSONArray()
+        val callAgentsArr = JSONArray()
         for (id in HeadlessAgent.AGENTS) {
             if (id !in names) continue
             callRolesArr.put(
@@ -69,7 +75,27 @@ internal class LanSettingsHandler(
                     .put("agentName", names[id] ?: id)
                     .put("role", settings.callRole(id)),
             )
+            val freeModels = when (id) {
+                AcpChat.OPENCODE_ID -> settings.openCodeFreeModels
+                AcpChat.COMMAND_CODE_ID -> settings.commandCodeFreeModels
+                else -> emptySet()
+            }
+            callAgentsArr.put(
+                JSONObject()
+                    .put("agentId", id)
+                    .put("agentName", names[id] ?: id)
+                    .put("enabled", settings.callAgentEnabled(id))
+                    .put("quotaCap", settings.callQuotaCap(id))
+                    .put("lightModel", settings.callModel(id, AgentRoles.TIER_LIGHT))
+                    .put("criticalModel", settings.callModel(id, AgentRoles.TIER_CRITICAL))
+                    .put("suggestedModels", JSONArray(AgentEcosystem.suggestedModels(id, freeModels))),
+            )
         }
+        val callRoleAgentsObj = JSONObject()
+        for (roleId in AgentRoles.IDS) {
+            callRoleAgentsObj.put(roleId, settings.callRoleAgent(roleId))
+        }
+        val callStatsToday = CallStats.formatSummary(CallStatsStore(service).snapshot(), names)
         return JSONObject()
             .put("simpleMode", settings.simpleMode)
             .put("enterSends", settings.enterSends)
@@ -97,6 +123,10 @@ internal class LanSettingsHandler(
             .put("codexEconomy", settings.codexEconomy)
             .put("commandCodeEconomy", settings.commandCodeEconomy)
             .put("agentCalls", settings.agentCalls)
+            .put("callProfile", settings.callProfile)
+            .put("callRoleAgents", callRoleAgentsObj)
+            .put("callAgents", callAgentsArr)
+            .put("callStatsToday", callStatsToday)
             .put("callRoles", callRolesArr)
             .put("keepCpuAwake", settings.keepCpuAwake)
             .put("keepScreenOn", settings.keepScreenOn)
@@ -179,6 +209,32 @@ internal class LanSettingsHandler(
             val roles = patch.optJSONObject("callRoles")
             if (roles != null) {
                 for (agentId in roles.keys()) settings.setCallRole(agentId, roles.optString(agentId, ""))
+            }
+        }
+        if (patch.has("callProfile")) {
+            settings.callProfile = AgentEcosystem.normalizeProfile(patch.optString("callProfile", AgentEcosystem.PROFILE_BALANCED))
+        }
+        if (patch.has("callRoleAgents")) {
+            val roleAgents = patch.optJSONObject("callRoleAgents")
+            if (roleAgents != null) {
+                for (roleId in roleAgents.keys()) {
+                    if (AgentRoles.byId(roleId) != null) {
+                        settings.setCallRoleAgent(roleId, roleAgents.optString(roleId, ""))
+                    }
+                }
+            }
+        }
+        if (patch.has("callAgents")) {
+            val agents = patch.optJSONObject("callAgents")
+            if (agents != null) {
+                for (agentId in agents.keys()) {
+                    if (agentId !in HeadlessAgent.AGENTS) continue
+                    val obj = agents.optJSONObject(agentId) ?: continue
+                    if (obj.has("enabled")) settings.setCallAgentEnabled(agentId, obj.optBoolean("enabled", true))
+                    if (obj.has("quotaCap")) settings.setCallQuotaCap(agentId, obj.optInt("quotaCap", AgentEcosystem.DEFAULT_QUOTA_CAP))
+                    if (obj.has("lightModel")) settings.setCallModel(agentId, AgentRoles.TIER_LIGHT, obj.optString("lightModel", ""))
+                    if (obj.has("criticalModel")) settings.setCallModel(agentId, AgentRoles.TIER_CRITICAL, obj.optString("criticalModel", ""))
+                }
             }
         }
         if (patch.has("keepCpuAwake")) settings.keepCpuAwake = patch.optBoolean("keepCpuAwake", settings.keepCpuAwake)

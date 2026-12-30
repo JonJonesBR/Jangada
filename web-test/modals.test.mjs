@@ -638,3 +638,57 @@ test("sem HTTPS, a tela não mostra o formulário de chaves e explica como ativa
     env.restore();
   }
 });
+
+test("renderSettingsBody mostra ecossistema de agentes e envia patches de perfil, papel e modelo", async () => {
+  const env = installRichDomStub();
+  try {
+    const { ctx, apiCalls } = makeModalsCtx();
+    renderSettingsBody(ctx, {
+      callProfile: "economy",
+      callStatsToday: "OpenCode 2 · Codex 1",
+      callRoleAgents: { auxiliar: "opencode", revisor: "" },
+      callRoles: [{ agentId: "opencode", agentName: "OpenCode", role: "" }],
+      callAgents: [
+        {
+          agentId: "opencode",
+          agentName: "OpenCode",
+          enabled: true,
+          quotaCap: 80,
+          lightModel: "opencode/beam-free",
+          criticalModel: "",
+          suggestedModels: ["opencode-go/deepseek-v4.1-flash", "opencode/beam-free"],
+        },
+      ],
+    });
+    const all = [];
+    const walk = (el) => { all.push(el); for (const c of el.children ?? []) walk(c); };
+    walk(ctx.dom.modalBody);
+
+    assert.ok(all.some((el) => String(el.textContent).includes("OpenCode 2 · Codex 1")));
+
+    const selects = all.filter((el) => el.tagName === "SELECT");
+    const profileSel = selects.find((s) => s.children.map((o) => o.value).join() === "balanced,economy,quality");
+    assert.ok(profileSel);
+    assert.equal(profileSel.children.find((o) => o.selected).value, "economy");
+    profileSel.value = "quality";
+    await profileSel.listeners.get("change")[0]();
+
+    const capSel = selects.find((s) => s.children.map((o) => o.value).join() === "70,80,90,100");
+    assert.ok(capSel);
+    assert.equal(capSel.children.find((o) => o.selected).value, "80");
+    capSel.value = "70";
+    await capSel.listeners.get("change")[0]();
+
+    const lightInput = all.find((el) => el.tagName === "INPUT" && el.value === "opencode/beam-free");
+    assert.ok(lightInput);
+    lightInput.value = "opencode-go/deepseek-v4.1-flash";
+    await lightInput.listeners.get("change")[0]();
+
+    const bodies = apiCalls.map((c) => JSON.parse(c.opts.body));
+    assert.deepEqual(bodies[0], { callProfile: "quality" });
+    assert.deepEqual(bodies[1], { callAgents: { opencode: { quotaCap: 70 } } });
+    assert.deepEqual(bodies[2], { callAgents: { opencode: { lightModel: "opencode-go/deepseek-v4.1-flash" } } });
+  } finally {
+    env.restore();
+  }
+});

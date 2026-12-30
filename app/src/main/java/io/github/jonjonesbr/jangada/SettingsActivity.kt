@@ -19,9 +19,12 @@ import android.widget.TextView
 import android.widget.Toast
 import io.github.jonjonesbr.jangada.agents.AgentCatalog
 import io.github.jonjonesbr.jangada.chat.AcpChat
+import io.github.jonjonesbr.jangada.chat.AgentEcosystem
 import io.github.jonjonesbr.jangada.chat.AgentRoles
 import io.github.jonjonesbr.jangada.chat.AgyEconomy
 import io.github.jonjonesbr.jangada.chat.AutoCompact
+import io.github.jonjonesbr.jangada.chat.CallStats
+import io.github.jonjonesbr.jangada.chat.CallStatsStore
 import io.github.jonjonesbr.jangada.chat.ClaudeEconomy
 import io.github.jonjonesbr.jangada.chat.ClaudeModels
 import io.github.jonjonesbr.jangada.chat.claudeEconomyText
@@ -420,6 +423,7 @@ class SettingsActivity : JangadaActivity() {
         val callRoles = findViewById<Button>(R.id.settings_call_roles)
         fun roleText(id: String): String = getString(
             when (id) {
+                AgentRoles.AUXILIAR -> R.string.call_role_auxiliar
                 AgentRoles.REVISOR -> R.string.call_role_revisor
                 AgentRoles.PLANEJADOR -> R.string.call_role_planejador
                 AgentRoles.IMPLEMENTADOR -> R.string.call_role_implementador
@@ -427,39 +431,242 @@ class SettingsActivity : JangadaActivity() {
                 else -> R.string.call_role_auto
             },
         )
-        val recipes = io.github.jonjonesbr.jangada.agents.AgentCatalog.load(this).associateBy { it.id }
-        callRoles.text = getString(R.string.settings_call_roles)
-        callRoles.setOnClickListener {
-            val agents = HeadlessAgent.AGENTS.mapNotNull { recipes[it] }
+        fun profileText(id: String): String = getString(
+            when (id) {
+                AgentEcosystem.PROFILE_ECONOMY -> R.string.call_profile_economy
+                AgentEcosystem.PROFILE_QUALITY -> R.string.call_profile_quality
+                else -> R.string.call_profile_balanced
+            },
+        )
+        fun profileDesc(id: String): String = getString(
+            when (id) {
+                AgentEcosystem.PROFILE_ECONOMY -> R.string.call_profile_economy_desc
+                AgentEcosystem.PROFILE_QUALITY -> R.string.call_profile_quality_desc
+                else -> R.string.call_profile_balanced_desc
+            },
+        )
+        fun quotaCapText(cap: Int): String =
+            if (cap >= 100) getString(R.string.call_quota_cap_none) else getString(R.string.call_quota_cap_pct, cap)
+        val recipes = AgentCatalog.load(this).associateBy { it.id }
+        val agentNames = recipes.mapValues { it.value.name }
+        callRoles.text = getString(R.string.settings_call_ecosystem)
+
+        fun showModelPicker(recipe: io.github.jonjonesbr.jangada.agents.AgentRecipe, tier: String, titleRes: Int, onBack: () -> Unit) {
+            val current = settings.callModel(recipe.id, tier)
+            val freeModels = when (recipe.id) {
+                AcpChat.OPENCODE_ID -> settings.openCodeFreeModels
+                AcpChat.COMMAND_CODE_ID -> settings.commandCodeFreeModels
+                else -> emptySet()
+            }
+            val suggestions = AgentEcosystem.suggestedModels(recipe.id, freeModels)
+            val rows = mutableListOf<Sheet.Row>()
+            rows += Sheet.Row(title = getString(R.string.call_model_default), checked = current.isEmpty()) {
+                settings.setCallModel(recipe.id, tier, "")
+                onBack()
+            }
+            if (current.isNotEmpty() && current !in suggestions) {
+                rows += Sheet.Row(title = current, checked = true) { onBack() }
+            }
+            for (model in suggestions) {
+                rows += Sheet.Row(title = model, checked = current == model) {
+                    settings.setCallModel(recipe.id, tier, model)
+                    onBack()
+                }
+            }
+            rows += Sheet.Row(title = getString(R.string.call_model_custom)) {
+                val input = EditText(this).apply {
+                    setText(current)
+                    hint = getString(R.string.call_model_custom_hint)
+                    setSingleLine(true)
+                }
+                AlertDialog.Builder(this)
+                    .setTitle(getString(titleRes))
+                    .setView(input)
+                    .setPositiveButton(android.R.string.ok) { _, _ ->
+                        settings.setCallModel(recipe.id, tier, input.text.toString())
+                        onBack()
+                    }
+                    .setNegativeButton(android.R.string.cancel) { _, _ -> onBack() }
+                    .show()
+            }
             Sheet(this)
-                .title(getString(R.string.settings_call_roles))
-                .rows(
-                    agents.map { recipe ->
-                        Sheet.Row(
-                            title = recipe.name,
-                            value = roleText(settings.callRole(recipe.id)),
-                            icon = "🤝",
-                        ) {
-                            val current = settings.callRole(recipe.id)
-                            Sheet(this)
-                                .title(recipe.name)
-                                .rows(
-                                    listOf(
-                                        Sheet.Row(title = roleText(""), checked = current.isEmpty()) {
-                                            settings.setCallRole(recipe.id, "")
-                                        },
-                                    ) + AgentRoles.IDS.map { id ->
-                                        Sheet.Row(title = roleText(id), checked = current == id) {
-                                            settings.setCallRole(recipe.id, id)
-                                        }
-                                    },
-                                )
-                                .show()
+                .title("${recipe.name} · ${getString(titleRes)}")
+                .rows(rows)
+                .show()
+        }
+
+        fun showAgentEcosystemSheet(recipe: io.github.jonjonesbr.jangada.agents.AgentRecipe) {
+            val enabled = settings.callAgentEnabled(recipe.id)
+            val cap = settings.callQuotaCap(recipe.id)
+            val light = settings.callModel(recipe.id, AgentRoles.TIER_LIGHT)
+            val critical = settings.callModel(recipe.id, AgentRoles.TIER_CRITICAL)
+            val fixedRole = settings.callRole(recipe.id)
+            Sheet(this)
+                .title(recipe.name)
+                .row(
+                    Sheet.Row(
+                        title = getString(R.string.call_agent_enabled),
+                        value = getString(if (enabled) R.string.call_agent_enabled_on else R.string.call_agent_enabled_off),
+                        checked = enabled,
+                    ) {
+                        settings.setCallAgentEnabled(recipe.id, !enabled)
+                        showAgentEcosystemSheet(recipe)
+                    },
+                )
+                .row(
+                    Sheet.Row(
+                        title = getString(R.string.call_quota_cap),
+                        description = getString(R.string.call_quota_cap_desc),
+                        value = quotaCapText(cap),
+                    ) {
+                        Sheet(this)
+                            .title("${recipe.name} · ${getString(R.string.call_quota_cap)}")
+                            .rows(
+                                AgentEcosystem.QUOTA_CAPS.map { option ->
+                                    Sheet.Row(title = quotaCapText(option), checked = option == cap) {
+                                        settings.setCallQuotaCap(recipe.id, option)
+                                        showAgentEcosystemSheet(recipe)
+                                    }
+                                },
+                            )
+                            .show()
+                    },
+                )
+                .row(
+                    Sheet.Row(
+                        title = getString(R.string.call_model_light),
+                        value = light.ifEmpty { getString(R.string.call_model_default) },
+                    ) {
+                        showModelPicker(recipe, AgentRoles.TIER_LIGHT, R.string.call_model_light) {
+                            showAgentEcosystemSheet(recipe)
                         }
+                    },
+                )
+                .row(
+                    Sheet.Row(
+                        title = getString(R.string.call_model_critical),
+                        value = critical.ifEmpty { getString(R.string.call_model_default) },
+                    ) {
+                        showModelPicker(recipe, AgentRoles.TIER_CRITICAL, R.string.call_model_critical) {
+                            showAgentEcosystemSheet(recipe)
+                        }
+                    },
+                )
+                .row(
+                    Sheet.Row(
+                        title = getString(R.string.call_fixed_role),
+                        value = roleText(fixedRole),
+                    ) {
+                        Sheet(this)
+                            .title("${recipe.name} · ${getString(R.string.call_fixed_role)}")
+                            .rows(
+                                listOf(
+                                    Sheet.Row(title = roleText(""), checked = fixedRole.isEmpty()) {
+                                        settings.setCallRole(recipe.id, "")
+                                        showAgentEcosystemSheet(recipe)
+                                    },
+                                ) + AgentRoles.IDS.map { id ->
+                                    Sheet.Row(title = roleText(id), checked = fixedRole == id) {
+                                        settings.setCallRole(recipe.id, id)
+                                        showAgentEcosystemSheet(recipe)
+                                    }
+                                },
+                            )
+                            .show()
                     },
                 )
                 .show()
         }
+
+        fun showEcosystemSheet() {
+            val agents = HeadlessAgent.AGENTS.mapNotNull { recipes[it] }
+            val statsText = CallStats.formatSummary(CallStatsStore(this).snapshot(), agentNames)
+            val sheet = Sheet(this).title(getString(R.string.settings_call_ecosystem))
+            if (statsText.isNotEmpty()) {
+                sheet.message(getString(R.string.call_ecosystem_stats_today, statsText))
+            }
+            val currentProfile = settings.callProfile
+            sheet.row(
+                Sheet.Row(
+                    title = getString(R.string.call_ecosystem_profile),
+                    description = profileDesc(currentProfile),
+                    value = profileText(currentProfile),
+                    icon = "⚖",
+                ) {
+                    Sheet(this)
+                        .title(getString(R.string.call_ecosystem_profile))
+                        .rows(
+                            AgentEcosystem.PROFILES.map { p ->
+                                Sheet.Row(
+                                    title = profileText(p),
+                                    description = profileDesc(p),
+                                    checked = p == currentProfile,
+                                ) {
+                                    settings.callProfile = p
+                                    showEcosystemSheet()
+                                }
+                            },
+                        )
+                        .show()
+                },
+            )
+            sheet.section(getString(R.string.call_ecosystem_section_roles))
+            for (roleId in AgentRoles.IDS) {
+                val chosen = settings.callRoleAgent(roleId)
+                val value = agentNames[chosen] ?: getString(R.string.call_agent_auto_quota)
+                sheet.row(
+                    Sheet.Row(title = roleText(roleId), value = value, icon = "🎯") {
+                        Sheet(this)
+                            .title(roleText(roleId))
+                            .rows(
+                                listOf(
+                                    Sheet.Row(
+                                        title = getString(R.string.call_agent_auto_quota),
+                                        checked = chosen.isEmpty(),
+                                    ) {
+                                        settings.setCallRoleAgent(roleId, "")
+                                        showEcosystemSheet()
+                                    },
+                                ) + agents.map { recipe ->
+                                    Sheet.Row(title = recipe.name, checked = chosen == recipe.id) {
+                                        settings.setCallRoleAgent(roleId, recipe.id)
+                                        showEcosystemSheet()
+                                    }
+                                },
+                            )
+                            .show()
+                    },
+                )
+            }
+            sheet.section(getString(R.string.call_ecosystem_section_agents))
+            for (recipe in agents) {
+                val enabled = settings.callAgentEnabled(recipe.id)
+                val cap = settings.callQuotaCap(recipe.id)
+                val value = if (enabled) {
+                    getString(R.string.call_agent_summary, getString(R.string.call_agent_enabled_on), quotaCapText(cap))
+                } else {
+                    getString(R.string.call_agent_enabled_off)
+                }
+                val light = settings.callModel(recipe.id, AgentRoles.TIER_LIGHT)
+                val critical = settings.callModel(recipe.id, AgentRoles.TIER_CRITICAL)
+                val desc = listOfNotNull(
+                    light.takeIf { it.isNotEmpty() },
+                    critical.takeIf { it.isNotEmpty() },
+                ).distinct().joinToString(" · ").ifEmpty { null }
+                sheet.row(
+                    Sheet.Row(
+                        title = recipe.name,
+                        description = desc,
+                        value = value,
+                        icon = "🤝",
+                    ) {
+                        showAgentEcosystemSheet(recipe)
+                    },
+                )
+            }
+            sheet.show()
+        }
+        callRoles.setOnClickListener { showEcosystemSheet() }
 
         // Concisão das respostas: ajuste geral, que entra no bloco de instruções de todos os agentes.
         // Não reinicia chat nenhum aqui; a integração é refeita já, em segundo plano, para a seção entrar ou sair.

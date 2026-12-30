@@ -551,13 +551,118 @@ export function renderSettingsBody(ctx, cfg) {
     ["free", tr("Ligada (modelos :free)", "On (:free models)")],
   ]);
   addToggle(gEconomy, tr("Agentes podem chamar outros agentes", "Agents can call other agents"), "agentCalls", cfg.agentCalls);
+  if (cfg.callStatsToday) {
+    const stats = document.createElement("div");
+    stats.className = "muted small-text";
+    stats.textContent = tr(`Chamadas hoje: ${cfg.callStatsToday}`, `Delegated today: ${cfg.callStatsToday}`);
+    gEconomy.appendChild(stats);
+  }
+  if (cfg.callProfile !== undefined) {
+    addSelect(gEconomy, tr("Perfil de equilíbrio", "Balance profile"), "callProfile", cfg.callProfile || "balanced", [
+      ["balanced", tr("Equilibrado", "Balanced")],
+      ["economy", tr("Máxima economia", "Maximum economy")],
+      ["quality", tr("Qualidade máxima", "Maximum quality")],
+    ]);
+  }
   const roleOptions = [
     ["", tr("O chamador decide", "Caller decides")],
+    ["auxiliar", tr("Auxiliar (só leitura, rápido)", "Helper (read-only, fast)")],
     ["revisor", tr("Revisor (só leitura)", "Reviewer (read-only)")],
     ["planejador", tr("Planejador (só leitura)", "Planner (read-only)")],
     ["implementador", tr("Implementador (escreve)", "Implementer (writes)")],
     ["orquestrador", tr("Orquestrador (escreve)", "Orchestrator (writes)")],
   ];
+  const agentList = cfg.callAgents || cfg.callRoles || [];
+  if (cfg.callRoleAgents && agentList.length > 0) {
+    const roleAgentOptions = [
+      ["", tr("Automático (por cota)", "Auto (by quota)")],
+      ...agentList.map((a) => [a.agentId, a.agentName]),
+    ];
+    const roleLabels = [
+      ["auxiliar", tr("Agente para Auxiliar", "Agent for Helper")],
+      ["planejador", tr("Agente para Planejador", "Agent for Planner")],
+      ["revisor", tr("Agente para Revisor", "Agent for Reviewer")],
+      ["implementador", tr("Agente para Implementador", "Agent for Implementer")],
+      ["orquestrador", tr("Agente para Orquestrador", "Agent for Orchestrator")],
+    ];
+    for (const [roleId, label] of roleLabels) {
+      const row = document.createElement("div");
+      row.className = "setting-row";
+      const sel = document.createElement("select");
+      const current = cfg.callRoleAgents[roleId] || "";
+      for (const [val, text] of roleAgentOptions) {
+        const o = document.createElement("option");
+        o.value = val;
+        o.textContent = text;
+        if (val === current) o.selected = true;
+        sel.appendChild(o);
+      }
+      sel.addEventListener("change", () => savePatch({ callRoleAgents: { [roleId]: sel.value } }));
+      row.innerHTML = `<span>${escapeHtml(label)}</span>`;
+      row.appendChild(sel);
+      gEconomy.appendChild(row);
+    }
+  }
+  for (const ag of (cfg.callAgents || [])) {
+    const capOpts = [
+      [70, tr("Até 70%", "Up to 70%")],
+      [80, tr("Até 80%", "Up to 80%")],
+      [90, tr("Até 90%", "Up to 90%")],
+      [100, tr("Sem reserva", "No reserve")],
+    ];
+    const rowEnabled = document.createElement("label");
+    rowEnabled.className = "setting-row";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = ag.enabled !== false;
+    cb.addEventListener("change", () => savePatch({ callAgents: { [ag.agentId]: { enabled: cb.checked } } }));
+    rowEnabled.innerHTML = `<span>${escapeHtml(tr(`${ag.agentName}: pode ser chamado`, `${ag.agentName}: can be called`))}</span>`;
+    rowEnabled.appendChild(cb);
+    gEconomy.appendChild(rowEnabled);
+
+    const rowCap = document.createElement("div");
+    rowCap.className = "setting-row";
+    const selCap = document.createElement("select");
+    const curCap = Number(ag.quotaCap ?? 90);
+    for (const [val, text] of capOpts) {
+      const o = document.createElement("option");
+      o.value = String(val);
+      o.textContent = text;
+      if (val === curCap) o.selected = true;
+      selCap.appendChild(o);
+    }
+    selCap.addEventListener("change", () => savePatch({ callAgents: { [ag.agentId]: { quotaCap: Number(selCap.value) } } }));
+    rowCap.innerHTML = `<span>${escapeHtml(tr(`${ag.agentName}: teto de cota`, `${ag.agentName}: quota cap`))}</span>`;
+    rowCap.appendChild(selCap);
+    gEconomy.appendChild(rowCap);
+
+    const listId = `call-models-${ag.agentId}`;
+    const datalist = document.createElement("datalist");
+    datalist.id = listId;
+    for (const m of (ag.suggestedModels || [])) {
+      const o = document.createElement("option");
+      o.value = m;
+      datalist.appendChild(o);
+    }
+    gEconomy.appendChild(datalist);
+
+    const addModelInput = (field, label, val) => {
+      const r = document.createElement("div");
+      r.className = "setting-row";
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.className = "compact-input";
+      inp.setAttribute("list", listId);
+      inp.placeholder = tr("Padrão do Jangada", "Jangada default");
+      inp.value = val || "";
+      inp.addEventListener("change", () => savePatch({ callAgents: { [ag.agentId]: { [field]: inp.value.trim() } } }));
+      r.innerHTML = `<span>${escapeHtml(label)}</span>`;
+      r.appendChild(inp);
+      gEconomy.appendChild(r);
+    };
+    addModelInput("lightModel", tr(`${ag.agentName}: modelo leve`, `${ag.agentName}: light model`), ag.lightModel);
+    addModelInput("criticalModel", tr(`${ag.agentName}: modelo crítico`, `${ag.agentName}: critical model`), ag.criticalModel);
+  }
   for (const cr of (cfg.callRoles || [])) {
     addRoleSelect(gEconomy, tr(`Papel de ${cr.agentName} (quando chamado)`, `Role of ${cr.agentName} (when called)`), cr.agentId, cr.role || "", roleOptions);
   }

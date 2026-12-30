@@ -266,6 +266,27 @@ class HeadlessAgentTest {
     }
 
     @Test
+    fun overrideDeModeloDoUsuarioVenceEOmiteEsforco() {
+        val aux = role(AgentRoles.AUXILIAR)
+        val defaultCmd = HeadlessAgent.command("claude-code", aux, "resuma logs", null)!!
+        assertTrue(defaultCmd.contains("--permission-mode plan"))
+        assertTrue(defaultCmd.contains("--model 'haiku' --effort 'low'"))
+
+        val overrideClaude = HeadlessAgent.command("claude-code", aux, "resuma logs", null, modelOverride = "opus")!!
+        assertTrue(overrideClaude.contains("--model 'opus'"))
+        assertFalse(overrideClaude.contains("--effort"))
+
+        val overrideCodex = HeadlessAgent.command("codex", role(AgentRoles.REVISOR), "revise", null, modelOverride = "gpt-6.3-astra")!!
+        assertTrue(overrideCodex.contains("--model 'gpt-6.3-astra'"))
+        assertFalse(overrideCodex.contains("--effort"))
+
+        val overrideAgy = HeadlessAgent.command("antigravity", role(AgentRoles.REVISOR), "revise", null, modelOverride = "gemini-4-hydrogen-low")!!
+        assertTrue(overrideAgy.contains("--model 'gemini-4-hydrogen-low'"))
+
+        assertEquals("custom/m", HeadlessAgent.resolveModel("opencode", aux, openCodeModel = "opencode/beam-free", modelOverride = "custom/m"))
+    }
+
+    @Test
     fun limpaCodigosAnsi() {
         assertEquals("ok", HeadlessAgent.clean("\u001B[0m\nok\n"))
     }

@@ -69,6 +69,23 @@ object HeadlessAgent {
     /** Texto com a instrução do papel prefixada (para agentes sem `--append-system-prompt`). */
     internal fun prefixedPrompt(role: AgentRoles.Role, prompt: String): String = "${role.prompt}\n\n$prompt"
 
+    /** Modelo efetivo de uma chamada, considerando override manual, economia e padrão do papel. */
+    fun resolveModel(
+        agentId: String,
+        role: AgentRoles.Role,
+        openCodeModel: String? = null,
+        commandCodeModel: String? = null,
+        modelOverride: String? = null,
+    ): String? {
+        val manual = modelOverride?.trim().takeIf { !it.isNullOrEmpty() }
+        return when {
+            manual != null -> manual
+            agentId == "opencode" && !openCodeModel.isNullOrBlank() -> openCodeModel
+            agentId == "command-code" && !commandCodeModel.isNullOrBlank() -> commandCodeModel
+            else -> role.model(agentId)
+        }
+    }
+
     /**
      * Comando do turno (sem o `cd`). [readOnlyConfig] é o caminho da config de leitura do OpenCode;
      * devolve null para agente sem chamada implementada.
@@ -81,16 +98,14 @@ object HeadlessAgent {
         agyEconomy: Boolean = false,
         openCodeModel: String? = null,
         commandCodeModel: String? = null,
+        modelOverride: String? = null,
     ): String? {
         val q = AgentRecipe.q(prompt)
         val read = role.scope == AgentRoles.Scope.READ
-        val roleModel = when {
-            agentId == "opencode" && !openCodeModel.isNullOrBlank() -> openCodeModel
-            agentId == "command-code" && !commandCodeModel.isNullOrBlank() -> commandCodeModel
-            else -> role.model(agentId)
-        }
+        val manualOverride = !modelOverride.isNullOrBlank()
+        val roleModel = resolveModel(agentId, role, openCodeModel, commandCodeModel, modelOverride)
         val model = roleModel?.let { " --model ${AgentRecipe.q(it)}" }.orEmpty()
-        val effort = role.effort(agentId)
+        val effort = if (manualOverride) null else role.effort(agentId)
         val rolePrompt = " --append-system-prompt ${AgentRecipe.q(role.prompt)}"
         val timeout = "timeout -k 5 $TIMEOUT_SECONDS "
         return when (agentId) {
@@ -134,8 +149,8 @@ object HeadlessAgent {
             "command-code" -> {
                 // Em headless (-p), --permission-mode yolo não libera escrita: precisa de --yolo.
                 val perms = if (read) "--permission-mode plan" else "--yolo"
-                // Se o modelo foi trocado por override (ex.: :free), omite --effort para evitar nível incompatível.
-                val modelOverridden = !commandCodeModel.isNullOrBlank() && commandCodeModel != role.model(agentId)
+                // Se o modelo foi trocado por override (ex.: :free ou escolha manual), omite --effort para evitar nível incompatível.
+                val modelOverridden = manualOverride || (!commandCodeModel.isNullOrBlank() && commandCodeModel != role.model(agentId))
                 val effortArg = if (modelOverridden) "" else effort?.let { " --effort ${AgentRecipe.q(it)}" }.orEmpty()
                 val qWithRole = AgentRecipe.q(prefixedPrompt(role, prompt))
                 timeout + "cmd -p $qWithRole --output-format text --no-session --skip-onboarding " +
@@ -159,6 +174,7 @@ object HeadlessAgent {
         agyEconomy: Boolean = false,
         openCodeModel: String? = null,
         commandCodeModel: String? = null,
+        modelOverride: String? = null,
         texts: CallTexts,
     ): Result = runWith(
         agentId = agentId,
@@ -169,6 +185,7 @@ object HeadlessAgent {
         agyEconomy = agyEconomy,
         openCodeModel = openCodeModel,
         commandCodeModel = commandCodeModel,
+        modelOverride = modelOverride,
         texts = texts,
         readOnlyConfig = {
             if (agentId == "opencode" && role.scope == AgentRoles.Scope.READ) readOnlyConfig(linux) else null
@@ -187,6 +204,7 @@ object HeadlessAgent {
         agyEconomy: Boolean = false,
         openCodeModel: String? = null,
         commandCodeModel: String? = null,
+        modelOverride: String? = null,
         texts: CallTexts,
         readOnlyConfig: () -> String?,
         execute: (script: String, onStart: (Process) -> Unit, onLine: (String) -> Unit) -> Int,
@@ -196,7 +214,7 @@ object HeadlessAgent {
         val needsReadConfig = agentId == "opencode" && role.scope == AgentRoles.Scope.READ
         val config = if (needsReadConfig) readOnlyConfig() else null
         if (needsReadConfig && config == null) return Result(false, texts.of(R.string.call_error_read_config))
-        val body = command(agentId, role, prompt, config, agyEconomy, openCodeModel, commandCodeModel)
+        val body = command(agentId, role, prompt, config, agyEconomy, openCodeModel, commandCodeModel, modelOverride)
             ?: return Result(false, texts.of(R.string.call_error_agent, agentId))
         val collector = OutputCollector(agentId)
         // O filho não pode chamar outro: a profundidade já é 1.

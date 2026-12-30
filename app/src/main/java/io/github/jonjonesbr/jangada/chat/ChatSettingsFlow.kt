@@ -1,6 +1,7 @@
 package io.github.jonjonesbr.jangada.chat
 
 import android.app.AlertDialog
+import android.widget.Toast
 import io.github.jonjonesbr.jangada.AgentToolsActivity
 import io.github.jonjonesbr.jangada.AppSettings
 import io.github.jonjonesbr.jangada.ChatActivity
@@ -99,6 +100,15 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
             icon = "⇢",
             enabled = canHandoff,
         ) { activity.handoff.start() }
+        if (settings.agentCalls) {
+            val canJudge = canHandoff || activity.folderBranch != null
+            rows += Sheet.Row(
+                title = getString(R.string.chat_judge_other),
+                description = getString(R.string.chat_judge_other_desc),
+                icon = "⚖",
+                enabled = canJudge,
+            ) { startJudgeWithAnotherAgent() }
+        }
         rows += Sheet.Row(title = getString(R.string.chat_jobs), description = getString(R.string.chat_menu_jobs_desc), icon = "⇄") {
             activity.jobSwitcher.showJobs()
         }
@@ -802,6 +812,40 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
                 ),
             )
             .show()
+    }
+
+    /**
+     * Dispara uma revisão independente com outro agente (papel revisor via `--agent auto`),
+     * levando um recorte curto das últimas mensagens da conversa como contexto.
+     */
+    private fun startJudgeWithAnotherAgent() {
+        val recent = engine?.items?.toList().orEmpty()
+            .filter {
+                (it is ChatItem.User && !it.dropped && !it.auto && it.text.isNotBlank()) ||
+                    (it is ChatItem.Assistant && it.text.isNotBlank())
+            }
+            .takeLast(4)
+        val prompt = buildString {
+            append(getString(R.string.chat_judge_prompt_header))
+            if (recent.isNotEmpty()) {
+                append("\n\nRecent conversation context (inspect the project files and git diff directly to verify):\n")
+                for (item in recent) {
+                    val label = if (item is ChatItem.User) "User" else agentName
+                    val raw = when (item) {
+                        is ChatItem.User -> item.text
+                        is ChatItem.Assistant -> item.text
+                        else -> ""
+                    }.trim()
+                    val snippet = if (raw.length > 700) raw.take(700) + "…" else raw
+                    if (length + snippet.length + label.length + 6 > 3500) break
+                    append(label).append(": ").append(snippet).append("\n\n")
+                }
+            }
+        }.trim()
+        val started = service?.judgeWithAnotherAgent(agentId, folder, prompt) == true
+        if (!started) {
+            Toast.makeText(activity, R.string.chat_judge_busy, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun modelLabel(alias: String) = ClaudeModels.label(alias) { getString(it) }
