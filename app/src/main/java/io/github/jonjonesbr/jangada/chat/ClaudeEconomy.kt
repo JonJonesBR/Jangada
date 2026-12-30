@@ -59,7 +59,7 @@ object ClaudeEconomy {
             AutoCompact.claudeEnvPrefix(autoCompact)
         }
         if (!on) return compact
-        val subagents = if (model != "haiku") "export $SUBAGENT_VARIABLE=$SUBAGENT_MODEL; " else ""
+        val subagents = if (!ClaudeModels.isHaiku(model)) "export $SUBAGENT_VARIABLE=$SUBAGENT_MODEL; " else ""
         // Só sem escolha nenhuma: nem no app, nem nos ajustes do Claude, nem na variável dele.
         val plan = if (model.isEmpty()) {
             "$MODEL_VARIABLE=; grep -qsE '\"(model|ANTHROPIC_MODEL)\"[[:space:]]*:' $files || [ -n \"\$ANTHROPIC_MODEL\" ] || " +

@@ -321,6 +321,10 @@
     <string name="model_opusplan_note">Plans with Opus and switches to Sonnet to write the code, which uses less of your plan.</string>
     <string name="model_fable_note">Fable is for the longest and hardest work. Depending on your plan, it may use extra credits, billed separately.</string>
     <string name="settings_model">Claude chat model</string>
+    <string name="settings_model_specific">Specific model…</string>
+    <string name="settings_model_specific_current">Specific model: %1$s</string>
+    <string name="settings_model_specific_title">Choose a specific model</string>
+    <string name="settings_model_specific_note">Fixed Anthropic versions. The options above follow the current version of each model.</string>
     <string name="settings_memory">Memory and performance</string>
     <string name="settings_haptic">Vibrate when the answer is ready</string>
     <string name="settings_haptic_hint">Only while the chat is open; follows the system touch feedback setting.</string>

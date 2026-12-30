@@ -36,7 +36,7 @@ internal class ChatTerminalFlow(private val activity: ChatActivity) {
                 wasBusy -> " --resume ${AgentRecipe.q(id)} " + AgentRecipe.q(activity.getString(R.string.chat_continue_prompt))
                 else -> " --resume ${AgentRecipe.q(id)}"
             }
-            val model = activity.settings.chatModel.takeIf { it.isNotEmpty() }?.let { " --model $it" } ?: ""
+            val model = activity.settings.chatModel.takeIf { it.isNotEmpty() }?.let { " --model ${AgentRecipe.q(it)}" } ?: ""
             // Retomando a conversa, vale o esforço dela (pode ser um extremo escolhido só nela).
             val chosen = (activity.engine as? ChatEngine)?.effectiveEffort?.takeIf { id != null } ?: activity.settings.chatEffort
             val effort = chosen.takeIf { it.isNotEmpty() }?.let { " --effort $it" } ?: ""

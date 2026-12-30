@@ -49,7 +49,10 @@ class LanSettingsHandlerTest {
     fun todoModeloOferecidoValeNoPainel() {
         val options = handler.updateSettings(JSONObject()).getJSONArray("chatModelOptions")
         val values = (0 until options.length()).map { options.getString(it) }
-        assertTrue(values.toString(), values.containsAll(listOf("", "fable", "opusplan")))
+        assertTrue(
+            values.toString(),
+            values.containsAll(listOf("", "fable", "opusplan", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5")),
+        )
         for (value in values) {
             assertEquals(value, handler.updateSettings(JSONObject().put("chatModel", value)).getString("chatModel"))
         }

@@ -21,7 +21,7 @@ import org.json.JSONObject
 class ChatEngine(
     linux: LinuxEnv,
     private val askPermissions: Boolean,
-    /** Apelido do modelo ("opus", "sonnet", "haiku") ou vazio para o padrão da conta. */
+    /** Modelo do Claude: apelido ("opus", "sonnet", "haiku"), id específico da Anthropic ou vazio para o padrão da conta. */
     private val modelAlias: String = "",
     /** Esforço ("low" ... "max") ou vazio para o padrão. */
     private val effort: String = "",

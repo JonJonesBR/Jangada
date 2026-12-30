@@ -81,6 +81,7 @@ class ClaudeEconomyTest {
     @Test
     fun comHaikuOsSubagentesNaoSobemDePreco() {
         assertFalse(prefix(true, AutoCompact.DEFAULT, "haiku").contains("SUBAGENT"))
+        assertFalse(prefix(true, AutoCompact.DEFAULT, "claude-haiku-5-5").contains("SUBAGENT"))
     }
 
     @Test

@@ -509,11 +509,15 @@ test("renderSettingsBody oferece os modelos do Claude que o app manda", () => {
   const env = installRichDomStub();
   try {
     const { ctx } = makeModalsCtx();
-    renderSettingsBody(ctx, { chatModel: "opusplan", chatModelOptions: ["", "fable", "opusplan", "novo"] });
+    renderSettingsBody(ctx, {
+      chatModel: "opusplan",
+      chatModelOptions: ["", "fable", "opusplan", "claude-haiku-5-5", "novo"],
+    });
     const row = ctx.dom.modalBody.children[1].children.find((el) => el.children.some((c) => c.tagName === "SELECT"));
     const sel = row.children.find((c) => c.tagName === "SELECT");
     assert.deepEqual(sel.children.map((o) => [o.value, o.textContent]), [
-      ["", "Padrão da conta"], ["fable", "Fable"], ["opusplan", "Opus para planejar, Sonnet para fazer"], ["novo", "novo"],
+      ["", "Padrão da conta"], ["fable", "Fable"], ["opusplan", "Opus para planejar, Sonnet para fazer"],
+      ["claude-haiku-5-5", "Haiku 5.5"], ["novo", "novo"],
     ]);
     assert.equal(sel.children.find((o) => o.selected).value, "opusplan");
   } finally {

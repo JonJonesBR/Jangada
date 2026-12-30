@@ -83,7 +83,7 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
                 name = service.getString(R.string.lan_model_label),
                 category = "model",
                 current = settings.chatModel,
-                choices = ClaudeModels.ALIASES.map { it to ClaudeModels.label(it) { res -> service.getString(res) } },
+                choices = ClaudeModels.CHOICES.map { it to ClaudeModels.label(it) { res -> service.getString(res) } },
             ),
             LanJson.ConfigOptionDto(
                 id = "claude_effort",
@@ -510,7 +510,7 @@ class TerminalLanBridge(private val service: TerminalService) : LanBridge {
                 val effortOverride: String?
                 when (optionId) {
                     "claude_model" -> {
-                        if (value !in ClaudeModels.ALIASES) {
+                        if (!ClaudeModels.isChoice(value)) {
                             return@onMain JSONObject().put("ok", false).put("error", "invalid_value")
                         }
                         settings.chatModel = value

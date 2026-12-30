@@ -462,6 +462,9 @@ export function renderSettingsBody(ctx, cfg) {
   const modelNames = {
     "": tr("Padrão da conta", "Account default"), fable: "Fable", opus: "Opus",
     opusplan: tr("Opus para planejar, Sonnet para fazer", "Opus to plan, Sonnet to do the work"), sonnet: "Sonnet", haiku: "Haiku",
+    "claude-opus-5-6": "Opus 5.6", "claude-opus-5-5": "Opus 5.5",
+    "claude-sonnet-5-6": "Sonnet 5.6", "claude-sonnet-5-5": "Sonnet 5.5",
+    "claude-haiku-5-5": "Haiku 5.5", "claude-fable-5-2": "Fable 5.2",
   };
   addSelect(gChat, tr("Modelo padrão (Claude)", "Default model (Claude)"), "chatModel", cfg.chatModel,
     (cfg.chatModelOptions || [""]).map((m) => [m, modelNames[m] || m]));

@@ -76,7 +76,7 @@ internal class LanSettingsHandler(
             .put("askPermissions", settings.askPermissions)
             .put("rememberApproveAll", settings.rememberApproveAll)
             .put("chatModel", settings.chatModel)
-            .put("chatModelOptions", JSONArray(ClaudeModels.ALIASES))
+            .put("chatModelOptions", JSONArray(ClaudeModels.CHOICES))
             .put("chatEffort", settings.chatEffort)
             .put("chatEffortOptions", JSONArray(AppSettings.CHAT_DEFAULT_EFFORTS))
             .put("chatView", settings.chatView)
@@ -120,7 +120,7 @@ internal class LanSettingsHandler(
         if (patch.has("rememberApproveAll")) settings.rememberApproveAll = patch.optBoolean("rememberApproveAll", settings.rememberApproveAll)
         if (patch.has("chatModel")) {
             val v = patch.optString("chatModel", "").trim()
-            if (CHAT_MODEL_RE.matches(v)) settings.chatModel = v
+            if (ClaudeModels.isAllowed(v)) settings.chatModel = v
         }
         if (patch.has("chatEffort")) {
             val v = patch.optString("chatEffort", "").trim().lowercase()
@@ -341,7 +341,6 @@ internal class LanSettingsHandler(
 
     companion object {
         private const val STORAGE_CACHE_MS = 30_000L
-        private val CHAT_MODEL_RE = Regex("""^[A-Za-z0-9._:/\-\[\]]{0,120}$""")
         private val CHAT_VIEWS = setOf(AppSettings.VIEW_DETAILED, AppSettings.VIEW_NORMAL, AppSettings.VIEW_SUMMARY)
     }
 }

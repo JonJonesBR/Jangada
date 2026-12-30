@@ -243,7 +243,7 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
     /** Linha do modelo do Claude (ajustes e painel do chip de modelo). */
     private fun claudeModelRow() = Sheet.Row(title = getString(R.string.chat_setting_model), value = modelLabel(settings.chatModel), icon = "🧠") {
         chooseClaude(
-            R.string.chat_setting_model, ClaudeModels.ALIASES, settings.chatModel, ::modelLabel,
+            R.string.chat_setting_model, ClaudeModels.CHOICES, settings.chatModel, ::modelLabel,
             note = { ClaudeModels.noteRes(it)?.let { res -> getString(res) } },
             confirm = activity.costWarnings::beforeModelSwitch,
         ) { settings.chatModel = it }

@@ -23,6 +23,7 @@ import io.github.jonjonesbr.jangada.chat.AgentRoles
 import io.github.jonjonesbr.jangada.chat.AgyEconomy
 import io.github.jonjonesbr.jangada.chat.AutoCompact
 import io.github.jonjonesbr.jangada.chat.ClaudeEconomy
+import io.github.jonjonesbr.jangada.chat.ClaudeModels
 import io.github.jonjonesbr.jangada.chat.claudeEconomyText
 import io.github.jonjonesbr.jangada.chat.CodeMode
 import io.github.jonjonesbr.jangada.chat.CodexEconomy
@@ -221,8 +222,47 @@ class SettingsActivity : JangadaActivity() {
             R.id.model_sonnet to "sonnet", R.id.model_haiku to "haiku",
         )
         val model = findViewById<RadioGroup>(R.id.settings_model_group)
-        model.check(models.entries.firstOrNull { it.value == settings.chatModel }?.key ?: R.id.model_default)
-        model.setOnCheckedChangeListener { _, id -> settings.chatModel = models[id] ?: "" }
+        val modelSpecific = findViewById<Button>(R.id.settings_model_specific)
+        var updatingModel = false
+        // A versão específica escolhida fica no botão; fora das listas, o nome aparece no mesmo lugar.
+        fun renderModel() {
+            updatingModel = true
+            val aliasKey = models.entries.firstOrNull { it.value == settings.chatModel }?.key
+            if (aliasKey != null) model.check(aliasKey) else model.clearCheck()
+            updatingModel = false
+            modelSpecific.text = if (aliasKey == null && settings.chatModel.isNotEmpty()) {
+                getString(
+                    R.string.settings_model_specific_current,
+                    ClaudeModels.label(settings.chatModel) { getString(it) },
+                )
+            } else {
+                getString(R.string.settings_model_specific)
+            }
+        }
+        renderModel()
+        model.setOnCheckedChangeListener { _, id ->
+            if (updatingModel || id == View.NO_ID) return@setOnCheckedChangeListener
+            settings.chatModel = models[id] ?: ""
+            renderModel()
+        }
+        modelSpecific.setOnClickListener {
+            Sheet(this)
+                .title(getString(R.string.settings_model_specific_title))
+                .message(getString(R.string.settings_model_specific_note))
+                .rows(
+                    ClaudeModels.SPECIFIC.map { id ->
+                        Sheet.Row(
+                            title = ClaudeModels.label(id) { getString(it) },
+                            description = ClaudeModels.noteRes(id)?.let { getString(it) },
+                            checked = id == settings.chatModel,
+                        ) {
+                            settings.chatModel = id
+                            renderModel()
+                        }
+                    },
+                )
+                .show()
+        }
 
         val efforts = mapOf(
             R.id.effort_default to "", R.id.effort_low to "low", R.id.effort_medium to "medium",

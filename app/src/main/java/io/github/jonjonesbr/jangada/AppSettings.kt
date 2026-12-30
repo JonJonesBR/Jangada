@@ -85,7 +85,7 @@ class AppSettings(context: Context) {
 
     fun setClaudeWindow(model: String, size: Long) = prefs.edit().putLong("$KEY_CLAUDE_WINDOW$model", size).apply()
 
-    /** Modelo do chat: "" = padrão da conta, ou "opus", "sonnet", "haiku". */
+    /** Modelo do chat: "" = padrão da conta, um apelido ("opus", "sonnet", "haiku") ou um id específico da Anthropic. */
     var chatModel: String
         get() = prefs.getString(KEY_CHAT_MODEL, "") ?: ""
         set(value) = prefs.edit().putString(KEY_CHAT_MODEL, value).apply()
