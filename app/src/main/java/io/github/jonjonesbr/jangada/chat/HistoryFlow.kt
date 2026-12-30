@@ -91,17 +91,17 @@ internal class HistoryFlow(private val activity: ChatActivity) {
                 }
             }
         }.toMutableList()
-        if (isClaude) rows.add(0, Sheet.Row(getString(R.string.chat_history_delete_all), destructive = true) {
-            confirmDeleteAll()
-        })
+        // Depois das conversas: escolher uma é a ação principal do painel.
+        if (isClaude) rows += Sheet.Row(title = getString(R.string.chat_history_search), icon = "🔍") { askSearch() }
         val deletable = if (acp == null) emptyList() else found.filter { acp.canDeleteSession(it.id) }
         if (isClaude || deletable.isNotEmpty()) {
-            rows.add(0, Sheet.Row(getString(R.string.chat_history_delete_row), destructive = true) {
+            rows += Sheet.Row(getString(R.string.chat_history_delete_row), destructive = true) {
                 if (isClaude) loadClaudeHistoryForDeletion() else showDeleteHistory(deletable)
-            })
+            }
         }
-        // Busca nas conversas (só o Claude: a lista dos outros agentes é do próprio agente).
-        if (isClaude) rows.add(0, Sheet.Row(title = getString(R.string.chat_history_search), icon = "🔍") { askSearch() })
+        if (isClaude) rows += Sheet.Row(getString(R.string.chat_history_delete_all), destructive = true) {
+            confirmDeleteAll()
+        }
         Sheet(activity).title(getString(R.string.chat_history)).rows(rows).show()
     }
 

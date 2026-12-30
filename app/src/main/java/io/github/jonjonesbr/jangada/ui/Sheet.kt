@@ -51,6 +51,7 @@ class Sheet(private val activity: Activity) {
         val checked: Boolean = false,
         val enabled: Boolean = true,
         val destructive: Boolean = false,
+        val header: Boolean = false,
         val action: () -> Unit,
     )
 
@@ -84,6 +85,11 @@ class Sheet(private val activity: Activity) {
     fun row(row: Row): Sheet = apply { items += row }
 
     fun rows(list: List<Row>): Sheet = apply { items += list }
+
+    /** Título de um grupo de linhas; não é tocável. */
+    fun section(title: CharSequence): Sheet = apply {
+        items += Row(title = title, header = true, action = {})
+    }
 
     /** Roda quando o painel some sem uma linha escolhida (cancelar, voltar, toque fora). */
     fun onDismiss(action: () -> Unit): Sheet = apply { onDismissAction = action }
@@ -329,6 +335,16 @@ class Sheet(private val activity: Activity) {
 
     /** Uma linha: ícone, título e descrição à esquerda; valor e ✓ à direita. Vira um alvo só para o leitor de tela. */
     private fun rowView(row: Row, choose: (Row) -> Unit): View {
+        if (row.header) {
+            return TextView(activity).apply {
+                text = row.title
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(activity.getColor(R.color.setup_muted_text))
+                setPadding(dp(16), dp(12), dp(16), dp(4))
+                if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+            }
+        }
         val ripple = TypedValue().also { activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId
         return LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL

@@ -34,4 +34,15 @@ internal object SettingsSearch {
         if (needle.isEmpty()) return true
         return texts.any { it?.contains(needle, ignoreCase = true) == true }
     }
+
+    /**
+     * Seções de agentes que não estão instalados ficam escondidas. Sem a lista de comandos
+     * (nunca lida), mostra tudo, para não esconder ajuste de um agente que talvez esteja lá.
+     */
+    fun missingAgentSections(
+        installedCommands: Set<String>?,
+        agentSections: List<Pair<String, String>>,
+    ): Set<String> =
+        if (installedCommands == null) emptySet()
+        else agentSections.filter { (command, _) -> command !in installedCommands }.mapTo(HashSet()) { it.second }
 }

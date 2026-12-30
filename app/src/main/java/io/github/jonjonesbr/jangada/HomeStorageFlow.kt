@@ -61,9 +61,10 @@ internal class HomeStorageFlow(private val activity: HomeActivity) {
         activity.findViewById<View>(R.id.storage_details).visibility = if (linux.isReady) View.VISIBLE else View.GONE
         activity.findViewById<View>(R.id.projects_open).visibility = if (linux.isReady) View.VISIBLE else View.GONE
         renderSpace()
-        // Alerta do Sistema recolhido: sem acesso aos arquivos, ou pouco espaço (a mesma regra de renderSpace).
+        // Alerta do Sistema recolhido: só o pouco espaço; sem acesso aos arquivos tem o convite próprio.
         val lowSpace = phoneStat()?.let { spaceLine(it).second } == true
-        activity.storageShort = linux.isReady && (!granted || lowSpace)
+        activity.storageShort = linux.isReady && lowSpace
+        activity.storageNeedsPermission = linux.isReady && !granted
         activity.renderSystem()
         if (linux.isReady) renderBackup()
     }

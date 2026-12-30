@@ -13,9 +13,12 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioGroup
+import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import io.github.jonjonesbr.jangada.agents.AgentCatalog
+import io.github.jonjonesbr.jangada.chat.AcpChat
 import io.github.jonjonesbr.jangada.chat.AgentRoles
 import io.github.jonjonesbr.jangada.chat.AgyEconomy
 import io.github.jonjonesbr.jangada.chat.AutoCompact
@@ -36,6 +39,7 @@ import io.github.jonjonesbr.jangada.chat.agyEconomyText
 import io.github.jonjonesbr.jangada.linux.CommandCodeSettingsPreset
 import io.github.jonjonesbr.jangada.linux.HeadlessAgent
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
+import io.github.jonjonesbr.jangada.linux.OpenCodeAuth
 import io.github.jonjonesbr.jangada.terminal.TerminalThemes
 import io.github.jonjonesbr.jangada.ui.ServiceBind
 import io.github.jonjonesbr.jangada.ui.Sheet
@@ -51,6 +55,8 @@ class SettingsActivity : JangadaActivity() {
 
     /** No Modo Simples, o usuário pediu para ver também os ajustes avançados. */
     private var showAllSettings = false
+    /** Seções de economia de agentes que não estão instalados neste aparelho. */
+    private var unavailableSections: Set<String> = emptySet()
     /** Refaz a lista com a busca de agora (o modo ou o "Mostrar todos" mudou). */
     private var refreshSections: () -> Unit = {}
 
@@ -140,7 +146,8 @@ class SettingsActivity : JangadaActivity() {
         val children = (0 until content.childCount).map { content.getChildAt(it) }
         val sections = SettingsSearch.sections(children, titles) { (it as? TextView)?.text?.toString() }
         for (group in sections) {
-            val hidden = hideAdvanced && viewText(group.first()) in advanced
+            val title = viewText(group.first())
+            val hidden = (hideAdvanced && title in advanced) || title in unavailableSections
             val matches = !hidden && SettingsSearch.matches(group.map { viewText(it) }, needle)
             for (view in group) {
                 view.visibility = if (matches && !(hideAdvanced && view.id in ADVANCED_VIEWS)) View.VISIBLE else View.GONE
@@ -167,6 +174,23 @@ class SettingsActivity : JangadaActivity() {
         setContentView(R.layout.activity_settings)
         setupSearch()
         val settings = AppSettings(this)
+        val recipeCommands = AgentCatalog.load(this).associate { it.id to it.command }
+        unavailableSections = SettingsSearch.missingAgentSections(
+            AgentPrefs.installedCommands(this),
+            listOf(
+                TerminalService.CLAUDE to R.string.settings_claude_economy,
+                OpenCodeAuth.AGENT_ID to R.string.settings_opencode_economy,
+                AcpChat.AGY_ID to R.string.settings_agy_economy,
+                AcpChat.CODEX_ID to R.string.settings_codex_economy,
+                AcpChat.COMMAND_CODE_ID to R.string.settings_command_code_economy,
+            ).mapNotNull { (id, title) -> recipeCommands[id]?.let { it to getString(title) } },
+        )
+        savedInstanceState?.getString(STATE_SEARCH)?.takeIf { it.isNotEmpty() }?.let { query ->
+            findViewById<EditText>(R.id.settings_search).apply {
+                setText(query)
+                setSelection(text.length)
+            }
+        }
 
         findViewById<View>(R.id.settings_back).setOnClickListener { finish() }
 
@@ -432,6 +456,7 @@ class SettingsActivity : JangadaActivity() {
         claudeButton.setOnClickListener {
             Sheet(this)
                 .title(getString(R.string.claude_economy_title))
+                .message(getString(R.string.claude_economy_note))
                 .rows(
                     ClaudeEconomy.GENERAL.map { value ->
                         Sheet.Row(title = claudeEconomyText(this, value), checked = value == settings.claudeEconomy) {
@@ -455,6 +480,7 @@ class SettingsActivity : JangadaActivity() {
         economyButton.setOnClickListener {
             Sheet(this)
                 .title(getString(R.string.opencode_economy_title))
+                .message(getString(R.string.opencode_economy_note))
                 .rows(
                     OpenCodeEconomy.GENERAL.map { value ->
                         Sheet.Row(title = openCodeEconomyText(this, value), checked = value == settings.openCodeEconomy) {
@@ -478,6 +504,7 @@ class SettingsActivity : JangadaActivity() {
         agyButton.setOnClickListener {
             Sheet(this)
                 .title(getString(R.string.agy_economy_title))
+                .message(getString(R.string.agy_economy_note))
                 .rows(
                     AgyEconomy.GENERAL.map { value ->
                         Sheet.Row(title = agyEconomyText(this, value), checked = value == settings.agyEconomy) {
@@ -503,6 +530,7 @@ class SettingsActivity : JangadaActivity() {
         codexButton.setOnClickListener {
             Sheet(this)
                 .title(getString(R.string.codex_economy_title))
+                .message(getString(R.string.codex_economy_note))
                 .rows(
                     CodexEconomy.GENERAL.map { value ->
                         Sheet.Row(title = codexEconomyText(this, value), checked = value == settings.codexEconomy) {
@@ -525,6 +553,7 @@ class SettingsActivity : JangadaActivity() {
         commandCodeButton.setOnClickListener {
             Sheet(this)
                 .title(getString(R.string.command_code_economy_title))
+                .message(getString(R.string.command_code_economy_note))
                 .rows(
                     CommandCodeEconomy.GENERAL.map { value ->
                         Sheet.Row(
@@ -763,6 +792,11 @@ class SettingsActivity : JangadaActivity() {
         findViewById<View>(R.id.settings_reinstall).setOnClickListener { storageFlow.confirmReinstall() }
         storageFlow.showLinuxSize()
         refreshSections()
+        val savedScroll = savedInstanceState?.getInt(STATE_SCROLL, 0) ?: 0
+        if (savedScroll > 0) {
+            val scroll = findViewById<ScrollView>(R.id.settings_scroll)
+            scroll.post { scroll.scrollTo(0, savedScroll) }
+        }
     }
 
     private fun bindRetention(id: Int, label: Int, hint: Int, read: () -> Int, save: (Int) -> Unit) {
@@ -852,6 +886,8 @@ class SettingsActivity : JangadaActivity() {
         super.onSaveInstanceState(outState)
         backupFlow.saveState(outState)
         outState.putBoolean(STATE_SHOW_ALL, showAllSettings)
+        outState.putString(STATE_SEARCH, findViewById<EditText>(R.id.settings_search)?.text?.toString().orEmpty())
+        outState.putInt(STATE_SCROLL, findViewById<ScrollView>(R.id.settings_scroll)?.scrollY ?: 0)
     }
 
     private fun chooseLanguage(settings: AppSettings) {
@@ -922,6 +958,8 @@ class SettingsActivity : JangadaActivity() {
 
     companion object {
         private const val STATE_SHOW_ALL = "show_all_settings"
+        private const val STATE_SEARCH = "settings_search"
+        private const val STATE_SCROLL = "settings_scroll"
         private const val EXTRA_BACKUP = "backup"
 
         /** Abre os ajustes já com a escolha do backup. */

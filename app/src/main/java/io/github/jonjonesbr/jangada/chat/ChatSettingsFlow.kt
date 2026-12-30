@@ -42,34 +42,15 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
      */
     fun showMenu() {
         val rows = mutableListOf<Sheet.Row>()
+        fun group(title: Int) {
+            rows += Sheet.Row(title = getString(title), header = true) {}
+        }
+        group(R.string.chat_menu_group_main)
         rows += Sheet.Row(title = getString(R.string.chat_new), description = getString(R.string.chat_menu_new_desc), icon = "＋") {
             if (!activity.busyBlocks(R.string.chat_new_wait)) activity.newConversation()
         }
-        val currentChat = engine
-        if (currentChat?.supportsFork == true) {
-            val canFork = currentChat.sessionId != null && ChatHandoff.hasConversation(currentChat.items.toList())
-            rows += Sheet.Row(
-                title = getString(R.string.chat_fork),
-                description = getString(if (canFork) R.string.chat_fork_desc else R.string.chat_fork_empty),
-                icon = "↱",
-                enabled = canFork,
-            ) {
-                if (!activity.busyBlocks(R.string.chat_fork_wait)) activity.forkConversation()
-            }
-        }
         rows += Sheet.Row(title = getString(R.string.chat_menu_history), description = getString(R.string.chat_menu_history_desc), icon = "🕘") {
             activity.requestHistory()
-        }
-        if (activity.hasDeletableMessages()) {
-            rows += Sheet.Row(title = getString(R.string.chat_messages_delete_selection), destructive = true) {
-                activity.showDeleteMessages()
-            }
-        }
-        if (activity.hasLocalMessageEdits()) {
-            rows += Sheet.Row(title = getString(R.string.chat_message_restore)) { activity.restoreLocalMessages() }
-        }
-        rows += Sheet.Row(title = getString(R.string.chat_jobs), description = getString(R.string.chat_menu_jobs_desc), icon = "⇄") {
-            activity.jobSwitcher.showJobs()
         }
         if (activity.folderBranch != null) rows += Sheet.Row(
             title = getString(R.string.chat_menu_changes),
@@ -82,41 +63,24 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
             icon = "⏰",
         ) { newSchedule() }
         rows += Sheet.Row(
-            title = getString(R.string.tools_title),
-            description = getString(R.string.tools_menu_desc),
-            icon = "🧩",
-        ) { activity.startActivity(AgentToolsActivity.intent(activity, activity.folder)) }
-        if (activity.folder.isNotEmpty()) rows += Sheet.Row(
-            title = getString(R.string.points_title),
-            description = getString(R.string.points_menu_desc),
-            icon = "↶",
-        ) { activity.points.show() }
-        rows += Sheet.Row(
-            title = getString(R.string.preview_title),
-            description = getString(R.string.preview_menu_desc),
-            icon = "🌐",
-        ) { activity.preview.show() }
-        if (activity.folderWorktreeOf != null) rows += Sheet.Row(
-            title = getString(R.string.chat_worktree_finish),
-            description = getString(R.string.chat_menu_finish_desc),
-            icon = "⏏",
-        ) { loadFolders { folders -> activity.worktrees.showWorktreeFinish(folders) } }
-        rows += autoCompactRow()
-        rows += concisenessRow()
-        if (recipe?.id == OpenCodeAuth.AGENT_ID) rows += openCodeEconomyRow()
-        if (recipe?.id == AcpChat.AGY_ID) rows += agyEconomyRow()
-        if (recipe?.id == AcpChat.CODEX_ID) rows += codexEconomyRow()
-        if (recipe?.id == AcpChat.COMMAND_CODE_ID) rows += commandCodeEconomyRow()
-        if (isClaude) rows += claudeEconomyRow()
-        if (isClaude) rows += codeModeRow()
-        // O chip 🛡 só aparece quando há modo ou pedido pendente; o menu dá acesso ao "Aprovar tudo"
-        // desde o começo, inclusive nos agentes que não têm modos próprios.
-        rows += Sheet.Row(
-            title = getString(R.string.chat_mode_title),
-            description = getString(R.string.chat_menu_mode_desc),
-            icon = "🛡",
-            enabled = engine != null,
-        ) { showModeSheet() }
+            title = getString(R.string.chat_menu_settings),
+            description = getString(R.string.chat_menu_settings_desc),
+            icon = "⚙",
+        ) { showChatSettings() }
+
+        group(R.string.chat_menu_group_chat)
+        val currentChat = engine
+        if (currentChat?.supportsFork == true) {
+            val canFork = currentChat.sessionId != null && ChatHandoff.hasConversation(currentChat.items.toList())
+            rows += Sheet.Row(
+                title = getString(R.string.chat_fork),
+                description = getString(if (canFork) R.string.chat_fork_desc else R.string.chat_fork_empty),
+                icon = "↱",
+                enabled = canFork,
+            ) {
+                if (!activity.busyBlocks(R.string.chat_fork_wait)) activity.forkConversation()
+            }
+        }
         rows += Sheet.Row(
             title = getString(R.string.chat_search),
             description = getString(R.string.chat_search_desc),
@@ -135,11 +99,55 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
             icon = "⇢",
             enabled = canHandoff,
         ) { activity.handoff.start() }
+        rows += Sheet.Row(title = getString(R.string.chat_jobs), description = getString(R.string.chat_menu_jobs_desc), icon = "⇄") {
+            activity.jobSwitcher.showJobs()
+        }
+        if (activity.hasDeletableMessages()) {
+            rows += Sheet.Row(title = getString(R.string.chat_messages_delete_selection), destructive = true) {
+                activity.showDeleteMessages()
+            }
+        }
+        if (activity.hasLocalMessageEdits()) {
+            rows += Sheet.Row(title = getString(R.string.chat_message_restore)) { activity.restoreLocalMessages() }
+        }
+
+        group(R.string.chat_menu_group_project)
+        if (activity.folder.isNotEmpty()) rows += Sheet.Row(
+            title = getString(R.string.points_title),
+            description = getString(R.string.points_menu_desc),
+            icon = "↶",
+        ) { activity.points.show() }
+        if (activity.folderWorktreeOf != null) rows += Sheet.Row(
+            title = getString(R.string.chat_worktree_finish),
+            description = getString(R.string.chat_menu_finish_desc),
+            icon = "⏏",
+        ) { loadFolders { folders -> activity.worktrees.showWorktreeFinish(folders) } }
         rows += Sheet.Row(
-            title = getString(R.string.chat_menu_settings),
-            description = getString(R.string.chat_menu_settings_desc),
-            icon = "⚙",
-        ) { showChatSettings() }
+            title = getString(R.string.preview_title),
+            description = getString(R.string.preview_menu_desc),
+            icon = "🌐",
+        ) { activity.preview.show() }
+
+        group(R.string.chat_menu_group_tools)
+        rows += Sheet.Row(
+            title = getString(R.string.tools_title),
+            description = getString(R.string.tools_menu_desc),
+            icon = "🧩",
+        ) { activity.startActivity(AgentToolsActivity.intent(activity, activity.folder)) }
+        rows += Sheet.Row(
+            title = getString(R.string.chat_mode_title),
+            description = getString(R.string.chat_menu_mode_desc),
+            icon = "🛡",
+            enabled = engine != null,
+        ) { showModeSheet() }
+        rows += autoCompactRow()
+        rows += concisenessRow()
+        if (recipe?.id == OpenCodeAuth.AGENT_ID) rows += openCodeEconomyRow()
+        if (recipe?.id == AcpChat.AGY_ID) rows += agyEconomyRow()
+        if (recipe?.id == AcpChat.CODEX_ID) rows += codexEconomyRow()
+        if (recipe?.id == AcpChat.COMMAND_CODE_ID) rows += commandCodeEconomyRow()
+        if (isClaude) rows += claudeEconomyRow()
+        if (isClaude) rows += codeModeRow()
         Sheet(activity).title(agentName).rows(rows).show()
     }
 

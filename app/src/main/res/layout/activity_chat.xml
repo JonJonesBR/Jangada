@@ -378,7 +378,7 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal">
 
-            <!-- Ordem: o que mais importa primeiro (pasta, limites e modo ficam visíveis sem rolar). -->
+            <!-- Ordem: o que mais importa primeiro (pasta, modelo e modo ficam visíveis sem rolar). -->
 
             <TextView
                 android:id="@+id/chat_chip_folder"
@@ -387,13 +387,19 @@
                 android:visibility="gone" />
 
             <TextView
-                android:id="@+id/chat_chip_limits"
+                android:id="@+id/chat_chip_model"
                 style="@style/QuickChip"
                 android:layout_marginEnd="6dp"
                 android:visibility="gone" />
 
             <TextView
                 android:id="@+id/chat_chip_mode"
+                style="@style/QuickChip"
+                android:layout_marginEnd="6dp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/chat_chip_limits"
                 style="@style/QuickChip"
                 android:layout_marginEnd="6dp"
                 android:visibility="gone" />
@@ -406,12 +412,6 @@
 
             <TextView
                 android:id="@+id/chat_chip_code_mode"
-                style="@style/QuickChip"
-                android:layout_marginEnd="6dp"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/chat_chip_model"
                 style="@style/QuickChip"
                 android:layout_marginEnd="6dp"
                 android:visibility="gone" />

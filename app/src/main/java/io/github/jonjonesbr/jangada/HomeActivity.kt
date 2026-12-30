@@ -117,9 +117,11 @@ class HomeActivity : JangadaActivity() {
     private lateinit var systemTitle: TextView
     private lateinit var systemAlert: TextView
     private lateinit var systemBody: View
-    /** Alertas do bloco Sistema recolhido: pouca memória (renderFit) e pouco espaço ou sem acesso (renderStorage). */
+    private lateinit var storagePrompt: TextView
+    /** Alertas do bloco Sistema recolhido: pouca memória (renderFit), pouco espaço (renderStorage) e o convite de acesso. */
     private var memoryShort = false
     internal var storageShort = false
+    internal var storageNeedsPermission = false
     internal var backupDue = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -179,8 +181,10 @@ class HomeActivity : JangadaActivity() {
         systemTitle = findViewById(R.id.system_title)
         systemAlert = findViewById(R.id.system_alert)
         systemBody = findViewById(R.id.system_body)
+        storagePrompt = findViewById(R.id.storage_prompt)
         systemTitle.setOnClickListener { toggleSystem() }
         systemAlert.setOnClickListener { toggleSystem() }
+        storagePrompt.setOnClickListener { storageFlow.requestStorage() }
         renderSystem()
         newJobButton.setOnClickListener { newJobFlow.startNewJob() }
         findViewById<Button>(R.id.home_chat_data).setOnClickListener { dataFlow.show() }
@@ -330,6 +334,7 @@ class HomeActivity : JangadaActivity() {
         val description = getString(if (open) R.string.home_system_open_description else R.string.home_system_closed_description)
         if (systemTitle.contentDescription?.toString() != description) systemTitle.contentDescription = description
         systemBody.visibility = if (open) View.VISIBLE else View.GONE
+        storagePrompt.visibility = if (!open && storageNeedsPermission) View.VISIBLE else View.GONE
         val alerts = buildList {
             if (memoryShort) add(getString(R.string.home_system_alert_memory))
             if (storageShort) add(getString(R.string.home_system_alert_storage))

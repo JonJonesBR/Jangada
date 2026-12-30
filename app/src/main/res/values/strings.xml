@@ -72,7 +72,8 @@
     <string name="home_system_closed_description">System, collapsed. Tap to expand.</string>
     <string name="home_system_open_description">System, expanded. Tap to collapse.</string>
     <string name="home_system_alert_memory">Low memory: Android may close agents.</string>
-    <string name="home_system_alert_storage">Little space on the phone or no access to phone files.</string>
+    <string name="home_system_alert_storage">Little space on the phone.</string>
+    <string name="home_storage_prompt">Allow access to your phone files</string>
     <string name="home_system_alert_backup">More than 30 days without a project backup</string>
     <string name="home_welcome_title">Welcome to Jangada</string>
     <string name="home_welcome_step">%1$d/%2$d</string>
@@ -435,6 +436,10 @@
     <string name="preview_open">Open</string>
     <string name="preview_failed">Couldn’t open the site in the browser</string>
     <string name="chat_menu_settings">Chat settings</string>
+    <string name="chat_menu_group_main">Most used</string>
+    <string name="chat_menu_group_chat">Conversation</string>
+    <string name="chat_menu_group_project">Project and folder</string>
+    <string name="chat_menu_group_tools">Tools and settings</string>
     <string name="chat_menu_new_desc">Starts from scratch; this conversation stays in the history</string>
     <string name="chat_menu_history_desc">Resume or delete earlier conversations</string>
     <string name="chat_menu_jobs_desc">Other chats and folders, running side by side</string>
@@ -616,7 +621,7 @@
     <string name="settings_agent_defaults_clear">Clear</string>
     <string name="settings_effort">Claude chat effort</string>
     <string name="settings_effort_extreme_note">Extra high and Maximum apply only to the open conversation: pick them from the model chip in the chat.</string>
-    <string name="settings_other_agents">For the other agents, tap the model name at the top of the chat to change model, effort and mode.</string>
+    <string name="settings_other_agents">For the other agents, tap the model chip above the message box to change model, effort and agent options.</string>
 
     <string name="settings_advanced">Advanced (Pro)</string>
     <string name="settings_cpu_awake">Keep the processor and Wi-Fi awake while agents and terminals are working (agents keep working with the screen off; uses more battery)</string>
@@ -1207,7 +1212,7 @@
     <string name="conciseness_note">Applies from a new conversation.</string>
     <string name="conciseness_claude_note">Applies from the start in a new conversation. In this one, only after it is compacted.</string>
     <string name="settings_claude_economy">Claude Code economy</string>
-    <string name="settings_claude_economy_desc">Compacts the conversation at 200K tokens, runs subagents that have no model of their own on Sonnet and leaves out the connectors and skills of your claude.ai account (such as Google Drive). If you have not chosen a model, uses Opus to plan and Sonnet to do the work. Subagents may miss more on hard research. Applies when the agent starts; your Claude Code settings are not changed.</string>
+    <string name="settings_claude_economy_desc">Compacts at 200K tokens, uses Sonnet for subagents and stops loading your account\'s connectors and skills. Applies when the agent starts; your Claude Code settings do not change.</string>
     <string name="settings_claude_economy_label">Claude Code economy: %1$s</string>
     <string name="claude_economy_title">Claude Code economy</string>
     <string name="claude_economy_on">On</string>
@@ -1257,7 +1262,7 @@
     <string name="call_error_folder">Invalid folder: %1$s</string>
     <string name="call_error_write">To write, call from a chat with Approve all on</string>
     <string name="call_error_outside">This folder belongs to another job: %1$s</string>
-    <string name="settings_opencode_economy_desc">Only in OpenCode chats. Uses a cheap model for titles, summaries, compaction and exploration, and compacts earlier (on Go and free models). Without Go, or when Go quota runs out, it uses a zero-retention free model. \"Full free catalog\" unlocks specialized free models (planning, coding, helpers and agent calls), which may retain data for training under each provider\'s terms.</string>
+    <string name="settings_opencode_economy_desc">Uses a cheap model for titles, summaries and exploration, and compacts earlier. Only in OpenCode chats; your opencode.json does not change.</string>
     <string name="settings_opencode_economy_label">OpenCode economy: %1$s</string>
     <string name="opencode_economy_title">OpenCode economy</string>
     <string name="opencode_economy_on">On</string>
@@ -1268,7 +1273,7 @@
     <string name="opencode_economy_note">Applies when the agent starts: stop it and send the message again to apply now. \"On\" works with Go or the zero-retention free model; \"Full free catalog\" picks specialized free models from the live catalog (providers may retain data for training). Your opencode.json is not changed.</string>
 
     <string name="settings_agy_economy">Antigravity (agy) economy</string>
-    <string name="settings_agy_economy_desc">Compacts the conversation earlier. With the light model, new conversations also start on a model that uses less, with medium effort, and answers may get worse on hard tasks. Applies when the agent starts; your agy settings are not changed.</string>
+    <string name="settings_agy_economy_desc">Compacts earlier; with the light model, new conversations start on a model that uses less. Applies when the agent starts; your agy settings do not change.</string>
     <string name="settings_agy_economy_label">Antigravity (agy) economy: %1$s</string>
     <string name="agy_economy_title">Antigravity (agy) economy</string>
     <string name="agy_economy_on">On</string>
@@ -1279,7 +1284,7 @@
     <string name="agy_economy_note">Applies when the agent starts: stop it and send the message again to apply now. Compaction happens at 120K tokens. The light model is Hydrogen (Medium) or, if it is not available, Neon, Carbon or 3.8 Flash; it applies only to new conversations.</string>
 
     <string name="settings_codex_economy">Codex economy</string>
-    <string name="settings_codex_economy_desc">Starts without Fast mode, compacts earlier (180K tokens), caps parallel subagents and uses cheaper models for subagents and reviews. With the light model, new conversations also start on GPT-6.2 Sol with medium effort, and answers may get worse on hard tasks. Applies when the agent starts; your config.toml is not changed.</string>
+    <string name="settings_codex_economy_desc">Starts without Fast mode, compacts earlier and uses cheaper models for subagents and reviews. Applies when the agent starts; config.toml does not change.</string>
     <string name="settings_codex_economy_label">Codex economy: %1$s</string>
     <string name="codex_economy_title">Codex economy</string>
     <string name="codex_economy_on">On</string>
@@ -1290,7 +1295,7 @@
     <string name="codex_economy_note">Applies when the agent starts: stop it and send the message again to apply now. Keeps Fast mode off by default, compacts at 180K tokens, limits parallel subagents to 2 (on GPT-6 Luna) and uses GPT-6.2 Sol for reviews. The light model starts new conversations on GPT-6.2 Sol (medium). Your config.toml is not changed.</string>
 
     <string name="settings_command_code_economy">Command Code economy</string>
-    <string name="settings_command_code_economy_desc">Compacts earlier in chat (256K tokens) to keep quality high and avoid heavy cache reads on 1M-context models, and falls back to :free models on jangada-call when credits run out. With the light model, new conversations start on a fast boosted model (DeepSeek v4.1 Flash, GLM 5.3 Flash or MiniMax M3). With :free models, new conversations use the free catalog (up to 1,000 req/day) and silence low-credit alerts. Your ~/.commandcode/settings.json is never changed automatically.</string>
+    <string name="settings_command_code_economy_desc">Compacts at 256K tokens and falls back to :free models on jangada-call without credits. Optionally starts on the light model; settings.json is not changed automatically.</string>
     <string name="settings_command_code_economy_label">Command Code economy: %1$s</string>
     <string name="settings_command_code_apply_preset">Apply recommended defaults to settings.json…</string>
     <string name="command_code_economy_title">Command Code economy</string>

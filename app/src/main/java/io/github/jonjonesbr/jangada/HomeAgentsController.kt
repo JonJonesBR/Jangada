@@ -463,6 +463,8 @@ internal class HomeAgentsController(
         update.visibility = View.GONE
         update.setOnClickListener(null)
         primary.setOnClickListener(null)
+        card.setOnClickListener(null)
+        card.contentDescription = null
 
         val known = installed
         val isInstalled = known?.contains(recipe.command) == true
@@ -550,12 +552,21 @@ internal class HomeAgentsController(
             )
             primary.isEnabled = enabled
             primary.alpha = if (enabled) 1f else 0.5f
-            primary.setOnClickListener {
+            val primaryAction: () -> Unit = {
                 when {
                     !isInstalled -> startTask(recipe, updating = false)
                     chatFirst -> activity.talk(recipe.id)
                     else -> activity.openAgent(recipe)
                 }
+            }
+            primary.setOnClickListener { primaryAction() }
+            if (enabled) {
+                card.setOnClickListener { primaryAction() }
+                card.contentDescription = listOfNotNull(
+                    recipe.name,
+                    status.text,
+                    agentLimits.takeIf { it.visibility == View.VISIBLE }?.text,
+                ).joinToString(", ")
             }
             val updateLabel = updateLabel(recipe, isInstalled, version, latest)
             if (updateLabel != null && enabled) {

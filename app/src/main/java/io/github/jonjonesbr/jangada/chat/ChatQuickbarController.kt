@@ -62,7 +62,7 @@ internal class ChatQuickbarController(private val activity: ChatActivity) {
     }
 
     /**
-     * Atalhos acima da caixa: pasta, limites, modo, mudanças, modelo, visualização e contexto.
+     * Atalhos acima da caixa: pasta, modelo, modo, limites, mudanças, Code Mode, visualização e contexto.
      * No compacto (teclado aberto) só o modo de permissão e os limites ficam na barra.
      */
     fun update(chat: AgentChat? = null, summary: ChatSummary? = null) {

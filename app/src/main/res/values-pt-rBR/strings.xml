@@ -70,7 +70,8 @@
     <string name="home_system_closed_description">Sistema, recolhido. Toque para expandir.</string>
     <string name="home_system_open_description">Sistema, expandido. Toque para recolher.</string>
     <string name="home_system_alert_memory">Pouca memória: o Android pode fechar agentes.</string>
-    <string name="home_system_alert_storage">Pouco espaço no celular ou sem acesso aos arquivos.</string>
+    <string name="home_system_alert_storage">Pouco espaço no celular.</string>
+    <string name="home_storage_prompt">Permitir acesso aos arquivos do celular</string>
     <string name="home_system_alert_backup">Mais de 30 dias sem backup dos projetos</string>
     <string name="home_welcome_title">Bem-vindo ao Jangada</string>
     <string name="home_welcome_step">%1$d/%2$d</string>
@@ -433,6 +434,10 @@
     <string name="preview_open">Abrir</string>
     <string name="preview_failed">Não deu para abrir o site no navegador</string>
     <string name="chat_menu_settings">Ajustes do chat</string>
+    <string name="chat_menu_group_main">Mais usados</string>
+    <string name="chat_menu_group_chat">Conversa</string>
+    <string name="chat_menu_group_project">Projeto e pasta</string>
+    <string name="chat_menu_group_tools">Ferramentas e ajustes</string>
     <string name="chat_menu_new_desc">Começa do zero; a conversa atual fica no histórico</string>
     <string name="chat_menu_history_desc">Retoma ou apaga conversas anteriores</string>
     <string name="chat_menu_jobs_desc">Outros chats e pastas, rodando ao mesmo tempo</string>
@@ -614,7 +619,7 @@
     <string name="settings_agent_defaults_clear">Limpar</string>
     <string name="settings_effort">Esforço do Claude no chat</string>
     <string name="settings_effort_extreme_note">Extra alto e Máximo valem só para a conversa aberta: escolha no chip do modelo, dentro do chat.</string>
-    <string name="settings_other_agents">Nos outros agentes, toque no nome do modelo no topo do chat para trocar modelo, esforço e modo.</string>
+    <string name="settings_other_agents">Nos outros agentes, toque no chip do modelo, acima da caixa de mensagem, para trocar modelo, esforço e opções do agente.</string>
 
     <string name="settings_advanced">Avançado (Pro)</string>
     <string name="settings_cpu_awake">Manter o processador e o Wi-Fi ativos enquanto agentes e terminais estão trabalhando (os agentes seguem com a tela apagada; gasta mais bateria)</string>
@@ -1203,7 +1208,7 @@
     <string name="conciseness_note">Vale a partir de uma conversa nova.</string>
     <string name="conciseness_claude_note">Vale desde o início numa conversa nova. Nesta, só depois que ela for compactada.</string>
     <string name="settings_claude_economy">Economia do Claude Code</string>
-    <string name="settings_claude_economy_desc">Compacta a conversa em 200 mil tokens, roda no Sonnet os subagentes que não têm modelo próprio e não carrega os conectores nem as skills da sua conta do claude.ai (como o Google Drive). Se você não escolheu um modelo, usa Opus para planejar e Sonnet para fazer. Os subagentes podem errar mais em pesquisas difíceis. Vale quando o agente inicia; os ajustes do Claude Code não são alterados.</string>
+    <string name="settings_claude_economy_desc">Compacta em 200 mil tokens, usa Sonnet nos subagentes e deixa de carregar conectores e skills da conta. Vale quando o agente inicia; os ajustes do Claude Code não mudam.</string>
     <string name="settings_claude_economy_label">Economia do Claude Code: %1$s</string>
     <string name="claude_economy_title">Economia do Claude Code</string>
     <string name="claude_economy_on">Ligada</string>
@@ -1253,7 +1258,7 @@
     <string name="call_error_folder">Pasta inválida: %1$s</string>
     <string name="call_error_write">Para escrever, chame por um chat com o Aprovar tudo ligado</string>
     <string name="call_error_outside">Esta pasta é de outro trabalho: %1$s</string>
-    <string name="settings_opencode_economy_desc">Só nos chats do OpenCode. Usa um modelo barato em títulos, resumos, compactação e exploração, e compacta mais cedo (nos modelos Go e grátis). Sem conta Go, ou quando a cota do Go acaba, usa o modelo grátis sem retenção. \"Catálogo grátis completo\" libera modelos grátis especializados (planejamento, código, auxiliares e chamadas entre agentes), que podem reter dados para treino conforme o provedor.</string>
+    <string name="settings_opencode_economy_desc">Usa um modelo barato em títulos, resumos e exploração, e compacta mais cedo. Só nos chats do OpenCode; o seu opencode.json não muda.</string>
     <string name="settings_opencode_economy_label">Economia do OpenCode: %1$s</string>
     <string name="opencode_economy_title">Economia do OpenCode</string>
     <string name="opencode_economy_on">Ligada</string>
@@ -1264,7 +1269,7 @@
     <string name="opencode_economy_note">Vale quando o agente inicia: pare e envie a mensagem de novo para aplicar agora. \"Ligada\" funciona com o Go ou com o modelo grátis sem retenção; \"Catálogo grátis completo\" escolhe modelos grátis especializados do catálogo ativo (provedores podem reter dados para treino). O seu opencode.json não é alterado.</string>
 
     <string name="settings_agy_economy">Economia do agy</string>
-    <string name="settings_agy_economy_desc">Compacta a conversa mais cedo. Com o modelo leve, conversas novas também começam num modelo que gasta menos, com esforço médio, e as respostas podem piorar em tarefas difíceis. Vale quando o agente inicia; os ajustes do agy não são alterados.</string>
+    <string name="settings_agy_economy_desc">Compacta mais cedo; com o modelo leve, conversas novas começam num modelo que gasta menos. Vale quando o agente inicia; os ajustes do agy não mudam.</string>
     <string name="settings_agy_economy_label">Economia do agy: %1$s</string>
     <string name="agy_economy_title">Economia do agy</string>
     <string name="agy_economy_on">Ligada</string>
@@ -1275,7 +1280,7 @@
     <string name="agy_economy_note">Vale quando o agente inicia: pare e envie a mensagem de novo para aplicar agora. A compactação passa a ser em 120 mil tokens. O modelo leve é o Hydrogen (Medium) ou, se não houver, Neon, Carbon ou 3.8 Flash; ele vale só em conversa nova.</string>
 
     <string name="settings_codex_economy">Economia do Codex</string>
-    <string name="settings_codex_economy_desc">Começa sem o modo Fast, compacta mais cedo (180 mil tokens), limita subagentes paralelos e usa modelos mais baratos em subagentes e revisões. Com o modelo leve, conversas novas também começam no GPT-6.2 Sol com esforço médio, e as respostas podem piorar em tarefas difíceis. Vale quando o agente inicia; o seu config.toml não é alterado.</string>
+    <string name="settings_codex_economy_desc">Começa sem o modo Fast, compacta mais cedo e usa modelos mais baratos em subagentes e revisões. Vale quando o agente inicia; o config.toml não muda.</string>
     <string name="settings_codex_economy_label">Economia do Codex: %1$s</string>
     <string name="codex_economy_title">Economia do Codex</string>
     <string name="codex_economy_on">Ligada</string>
@@ -1286,7 +1291,7 @@
     <string name="codex_economy_note">Vale quando o agente inicia: pare e envie a mensagem de novo para aplicar agora. Mantém o modo Fast desligado por padrão, compacta em 180 mil tokens, limita subagentes paralelos a 2 (no GPT-6 Luna) e usa GPT-6.2 Sol em revisões. O modelo leve inicia conversas novas no GPT-6.2 Sol (médio). O seu config.toml não é alterado.</string>
 
     <string name="settings_command_code_economy">Economia do Command Code</string>
-    <string name="settings_command_code_economy_desc">Compacta mais cedo no chat (256 mil tokens) para manter a qualidade e evitar leitura cara de cache em modelos de 1M, e usa modelos :free no jangada-call quando os créditos acabam. Com o modelo leve, conversas novas começam num modelo rápido e barato (DeepSeek v4.1 Flash, GLM 5.3 Flash ou MiniMax M3). Com modelos :free, conversas novas usam o catálogo grátis (até 1.000 req/dia) e silenciam avisos de créditos baixos. O seu ~/.commandcode/settings.json nunca é alterado sozinho.</string>
+    <string name="settings_command_code_economy_desc">Compacta em 256 mil tokens e usa modelos :free no jangada-call sem créditos. Opcionalmente, começa em modelo leve; o settings.json não muda sozinho.</string>
     <string name="settings_command_code_economy_label">Economia do Command Code: %1$s</string>
     <string name="settings_command_code_apply_preset">Aplicar ajustes recomendados no settings.json…</string>
     <string name="command_code_economy_title">Economia do Command Code</string>

@@ -41,4 +41,12 @@ class SettingsSearchTest {
         assertFalse(SettingsSearch.hidesAdvanced(simpleMode = true, showAll = false, needle = "code mode"))
         assertFalse(SettingsSearch.hidesAdvanced(simpleMode = false, showAll = false, needle = ""))
     }
+
+    @Test
+    fun economiaDeAgenteAusenteFicaEscondida() {
+        val sections = listOf("claude" to "Economia do Claude", "codex" to "Economia do Codex")
+        assertEquals(setOf("Economia do Codex"), SettingsSearch.missingAgentSections(setOf("claude"), sections))
+        assertEquals(emptySet<String>(), SettingsSearch.missingAgentSections(setOf("claude", "codex"), sections))
+        assertEquals(emptySet<String>(), SettingsSearch.missingAgentSections(null, sections))
+    }
 }
