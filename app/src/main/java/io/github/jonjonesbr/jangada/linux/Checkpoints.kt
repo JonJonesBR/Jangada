@@ -144,8 +144,10 @@ internal object Checkpoints {
     private fun command(action: String, folder: String, vararg args: String): String =
         (listOf(action, Workspace.path(folder)) + args).joinToString(" ", prefix = "exec bash $SCRIPT ") { AgentRecipe.q(it) }
 
-    private fun run(linux: LinuxEnv, command: String, limitMs: Long?): Pair<Int, String> {
-        val process = linux.startProcess(command, login = false, secrets = false)
+    private fun run(linux: LinuxEnv, command: String, limitMs: Long?): Pair<Int, String> =
+        runProcess(linux.startProcess(command, login = false, secrets = false), limitMs)
+
+    internal fun runProcess(process: Process, limitMs: Long?): Pair<Int, String> {
         // Saída e erro em threads próprias: sem drenar o stderr, um erro grande por lá trava o processo.
         val output = StringBuffer()
         val reader = thread(isDaemon = true, name = "jangada-pontos-out") {
