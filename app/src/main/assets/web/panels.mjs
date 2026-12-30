@@ -201,9 +201,11 @@ export async function loadHistory(ctx, agentId, folder, query = "") {
             method: "POST",
             body: JSON.stringify({ agentId, folder, resume: c.id, restart: true }),
           });
-          if (data.key) state.selectedKey = data.key;
-          dom.sidebar.classList.remove("open");
-          ctx.renderAll();
+          if (data.key) {
+            applyOpenedChat(ctx, data);
+            dom.sidebar.classList.remove("open");
+            ctx.renderAll();
+          }
         } catch (err) {
           if (err.message !== "unauthorized") alert(tr("Não foi possível abrir a conversa.", "Could not open the conversation."));
         } finally {
@@ -371,6 +373,18 @@ export function renderSidebar(ctx) {
   }
 }
 
+export function applyOpenedChat(ctx, data) {
+  const { state } = ctx;
+  state.selectedKey = data.key;
+  localStorage.setItem("jangada_selected_key", state.selectedKey);
+  if (data.chat) {
+    const chats = Array.isArray(state.snapshot?.chats) ? [...state.snapshot.chats] : [];
+    const idx = chats.findIndex((item) => item.key === data.key);
+    if (idx >= 0) chats[idx] = data.chat; else chats.push(data.chat);
+    state.snapshot = { ...(state.snapshot || { terminals: [] }), chats };
+  }
+}
+
 export async function openChatJob(ctx, agentId, folder) {
   const { dom, state, i18n: { tr }, client } = ctx;
   if (!agentId) return false;
@@ -397,14 +411,7 @@ export async function openChatJob(ctx, agentId, folder) {
     }
     return false;
   }
-  state.selectedKey = data.key;
-  localStorage.setItem("jangada_selected_key", state.selectedKey);
-  if (data.chat) {
-    const chats = Array.isArray(state.snapshot?.chats) ? [...state.snapshot.chats] : [];
-    const idx = chats.findIndex((item) => item.key === data.key);
-    if (idx >= 0) chats[idx] = data.chat; else chats.push(data.chat);
-    state.snapshot = { ...(state.snapshot || { terminals: [] }), chats };
-  }
+  applyOpenedChat(ctx, data);
   closeTerminalPanel(ctx, true);
   closeGitPanel(ctx);
   dom.sidebar?.classList?.remove("open");

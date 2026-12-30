@@ -9,6 +9,7 @@ import {
 } from "./logic.mjs";
 import { cardKey, cardSignature, renderCard } from "./cards.mjs";
 import { escapeHtml } from "./markdown.mjs";
+import { applyOpenedChat } from "./panels.mjs";
 
 export function renderPendingAttachments(ctx) {
   const { dom, state, i18n: { tr } } = ctx;
@@ -306,8 +307,8 @@ export async function startNewConversation(ctx, chat) {
   });
   const data = await res.json().catch(() => ({}));
   if (data.key) {
-    state.selectedKey = data.key;
-    localStorage.setItem("jangada_selected_key", state.selectedKey);
+    applyOpenedChat(ctx, data);
+    ctx.renderAll?.();
     return true;
   }
   if (data.error === "max_chats_reached") {

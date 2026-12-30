@@ -108,6 +108,32 @@ test("startNewConversation bloqueia com turno ativo ou tarefa em segundo plano e
   }
 });
 
+test("startNewConversation mescla o chat novo e renderiza a seleção", async () => {
+  const env = installDomStub();
+  try {
+    const fresh = {
+      key: "claude-code|app",
+      agentId: "claude-code",
+      agentName: "Claude Code",
+      folder: "app",
+      state: "READY",
+      items: [],
+    };
+    let renders = 0;
+    const { ctx } = makeChatCtx({
+      apiHandler: async () => ({ ok: true, json: async () => ({ key: fresh.key, chat: fresh }) }),
+    });
+    ctx.renderAll = () => { renders++; };
+    assert.equal(await startNewConversation(ctx, ctx.state.snapshot.chats[0]), true);
+    assert.equal(ctx.state.snapshot.chats.length, 1);
+    assert.deepEqual(ctx.state.snapshot.chats[0], fresh);
+    assert.equal(ctx.state.selectedKey, fresh.key);
+    assert.equal(renders, 1);
+  } finally {
+    env.restore();
+  }
+});
+
 test("showHistoryFor valida suporte e estado rodando antes de abrir painel", () => {
   const env = installDomStub();
   try {

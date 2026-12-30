@@ -184,6 +184,45 @@ test("renderTerminalScreen, openTerminalPanel, closeTerminalPanel e sendTermData
   }
 });
 
+test("abrir conversa pelo histórico mescla o chat no snapshot e mantém a seleção", async () => {
+  const env = installDomStub();
+  try {
+    const opened = {
+      key: "opencode|app",
+      chat: {
+        key: "opencode|app",
+        agentId: "opencode",
+        agentName: "OpenCode",
+        folder: "app",
+        state: "READY",
+        items: [],
+      },
+    };
+    const { ctx, apiCalls } = makePanelsCtx({
+      apiJsonHandler: async (path) => {
+        if (path.startsWith("/api/history")) return { conversations: [{ id: "antiga", title: "Antiga" }] };
+        if (path === "/api/chats/open") return opened;
+        return { ok: true };
+      },
+    });
+    ctx.renderAll = () => renderSidebar(ctx);
+    await loadHistory(ctx, "claude-code", "app", "");
+    const open = ctx.dom.historyList.children[0].children[1];
+    assert.equal(open.textContent, "Antiga");
+
+    await open.onclick();
+    assert.equal(apiCalls.some((c) => c.path === "/api/chats/open"), true);
+    assert.equal(ctx.state.selectedKey, "opencode|app");
+    assert.equal(env.storage.get("jangada_selected_key"), "opencode|app");
+    assert.equal(ctx.state.snapshot.chats.some((c) => c.key === "opencode|app"), true);
+    // renderAll antes do snapshot antigo não devolve a seleção para o outro trabalho.
+    assert.equal(ctx.state.snapshot.chats[0].key, "claude-code|app");
+    assert.equal(ctx.state.selectedKey, "opencode|app");
+  } finally {
+    env.restore();
+  }
+});
+
 test("refreshGitStatus trata árvore limpa, pasta sem Git e lista de alterações com seleção de diff individual", async () => {
   const env = installDomStub();
   try {
