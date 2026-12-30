@@ -261,7 +261,7 @@ object ChatHistory {
     /** Apaga uma conversa (o arquivo e a pasta de anexos que o Claude cria com o mesmo id). */
     fun delete(linux: LinuxEnv, cwd: String, id: String): Boolean = deleteIn(dir(linux, cwd), id)
 
-    /** Tenta cada conversa, preservando os IDs que falharam para outra tentativa. */
+    /** Apaga cada conversa e devolve os IDs que saíram; os que falharam ficam de fora para outra tentativa. */
     internal fun deleteSelected(linux: LinuxEnv, cwd: String, ids: List<String>): List<String> {
         val folder = dir(linux, cwd)
         return ids.filter { id -> runCatching { deleteIn(folder, id) }.getOrDefault(false) }

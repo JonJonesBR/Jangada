@@ -114,23 +114,28 @@ class ScheduledTasksActivity : JangadaActivity() {
 
     /** Executa o pedido agora, como na hora marcada: abre a conversa nova do agente na pasta da tarefa e envia. */
     private fun runNow(task: ScheduledTask) {
-        val linux = LinuxEnv(this)
-        val recipe = AgentCatalog.load(this).firstOrNull { it.id == task.agentId && it.hasChat }
-        val installed = AgentPrefs.installedCommands(this).orEmpty()
-        val available = linux.isReady && recipe != null && recipe.command in installed &&
-            Workspace.existing(linux.rootfs, task.folder) == task.folder
-        if (!available) {
-            Toast.makeText(this, R.string.schedule_run_unavailable, Toast.LENGTH_LONG).show()
-            return
+        AppExecutors.io.execute {
+            val linux = LinuxEnv(this)
+            val recipe = AgentCatalog.load(this).firstOrNull { it.id == task.agentId && it.hasChat }
+            val installed = AgentPrefs.installedCommands(this).orEmpty()
+            val available = linux.isReady && recipe != null && recipe.command in installed &&
+                Workspace.existing(linux.rootfs, task.folder) == task.folder
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                if (!available) {
+                    Toast.makeText(this, R.string.schedule_run_unavailable, Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                startActivity(
+                    Intent(this, ChatActivity::class.java)
+                        .putExtra(ChatActivity.EXTRA_AGENT_ID, task.agentId)
+                        .putExtra(ChatActivity.EXTRA_FOLDER, task.folder)
+                        .putExtra(ChatActivity.EXTRA_NEW, true)
+                        .putExtra(ChatActivity.EXTRA_SEND, task.text)
+                        .putExtra(ChatActivity.EXTRA_APPROVE_ALL, ScheduleHost.approvesAll(this, task)),
+                )
+            }
         }
-        startActivity(
-            Intent(this, ChatActivity::class.java)
-                .putExtra(ChatActivity.EXTRA_AGENT_ID, task.agentId)
-                .putExtra(ChatActivity.EXTRA_FOLDER, task.folder)
-                .putExtra(ChatActivity.EXTRA_NEW, true)
-                .putExtra(ChatActivity.EXTRA_SEND, task.text)
-                .putExtra(ChatActivity.EXTRA_APPROVE_ALL, ScheduleHost.approvesAll(this, task)),
-        )
     }
 
     /** Nova tarefa: o agente, a pasta e o formulário. */

@@ -87,10 +87,11 @@ internal class LanToolsHandler(
         val installed = AgentPrefs.installedCommands(service)
         val agents = AgentCatalog.load(service).filter { it.hasChat && installed?.contains(it.command) != false }
         val folder = request.optString("folder")
+        val folderAvailable = runCatching { folderExists(folder) }.getOrDefault(false)
         return main.run {
             val old = settings.scheduledTasks.firstOrNull { it.id == request.optString("id") }
             if (request.optString("id").isNotEmpty() && old == null) return@run fail("not_found")
-            if (old == null && !folderExists(folder)) return@run fail("folder_missing")
+            if (old == null && !folderAvailable) return@run fail("folder_missing")
             val base = old ?: agents.firstOrNull { it.id == request.optString("agentId") }
                 ?.let { ScheduledTask(UUID.randomUUID().toString(), it.id, it.name, folder, "", 0) }
                 ?: return@run fail("agent_missing")

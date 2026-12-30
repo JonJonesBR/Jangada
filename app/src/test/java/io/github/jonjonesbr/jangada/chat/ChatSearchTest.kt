@@ -52,4 +52,11 @@ class ChatSearchTest {
         val hit = ChatSearch.find(listOf(ChatItem.User("a agulha aqui")), "agulha").single()
         assertEquals("a agulha aqui", hit.snippet)
     }
+
+    @Test
+    fun trechoNaoCortaEmojiAoMeio() {
+        val text = "a".repeat(39) + "\uD83D\uDE00" + "b".repeat(39) + "agulha"
+        val hit = ChatSearch.find(listOf(ChatItem.User(text)), "agulha").single()
+        assertTrue(hit.snippet.startsWith("…b"))
+    }
 }

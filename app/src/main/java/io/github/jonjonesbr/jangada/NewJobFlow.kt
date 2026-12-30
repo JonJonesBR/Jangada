@@ -136,7 +136,7 @@ internal class NewJobFlow(private val activity: HomeActivity) {
         }
         val shown = if (query.isBlank()) ordered else ordered.filter { it.name.contains(query, ignoreCase = true) }
         val rows = mutableListOf<Sheet.Row>()
-        if (folders.size > SEARCH_FROM || query.isNotBlank()) {
+        if (folders.size >= SEARCH_FROM || query.isNotBlank()) {
             rows += Sheet.Row(
                 title = if (query.isBlank()) getString(R.string.home_job_search_folder)
                 else getString(R.string.home_job_search_filter, query),

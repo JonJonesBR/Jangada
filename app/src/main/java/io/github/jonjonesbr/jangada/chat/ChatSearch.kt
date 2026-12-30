@@ -37,8 +37,11 @@ internal object ChatSearch {
 
     /** Trecho de [text] em volta do acerto, numa linha só (quebras viram espaço), com "…" nas pontas. */
     internal fun snippet(text: String, start: Int, length: Int, radius: Int = 40): String {
-        val from = (start - radius).coerceAtLeast(0)
-        val to = (start + length + radius).coerceAtMost(text.length)
+        var from = (start - radius).coerceAtLeast(0)
+        var to = (start + length + radius).coerceAtMost(text.length)
+        // Não corta um par de surrogates (emoji) ao meio.
+        if (from > 0 && Character.isLowSurrogate(text[from])) from++
+        if (to < text.length && Character.isHighSurrogate(text[to - 1])) to--
         val body = text.substring(from, to).replace('\n', ' ').replace('\r', ' ').trim()
         return (if (from > 0) "…" else "") + body + (if (to < text.length) "…" else "")
     }
