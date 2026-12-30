@@ -23,11 +23,38 @@ import io.github.jonjonesbr.jangada.service.Schedules
 import io.github.jonjonesbr.jangada.ui.ScheduleForm
 import io.github.jonjonesbr.jangada.ui.Sheet
 
+internal class RunNowGate {
+    private enum class State { IDLE, CHECKING, LAUNCHED }
+    private var state = State.IDLE
+
+    val busy: Boolean get() = state != State.IDLE
+
+    fun start(): Boolean {
+        if (busy) return false
+        state = State.CHECKING
+        return true
+    }
+
+    fun failed() {
+        state = State.IDLE
+    }
+
+    fun launched() {
+        state = State.LAUNCHED
+    }
+
+    fun resume() {
+        if (state == State.LAUNCHED) state = State.IDLE
+    }
+}
+
 /** "Tarefas agendadas": criar, ligar, desligar, editar e apagar. Também nascem no menu de um chat. */
 class ScheduledTasksActivity : JangadaActivity() {
 
     private lateinit var settings: AppSettings
     private lateinit var list: LinearLayout
+    private val runNowGate = RunNowGate()
+    private val runButtons = mutableListOf<Button>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,6 +89,7 @@ class ScheduledTasksActivity : JangadaActivity() {
 
     override fun onResume() {
         super.onResume()
+        runNowGate.resume()
         render()
         // O que está na tela conta como visto: a tela inicial não repete.
         settings.scheduleSeen = settings.scheduledTasks.map(Schedules::outcomeKey).toSet()
@@ -69,6 +97,7 @@ class ScheduledTasksActivity : JangadaActivity() {
 
     private fun render() {
         list.removeAllViews()
+        runButtons.clear()
         list.addView(text(getString(R.string.schedule_intro), 14f, R.color.setup_muted_text))
         list.addView(button(R.string.schedule_new, R.color.accent_text) { chooseAgent() })
         for (task in settings.scheduledTasks) list.addView(card(task))
@@ -105,8 +134,12 @@ class ScheduledTasksActivity : JangadaActivity() {
             val last = getString(R.string.schedule_last, ScheduleForm.date(here, task.lastRunMs), ScheduleHost.message(here, result))
             addView(text(last, 13f, R.color.setup_muted_text))
         }
+        val run = button(R.string.schedule_run_now, R.color.accent_text) { runNow(task) }.apply {
+            isEnabled = !runNowGate.busy
+        }
+        runButtons += run
         addView(LinearLayout(here).apply {
-            addView(button(R.string.schedule_run_now, R.color.accent_text) { runNow(task) })
+            addView(run)
             addView(button(R.string.mcp_edit, R.color.accent_text) { ScheduleForm(here) { render() }.show(task) })
             addView(button(R.string.chat_delete, R.color.setup_error_text) { confirmDelete(task) })
         })
@@ -114,18 +147,24 @@ class ScheduledTasksActivity : JangadaActivity() {
 
     /** Executa o pedido agora, como na hora marcada: abre a conversa nova do agente na pasta da tarefa e envia. */
     private fun runNow(task: ScheduledTask) {
+        if (!runNowGate.start()) return
+        runButtons.forEach { it.isEnabled = false }
         AppExecutors.io.execute {
-            val linux = LinuxEnv(this)
-            val recipe = AgentCatalog.load(this).firstOrNull { it.id == task.agentId && it.hasChat }
-            val installed = AgentPrefs.installedCommands(this).orEmpty()
-            val available = linux.isReady && recipe != null && recipe.command in installed &&
-                Workspace.existing(linux.rootfs, task.folder) == task.folder
+            val available = runCatching {
+                val linux = LinuxEnv(this)
+                val recipe = AgentCatalog.load(this).firstOrNull { it.id == task.agentId && it.hasChat }
+                val installed = AgentPrefs.installedCommands(this).orEmpty()
+                linux.isReady && recipe != null && recipe.command in installed &&
+                    Workspace.existing(linux.rootfs, task.folder) == task.folder
+            }.getOrDefault(false)
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
                 if (!available) {
+                    releaseRunNow()
                     Toast.makeText(this, R.string.schedule_run_unavailable, Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
+                runNowGate.launched()
                 startActivity(
                     Intent(this, ChatActivity::class.java)
                         .putExtra(ChatActivity.EXTRA_AGENT_ID, task.agentId)
@@ -136,6 +175,11 @@ class ScheduledTasksActivity : JangadaActivity() {
                 )
             }
         }
+    }
+
+    private fun releaseRunNow() {
+        runNowGate.failed()
+        runButtons.forEach { it.isEnabled = true }
     }
 
     /** Nova tarefa: o agente, a pasta e o formulário. */
