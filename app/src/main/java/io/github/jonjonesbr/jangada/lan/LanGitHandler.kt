@@ -54,8 +54,7 @@ internal class LanGitHandler(private val service: TerminalService) {
         }
         val branch = Git.branchName(Git.run(linux, cwd, "symbolic-ref", "-q", "--short", "HEAD"))
         val statusRes = Git.status(linux, cwd)
-        val parsed = Git.parseStatus(statusRes.output)
-        val list = if (statusRes.cut && parsed.isNotEmpty()) parsed.dropLast(1) else parsed
+        val list = statusChanges(statusRes)
         val arr = JSONArray()
         for (c in list) {
             arr.put(
@@ -115,25 +114,55 @@ internal class LanGitHandler(private val service: TerminalService) {
             if (status.code != 0) {
                 return JSONObject().put("ok", false).put("output", status.shown).put("identityMissing", false)
             }
-            Git.parseStatus(status.output).filter { it.path in chosen }
+            statusChanges(status).filter { it.path in chosen }
         }
         if (paths != null && selected?.size != paths.size) {
             return JSONObject().put("ok", false).put("error", "changes_moved").put("output", "").put("identityMissing", false)
         }
         val commitRes = Git.commit(linux, cwd, message.trim(), selected)
-        return JSONObject()
-            .put("ok", commitRes.code == 0)
-            .put("output", commitRes.shown)
-            .put("identityMissing", Git.identityMissing(commitRes.output))
+        return commitResponse(commitRes, service.getString(R.string.changes_identity))
     }
 
     fun gitSync(folder: String, action: String): JSONObject {
         val (linux, cwd) = gitCwd(folder) ?: return JSONObject()
             .put("ok", false)
             .put("output", service.getString(R.string.lan_error_linux_not_ready))
-        val res = Git.run(linux, cwd, *Projects.SAFE_NETWORK, action)
-        return JSONObject()
-            .put("ok", res.code == 0)
-            .put("output", res.shown)
+        val res = Git.run(linux, cwd, *syncCommand(action))
+        val hint = syncHintRes(action, res.code, res.output)?.let { service.getString(it) }
+        return syncResponse(res, hint)
+    }
+
+    internal companion object {
+        /** `pull` só avança a branch, nunca junta sozinho, como em Mudanças. */
+        fun syncCommand(action: String): Array<String> =
+            if (action == "pull") Projects.SAFE_NETWORK + arrayOf("pull", "--ff-only")
+            else Projects.SAFE_NETWORK + arrayOf(action)
+
+        /** Descarta a última entrada quando a saída cortada pode tê-la deixado pela metade. */
+        fun statusChanges(status: Git.Result): List<Git.Change> {
+            val parsed = Git.parseStatus(status.output)
+            return if (status.cut && parsed.isNotEmpty()) parsed.dropLast(1) else parsed
+        }
+
+        fun syncHintRes(action: String, code: Int, output: String): Int? {
+            if (code == 0) return null
+            val auth = Projects.authHint(output)
+            return if (action == "pull") auth ?: Projects.pullHint(output) else auth
+        }
+
+        fun syncResponse(result: Git.Result, hint: String?): JSONObject = JSONObject()
+            .put("ok", result.code == 0)
+            .put("output", withHint(hint, result.shown))
+
+        fun commitResponse(result: Git.Result, identityHint: String): JSONObject {
+            val identityMissing = Git.identityMissing(result.output)
+            return JSONObject()
+                .put("ok", result.code == 0)
+                .put("output", withHint(identityHint.takeIf { identityMissing }, result.shown))
+                .put("identityMissing", identityMissing)
+        }
+
+        private fun withHint(hint: String?, output: String): String =
+            listOfNotNull(hint, output.takeIf { it.isNotBlank() }).joinToString("\n\n")
     }
 }
