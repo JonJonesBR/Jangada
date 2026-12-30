@@ -348,6 +348,47 @@ test("renderSidebar exibe listas vazias de chats e terminais e loadHistory trata
   }
 });
 
+test("renderSidebar reaproveita as listas e não regrava a seleção quando nada mudou", () => {
+  const env = installDomStub();
+  try {
+    const { ctx } = makePanelsCtx();
+    ctx.state.snapshot = {
+      chats: ctx.state.snapshot.chats,
+      terminals: [{ handle: "term-1", title: "zsh", folder: "app", running: true }],
+    };
+    ctx.state.selectedKey = null;
+    let writes = 0;
+    const originalSet = globalThis.localStorage.setItem;
+    globalThis.localStorage.setItem = (key, value) => {
+      writes++;
+      originalSet(key, value);
+    };
+
+    renderSidebar(ctx);
+    const chatBtn = ctx.dom.chatsList.children[0];
+    const termBtn = ctx.dom.terminalsList.children[0];
+    assert.equal(ctx.state.selectedKey, "claude-code|app");
+    assert.equal(writes, 1);
+
+    renderSidebar(ctx);
+    assert.equal(writes, 1);
+    assert.equal(ctx.dom.chatsList.children[0], chatBtn);
+    assert.equal(ctx.dom.terminalsList.children[0], termBtn);
+
+    ctx.state.snapshot = {
+      chats: [{ ...ctx.state.snapshot.chats[0], state: "WAITING" }],
+      terminals: [{ ...ctx.state.snapshot.terminals[0], running: false }],
+    };
+    renderSidebar(ctx);
+    assert.notEqual(ctx.dom.chatsList.children[0], chatBtn);
+    assert.match(ctx.dom.chatsList.children[0].innerHTML, /WAITING/);
+    assert.notEqual(ctx.dom.terminalsList.children[0], termBtn);
+    assert.match(ctx.dom.terminalsList.children[0].innerHTML, /FIM/);
+  } finally {
+    env.restore();
+  }
+});
+
 test("loadMetadata preserva seleção existente, descarta seleção removida e trata lista vazia de agentes", async () => {
   const env = installDomStub();
   try {

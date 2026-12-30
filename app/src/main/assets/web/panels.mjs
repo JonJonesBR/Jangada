@@ -286,62 +286,84 @@ export async function loadHistory(ctx, agentId, folder, query = "") {
 }
 
 export function renderSidebar(ctx) {
-  const { dom, state, i18n, client } = ctx;
+  const { dom, state, i18n } = ctx;
   const { tr } = i18n;
   const chats = state.snapshot.chats || [];
   const active = currentChat(state.snapshot, state.selectedKey);
-  if (active) {
+  if (active && active.key !== state.selectedKey) {
     state.selectedKey = active.key;
     localStorage.setItem("jangada_selected_key", state.selectedKey);
   }
 
-  dom.chatsList.innerHTML = "";
-  if (chats.length === 0) {
-    dom.chatsList.innerHTML = `<div class="muted">${tr("Nenhum trabalho aberto.", "No open jobs.")}</div>`;
-  } else {
-    for (const c of chats) {
-      const btn = document.createElement("div");
-      btn.className = `chat-item-btn ${active && active.key === c.key ? "active" : ""}`;
-      const folderLabel = c.folder || tr("Raiz (~/projetos)", "Root (~/projetos)");
-      const permBadge = c.pendingPermissions > 0 ? ` · ${c.pendingPermissions} perm.` : "";
-      const canSleep = c.running && !c.busy && c.canResume;
-      btn.innerHTML = `
-        <div class="chat-item-top">
-          <span>${escapeHtml(c.agentName)}</span>
-          <span class="chat-row-actions">
-            <span class="state-pill state-${escapeHtml(c.state)}">${escapeHtml(c.state)}</span>
-            ${canSleep ? `<button type="button" class="btn ghost tiny sleep-chat-btn" title="${tr("Colocar para dormir", "Put to sleep")}">💤</button>` : ""}
-            <button type="button" class="btn ghost tiny close-chat-btn" title="${tr("Fechar trabalho", "Close job")}">×</button>
-          </span>
-        </div>
-        <div class="chat-item-sub">${escapeHtml(folderLabel)}${escapeHtml(permBadge)}</div>
-      `;
-      btn.onclick = () => {
-        state.selectedKey = c.key;
-        localStorage.setItem("jangada_selected_key", state.selectedKey);
-        dom.sidebar.classList.remove("open");
-        closeTerminalPanel(ctx, true);
-        closeGitPanel(ctx);
-        ctx.renderAll();
-      };
-      const sleepBtn = btn.querySelector(".sleep-chat-btn");
-      if (sleepBtn) {
-        sleepBtn.onclick = async (ev) => {
-          ev.stopPropagation();
-          await sleepChatJob(ctx, c.key);
+  const chatSig = JSON.stringify([
+    state.selectedKey || "",
+    chats.map((c) => [
+      c.key,
+      c.agentName,
+      c.folder || "",
+      c.state,
+      c.pendingPermissions || 0,
+      !!c.running,
+      !!c.busy,
+      !!c.canResume,
+    ]),
+  ]);
+  if (state.sidebarChatsSig !== chatSig) {
+    state.sidebarChatsSig = chatSig;
+    dom.chatsList.innerHTML = "";
+    if (chats.length === 0) {
+      dom.chatsList.innerHTML = `<div class="muted">${tr("Nenhum trabalho aberto.", "No open jobs.")}</div>`;
+    } else {
+      for (const c of chats) {
+        const btn = document.createElement("div");
+        btn.className = `chat-item-btn ${active && active.key === c.key ? "active" : ""}`;
+        const folderLabel = c.folder || tr("Raiz (~/projetos)", "Root (~/projetos)");
+        const permBadge = c.pendingPermissions > 0 ? ` · ${c.pendingPermissions} perm.` : "";
+        const canSleep = c.running && !c.busy && c.canResume;
+        btn.innerHTML = `
+          <div class="chat-item-top">
+            <span>${escapeHtml(c.agentName)}</span>
+            <span class="chat-row-actions">
+              <span class="state-pill state-${escapeHtml(c.state)}">${escapeHtml(c.state)}</span>
+              ${canSleep ? `<button type="button" class="btn ghost tiny sleep-chat-btn" title="${tr("Colocar para dormir", "Put to sleep")}">💤</button>` : ""}
+              <button type="button" class="btn ghost tiny close-chat-btn" title="${tr("Fechar trabalho", "Close job")}">×</button>
+            </span>
+          </div>
+          <div class="chat-item-sub">${escapeHtml(folderLabel)}${escapeHtml(permBadge)}</div>
+        `;
+        btn.onclick = () => {
+          state.selectedKey = c.key;
+          localStorage.setItem("jangada_selected_key", state.selectedKey);
+          dom.sidebar.classList.remove("open");
+          closeTerminalPanel(ctx, true);
+          closeGitPanel(ctx);
+          ctx.renderAll();
         };
+        const sleepBtn = btn.querySelector(".sleep-chat-btn");
+        if (sleepBtn) {
+          sleepBtn.onclick = async (ev) => {
+            ev.stopPropagation();
+            await sleepChatJob(ctx, c.key);
+          };
+        }
+        btn.querySelector(".close-chat-btn").onclick = async (ev) => {
+          ev.stopPropagation();
+          await closeChatJob(ctx, c.key);
+        };
+        dom.chatsList.appendChild(btn);
       }
-      btn.querySelector(".close-chat-btn").onclick = async (ev) => {
-        ev.stopPropagation();
-        await closeChatJob(ctx, c.key);
-      };
-      dom.chatsList.appendChild(btn);
     }
   }
 
   renderHistoryPanel(ctx);
 
   const terms = state.snapshot.terminals || [];
+  const termSig = JSON.stringify([
+    state.activeTermHandle || "",
+    terms.map((t) => [t.handle, t.title, t.folder || "", !!t.running]),
+  ]);
+  if (state.sidebarTermsSig === termSig) return;
+  state.sidebarTermsSig = termSig;
   dom.terminalsList.innerHTML = "";
   if (terms.length === 0) {
     dom.terminalsList.innerHTML = `<div class="muted">${tr("Nenhum terminal aberto.", "No open terminals.")}</div>`;
