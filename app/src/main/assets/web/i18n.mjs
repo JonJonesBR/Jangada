@@ -21,6 +21,7 @@ export const STATIC_I18N = {
   auth_prompt: ["Digite o PIN de 6 dígitos exibido no celular para conectar pela rede local.", "Enter the 6-digit PIN shown on your phone to connect over the local network."],
   auth_insecure: ["A conexão não é criptografada. Use só numa rede em que você confia.", "The connection is not encrypted. Use only on a network you trust."],
   auth_connect: ["Conectar", "Connect"],
+  try_again: ["Tentar de novo", "Try again"],
   connected: ["Conectado", "Connected"],
   logout: ["Sair", "Sign out"],
   nav_agents: ["Agentes", "Agents"],

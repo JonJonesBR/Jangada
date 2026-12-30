@@ -3,6 +3,7 @@
 import { applyStaticI18n, createI18n } from "./i18n.mjs";
 import { currentChat, formatClock, latestUnseenNotice, totalPendingPermissions } from "./logic.mjs";
 import { createClient } from "./api.mjs";
+import { createSession } from "./session.mjs";
 import {
   clearComposerForCommand,
   renderChat,
@@ -50,6 +51,9 @@ const dom = {
   authScreen: document.getElementById("auth-screen"),
   appScreen: document.getElementById("app-screen"),
   authForm: document.getElementById("auth-form"),
+  loadErrorCard: document.getElementById("auth-load-error"),
+  loadErrorText: document.getElementById("auth-load-error-text"),
+  loadRetry: document.getElementById("auth-load-retry"),
   pinInput: document.getElementById("pin-input"),
   authError: document.getElementById("auth-error"),
   logoutBtn: document.getElementById("logout-btn"),
@@ -207,7 +211,7 @@ function copyToClipboard(text) {
   return Promise.resolve(fallbackCopyText(str));
 }
 
-function showAuth(msg) {
+function stopLiveUpdates() {
   if (state.eventSource) {
     state.eventSource.close();
     state.eventSource = null;
@@ -228,8 +232,14 @@ function showAuth(msg) {
     clearTimeout(state.historySearchTimer);
     state.historySearchTimer = null;
   }
+}
+
+function showAuth(msg) {
+  stopLiveUpdates();
   closeModal(ctx);
   dom.appScreen.classList.add("hidden");
+  dom.loadErrorCard.classList.add("hidden");
+  dom.authForm.classList.remove("hidden");
   dom.authScreen.classList.remove("hidden");
   if (msg) {
     dom.authError.textContent = msg;
@@ -240,8 +250,21 @@ function showAuth(msg) {
   dom.pinInput.focus();
 }
 
+function showLoadError(msg) {
+  stopLiveUpdates();
+  closeModal(ctx);
+  dom.appScreen.classList.add("hidden");
+  dom.authForm.classList.add("hidden");
+  dom.authError.classList.add("hidden");
+  dom.loadErrorText.textContent = msg;
+  dom.loadErrorCard.classList.remove("hidden");
+  dom.authScreen.classList.remove("hidden");
+}
+
 function showApp() {
   dom.authScreen.classList.add("hidden");
+  dom.authForm.classList.remove("hidden");
+  dom.loadErrorCard.classList.add("hidden");
   dom.appScreen.classList.remove("hidden");
 }
 
@@ -342,77 +365,33 @@ dom.connRetry.addEventListener("click", () => {
   }, 3000);
 });
 
-async function bootstrap() {
-  const params = new URLSearchParams(location.search);
-  const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
-  const chatParam = params.get("chat");
-  // O link compartilhado traz o PIN no fragmento (#pin=), que o servidor nunca vê: ele é trocado
-  // por uma sessão aqui e some da barra de endereços antes de qualquer pedido.
-  const linkPin = hash.get("pin");
-  if (chatParam || linkPin) history.replaceState({}, "", "/");
-  if (chatParam) {
-    state.selectedKey = chatParam;
-    localStorage.setItem("jangada_selected_key", state.selectedKey);
-  }
-  if (linkPin) {
-    const result = await client.authenticate(linkPin.trim());
-    if (!result.ok) {
-      showAuth(
-        result.status === 429
-          ? tr(`Muitas tentativas. Aguarde ${result.retryAfter || 30}s.`, `Too many attempts. Wait ${result.retryAfter || 30}s.`)
-          : result.status === 0 || result.error === "network_error"
-            ? tr(
-              "Não foi possível falar com o celular. Confira a conexão e tente de novo.",
-              "Could not reach the phone. Check the connection and try again.",
-            )
-            : tr("PIN inválido. Confira o código no celular.", "Invalid PIN. Check the code on your phone."),
-      );
-      return;
-    }
-  }
-  try {
-    const res = await fetch("/api/state", { credentials: "same-origin" });
-    if (res.status === 401) {
-      showAuth();
-      return;
-    }
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const csrf = res.headers?.get?.("X-Jangada-CSRF");
-    if (csrf) client.setCsrfToken(csrf);
-    state.snapshot = await res.json();
-    state.lastSnapshotAt = Date.now();
-    showApp();
+const session = createSession({
+  client,
+  tr,
+  state,
+  showAuth,
+  showApp,
+  showLoadError,
+  onReady: () => {
     renderAll();
     connectEvents();
-  } catch {
-    showAuth(tr(
-      "Não foi possível carregar o estado do celular. Confira a conexão e tente de novo.",
-      "Could not load the state from the phone. Check the connection and try again.",
-    ));
-    return;
+    loadMetadata(ctx).catch((error) => console.warn("Falha ao carregar agentes e projetos", error));
+  },
+});
+
+dom.loadRetry.addEventListener("click", async () => {
+  dom.loadRetry.disabled = true;
+  try {
+    await session.bootstrap();
+  } finally {
+    dom.loadRetry.disabled = false;
   }
-  loadMetadata(ctx).catch((error) => console.warn("Falha ao carregar agentes e projetos", error));
-}
+});
 
 dom.authForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   dom.authError.classList.add("hidden");
-  const result = await client.authenticate(dom.pinInput.value.trim());
-  if (result.ok) {
-    dom.pinInput.value = "";
-    await bootstrap();
-    return;
-  }
-  if (result.status === 429) {
-    showAuth(tr(`Muitas tentativas. Aguarde ${result.retryAfter || 30}s.`, `Too many attempts. Wait ${result.retryAfter || 30}s.`));
-  } else if (result.status === 0 || result.error === "network_error") {
-    showAuth(tr(
-      "Não foi possível falar com o celular. Confira a conexão e tente de novo.",
-      "Could not reach the phone. Check the connection and try again.",
-    ));
-  } else {
-    showAuth(tr("PIN inválido. Confira o código no celular.", "Invalid PIN. Check the code on your phone."));
-  }
+  if (await session.login(dom.pinInput.value.trim())) dom.pinInput.value = "";
 });
 
 dom.logoutBtn.addEventListener("click", async () => {
@@ -781,4 +760,4 @@ dom.termScreen.addEventListener("keydown", (e) => {
   }
 });
 
-bootstrap();
+session.bootstrap();

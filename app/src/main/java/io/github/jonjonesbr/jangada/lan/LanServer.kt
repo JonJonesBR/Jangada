@@ -951,6 +951,7 @@ class LanServer(
             "/markdown.mjs" to ("web/markdown.mjs" to "application/javascript; charset=utf-8"),
             "/cards.mjs" to ("web/cards.mjs" to "application/javascript; charset=utf-8"),
             "/api.mjs" to ("web/api.mjs" to "application/javascript; charset=utf-8"),
+            "/session.mjs" to ("web/session.mjs" to "application/javascript; charset=utf-8"),
             "/chat.mjs" to ("web/chat.mjs" to "application/javascript; charset=utf-8"),
             "/panels.mjs" to ("web/panels.mjs" to "application/javascript; charset=utf-8"),
             "/stored-attachments.mjs" to ("web/stored-attachments.mjs" to "application/javascript; charset=utf-8"),
