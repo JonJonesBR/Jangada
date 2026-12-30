@@ -44,6 +44,21 @@ class FileMentionSuggestionsTest {
     }
 
     @Test
+    fun reconheceAplicaEFormataCaminhoComEspaco() {
+        val text = "veja @docs/meu\\ arquivo.md agora"
+        val cursor = "veja @docs/meu\\ arquivo.md".length
+        val token = FileMentionSuggestions.activeMention(text, cursor)!!
+        assertEquals(FileMentionSuggestions.MentionToken(5, cursor, "docs/meu arquivo.md"), token)
+
+        val partial = "veja @docs/meu\\ ar"
+        val partToken = FileMentionSuggestions.activeMention(partial, partial.length)!!
+        val (after, afterCursor) = FileMentionSuggestions.applyMention(partial, partToken, "docs/meu arquivo.md")
+        assertEquals("veja @docs/meu\\ arquivo.md ", after)
+        assertEquals(after.length, afterCursor)
+        assertEquals("@docs/meu\\ arquivo.md", FileMentionSuggestions.formatMention("docs/meu arquivo.md"))
+    }
+
+    @Test
     fun filtraERanqueiaPorNomeECaminho() {
         val paths = listOf(
             "docs/chat_notes.md",

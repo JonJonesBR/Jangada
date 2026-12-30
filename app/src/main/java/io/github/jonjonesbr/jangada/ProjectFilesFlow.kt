@@ -14,6 +14,7 @@ import io.github.jonjonesbr.jangada.agents.AgentCatalog
 import io.github.jonjonesbr.jangada.agents.AgentRecipe
 import io.github.jonjonesbr.jangada.chat.CodeHighlight
 import io.github.jonjonesbr.jangada.chat.CodeSpans
+import io.github.jonjonesbr.jangada.chat.FileMentionSuggestions
 import io.github.jonjonesbr.jangada.linux.ProjectFiles
 import io.github.jonjonesbr.jangada.ui.Sheet
 import java.nio.file.FileAlreadyExistsException
@@ -239,7 +240,7 @@ internal class ProjectFilesFlow(
                     .putExtra(ChatActivity.EXTRA_AGENT_ID, agent.id)
                     .putExtra(ChatActivity.EXTRA_FOLDER, project)
                     .putExtra(ChatActivity.EXTRA_NEW_IF_NONE, true)
-                    .putExtra(ChatActivity.EXTRA_SHARED_TEXT, "@$relative "),
+                    .putExtra(ChatActivity.EXTRA_SHARED_TEXT, FileMentionSuggestions.formatMention(relative) + " "),
             )
         }
         if (agents.size == 1) {

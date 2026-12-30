@@ -44,18 +44,27 @@ object FileMentionSuggestions {
     fun activeMention(text: String, cursor: Int): MentionToken? {
         val pos = cursor.coerceIn(0, text.length)
         var i = pos
-        while (i > 0 && !text[i - 1].isWhitespace() && text[i - 1] !in OPENING_DELIMS) {
+        while (i > 0) {
+            val ch = text[i - 1]
+            if (ch.isWhitespace()) {
+                if (!isEscaped(text, i - 1)) break
+            } else if (ch in OPENING_DELIMS) {
+                break
+            }
             i--
         }
         val at = text.indexOf('@', i)
         if (at < 0 || at >= pos) return null
         if (at > 0 && isWordOrPathChar(text[at - 1])) return null
-        val query = text.substring(at + 1, pos)
-        if (query.contains('@') || query.contains("..") || query.contains('\\') || query.contains('\u0000') || query.startsWith('/')) {
-            return null
-        }
+        val query = decodeQuery(text.substring(at + 1, pos)) ?: return null
         var end = pos
-        while (end < text.length && !text[end].isWhitespace() && text[end] !in CLOSING_DELIMS) {
+        while (end < text.length) {
+            val ch = text[end]
+            if (ch.isWhitespace()) {
+                if (!isEscaped(text, end)) break
+            } else if (ch in CLOSING_DELIMS) {
+                break
+            }
             end++
         }
         return MentionToken(start = at, end = end, query = query)
@@ -103,8 +112,17 @@ object FileMentionSuggestions {
         val before = text.substring(0, token.start)
         val after = text.substring(token.end)
         val needsSpace = after.isEmpty() || !after[0].isWhitespace()
-        val inserted = "@$path" + if (needsSpace) " " else ""
+        val inserted = formatMention(path) + if (needsSpace) " " else ""
         return (before + inserted + after) to (before.length + inserted.length)
+    }
+
+    /** Texto de menção de [path], com espaço escapado por barra invertida (estilo do Claude Code). */
+    fun formatMention(path: String): String = buildString {
+        append('@')
+        for (ch in path) {
+            if (ch.isWhitespace()) append('\\')
+            append(ch)
+        }
     }
 
     /**
@@ -147,6 +165,40 @@ object FileMentionSuggestions {
 
     private fun isWordOrPathChar(ch: Char): Boolean =
         ch.isLetterOrDigit() || ch == '_' || ch == '.' || ch == '-' || ch == '/'
+
+    /** O caractere em [index] vem depois de um número ímpar de barras invertidas. */
+    private fun isEscaped(text: String, index: Int): Boolean {
+        var count = 0
+        var i = index - 1
+        while (i >= 0 && text[i] == '\\') {
+            count++
+            i--
+        }
+        return count % 2 == 1
+    }
+
+    /** Desfaz os escapes de espaço em [raw]; null se sobrar barra invertida ou caractere inválido. */
+    private fun decodeQuery(raw: String): String? {
+        val out = StringBuilder(raw.length)
+        var i = 0
+        while (i < raw.length) {
+            val ch = raw[i]
+            if (ch == '\\') {
+                if (i + 1 >= raw.length) return null
+                val next = raw[i + 1]
+                if (!next.isWhitespace()) return null
+                out.append(next)
+                i += 2
+            } else {
+                if (ch == '@' || ch == '\u0000') return null
+                out.append(ch)
+                i++
+            }
+        }
+        val query = out.toString()
+        if (query.contains("..") || query.startsWith('/')) return null
+        return query
+    }
 
     private fun depthOf(path: String): Int {
         var count = 0
