@@ -360,7 +360,12 @@ async function bootstrap() {
       showAuth(
         result.status === 429
           ? tr(`Muitas tentativas. Aguarde ${result.retryAfter || 30}s.`, `Too many attempts. Wait ${result.retryAfter || 30}s.`)
-          : tr("PIN inválido. Confira o código no celular.", "Invalid PIN. Check the code on your phone."),
+          : result.status === 0 || result.error === "network_error"
+            ? tr(
+              "Não foi possível falar com o celular. Confira a conexão e tente de novo.",
+              "Could not reach the phone. Check the connection and try again.",
+            )
+            : tr("PIN inválido. Confira o código no celular.", "Invalid PIN. Check the code on your phone."),
       );
       return;
     }
@@ -380,7 +385,10 @@ async function bootstrap() {
     renderAll();
     connectEvents();
   } catch {
-    showAuth();
+    showAuth(tr(
+      "Não foi possível carregar o estado do celular. Confira a conexão e tente de novo.",
+      "Could not load the state from the phone. Check the connection and try again.",
+    ));
     return;
   }
   loadMetadata(ctx).catch((error) => console.warn("Falha ao carregar agentes e projetos", error));
@@ -397,6 +405,11 @@ dom.authForm.addEventListener("submit", async (e) => {
   }
   if (result.status === 429) {
     showAuth(tr(`Muitas tentativas. Aguarde ${result.retryAfter || 30}s.`, `Too many attempts. Wait ${result.retryAfter || 30}s.`));
+  } else if (result.status === 0 || result.error === "network_error") {
+    showAuth(tr(
+      "Não foi possível falar com o celular. Confira a conexão e tente de novo.",
+      "Could not reach the phone. Check the connection and try again.",
+    ));
   } else {
     showAuth(tr("PIN inválido. Confira o código no celular.", "Invalid PIN. Check the code on your phone."));
   }

@@ -134,12 +134,17 @@ export function createClient({
   }
 
   async function authenticate(pin) {
-    const res = await fetchImpl("/api/auth", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pin }),
-    });
+    let res;
+    try {
+      res = await fetchImpl("/api/auth", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin }),
+      });
+    } catch {
+      return { ok: false, status: 0, error: "network_error" };
+    }
     if (res.ok) {
       const data = await res.json().catch(() => ({}));
       if (data?.csrfToken) csrfToken = data.csrfToken;

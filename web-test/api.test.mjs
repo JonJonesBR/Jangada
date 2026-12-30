@@ -118,6 +118,15 @@ test("authenticate trata 200, 401 e 429 com retryAfter, e logout faz POST", asyn
   assert.equal(logoutCall.opts.credentials, "same-origin");
 });
 
+test("authenticate devolve network_error quando a conexão falha", async () => {
+  const client = createClient({
+    fetchImpl: async () => {
+      throw new Error("offline");
+    },
+  });
+  assert.deepEqual(await client.authenticate("123456"), { ok: false, status: 0, error: "network_error" });
+});
+
 test("connectEvents recupera o fim do turno e reconecta após erro", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { FakeEventSource, instances } = makeFakeEventSourceClass();
