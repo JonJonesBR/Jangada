@@ -4,7 +4,7 @@
 #   ci.sh emulador [args]  dispara o ui-tests.yml (ex.: -f classe=ChatTest)
 #   ci.sh ver <run>        espera uma execução já em andamento (ex.: a da main)
 #   ci.sh falhas [run]     resume as falhas da execução (padrão: última que falhou no branch)
-#   ci.sh local            testes web, sintaxe dos scripts e receitas, sem compilar
+#   ci.sh local            testes web, scripts Linux e receitas, sem compilar
 # CI_LINHAS limita as linhas do resumo (padrão 60).
 set -uo pipefail
 LINHAS=${CI_LINHAS:-60}
@@ -74,11 +74,18 @@ local_() {
   local ruim=0 f out
   if command -v node > /dev/null; then
     out=$(node --test web-test/*.test.mjs 2>&1) || { ruim=1; printf '%s\n' "$out" | grep -E -A8 '^ *(not ok|✖)' | head -n "$LINHAS"; }
-  else echo "node ausente: testes web não rodaram"; fi
-  for f in scripts/*.sh; do out=$(bash -n "$f" 2>&1) || { ruim=1; echo "$out"; }; done
+    out=$(node --check app/src/main/assets/linux/agy-chop-hook.mjs 2>&1) || { ruim=1; echo "$out"; }
+    out=$(node scripts/test-output-limit.mjs 2>&1) || { ruim=1; echo "$out"; }
+  else echo "node ausente: testes web e scripts .mjs não rodaram"; fi
+  for f in app/src/main/assets/linux/jangada-agent app/src/main/assets/linux/jangada-call app/src/main/assets/linux/tool-env.sh; do
+    out=$(sh -n "$f" 2>&1) || { ruim=1; echo "$out"; }
+  done
+  for f in scripts/*.sh app/src/main/assets/linux/codex-install.sh app/src/main/assets/linux/ensure-chop.sh app/src/main/assets/linux/agy-plugins.sh app/src/main/assets/linux/jangada-pontos; do
+    out=$(bash -n "$f" 2>&1) || { ruim=1; echo "$out"; }
+  done
   # só valida o JSON: o check-agents.py abre os agentes instalados (pesado no celular)
   for f in app/src/main/assets/agents/*.json; do out=$(python3 -I -m json.tool "$f" 2>&1 >/dev/null) || { ruim=1; echo "$f: $out"; }; done
-  [ $ruim = 0 ] && echo "local: verde (web, sintaxe, receitas)"
+  [ $ruim = 0 ] && echo "local: verde (web, scripts Linux, sintaxe, receitas)"
   return $ruim
 }
 
