@@ -5,6 +5,7 @@ import android.text.format.DateUtils
 import android.widget.Toast
 import io.github.jonjonesbr.jangada.ChatActivity
 import io.github.jonjonesbr.jangada.R
+import io.github.jonjonesbr.jangada.TerminalService
 import io.github.jonjonesbr.jangada.linux.Checkpoints
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.ui.Sheet
@@ -49,9 +50,16 @@ internal class ChatPointsFlow(private val activity: ChatActivity) {
     private fun timeOf(point: Checkpoints.Point): CharSequence =
         DateUtils.getRelativeDateTimeString(activity, point.timeMs, DateUtils.MINUTE_IN_MILLIS, DateUtils.WEEK_IN_MILLIS, 0)
 
-    /** Um agente trabalhando na pasta mudaria os arquivos no meio da volta. */
-    private fun folderBusy(): Boolean =
-        activity.service?.chats?.values?.any { it.folder == activity.folder && it.chat.busy } == true
+    /** Um agente trabalhando na pasta (ou a pasta reservada/copiada) mudaria os arquivos no meio da volta. */
+    private fun folderBusy(): Boolean {
+        val svc = activity.service ?: return false
+        val folder = activity.folder
+        return svc.folderBusy(folder) ||
+            svc.chats.values.any { it.folder == folder && it.chat.busy } ||
+            svc.clones.values.any {
+                it.state == TerminalService.CloneTask.State.RUNNING && (it.folder == folder || it.source == folder)
+            }
+    }
 
     private fun preview(point: Checkpoints.Point) {
         if (folderBusy()) return toast(R.string.points_busy)
@@ -102,14 +110,24 @@ internal class ChatPointsFlow(private val activity: ChatActivity) {
 
     private fun <T> work(block: (LinuxEnv, String) -> T, then: (T?) -> Unit) {
         if (working) return
-        working = true
+        val svc = activity.service
         val folder = activity.folder
+        if (folderBusy()) return toast(R.string.points_busy)
+        if (svc != null && !svc.reserveProjectFiles(folder)) return toast(R.string.points_busy)
+        working = true
         val linux = LinuxEnv(activity)
-        val progress = AlertDialog.Builder(activity).setMessage(R.string.points_working).setCancelable(false).show()
+        val progress = try {
+            AlertDialog.Builder(activity).setMessage(R.string.points_working).setCancelable(false).show()
+        } catch (e: RuntimeException) {
+            working = false
+            if (svc != null) svc.releaseFolder(folder)
+            return
+        }
         thread(name = "chat-points-work") {
             val result = runCatching { block(linux, folder) }.getOrNull()
             activity.runOnUiThread {
                 working = false
+                if (svc != null) svc.releaseFolder(folder)
                 runCatching { progress.dismiss() }
                 if (!activity.isDestroyed && !activity.isFinishing) then(result)
             }
