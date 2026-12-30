@@ -1,0 +1,5 @@
+- Computer panel: a network failure no longer shows as an invalid PIN; if loading fails, "Try again" retries without asking for the PIN
+- Return to a point: the change preview gives up after 30 seconds instead of hanging
+- Scheduled tasks: repeated taps on "Run now" are ignored
+- Conversation search: emoji are no longer cut in the snippet
+- New job: folder search shows up from 6 folders

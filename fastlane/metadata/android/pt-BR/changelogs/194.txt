@@ -1,0 +1,5 @@
+- Painel no computador: falha de rede não aparece mais como PIN inválido; se o carregamento falhar, há "Tentar de novo" sem pedir o PIN
+- Voltar a um ponto: a prévia das mudanças desiste após 30 segundos em vez de ficar presa
+- Tarefas agendadas: toques repetidos em "Executar agora" são ignorados
+- Busca nas conversas: emoji não aparece mais cortado no trecho
+- Novo trabalho: a busca de pastas aparece a partir de 6 pastas

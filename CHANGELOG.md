@@ -1,5 +1,14 @@
 # Novidades
 
+## 1.66.1
+
+**Consertos**
+- Painel no computador: falha de rede deixa de aparecer como PIN inválido. Se o carregamento do estado falhar, a tela de erro tem "Tentar de novo" e não pede o PIN outra vez.
+- Voltar a um ponto: a prévia das mudanças desiste depois de 30 segundos em vez de ficar presa, por exemplo num projeto muito grande.
+- Tarefas agendadas: toques repetidos em "Executar agora" são ignorados enquanto a conversa é preparada.
+- Busca nas conversas: o trecho encontrado não corta mais um emoji ao meio.
+- Novo trabalho: a busca de pastas aparece a partir de 6 pastas.
+
 ## 1.66.0
 
 **Novidades**
