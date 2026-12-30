@@ -402,7 +402,16 @@ export function renderSettingsBody(ctx, cfg) {
     const row = document.createElement("label");
     row.className = "setting-row";
     row.innerHTML = `<span>${escapeHtml(label)}</span><input type="checkbox" ${value ? "checked" : ""} />`;
-    row.querySelector("input").addEventListener("change", (e) => savePatch({ [key]: e.target.checked }));
+    const input = row.querySelector("input");
+    let saved = !!value;
+    input.addEventListener("change", async (e) => {
+      const next = e.target.checked;
+      input.disabled = true;
+      const updated = await savePatch({ [key]: next });
+      if (updated) saved = next;
+      else e.target.checked = saved;
+      input.disabled = false;
+    });
     group.appendChild(row);
   };
 

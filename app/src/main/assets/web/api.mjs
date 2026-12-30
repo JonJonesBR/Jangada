@@ -158,12 +158,17 @@ export function createClient({
   }
 
   async function logout() {
-    await fetchImpl("/api/logout", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: withCsrf("POST", undefined),
-    });
-    csrfToken = "";
+    try {
+      await fetchImpl("/api/logout", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: withCsrf("POST", undefined),
+      });
+    } catch {
+      // Sem rede o servidor não recebeu o pedido, mas a tela volta ao PIN e o token local sai de qualquer forma.
+    } finally {
+      csrfToken = "";
+    }
   }
 
   function connectEvents({

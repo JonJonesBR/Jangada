@@ -486,6 +486,41 @@ test("renderSettingsBody salva alteração de select e reverte valor quando API 
   }
 });
 
+test("renderSettingsBody reverte toggle quando API falha", async () => {
+  const env = installRichDomStub();
+  try {
+    let shouldFail = false;
+    const { ctx, apiCalls } = makeModalsCtx({
+      apiJsonHandler: async () => {
+        if (shouldFail) throw new Error("save_failed");
+        return { ok: true };
+      },
+    });
+
+    renderSettingsBody(ctx, { simpleMode: true, enterSends: false });
+    const group = ctx.dom.modalBody.children[1];
+    const row = group.children[0];
+    const input = row.querySelector("input");
+    input.checked = true;
+
+    input.checked = false;
+    await input.listeners.get("change")[0]({ target: input });
+    assert.equal(apiCalls[0].path, "/api/settings");
+    assert.deepEqual(JSON.parse(apiCalls[0].opts.body), { simpleMode: false });
+    assert.equal(input.checked, false);
+    assert.equal(input.disabled, false);
+
+    shouldFail = true;
+    input.checked = true;
+    await input.listeners.get("change")[0]({ target: input });
+    assert.equal(input.checked, false);
+    assert.equal(input.disabled, false);
+    assert.equal(ctx.dom.modalBody.children[0].textContent, "Não foi possível salvar.");
+  } finally {
+    env.restore();
+  }
+});
+
 test("renderSettingsBody oferece os níveis de esforço que o app aceita", () => {
   const env = installRichDomStub();
   try {

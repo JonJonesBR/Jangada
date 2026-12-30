@@ -127,6 +127,24 @@ test("authenticate devolve network_error quando a conexão falha", async () => {
   assert.deepEqual(await client.authenticate("123456"), { ok: false, status: 0, error: "network_error" });
 });
 
+test("logout offline não rejeita e limpa o token CSRF local", async () => {
+  const calls = [];
+  let offline = true;
+  const client = createClient({
+    fetchImpl: async (path, opts) => {
+      calls.push({ path, opts });
+      if (path === "/api/logout" && offline) throw new Error("offline");
+      return makeJsonResponse(200, { ok: true });
+    },
+  });
+  client.setCsrfToken("tok-csrf");
+  await client.logout();
+  offline = false;
+  await client.api("/api/ping", { method: "POST", body: "{}" });
+  assert.equal(calls.at(-1).path, "/api/ping");
+  assert.equal(calls.at(-1).opts.headers["X-Jangada-CSRF"], undefined);
+});
+
 test("connectEvents recupera o fim do turno e reconecta após erro", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { FakeEventSource, instances } = makeFakeEventSourceClass();
