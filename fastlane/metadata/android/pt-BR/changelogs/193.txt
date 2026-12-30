@@ -1,6 +1,6 @@
-- Tarefas agendadas: novo "Executar agora", que roda o pedido na hora sem esperar o horário
-- Anexos: "Colar imagem" quando há uma imagem copiada, sem passar pelo seletor de arquivos
-- Conversas do projeto: busca por título e conteúdo, e "Retomar conversa" em primeiro
+- Tarefas agendadas: "Executar agora" roda o pedido na hora, sem esperar o horário
+- Anexos: "Colar imagem" quando há imagem copiada, sem abrir o seletor de arquivos
+- Conversas do projeto: busca por título e conteúdo, e "Retomar conversa" primeiro
 - Chat vazio: sugestões de primeira mensagem que preenchem a caixa sem enviar
-- Novo trabalho: pasta usada por último primeiro e busca na lista de pastas
-- Arquivos do projeto: "Perguntar ao agente sobre este arquivo" abre o chat com o arquivo na mensagem
+- Novo trabalho: pasta recente primeiro e busca na lista de pastas
+- Arquivos: "Perguntar ao agente sobre este arquivo" abre o chat com o arquivo na mensagem
