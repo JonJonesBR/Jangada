@@ -164,6 +164,22 @@ class CheckpointsScriptTest {
     }
 
     @Test
+    fun arquivoGrandeRastreadoLimpoTambemFicaDeFora() {
+        git("init", "-q")
+        file("a.txt").writeText("um")
+        file("video grande.bin").writeBytes(ByteArray(21 * 1024 * 1024))
+        git("add", "-A")
+        git("commit", "-qm", "large")
+        save("x")
+        val point = list().single()
+        assertFalse("video grande.bin" in git("ls-tree", "-r", point.tree))
+        file("a.txt").writeText("dois")
+        goBack(point)
+        assertEquals("um", file("a.txt").readText())
+        assertTrue("o grande continua intacto", file("video grande.bin").exists())
+    }
+
+    @Test
     fun guardaSoOsUltimosCinquenta() {
         git("init", "-q")
         val list = File(home, ".local/share/jangada/pontos/app.tsv").apply { parentFile!!.mkdirs() }

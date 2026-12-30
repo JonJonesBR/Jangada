@@ -48,11 +48,18 @@ if [ -s "$index" ]; then cp -- "$index" "$GIT_INDEX_FILE"; else rm -f -- "$GIT_I
 
 # A árvore dos arquivos como estão agora, sem mexer no índice do usuário.
 now() {
-  local skip=() big
-  while IFS= read -r -d '' big; do skip+=(":(exclude,literal)${big#./}"); done < <(
-    git ls-files -omz --exclude-standard | sed -z 's|^|./|' |
-      xargs -0 -r sh -c 'find "$@" -maxdepth 0 -type f -size +20480k -print0' sh 2>/dev/null)
+  local skip=() bigs=() big
+  while IFS= read -r -d '' big; do
+    bigs+=("$big")
+    skip+=(":(exclude,literal)$big")
+  done < <(
+    git ls-files -comz --exclude-standard | sed -z 's|^|./|' |
+      xargs -0 -r sh -c 'find "$@" -maxdepth 0 -type f -size +20480k -print0' sh 2>/dev/null |
+      sed -z 's|^\./||')
   git add -A --ignore-errors -- . ${skip[@]+"${skip[@]}"} >/dev/null 2>&1
+  for big in ${bigs[@]+"${bigs[@]}"}; do
+    git update-index --force-remove -- "$big" >/dev/null 2>&1
+  done
   git write-tree 2>/dev/null
 }
 
