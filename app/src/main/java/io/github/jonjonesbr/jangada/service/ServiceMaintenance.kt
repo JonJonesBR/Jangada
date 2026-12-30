@@ -38,15 +38,22 @@ internal class ServiceMaintenance(
     private val onRunNextQueued: () -> Unit,
     private val onUpdateNotification: () -> Unit,
     private val onLeaveForegroundIfIdle: () -> Unit,
+    private val postDelayed: (Runnable, Long) -> Unit = { runnable, delayMs -> main.postDelayed(runnable, delayMs) },
+    private val removeCallbacks: (Runnable) -> Unit = { runnable -> main.removeCallbacks(runnable) },
 ) {
     /** Checagem da limpeza automática (ver [maybeAutoClean]). Só a thread principal mexe. */
-    private val autoCleanCheck = Runnable { maybeAutoClean() }
+    private val autoCleanCheck = object : Runnable {
+        override fun run() {
+            maybeAutoClean()
+            postDelayed(this, AUTO_CLEAN_DELAY_MS)
+        }
+    }
 
     // A preferência pode mudar com o serviço já aberto. Tenta novamente quando um trabalho fecha.
     private val retentionCheck = object : Runnable {
         override fun run() {
             maybeExpireData()
-            main.postDelayed(this, AUTO_CLEAN_DELAY_MS)
+            postDelayed(this, AUTO_CLEAN_DELAY_MS)
         }
     }
 
@@ -62,18 +69,18 @@ internal class ServiceMaintenance(
     }
 
     fun scheduleAutoClean() {
-        main.removeCallbacks(autoCleanCheck)
-        main.postDelayed(autoCleanCheck, AUTO_CLEAN_DELAY_MS)
+        removeCallbacks(autoCleanCheck)
+        postDelayed(autoCleanCheck, AUTO_CLEAN_DELAY_MS)
     }
 
     fun scheduleRetention() {
-        main.postDelayed(retentionCheck, AUTO_CLEAN_DELAY_MS)
+        postDelayed(retentionCheck, AUTO_CLEAN_DELAY_MS)
     }
 
     fun stopCallbacks() {
         cancelRetention()
-        main.removeCallbacks(autoCleanCheck)
-        main.removeCallbacks(retentionCheck)
+        removeCallbacks(autoCleanCheck)
+        removeCallbacks(retentionCheck)
     }
 
     /**
@@ -253,7 +260,7 @@ internal class ServiceMaintenance(
 
     companion object {
         private const val TAG = "Jangada"
-        /** Limpeza automática: no máximo uma por dia, checada 2 min depois de o serviço ser pedido. */
+        /** Limpeza automática: no máximo uma por dia, conferida a cada 2 min com o serviço vivo. */
         private const val AUTO_CLEAN_INTERVAL_MS = 24L * 60 * 60 * 1000
         private const val LOW_SPACE_CLEAN_INTERVAL_MS = 60L * 60 * 1000
         private const val AUTO_CLEAN_DELAY_MS = 2L * 60 * 1000
