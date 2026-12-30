@@ -4,6 +4,7 @@ import io.github.jonjonesbr.jangada.AppSettings
 import io.github.jonjonesbr.jangada.FakePrefsContext
 import io.github.jonjonesbr.jangada.SecretStore
 import io.github.jonjonesbr.jangada.TerminalService
+import io.github.jonjonesbr.jangada.terminal.TerminalThemes
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -104,5 +105,29 @@ class LanSettingsHandlerTest {
         val invalid = handler.updateSettings(JSONObject().put("commandCodeEconomy", "desconhecido"))
         assertEquals("off", settings.commandCodeEconomy)
         assertEquals("off", invalid.getString("commandCodeEconomy"))
+    }
+
+    @Test
+    fun temaDesconhecidoNaoMudaOAjuste() {
+        settings.appTheme = AppSettings.THEME_DARK
+        settings.terminalTheme = "dracula"
+        val invalid = handler.updateSettings(
+            JSONObject().put("appTheme", "neon").put("terminalTheme", "neon"),
+        )
+        assertEquals(AppSettings.THEME_DARK, settings.appTheme)
+        assertEquals("dracula", settings.terminalTheme)
+        assertEquals(AppSettings.THEME_DARK, invalid.getString("appTheme"))
+        assertEquals("dracula", invalid.getString("terminalTheme"))
+
+        for (theme in listOf(AppSettings.THEME_SYSTEM, AppSettings.THEME_LIGHT, AppSettings.THEME_DARK)) {
+            val answer = handler.updateSettings(JSONObject().put("appTheme", theme))
+            assertEquals(theme, settings.appTheme)
+            assertEquals(theme, answer.getString("appTheme"))
+        }
+        for (theme in TerminalThemes.names.keys) {
+            val answer = handler.updateSettings(JSONObject().put("terminalTheme", theme))
+            assertEquals(theme, settings.terminalTheme)
+            assertEquals(theme, answer.getString("terminalTheme"))
+        }
     }
 }

@@ -199,11 +199,16 @@ internal class LanSettingsHandler(
             settings.claudeRetentionDays = claudeDays
         }
         if (retentionTightened) mainDispatcher.run { service.triggerDataExpiration() }
-        if (patch.has("appTheme")) settings.appTheme = patch.optString("appTheme", AppSettings.THEME_SYSTEM)
+        if (patch.has("appTheme")) {
+            val theme = patch.optString("appTheme", "")
+            if (theme in APP_THEMES) settings.appTheme = theme
+        }
         if (patch.has("terminalTheme")) {
-            val theme = patch.optString("terminalTheme", TerminalThemes.DEFAULT)
-            settings.terminalTheme = theme
-            mainDispatcher.run { TerminalThemes.apply(theme) }
+            val theme = patch.optString("terminalTheme", "")
+            if (TerminalThemes.names.containsKey(theme)) {
+                settings.terminalTheme = theme
+                mainDispatcher.run { TerminalThemes.apply(theme) }
+            }
         }
         return getSettings().put("ok", true)
     }
@@ -342,5 +347,6 @@ internal class LanSettingsHandler(
     companion object {
         private const val STORAGE_CACHE_MS = 30_000L
         private val CHAT_VIEWS = setOf(AppSettings.VIEW_DETAILED, AppSettings.VIEW_NORMAL, AppSettings.VIEW_SUMMARY)
+        private val APP_THEMES = setOf(AppSettings.THEME_SYSTEM, AppSettings.THEME_LIGHT, AppSettings.THEME_DARK)
     }
 }
