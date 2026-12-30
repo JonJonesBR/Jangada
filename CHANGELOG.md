@@ -1,5 +1,15 @@
 # Novidades
 
+## 1.66.0
+
+**Novidades**
+- Tarefas agendadas: botão "Executar agora" roda o pedido na hora, numa conversa nova, sem esperar o horário marcado; a próxima execução e o último resultado continuam como estavam.
+- Anexos do chat: "Colar imagem" no menu de anexo quando há uma imagem copiada (print da tela, foto), sem precisar procurar no seletor de arquivos.
+- Conversas do projeto: busca por título em todos os agentes e por conteúdo nas conversas do Claude; ao abrir uma conversa, "Retomar conversa" agora é a primeira opção.
+- Chat vazio: sugestões para a primeira mensagem ("Explicar esta pasta", "Revisar mudanças sem commit" quando há arquivos alterados e "Planejar antes de mudar") que preenchem a caixa sem enviar.
+- Novo trabalho: a pasta usada por último vem primeiro na lista e dá para filtrar as pastas pelo nome.
+- Arquivos do projeto: "Perguntar ao agente sobre este arquivo" abre o chat na pasta com `@caminho` na caixa, reaproveitando a conversa aberta se houver.
+
 ## 1.65.2
 
 **Consertos**

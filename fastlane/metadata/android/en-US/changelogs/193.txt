@@ -1,0 +1,6 @@
+- Scheduled tasks: new "Run now" to run the request immediately without waiting for the time
+- Attachments: "Paste image" when there is a copied image, without going through the file picker
+- Project conversations: search by title and content, and "Resume conversation" first
+- Empty chat: first-message suggestions that fill the box without sending
+- New job: last used folder first and search in the folder list
+- Project files: "Ask the agent about this file" opens the chat with the file in the message
