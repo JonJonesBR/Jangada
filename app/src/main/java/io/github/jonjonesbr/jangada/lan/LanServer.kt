@@ -957,6 +957,10 @@ class LanServer(
             "/stored-attachments.mjs" to ("web/stored-attachments.mjs" to "application/javascript; charset=utf-8"),
             "/project-files.mjs" to ("web/project-files.mjs" to "application/javascript; charset=utf-8"),
             "/tools.mjs" to ("web/tools.mjs" to "application/javascript; charset=utf-8"),
+            "/modal-shell.mjs" to ("web/modal-shell.mjs" to "application/javascript; charset=utf-8"),
+            "/modal-backup.mjs" to ("web/modal-backup.mjs" to "application/javascript; charset=utf-8"),
+            "/modal-settings.mjs" to ("web/modal-settings.mjs" to "application/javascript; charset=utf-8"),
+            "/modal-system.mjs" to ("web/modal-system.mjs" to "application/javascript; charset=utf-8"),
             "/modals.mjs" to ("web/modals.mjs" to "application/javascript; charset=utf-8"),
         )
 
