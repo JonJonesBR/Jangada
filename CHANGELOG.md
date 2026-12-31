@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.67.1
+
+**Consertos**
+- Chamadas entre agentes (`jangada-call`): trata melhor falhas e avisos de cota/crédito esgotados em chamadas headless e compara o token local em tempo constante.
+- Painel no computador: alterar a opção de dicas de memória dos agentes agora atualiza a integração imediatamente.
+- Operações curtas de disco e rede passam a reutilizar pools compartilhados em vez de abrir novas threads avulsas, e o cancelamento de `git push`/`pull` evita iniciar o processo quando cancelado na saída.
+
 ## 1.67.0
 
 **Novidades**

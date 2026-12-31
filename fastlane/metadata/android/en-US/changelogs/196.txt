@@ -1,0 +1,3 @@
+- Agent calls: improved error and quota-exhaustion handling in headless calls and constant-time local token check
+- Computer panel: toggling agent memory tips now refreshes integration right away
+- Stability and performance: short disk and network operations reuse shared thread pools and git push/pull cancellation is safer

@@ -1,0 +1,3 @@
+- Chamadas entre agentes: melhor tratamento de falhas e cota esgotada em chamadas headless e verificação de token em tempo constante
+- Painel no computador: alternar dicas de memória dos agentes atualiza a integração na hora
+- Desempenho e estabilidade: operações curtas de disco e rede reutilizam pools compartilhados e cancelamento de git push/pull ficou mais seguro
