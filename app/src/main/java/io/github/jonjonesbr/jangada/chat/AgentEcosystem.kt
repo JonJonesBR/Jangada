@@ -410,16 +410,18 @@ object CallStats {
 
 /** Armazena a contagem local diária de chamadas delegadas (fora do backup). */
 class CallStatsStore(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val prefs = runCatching {
+        (context.applicationContext ?: context).getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    }.getOrNull()
 
     @Synchronized
     fun snapshot(day: String = today()): CallStats.Snapshot =
-        CallStats.parse(prefs.getString(KEY_DATA, null), day)
+        CallStats.parse(prefs?.getString(KEY_DATA, null), day)
 
     @Synchronized
     fun record(agentId: String, nowMs: Long = System.currentTimeMillis(), day: String = today()) {
         val next = CallStats.increment(snapshot(day), agentId, nowMs)
-        prefs.edit().putString(KEY_DATA, CallStats.toJson(next)).apply()
+        prefs?.edit()?.putString(KEY_DATA, CallStats.toJson(next))?.apply()
     }
 
     private companion object {

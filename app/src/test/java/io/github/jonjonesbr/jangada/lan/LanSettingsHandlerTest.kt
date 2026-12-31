@@ -130,4 +130,31 @@ class LanSettingsHandlerTest {
             assertEquals(theme, answer.getString("terminalTheme"))
         }
     }
+
+    @Test
+    fun ecossistemaDeAgentesValeNoPainel() {
+        val patch = JSONObject()
+            .put("callProfile", "economy")
+            .put("callRoleAgents", JSONObject().put("auxiliar", "opencode").put("revisor", "codex"))
+            .put(
+                "callAgents",
+                JSONObject().put(
+                    "opencode",
+                    JSONObject()
+                        .put("enabled", false)
+                        .put("quotaCap", 70)
+                        .put("lightModel", "opencode/beam-free")
+                        .put("criticalModel", "opencode-go/deepseek-v4-pro"),
+                ),
+            )
+        val answer = handler.updateSettings(patch)
+        assertEquals("economy", settings.callProfile)
+        assertEquals("economy", answer.getString("callProfile"))
+        assertEquals("opencode", settings.callRoleAgent("auxiliar"))
+        assertEquals("codex", settings.callRoleAgent("revisor"))
+        assertEquals(false, settings.callAgentEnabled("opencode"))
+        assertEquals(70, settings.callQuotaCap("opencode"))
+        assertEquals("opencode/beam-free", settings.callModel("opencode", "light"))
+        assertEquals("opencode-go/deepseek-v4-pro", settings.callModel("opencode", "critical"))
+    }
 }
