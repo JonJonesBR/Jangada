@@ -197,6 +197,19 @@ class CallServerTest {
     }
 
     @Test
+    fun pararNaoApagaAtravesDeLinkNaPastaDoAcesso() {
+        val created = start { CallServer.Reply(200, "ok") }
+        // O agente troca a pasta do acesso por um link para fora do Linux, com uma cópia do arquivo.
+        val dir = root.resolve("root/.config/jangada")
+        val outside = Files.createDirectories(root.parent.resolve("fora"))
+        Files.move(dir.resolve("call.conf"), outside.resolve("call.conf"))
+        Files.delete(dir)
+        Files.createSymbolicLink(dir, outside)
+        created.stop()
+        assertTrue(Files.exists(outside.resolve("call.conf")))
+    }
+
+    @Test
     fun pararApagaOArquivoDeAcesso() {
         val created = start { CallServer.Reply(200, "ok") }
         assertTrue(created.host.isNotEmpty())

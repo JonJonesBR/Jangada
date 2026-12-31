@@ -3,11 +3,12 @@ package io.github.jonjonesbr.jangada.linux
 import android.util.Log
 import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.lan.LanHttp
-import java.io.File
 import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -56,7 +57,8 @@ class CallServer(
     /** Conexões HTTP atendidas pelas poucas threads do teto (substitui uma thread por conexão). */
     @Volatile private var pool: ThreadPoolExecutor? = null
     /** Arquivo de acesso do `jangada-call` (apagado no [stop]). */
-    private var conf: File? = null
+    private var conf: Path? = null
+    private var confRoot: Path? = null
     @Volatile private var token = ""
     private val busy = Semaphore(1)
     private val activeLock = Any()
@@ -113,16 +115,15 @@ class CallServer(
                 return false
             }
             if (!mayStart()) {
-                if (runCatching { file.toFile().readLines().any { it == "token=$secret" } }.getOrDefault(false)) {
-                    runCatching { file.toFile().delete() }
-                }
+                deleteOwnConf(root, file, secret)
                 runCatching { server.close() }
                 return false
             }
         }
         token = secret
         host = boundHost
-        conf = file.toFile()
+        conf = file
+        confRoot = root
         socket = server
         port = server.localPort
         synchronized(activeLock) {
@@ -161,19 +162,26 @@ class CallServer(
         pool = null
         // Sem o arquivo, um `jangada-call` antigo não alcança mais a ponte.
         synchronized(confLock) {
-            conf?.let { file ->
-                // Another service instance may already have replaced call.conf. Delete only our token.
-                if (runCatching { file.readLines().any { it == "token=$token" } }.getOrDefault(false)) {
-                    runCatching { file.delete() }
-                }
-            }
+            val file = conf
+            val base = confRoot
+            // Outra instância do serviço pode já ter trocado o call.conf: só apaga o do nosso token.
+            if (file != null && base != null) deleteOwnConf(base, file, token)
             conf = null
+            confRoot = null
         }
         token = ""
         host = ""
         toKill?.let { ProcessEnd.later(it) }
         worker?.interrupt()
         if (stopAllAgents) HeadlessAgent.stopAll()
+    }
+
+    /** Apaga o call.conf só se ainda é o desta instância, sem seguir links (nem no arquivo, nem nas pastas até o rootfs). */
+    private fun deleteOwnConf(root: Path, file: Path, secret: String) {
+        runCatching {
+            if (!OpenCodePreset.parentsAreReal(root, file) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) return
+            if (Files.readAllLines(file).any { it == "token=$secret" }) Files.deleteIfExists(file)
+        }
     }
 
     /** Aguarda o encerramento do worker de chamada em andamento, até [timeoutMs]. */

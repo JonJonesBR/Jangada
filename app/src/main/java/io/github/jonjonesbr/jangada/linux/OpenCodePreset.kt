@@ -136,7 +136,7 @@ object OpenCodePreset {
     }
 
     /** Nenhuma pasta entre o rootfs e [file] é link simbólico. */
-    private fun parentsAreReal(root: Path, file: Path): Boolean {
+    internal fun parentsAreReal(root: Path, file: Path): Boolean {
         var dir: Path? = file.parent
         while (dir != null && dir != root) {
             if (Files.isSymbolicLink(dir)) return false
