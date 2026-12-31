@@ -232,11 +232,16 @@ internal class SettingsBackupFlow(
     private fun runDeviceImport(uri: Uri, pwd: String) {
         AppExecutors.io.execute {
             val ok = runCatching {
-                val bytes = activity.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("stream")
+                val bytes = activity.contentResolver.openInputStream(uri)?.use { EncryptedBackup.readDevice(it) } ?: error("stream")
                 val payload = EncryptedBackup.decrypt(bytes, pwd)
-                AppSettings(activity).importPreferences(payload.settings)
                 val store = SecretStore(activity)
-                for ((k, v) in payload.secrets) store.put(k, v)
+                // Chaves primeiro: se o Keystore falhar no meio, os ajustes não mudam e as chaves voltam ao que eram.
+                EncryptedBackup.restoreDevice(payload, object : EncryptedBackup.Secrets {
+                    override fun has(name: String) = store.has(name)
+                    override fun get(name: String) = store.get(name)
+                    override fun put(name: String, value: String) = store.put(name, value)
+                    override fun remove(name: String) = store.remove(name)
+                }) { AppSettings(activity).importPreferences(it) }
             }.isSuccess
             activity.runOnUiThread {
                 if (!activity.isDestroyed && !activity.isFinishing) {

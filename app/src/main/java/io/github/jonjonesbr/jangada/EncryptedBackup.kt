@@ -5,6 +5,8 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.IOException
+import java.io.InputStream
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
@@ -49,6 +51,55 @@ object EncryptedBackup {
         val settings: Map<String, Any?>,
         val secrets: Map<String, String>,
     )
+
+    /** Teto do arquivo do backup do aparelho (só ajustes e chaves): um arquivo maior não é lido inteiro na memória. */
+    const val MAX_DEVICE_BYTES = 8 * 1024 * 1024
+
+    /** Lê o backup do aparelho até [max] bytes; acima disso falha sem carregar o resto. */
+    internal fun readDevice(input: InputStream, max: Int = MAX_DEVICE_BYTES): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            if (out.size() + n > max) throw IOException("backup_too_large")
+            out.write(buffer, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    /** Acesso às chaves guardadas (o [SecretStore] no app; um mapa nos testes). */
+    internal interface Secrets {
+        fun has(name: String): Boolean
+        fun get(name: String): String?
+        fun put(name: String, value: String)
+        fun remove(name: String)
+    }
+
+    /**
+     * Restaura as chaves antes dos ajustes. Se gravar uma chave falhar, as já gravadas voltam ao que eram
+     * (as que não existiam saem; as ilegíveis no Keystore não têm como voltar) e os ajustes ficam como estavam.
+     */
+    internal fun restoreDevice(payload: Payload, secrets: Secrets, importSettings: (Map<String, Any?>) -> Unit) {
+        val existed = payload.secrets.keys.filter(secrets::has).toSet()
+        val before = existed.associateWith(secrets::get)
+        val written = mutableListOf<String>()
+        try {
+            for ((name, value) in payload.secrets) {
+                secrets.put(name, value)
+                written += name
+            }
+        } catch (e: Exception) {
+            for (name in written) {
+                runCatching {
+                    val old = before[name]
+                    if (name !in existed) secrets.remove(name) else if (old != null) secrets.put(name, old)
+                }
+            }
+            throw e
+        }
+        importSettings(payload.settings)
+    }
 
     fun encrypt(payload: Payload, password: String): ByteArray {
         require(password.length >= MIN_PASSWORD_LENGTH) { "Senha muito curta" }

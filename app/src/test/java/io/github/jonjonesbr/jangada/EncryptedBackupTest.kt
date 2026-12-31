@@ -69,4 +69,47 @@ class EncryptedBackupTest {
         assertEquals(14, restored.settings["chat_font"])
         assertEquals("valor-de-exemplo", restored.secrets["CHAVE_TESTE"])
     }
+
+    private class MapSecrets(val data: MutableMap<String, String>, val failOn: String? = null) : EncryptedBackup.Secrets {
+        override fun has(name: String) = name in data
+        override fun get(name: String) = data[name]
+        override fun put(name: String, value: String) {
+            if (name == failOn) throw IllegalStateException("keystore")
+            data[name] = value
+        }
+        override fun remove(name: String) {
+            data.remove(name)
+        }
+    }
+
+    @Test
+    fun backupDoAparelhoAcimaDoTetoFalhaSemLerTudo() {
+        val big = java.io.ByteArrayInputStream(ByteArray(64))
+        assertThrows(java.io.IOException::class.java) { EncryptedBackup.readDevice(big, max = 32) }
+        assertEquals(32, EncryptedBackup.readDevice(java.io.ByteArrayInputStream(ByteArray(32)), max = 32).size)
+    }
+
+    @Test
+    fun falhaNoKeystoreDesfazAsChavesENaoMudaOsAjustes() {
+        val secrets = MapSecrets(mutableMapOf("A_KEY" to "velha"), failOn = "C_KEY")
+        var imported: Map<String, Any?>? = null
+        val payload = EncryptedBackup.Payload(
+            settings = mapOf("simple_mode" to true),
+            secrets = linkedMapOf("A_KEY" to "nova", "B_KEY" to "nova", "C_KEY" to "nova"),
+        )
+        assertThrows(IllegalStateException::class.java) {
+            EncryptedBackup.restoreDevice(payload, secrets) { imported = it }
+        }
+        assertEquals(mapOf("A_KEY" to "velha"), secrets.data)
+        assertEquals(null, imported)
+    }
+
+    @Test
+    fun restauraChavesAntesDosAjustes() {
+        val secrets = MapSecrets(mutableMapOf())
+        var keysWhenSettings: Map<String, String>? = null
+        val payload = EncryptedBackup.Payload(settings = mapOf("max_agents" to 2), secrets = mapOf("A_KEY" to "v"))
+        EncryptedBackup.restoreDevice(payload, secrets) { keysWhenSettings = secrets.data.toMap() }
+        assertEquals(mapOf("A_KEY" to "v"), keysWhenSettings)
+    }
 }
