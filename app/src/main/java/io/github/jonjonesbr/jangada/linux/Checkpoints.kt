@@ -2,6 +2,7 @@ package io.github.jonjonesbr.jangada.linux
 
 import io.github.jonjonesbr.jangada.agents.AgentRecipe
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -72,7 +73,13 @@ internal object Checkpoints {
     fun list(rootfs: File, folder: String, nowMs: Long = System.currentTimeMillis()): List<Point> {
         val file = File(rootfs, "$STORE/$folder$LIST")
         if (!Fs.exists(file.toPath()) || file.length() > MAX_LIST_BYTES) return emptyList()
-        return parse(file.readText()).filter { nowMs - it.timeMs < MAX_AGE_MS }
+        // Ilegível ou apagado entre a checagem e a leitura: sem pontos, em vez de derrubar quem pediu.
+        val text = try {
+            file.readText()
+        } catch (e: IOException) {
+            return emptyList()
+        }
+        return parse(text).filter { nowMs - it.timeMs < MAX_AGE_MS }
     }
 
     /**
