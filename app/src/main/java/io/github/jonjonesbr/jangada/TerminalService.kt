@@ -334,6 +334,8 @@ class TerminalService : Service() {
         val callToken: String = newCallToken(),
         /** O "Aprovar tudo" veio de uma tarefa agendada: vale nesta conversa e não passa à seguinte. */
         val scheduledApproval: Boolean = false,
+        /** O aviso de mudança que o serviço pôs no chat; sai junto com o slot. */
+        val onChange: (() -> Unit)? = null,
     )
 
     /** Trabalhos de chat abertos, por [chatKey] (um por par agente + pasta). Só a thread principal mexe. */
@@ -546,8 +548,11 @@ class TerminalService : Service() {
             chat.beforeMessage = { message -> if (settings.savePoints) Checkpoints.save(linux, folder, message) }
         }
         // Para o chat anterior deste par (se havia) antes de o novo começar.
+        slot?.onChange?.let { current?.removeChangeListener(it) }
         current?.stop()
-        chats[key] = ChatSlot(agentId, folder, chat, callToken, scheduledApproval == true)
+        // O turno começa e termina sem passar por aqui: o WakeLock é reavaliado a cada mudança.
+        val onChange: () -> Unit = { main.post { if (chats[key]?.chat === chat) applyCpuAwake() } }
+        chats[key] = ChatSlot(agentId, folder, chat, callToken, scheduledApproval == true, onChange)
         // Só avisa enquanto for o chat deste par (um substituído ou fechado fica calado).
         chat.onAttention = { attention ->
             if (chats[key]?.chat === chat) {
@@ -557,8 +562,7 @@ class TerminalService : Service() {
         }
         // Aviso efêmero: guarda para o painel da LAN mesmo que o chat saia da memória depois.
         chat.onNotice = { info -> chatNotices.record(key, agentId, folder, info.text, info.isError) }
-        // O turno começa e termina sem passar por aqui: o WakeLock é reavaliado a cada mudança.
-        chat.addChangeListener { main.post { if (chats[key]?.chat === chat) applyCpuAwake() } }
+        chat.addChangeListener(onChange)
         goForeground()
         when (chat) {
             // O Claude lê o histórico do chat anterior do mesmo par (se houver).
@@ -606,7 +610,9 @@ class TerminalService : Service() {
     /** Fecha o trabalho do par ([agentId], [folder]); [then] roda depois que o agente terminou de sair. */
     fun closeChat(agentId: String, folder: String, then: (() -> Unit)? = null) {
         val key = chatKey(agentId, folder)
-        val current = chats.remove(key)?.chat
+        val slot = chats.remove(key)
+        val current = slot?.chat
+        slot?.onChange?.let { current?.removeChangeListener(it) }
         current?.onAttention = null
         current?.onNotice = null
         attentionHost.cancelChatNotice(key)
@@ -1604,6 +1610,7 @@ class TerminalService : Service() {
         lastOutputAt.clear()
         sessionConversation.clear()
         sessionFolder.clear()
+        chats.values.forEach { slot -> slot.onChange?.let { slot.chat.removeChangeListener(it) } }
         val gone = chats.values.map { it.chat }
         gone.forEach { it.onAttention = null }
         chats.keys.forEach { attentionHost.cancelChatNotice(it) }
