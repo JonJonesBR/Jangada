@@ -4,7 +4,7 @@ import io.github.jonjonesbr.jangada.ChatActivity
 import io.github.jonjonesbr.jangada.R
 import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.ui.Sheet
-import kotlin.concurrent.thread
+import io.github.jonjonesbr.jangada.AppExecutors
 
 /** Os avisos de [ConversationCost] na tela do chat, com as saídas mais baratas. */
 internal class ConversationCostFlow(private val activity: ChatActivity) {
@@ -91,7 +91,7 @@ internal class ConversationCostFlow(private val activity: ChatActivity) {
         open = true
         val linux = activity.linux
         val cwd = Workspace.path(activity.folder)
-        thread(name = "chat-cost") {
+        AppExecutors.io.execute {
             val state = ChatHistory.file(linux, cwd, id)?.let(ConversationCost::read)
             activity.runOnUiThread {
                 open = false

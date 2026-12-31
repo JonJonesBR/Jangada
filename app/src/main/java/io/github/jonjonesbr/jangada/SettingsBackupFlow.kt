@@ -132,7 +132,7 @@ internal class SettingsBackupFlow(
 
     /** Um botão só para restaurar: o tipo do arquivo diz se precisa de senha e o que volta. */
     private fun chooseImport(uri: Uri) {
-        thread(name = "backup-kind") {
+        AppExecutors.io.execute {
             val kind = runCatching { Backup.kindOf(activity, uri) }.getOrDefault(EncryptedBackup.Kind.PLAIN)
             activity.runOnUiThread {
                 if (activity.isDestroyed || activity.isFinishing) return@runOnUiThread

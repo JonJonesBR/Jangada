@@ -25,7 +25,6 @@ import io.github.jonjonesbr.jangada.ui.Sheet
 import io.github.jonjonesbr.jangada.ui.showBatchSelection
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.concurrent.thread
 
 /** Histórico por pasta, acessível sem abrir ou trocar os chats em uso. */
 internal class ProjectHistoryFlow(
@@ -54,7 +53,7 @@ internal class ProjectHistoryFlow(
             file.delete()
             return@registerForActivityResult
         }
-        thread(name = "jangada-save-history") {
+        AppExecutors.io.execute {
             val saved = runCatching {
                 val output = activity.contentResolver.openOutputStream(uri, "w") ?: error("No output stream")
                 output.use { out -> file.inputStream().use { it.copyTo(out) } }
@@ -110,7 +109,7 @@ internal class ProjectHistoryFlow(
             }
         }
 
-        thread(name = "jangada-project-history") {
+        AppExecutors.io.execute {
             val exists = Workspace.existing(env.rootfs, folder) == folder
             val stored = if (exists) runCatching { ChatHistory.listForProject(env, cwd) }.getOrNull() else null
             main.post {
@@ -204,7 +203,7 @@ internal class ProjectHistoryFlow(
             .setNegativeButton(android.R.string.cancel) { _, _ -> cancelled.set(true) }
             .setOnCancelListener { cancelled.set(true) }
             .show()
-        thread(name = "project-history-search") {
+        AppExecutors.io.execute {
             val matches = runCatching {
                 ChatHistory.search(linux(), Workspace.path(folder), query, cancelled = { cancelled.get() || !alive })
             }.getOrDefault(emptyList())
@@ -366,7 +365,7 @@ internal class ProjectHistoryFlow(
             val (agent, group) = groups.next()
             val ids = group.map { it.conversation.id }
             fun record(work: () -> List<String>) {
-                thread(name = "jangada-delete-history") {
+                AppExecutors.io.execute {
                     val deleted = runCatching(work).getOrDefault(emptyList())
                     runCatching { LocalMessageEdits(activity).removeConversations(agent.id, deleted) }
                     val deletedIds = deleted.toSet()
@@ -452,7 +451,7 @@ internal class ProjectHistoryFlow(
             }
         }
         if (entry.agent.id == TerminalService.CLAUDE) {
-            thread(name = "jangada-read-history") {
+            AppExecutors.io.execute {
                 val items = ChatHistory.file(linux(), Workspace.path(folder), entry.conversation.id)?.let {
                     ChatHistory.read(it, Int.MAX_VALUE)
                 }
@@ -462,7 +461,7 @@ internal class ProjectHistoryFlow(
             withAgent<List<ChatItem>>(folder, entry.agent, action = { acp, finish ->
                 acp.readHistory(entry.conversation.id, finish)
             }) { items ->
-                thread(name = "jangada-export-history") { prepare(items?.takeIf { it.isNotEmpty() }) }
+                AppExecutors.io.execute { prepare(items?.takeIf { it.isNotEmpty() }) }
             }
         }
     }

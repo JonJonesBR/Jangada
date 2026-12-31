@@ -16,7 +16,7 @@ import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
-import kotlin.concurrent.thread
+import io.github.jonjonesbr.jangada.AppExecutors
 
 /**
  * O Linux (Debian) guardado dentro do app: onde ficam as peças e como
@@ -401,7 +401,7 @@ class LinuxEnv(context: Context) {
         // O terminal abre sessões na thread principal: lá, a leitura e gravação dos arquivos
         // (e a espera pelo lock) vão para outra thread.
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            thread(name = "agent-instructions") { applyAgentInstructionsNow() }
+            AppExecutors.io.execute { applyAgentInstructionsNow() }
         } else {
             applyAgentInstructionsNow()
         }

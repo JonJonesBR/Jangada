@@ -12,7 +12,7 @@ import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.ui.Sheet
 import java.io.File
 import java.util.Locale
-import kotlin.concurrent.thread
+import io.github.jonjonesbr.jangada.AppExecutors
 
 /**
  * Controla a barra de atalhos acima da caixa (pasta, modelo, modo, Code Mode, visualização,
@@ -218,7 +218,7 @@ internal class ChatQuickbarController(private val activity: ChatActivity) {
             return
         }
         val folder = activity.folder
-        thread(name = "chat-changes") {
+        AppExecutors.io.execute {
             val stamp = changesStamp(folder)
             val cached = changesCache
             if (!force && cached != null && cached.folder == folder && cached.stamp == stamp) {
@@ -227,7 +227,7 @@ internal class ChatQuickbarController(private val activity: ChatActivity) {
                     changedFiles = cached.count
                     update()
                 }
-                return@thread
+                return@execute
             }
             val result = Git.status(activity.linux, Workspace.path(folder))
             val count = if (result.code != 0) {

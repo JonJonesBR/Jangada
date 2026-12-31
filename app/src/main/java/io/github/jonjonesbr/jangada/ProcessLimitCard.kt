@@ -10,7 +10,6 @@ import android.view.ViewGroup
 import android.widget.TextView
 import io.github.jonjonesbr.jangada.linux.ProcessLimit
 import io.github.jonjonesbr.jangada.ui.LanAccessSheet
-import kotlin.concurrent.thread
 
 /** Cartão dos Ajustes sobre o limite de processos do Android 12+ (ver [ProcessLimit]). */
 internal class ProcessLimitCard(private val activity: SettingsActivity) {
@@ -29,8 +28,8 @@ internal class ProcessLimitCard(private val activity: SettingsActivity) {
     /** Relê quantos processos o app tem abertos (ao voltar para a tela). */
     fun refresh() {
         if (fix == ProcessLimit.Fix.NONE) return
-        thread(name = "settings-processos") {
-            val count = ProcessLimit.count(Process.myPid()) ?: return@thread
+        AppExecutors.io.execute {
+            val count = ProcessLimit.count(Process.myPid()) ?: return@execute
             activity.runOnUiThread {
                 if (activity.isDestroyed || activity.isFinishing) return@runOnUiThread
                 val text = if (ProcessLimit.near(count)) R.string.settings_process_state_near else R.string.settings_process_state

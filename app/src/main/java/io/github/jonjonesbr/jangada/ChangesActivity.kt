@@ -44,8 +44,8 @@ import io.github.jonjonesbr.jangada.linux.Projects
 import io.github.jonjonesbr.jangada.linux.ReviewRequests
 import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.ui.Sheet
-import java.io.File
 import kotlin.concurrent.thread
+import java.io.File
 
 /**
  * Mudanças de uma pasta do projeto (git): arquivos alterados, diff de cada um e
@@ -212,7 +212,7 @@ class ChangesActivity : JangadaActivity() {
         }
         findViewById<View>(R.id.changes_progress).visibility = View.VISIBLE
         loading = true
-        thread(name = "changes-load") {
+        AppExecutors.io.execute {
             val read = readState()
             runOnUiThread {
                 loading = false
@@ -544,10 +544,10 @@ class ChangesActivity : JangadaActivity() {
         val progress = busyDialog(getString(title)) {
             pushDialog = null
             // Encerrar o processo pode esperar pela trava: fora da thread principal.
-            thread(name = "changes-review-cancel") { cancellation.cancel() }
+            thread(name = "git-review-cancel") { cancellation.cancel() }
         }
         pushDialog = progress
-        thread(name = "changes-review") {
+        thread(name = "git-review") {
             val result = runCatching { action(cancellation) }
             runOnUiThread {
                 runCatching { progress.dismiss() }
@@ -572,7 +572,7 @@ class ChangesActivity : JangadaActivity() {
         // A checagem leva alguns segundos: o progresso aparece e fecha em todo caminho (também no onDestroy).
         val progress = busyDialog(getString(R.string.host_checking))
         pushDialog = progress
-        thread(name = "changes-host-detect") {
+        AppExecutors.network.execute {
             val states = runCatching { Hosting.detect(linux) }
                 .getOrElse { emptyMap<Hosting.Host, Hosting.Status>() }
             runOnUiThread {
@@ -666,7 +666,7 @@ class ChangesActivity : JangadaActivity() {
         // Lidos aqui, na thread principal: a outra thread não toca nestes campos.
         val name = folder
         val withPush = hasHead
-        thread(name = "changes-host-create") {
+        thread(name = "host-create") {
             val out = runCatching { Hosting.create(linux, name, host, isPrivate, withPush) }
                 .getOrElse { Git.Result(-1, it.message ?: "") }
             runOnUiThread {
@@ -776,7 +776,7 @@ class ChangesActivity : JangadaActivity() {
     private fun runRemote(vararg args: String) {
         if (warnBusy(remoteBusy)) return
         remoteBusy = true
-        thread(name = "changes-remote") {
+        AppExecutors.io.execute {
             val out = runCatching { Git.run(linux, cwd, *args) }.getOrElse { Git.Result(-1, it.message ?: "") }
             runOnUiThread {
                 remoteBusy = false
@@ -807,9 +807,21 @@ class ChangesActivity : JangadaActivity() {
             pushDialog = null
         }
         pushDialog = progress
-        thread(name = "changes-push") {
-            val out = runCatching {
-                Git.runCancellable(linux, cwd, { activeProcess.set(it) }, *Projects.SAFE_NETWORK, "push", "-u", "origin", "HEAD")
+        thread(name = "git-push") {
+            val out = if (cancelled.get()) Git.Result(-1, "") else runCatching {
+                Git.runCancellable(
+                    linux,
+                    cwd,
+                    { proc ->
+                        activeProcess.set(proc)
+                        if (cancelled.get()) runCatching { activeProcess.getAndSet(null)?.let(ProcessEnd::force) }
+                    },
+                    *Projects.SAFE_NETWORK,
+                    "push",
+                    "-u",
+                    "origin",
+                    "HEAD",
+                )
             }.getOrElse { Git.Result(-1, it.message ?: "") }
             activeProcess.set(null)
             runOnUiThread {
@@ -845,9 +857,19 @@ class ChangesActivity : JangadaActivity() {
             pushDialog = null
         }
         pushDialog = progress
-        thread(name = "changes-pull") {
-            val out = runCatching {
-                Git.runCancellable(linux, cwd, { activeProcess.set(it) }, *Projects.SAFE_NETWORK, "pull", "--ff-only")
+        thread(name = "git-pull") {
+            val out = if (cancelled.get()) Git.Result(-1, "") else runCatching {
+                Git.runCancellable(
+                    linux,
+                    cwd,
+                    { proc ->
+                        activeProcess.set(proc)
+                        if (cancelled.get()) runCatching { activeProcess.getAndSet(null)?.let(ProcessEnd::force) }
+                    },
+                    *Projects.SAFE_NETWORK,
+                    "pull",
+                    "--ff-only",
+                )
             }.getOrElse { Git.Result(-1, it.message ?: "") }
             activeProcess.set(null)
             runOnUiThread {
@@ -907,7 +929,7 @@ class ChangesActivity : JangadaActivity() {
         if (committing || message.isEmpty() || changes.isEmpty() || selected?.isEmpty() == true) return
         committing = true
         updateCommit()
-        thread(name = "changes-commit") {
+        AppExecutors.io.execute {
             val done = Git.commit(linux, cwd, message, selected)
             val hash = if (done.code == 0) Git.run(linux, cwd, "rev-parse", "--short", "HEAD").output.trim() else ""
             runOnUiThread {
@@ -986,7 +1008,7 @@ class ChangesActivity : JangadaActivity() {
     private fun saveIdentity(name: String, email: String) {
         committing = true
         updateCommit()
-        thread(name = "changes-identity") {
+        AppExecutors.io.execute {
             val named = Git.run(linux, cwd, "config", "--global", "user.name", name)
             val mailed = if (named.code == 0) {
                 Git.run(linux, cwd, "config", "--global", "user.email", email)
@@ -1020,15 +1042,21 @@ class ChangesActivity : JangadaActivity() {
         reading = true
         val head = hasHead
         val paths = listOfNotNull(change.from, change.path).toTypedArray()
-        thread(name = "changes-diff") {
+        AppExecutors.io.execute {
             val result = when {
                 change.code == "??" -> Git.run(linux, cwd, "diff", "--no-index", "--", "/dev/null", change.path)
                 head -> Git.run(linux, cwd, "--literal-pathspecs", "diff", "-M", "HEAD", "--", *paths)
                 else -> {
                     val staged = Git.run(linux, cwd, "--literal-pathspecs", "diff", "--cached", "-M", "--", *paths)
-                    if (staged.code != 0) return@thread showDiffResult(change, staged, noIndex = false)
+                    if (staged.code != 0) {
+                        showDiffResult(change, staged, noIndex = false)
+                        return@execute
+                    }
                     val unstaged = Git.run(linux, cwd, "--literal-pathspecs", "diff", "--", *paths)
-                    if (unstaged.code != 0) return@thread showDiffResult(change, unstaged, noIndex = false)
+                    if (unstaged.code != 0) {
+                        showDiffResult(change, unstaged, noIndex = false)
+                        return@execute
+                    }
                     Git.Result(0, staged.output + unstaged.output, staged.cut || unstaged.cut)
                 }
             }
@@ -1054,7 +1082,7 @@ class ChangesActivity : JangadaActivity() {
     private fun showFolderFiles(dir: String) {
         if (warnBusy(reading)) return
         reading = true
-        thread(name = "changes-folder") {
+        AppExecutors.io.execute {
             val result = Git.run(linux, cwd, "--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z", "--", dir)
             // Saída cortada: a última entrada pode ter vindo pela metade.
             val all = Git.parseNul(result.output).let { if (result.cut) it.dropLast(1) else it }
@@ -1178,7 +1206,7 @@ class ChangesActivity : JangadaActivity() {
     }
 
     private fun discard(change: Git.Change, close: () -> Unit) {
-        thread(name = "changes-discard") {
+        AppExecutors.io.execute {
             val result = Discard.run(linux, cwd, change)
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread

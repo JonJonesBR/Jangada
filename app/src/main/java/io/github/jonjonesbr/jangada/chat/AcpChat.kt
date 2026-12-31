@@ -11,7 +11,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.EnumMap
 import java.util.IdentityHashMap
-import kotlin.concurrent.thread
+import io.github.jonjonesbr.jangada.AppExecutors
 
 /**
  * Adaptador Android/[ProcessChat] para agentes que falam o Agent Client Protocol (ACP):
@@ -324,35 +324,39 @@ class AcpChat(
             return
         }
         limitsReading = true
-        val started = runCatching {
-            thread(name = "jangada-limites") {
-                var limits: PlanLimits? = null
-                try {
-                    if (delayMs > 0) Thread.sleep(delayMs)
-                    limits = CheapLimits.codex(linux)
-                } catch (e: Exception) {
-                    Log.w(TAG, "limites do Codex", e)
-                } finally {
-                    val found = limits
-                    main.post {
-                        limitsReading = false
-                        if (found != null) {
-                            val now = System.currentTimeMillis()
-                            val old = limitsStore.load(agentId)
-                            limitsStore.save(agentId, found)
-                            if (running) {
-                                warnLimits(crossedWindows(old, found).filter { it.resetsAtMs == null || it.resetsAtMs > now })
-                                changed()
-                            }
-                        }
-                        if (limitsAgain) {
-                            val retryForce = limitsAgainForce
-                            limitsAgain = false
-                            limitsAgainForce = false
-                            if (running) refreshLimits(force = retryForce)
+        val runCodex: () -> Unit = {
+            var limits: PlanLimits? = null
+            try {
+                limits = CheapLimits.codex(linux)
+            } catch (e: Exception) {
+                Log.w(TAG, "limites do Codex", e)
+            } finally {
+                val found = limits
+                main.post {
+                    limitsReading = false
+                    if (found != null) {
+                        val now = System.currentTimeMillis()
+                        val old = limitsStore.load(agentId)
+                        limitsStore.save(agentId, found)
+                        if (running) {
+                            warnLimits(crossedWindows(old, found).filter { it.resetsAtMs == null || it.resetsAtMs > now })
+                            changed()
                         }
                     }
+                    if (limitsAgain) {
+                        val retryForce = limitsAgainForce
+                        limitsAgain = false
+                        limitsAgainForce = false
+                        if (running) refreshLimits(force = retryForce)
+                    }
                 }
+            }
+        }
+        val started = runCatching {
+            if (delayMs > 0) {
+                main.postDelayed({ runCatching { AppExecutors.io.execute(runCodex) }.onFailure { limitsReading = false } }, delayMs)
+            } else {
+                AppExecutors.io.execute(runCodex)
             }
         }
         if (started.isFailure) limitsReading = false
@@ -365,7 +369,7 @@ class AcpChat(
         limitsReading = true
         scriptLimitsAt = now
         val started = runCatching {
-            thread(name = "jangada-limites-$agentId") {
+            AppExecutors.network.execute {
                 var limits: PlanLimits? = null
                 var answered = false
                 try {
@@ -417,78 +421,82 @@ class AcpChat(
         scriptLimitsAt = now
         val skipApi = scriptLimitsNoLogin && !force
         val usageDue = force || openCodeUsageAt == 0L || now - openCodeUsageAt >= OPENCODE_USAGE_EVERY_MS
-        val started = runCatching {
-            thread(name = "jangada-limites-$agentId") {
-                var limits: PlanLimits? = null
-                var usageRead = false
-                var apiNoLogin = skipApi
-                try {
-                    if (delayMs > 0) Thread.sleep(delayMs)
-                    val api = if (skipApi) {
-                        null
+        val runOpenCode: () -> Unit = {
+            var limits: PlanLimits? = null
+            var usageRead = false
+            var apiNoLogin = skipApi
+            try {
+                val api = if (skipApi) {
+                    null
+                } else {
+                    val apiOut = StringBuilder()
+                    val apiOk = linux.runBash(OPENCODE_LIMITS_SCRIPT) { apiOut.append(it).append('\n') } == 0
+                    val parsed = if (apiOk) {
+                        PlanLimitsParser.fromOpenCodeUsage(apiOut.toString(), System.currentTimeMillis())
                     } else {
-                        val apiOut = StringBuilder()
-                        val apiOk = linux.runBash(OPENCODE_LIMITS_SCRIPT) { apiOut.append(it).append('\n') } == 0
-                        val parsed = if (apiOk) {
-                            PlanLimitsParser.fromOpenCodeUsage(apiOut.toString(), System.currentTimeMillis())
-                        } else {
-                            null
-                        }
-                        apiNoLogin = apiOk && parsed == null
-                        parsed
+                        null
                     }
-                    val go = CheapLimits.openCodeGo(linux)
-                    limits = when {
-                        api != null && go != null -> PlanLimitsParser.merge(api, go)
-                        else -> go ?: api
+                    apiNoLogin = apiOk && parsed == null
+                    parsed
+                }
+                val go = CheapLimits.openCodeGo(linux)
+                limits = when {
+                    api != null && go != null -> PlanLimitsParser.merge(api, go)
+                    else -> go ?: api
+                }
+                if (usageDue) {
+                    val statsOut = StringBuilder()
+                    val statsOk = linux.runBash(OpenCodeStats.SCRIPT) { statsOut.append(it).append('\n') } == 0
+                    val usage = if (statsOk) {
+                        OpenCodeStats.parse(statsOut.toString())?.let { OpenCodeStats.localUsage(it, System.currentTimeMillis()) }
+                    } else {
+                        null
                     }
-                    if (usageDue) {
-                        val statsOut = StringBuilder()
-                        val statsOk = linux.runBash(OpenCodeStats.SCRIPT) { statsOut.append(it).append('\n') } == 0
-                        val usage = if (statsOk) {
-                            OpenCodeStats.parse(statsOut.toString())?.let { OpenCodeStats.localUsage(it, System.currentTimeMillis()) }
-                        } else {
-                            null
-                        }
-                        usageRead = usage != null
-                        if (usage != null) {
-                            limits = limits?.copy(usage = usage)
-                                ?: if (usage.zenCost > 0 || usage.freeTokens > 0) {
-                                    PlanLimits(emptyList(), System.currentTimeMillis(), usage)
-                                } else {
-                                    null
-                                }
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.w(TAG, "limites de $agentId", e)
-                } finally {
-                    val found = limits
-                    val readUsage = usageRead
-                    val noLogin = apiNoLogin
-                    main.post {
-                        limitsReading = false
-                        scriptLimitsNoLogin = noLogin
-                        if (readUsage) openCodeUsageAt = System.currentTimeMillis()
-                        if (found != null) {
-                            val old = limitsStore.load(agentId)
-                            val previous = old?.usage
-                            val saved = if (found.usage == null && previous != null) found.copy(usage = previous) else found
-                            limitsStore.save(agentId, saved)
-                            if (running) {
-                                val at = System.currentTimeMillis()
-                                warnLimits(windowsToWarn(old, saved, at, dropOther = false))
-                                changed()
+                    usageRead = usage != null
+                    if (usage != null) {
+                        limits = limits?.copy(usage = usage)
+                            ?: if (usage.zenCost > 0 || usage.freeTokens > 0) {
+                                PlanLimits(emptyList(), System.currentTimeMillis(), usage)
+                            } else {
+                                null
                             }
-                        }
-                        if (limitsAgain) {
-                            val retryForce = limitsAgainForce
-                            limitsAgain = false
-                            limitsAgainForce = false
-                            if (running) refreshLimits(force = retryForce)
-                        }
                     }
                 }
+            } catch (e: Exception) {
+                Log.w(TAG, "limites de $agentId", e)
+            } finally {
+                val found = limits
+                val readUsage = usageRead
+                val noLogin = apiNoLogin
+                main.post {
+                    limitsReading = false
+                    scriptLimitsNoLogin = noLogin
+                    if (readUsage) openCodeUsageAt = System.currentTimeMillis()
+                    if (found != null) {
+                        val old = limitsStore.load(agentId)
+                        val previous = old?.usage
+                        val saved = if (found.usage == null && previous != null) found.copy(usage = previous) else found
+                        limitsStore.save(agentId, saved)
+                        if (running) {
+                            val at = System.currentTimeMillis()
+                            warnLimits(windowsToWarn(old, saved, at, dropOther = false))
+                            changed()
+                        }
+                    }
+                    if (limitsAgain) {
+                        val retryForce = limitsAgainForce
+                        limitsAgain = false
+                        limitsAgainForce = false
+                        if (running) refreshLimits(force = retryForce)
+                    }
+                }
+            }
+        }
+        val started = runCatching {
+            if (delayMs > 0) {
+                main.postDelayed({ runCatching { AppExecutors.network.execute(runOpenCode) }.onFailure { limitsReading = false } }, delayMs)
+            } else {
+                AppExecutors.network.execute(runOpenCode)
             }
         }
         if (started.isFailure) limitsReading = false
@@ -535,7 +543,7 @@ class AcpChat(
             applyEffects(stateMachine.deleteSession(id, callback))
             return
         }
-        thread(name = "local-acp-delete-history") {
+        AppExecutors.io.execute {
             val error = if (id in deletion.delete(linux, cwd, listOf(id))) null else strings.genericError
             main.post { callback(error) }
         }

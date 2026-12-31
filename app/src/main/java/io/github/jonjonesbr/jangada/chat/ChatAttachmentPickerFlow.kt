@@ -25,7 +25,7 @@ import java.nio.file.LinkOption
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.concurrent.thread
+import io.github.jonjonesbr.jangada.AppExecutors
 
 /**
  * Arquivos temporários de foto no cache (`cacheDir/camera/`), compartilhados com a câmera do
@@ -201,7 +201,7 @@ internal class ChatAttachmentPickerFlow(
     /** Copia a imagem colada para ~/projetos/anexos e a põe na fila de anexos, como a foto da câmera. */
     private fun pasteImage(uri: Uri) {
         onTracking(true)
-        thread(name = "attachments") {
+        AppExecutors.io.execute {
             val result = runCatching { Attachments.prepare(activity, linux(), uri) }
             activity.runOnUiThread {
                 if (activity.isDestroyed) return@runOnUiThread
@@ -267,7 +267,7 @@ internal class ChatAttachmentPickerFlow(
     /** Copia a foto para ~/projetos/anexos (sem a localização) e limpa o temporário do cache. */
     private fun prepareCameraPhoto(photo: File) {
         onTracking(true)
-        thread(name = "attachments") {
+        AppExecutors.io.execute {
             val result = try {
                 val path = photo.toPath()
                 if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || Files.size(path) <= 0L) {

@@ -17,7 +17,6 @@ import io.github.jonjonesbr.jangada.ui.askNewProject
 import io.github.jonjonesbr.jangada.ui.askWorktreeName
 import io.github.jonjonesbr.jangada.ui.showCloneFailure
 import io.github.jonjonesbr.jangada.ui.showCloneProgress
-import kotlin.concurrent.thread
 
 /**
  * Fluxo de "Novo trabalho" da [HomeActivity]: escolha de agente (com chat ou só terminal),
@@ -304,7 +303,7 @@ internal class NewJobFlow(private val activity: HomeActivity) {
                 })
                 .setCancelable(false)
                 .show()
-            thread(name = "jangada-worktree-new") {
+            AppExecutors.io.execute {
                 val made = runCatching { Worktrees.create(activity.linux, base, name) }
                     .getOrElse { Worktrees.Result.Failed(it.message ?: it.javaClass.simpleName) }
                 activity.runOnUiThread {

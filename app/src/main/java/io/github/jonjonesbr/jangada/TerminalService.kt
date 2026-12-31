@@ -218,7 +218,7 @@ class TerminalService : Service() {
             }
             is Setup.State.Done -> {
                 attentionHost.finishSetup(state, setupListener)
-                thread(name = "jangada-calls") { agentCallHost.ensureStarted() }
+                AppExecutors.io.execute { agentCallHost.ensureStarted() }
             }
             is Setup.State.Failed -> attentionHost.finishSetup(state, setupListener)
             else -> {}
@@ -384,7 +384,7 @@ class TerminalService : Service() {
         if (ids.isEmpty()) return
         cheapLimitsAt = now
         cheapLimitsReading = true
-        thread(name = "jangada-limites-home") {
+        AppExecutors.network.execute {
             val found = HashMap<String, PlanLimits>()
             try {
                 if (CheapLimits.CODEX_ID in ids) CheapLimits.codex(linux)?.let { found[CheapLimits.CODEX_ID] = it }
@@ -469,7 +469,7 @@ class TerminalService : Service() {
         // A integração com o Linux é refeita pelo próprio chat, fora da thread principal.
         startLinkWatcher(linux)
         val settings = AppSettings(this)
-        thread(name = "jangada-calls") { agentCallHost.ensureStarted() }
+        AppExecutors.io.execute { agentCallHost.ensureStarted() }
         val callToken = newCallToken()
         val chat: AgentChat = if (agentId == CLAUDE) {
             val isNewConversation = resume == null && !continueLast
@@ -580,7 +580,7 @@ class TerminalService : Service() {
         val started = sessionStartedAt[handle] ?: 0L
         val saved = sessionConversation[handle]
         val dir = ChatHistory.dir(LinuxEnv(this), Workspace.path(sessionFolder[handle].orEmpty()))
-        thread(name = "jangada-conversa") {
+        AppExecutors.io.execute {
             val files = dir.listFiles()?.map { it.name to it.lastModified() }.orEmpty()
             val result = ChatHistory.pickSessionConversation(files, started, saved)
             main.post { onResult(result) }
@@ -695,7 +695,7 @@ class TerminalService : Service() {
         watchNetworkDns()
         maintenance.scheduleAutoClean()
         maintenance.scheduleRetention()
-        thread(name = "jangada-calls") { agentCallHost.ensureStarted() }
+        AppExecutors.io.execute { agentCallHost.ensureStarted() }
         // Trocar o ajuste nas configurações acorda ou solta o processador na hora.
         cpuAwakeListener = AppSettings(this).watchCpuAwake { main.post { applyCpuAwake() } }
         attentionHost.registerDismissReceiver()
@@ -799,7 +799,7 @@ class TerminalService : Service() {
     private val applyDns = Runnable {
         val servers = pendingDns ?: return@Runnable
         pendingDns = null
-        thread(name = "jangada-dns") {
+        AppExecutors.io.execute {
             runCatching { LinuxEnv(this@TerminalService).takeIf { it.isReady }?.updateDns(servers) }
         }
     }

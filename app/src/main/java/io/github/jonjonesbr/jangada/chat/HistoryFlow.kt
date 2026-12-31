@@ -13,7 +13,7 @@ import io.github.jonjonesbr.jangada.TerminalService
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.ui.Sheet
 import io.github.jonjonesbr.jangada.ui.showBatchSelection
-import kotlin.concurrent.thread
+import io.github.jonjonesbr.jangada.AppExecutors
 
 /**
  * Histórico de conversas da [ChatActivity]: lista, busca, retomar e apagar (Claude e agentes ACP).
@@ -48,7 +48,7 @@ internal class HistoryFlow(private val activity: ChatActivity) {
         if (isClaude) {
             val cwd = chatCwd
             listing = true
-            thread(name = "chat-history") {
+            AppExecutors.io.execute {
                 // Falha de leitura (pasta sumiu, sem permissão) vira lista vazia, sem derrubar o app.
                 val found = runCatching { ChatHistory.list(linux, cwd) }.getOrDefault(emptyList())
                 activity.runOnUiThread {
@@ -126,7 +126,7 @@ internal class HistoryFlow(private val activity: ChatActivity) {
     /** Lê os arquivos da pasta fora da thread principal; falha conta como nada achado. */
     private fun searchHistory(text: String) {
         val cwd = chatCwd
-        thread(name = "chat-search") {
+        AppExecutors.io.execute {
             val found = runCatching {
                 ChatHistory.search(linux, cwd, text, cancelled = { activity.isDestroyed || activity.isFinishing })
             }.getOrDefault(emptyList())
@@ -160,7 +160,7 @@ internal class HistoryFlow(private val activity: ChatActivity) {
         if (listing || deleting) return
         val cwd = chatCwd
         listing = true
-        thread(name = "chat-list-for-delete") {
+        AppExecutors.io.execute {
             val found = runCatching { ChatHistory.listForProject(linux, cwd).sortedByDescending { it.updatedAt } }
             activity.runOnUiThread {
                 listing = false
@@ -251,7 +251,7 @@ internal class HistoryFlow(private val activity: ChatActivity) {
     ) {
         deleting = true
         val delete: () -> Unit = {
-            thread(name = "chat-delete") {
+            AppExecutors.io.execute {
                 val (deleted, message) = runCatching(work)
                     .getOrElse { emptyList<String>() to R.string.chat_history_delete_all_failed }
                 LocalMessageEdits(activity).removeConversations(agentId, deleted)

@@ -16,6 +16,7 @@ import io.github.jonjonesbr.jangada.linux.Hosting
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.Projects
 import io.github.jonjonesbr.jangada.linux.Workspace
+import io.github.jonjonesbr.jangada.AppExecutors
 import kotlin.concurrent.thread
 
 /** Mesmo limite de [Workspace] para o nome de uma pasta. */
@@ -123,7 +124,7 @@ fun Activity.askNewProject(
             val host = if (gitInit) hosts.checkedHost() else null
             // Com host, a criação pode levar até alguns minutos (timeout do gh/glab): o título diz o que roda.
             if (host != null) dialog.setTitle(getString(R.string.host_creating, getString(host.label)))
-            thread(name = "jangada-project-new") {
+            val runCreate: () -> Unit = {
                 // Nenhuma exceção pode derrubar o app: vira falha comum.
                 val result = runCatching { Projects.create(linux, name, gitInit, host) }
                     .getOrElse { Projects.Result.Failed }
@@ -155,12 +156,13 @@ fun Activity.askNewProject(
                     }
                 }
             }
+            if (host != null) thread(name = "project-new", block = runCreate) else AppExecutors.io.execute(runCreate)
         }
     }
     if (isDestroyed || isFinishing) return
     dialog.show()
     // Estado dos hosts fora da thread principal. Só mostra os prontos; sem nenhum, a seção não aparece.
-    thread(name = "jangada-host-detect") {
+    AppExecutors.network.execute {
         val states = runCatching { Hosting.detect(linux) }
             .getOrElse { emptyMap<Hosting.Host, Hosting.Status>() }
         runOnUiThread {

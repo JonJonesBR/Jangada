@@ -47,7 +47,6 @@ import io.github.jonjonesbr.jangada.linux.OpenCodeAuth
 import io.github.jonjonesbr.jangada.terminal.TerminalThemes
 import io.github.jonjonesbr.jangada.ui.ServiceBind
 import io.github.jonjonesbr.jangada.ui.Sheet
-import kotlin.concurrent.thread
 
 /** Configurações: modo Simples/Pro, Enter envia e permissões do chat. */
 class SettingsActivity : JangadaActivity() {
@@ -411,14 +410,14 @@ class SettingsActivity : JangadaActivity() {
         val linuxForTips = LinuxEnv(this)
         bindSwitch(R.id.settings_agent_tips, settings.agentMemoryTips) {
             settings.agentMemoryTips = it
-            thread(name = "agent-tips") { runCatching { linuxForTips.refreshIntegration() } }
+            AppExecutors.io.execute { runCatching { linuxForTips.refreshIntegration() } }
         }
 
         // Agente chamando agente (jangada-call): desligado por padrão. O papel fixo vale no lugar do
         // que o chamador pediu; papel que escreve continua dependendo do Aprovar tudo do chat.
         bindSwitch(R.id.settings_agent_calls, settings.agentCalls) {
             settings.agentCalls = it
-            thread(name = "agent-calls") { runCatching { linuxForTips.refreshIntegration() } }
+            AppExecutors.io.execute { runCatching { linuxForTips.refreshIntegration() } }
         }
         val callRoles = findViewById<Button>(R.id.settings_call_roles)
         fun roleText(id: String): String = getString(
@@ -685,7 +684,7 @@ class SettingsActivity : JangadaActivity() {
                         Sheet.Row(title = concisenessText(this, value), checked = value == settings.conciseness) {
                             settings.conciseness = value
                             showConciseness()
-                            thread(name = "agent-concision") { runCatching { linuxForTips.refreshIntegration() } }
+                            AppExecutors.io.execute { runCatching { linuxForTips.refreshIntegration() } }
                         }
                     },
                 )
@@ -758,7 +757,7 @@ class SettingsActivity : JangadaActivity() {
                             settings.agyEconomy = value
                             showAgyEconomy()
                             // O terminal lê as variáveis do /etc/profile.d: regrava agora.
-                            thread(name = "agy-economy") { runCatching { linuxForTips.refreshIntegration() } }
+                            AppExecutors.io.execute { runCatching { linuxForTips.refreshIntegration() } }
                         }
                     },
                 )
@@ -828,7 +827,7 @@ class SettingsActivity : JangadaActivity() {
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.command_code_preset_dialog_confirm) { _, _ ->
                     commandCodePresetButton.isEnabled = false
-                    thread(name = "command-code-preset") {
+                    AppExecutors.io.execute {
                         val status = CommandCodeSettingsPreset.apply(linuxForTips, helperModel)
                         runOnUiThread {
                             if (isDestroyed || isFinishing) return@runOnUiThread

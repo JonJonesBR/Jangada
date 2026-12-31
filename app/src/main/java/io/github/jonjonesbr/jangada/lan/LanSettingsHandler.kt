@@ -30,7 +30,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import kotlin.concurrent.thread
+import io.github.jonjonesbr.jangada.AppExecutors
 
 /** Ajustes, chaves, informações de sistema e armazenamento expostos pelo painel LAN. */
 internal class LanSettingsHandler(
@@ -289,13 +289,13 @@ internal class LanSettingsHandler(
             }
             integrationRunning = true
         }
-        thread(name = "lan-agent-settings") {
+        AppExecutors.io.execute {
             while (true) {
                 runCatching { onRefreshIntegration() }
                 synchronized(integrationLock) {
                     if (!integrationPending) {
                         integrationRunning = false
-                        return@thread
+                        return@execute
                     }
                     integrationPending = false
                 }

@@ -16,7 +16,6 @@ import java.io.File
 import java.io.IOException
 import java.util.Locale
 import java.util.UUID
-import kotlin.concurrent.thread
 
 /**
  * Leva um arquivo do projeto para fora do Debian: abrir em outro app, compartilhar ou salvar numa
@@ -110,7 +109,7 @@ internal class ProjectFileExport(private val activity: ProjectsActivity, private
     private fun <T> work(action: () -> T, done: (T) -> Unit) {
         if (busy) return
         busy = true
-        thread(name = "jangada-project-export") {
+        AppExecutors.io.execute {
             val result = runCatching(action)
             activity.runOnUiThread {
                 busy = false

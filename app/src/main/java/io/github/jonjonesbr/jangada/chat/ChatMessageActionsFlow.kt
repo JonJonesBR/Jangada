@@ -15,7 +15,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.IdentityHashMap
 import java.util.Locale
-import kotlin.concurrent.thread
+import io.github.jonjonesbr.jangada.AppExecutors
 
 /**
  * Ações por mensagem (copiar, compartilhar, editar/apagar/restaurar localmente) e exportação da conversa em Markdown.
@@ -51,7 +51,7 @@ internal class ChatMessageActionsFlow(
         val you = activity.getString(R.string.chat_export_you)
         val agent = activity.agentName
         val stamp = SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date())
-        thread(name = "chat-export-text") {
+        AppExecutors.io.execute {
             val edited = messageEdits.apply(session, items)
             val text = if (edited.isEmpty()) null else ChatExport.markdown(title, edited, you, agent)
             activity.runOnUiThread {

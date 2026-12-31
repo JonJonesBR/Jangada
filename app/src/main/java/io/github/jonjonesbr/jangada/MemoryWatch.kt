@@ -10,7 +10,6 @@ import io.github.jonjonesbr.jangada.chat.ChatState
 import io.github.jonjonesbr.jangada.chat.chatState
 import io.github.jonjonesbr.jangada.linux.JobMemory
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
-import kotlin.concurrent.thread
 
 /**
  * Regras de quando pôr um agente para dormir. Puras (sem Android, testadas em MemoryPolicyTest).
@@ -258,7 +257,7 @@ class MemoryWatch(private val service: TerminalService) {
         }
         val linux = LinuxEnv(service)
         val gen = generation
-        thread(name = "jangada-uso") {
+        AppExecutors.io.execute {
             val result = LinkedHashMap<String, JobMemory.Usage?>(jobs.size)
             for ((key, jobId) in jobs) {
                 result[key] = jobId?.let { JobMemory.read(linux, it) }
@@ -288,7 +287,7 @@ class MemoryWatch(private val service: TerminalService) {
         val gen = generation
         reading = true
         val linux = LinuxEnv(service)
-        thread(name = "jangada-memoria") {
+        AppExecutors.io.execute {
             val usage = running.mapValues { (_, chat) -> usageOf(linux, chat) }
             main.post {
                 if (gen != generation) return@post

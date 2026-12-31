@@ -19,7 +19,7 @@ import io.github.jonjonesbr.jangada.ui.askNewProject
 import io.github.jonjonesbr.jangada.ui.askWorktreeName
 import io.github.jonjonesbr.jangada.ui.showCloneFailure
 import io.github.jonjonesbr.jangada.ui.showCloneProgress
-import kotlin.concurrent.thread
+import io.github.jonjonesbr.jangada.AppExecutors
 
 /**
  * Troca de trabalhos e pastas da [ChatActivity], controle de vagas/memória ([withRoom]) e
@@ -289,7 +289,7 @@ internal class JobSwitcherFlow(private val activity: ChatActivity) {
      * diálogo e abre o trabalho nela; falhou, mostra a saída e o diálogo volta para tentar de novo.
      */
     private fun createWorktree(baseName: String, name: String, done: (Boolean) -> Unit) {
-        thread(name = "chat-worktree-new") {
+        AppExecutors.io.execute {
             val made = Worktrees.create(linux, baseName, name)
             activity.onUi {
                 when (made) {

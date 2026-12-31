@@ -24,7 +24,7 @@ import io.github.jonjonesbr.jangada.linux.Git
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.ui.Sheet
-import kotlin.concurrent.thread
+import io.github.jonjonesbr.jangada.AppExecutors
 
 /** Pausa, em ms, depois da última tecla antes de procurar segredo de novo no resumo. */
 private const val SECRET_SCAN_DELAY_MS = 400L
@@ -71,7 +71,7 @@ internal class HandoffFlow(private val activity: ChatActivity) {
         val branch = activity.folderBranch
         val isolated = activity.folderWorktreeOf != null
         // Catálogo, cotas e git lêem arquivos/processos: fora da thread principal.
-        thread(name = "chat-handoff") {
+        AppExecutors.io.execute {
             val result = runCatching {
                 val installed = AgentPrefs.installedCommands(app)
                 val others = AgentCatalog.load(app).filter { agent ->
@@ -112,7 +112,7 @@ internal class HandoffFlow(private val activity: ChatActivity) {
         val cwd = Workspace.path(activity.folder)
         val branch = activity.folderBranch
         val isolated = activity.folderWorktreeOf != null
-        thread(name = "chat-handoff-fresh") {
+        AppExecutors.io.execute {
             val repo = runCatching {
                 Repo(changedFiles(linux, cwd), diffStat(linux, cwd), branch, isolated)
             }.getOrNull()
@@ -212,7 +212,7 @@ internal class HandoffFlow(private val activity: ChatActivity) {
         val scan = Runnable {
             val snapshot = field.text.toString()
             val gen = ++scanGeneration
-            thread(name = "handoff-secret-scan") {
+            AppExecutors.io.execute {
                 val found = SecretScan.find(snapshot)
                 activity.runOnUiThread {
                     if (gen != scanGeneration || activity.isDestroyed || activity.isFinishing) return@runOnUiThread

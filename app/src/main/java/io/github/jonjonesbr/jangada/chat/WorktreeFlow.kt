@@ -16,7 +16,7 @@ import io.github.jonjonesbr.jangada.linux.ReviewRequests
 import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.linux.WorktreeOverlap
 import io.github.jonjonesbr.jangada.linux.Worktrees
-import kotlin.concurrent.thread
+import io.github.jonjonesbr.jangada.AppExecutors
 
 /**
  * Trabalho isolado (worktree) da [ChatActivity]: encerrar (juntar, descartar ou manter) e tirar o
@@ -84,7 +84,7 @@ internal class WorktreeFlow(private val activity: ChatActivity) {
         val jobFolder = activity.folder
         val path = Workspace.path(jobFolder)
         val basePath = Workspace.path(baseName)
-        thread(name = "chat-worktree-check") {
+        AppExecutors.io.execute {
             val branch = headBranch(path)
             val baseBranch = headBranch(basePath)
             // A contagem usa o hash do HEAD do base (o banco de objetos é o mesmo), sem nome de branch no comando.
@@ -204,7 +204,7 @@ internal class WorktreeFlow(private val activity: ChatActivity) {
             progress()
             if (!cancelled.get()) result()
         }
-        thread(name = "chat-worktree-merge") {
+        AppExecutors.io.execute {
             try {
                 val mine = Git.status(linux, path)
                 val theirs = Git.status(linux, basePath)
@@ -315,7 +315,7 @@ internal class WorktreeFlow(private val activity: ChatActivity) {
         val basePath = Workspace.path(job.base)
         val removeArgs = listOfNotNull("worktree", "remove", if (force) "--force" else null, Workspace.path(job.folder))
         activity.onUi { progress(R.string.chat_worktree_removing) }
-        thread(name = "chat-worktree-remove") {
+        AppExecutors.io.execute {
             val removed = runCatching { Git.run(linux, basePath, *removeArgs.toTypedArray()) }
             if (removed.getOrNull()?.code == 0) Checkpoints.forget(linux.rootfs, job.folder)
             val branch = job.branch

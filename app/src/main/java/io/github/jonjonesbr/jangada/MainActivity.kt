@@ -40,7 +40,6 @@ import io.github.jonjonesbr.jangada.terminal.TerminalFonts
 import io.github.jonjonesbr.jangada.terminal.TerminalThemes
 import io.github.jonjonesbr.jangada.ui.EnterSends
 import io.github.jonjonesbr.jangada.ui.ServiceBind
-import kotlin.concurrent.thread
 
 /**
  * A tela do terminal. As sessões moram no [TerminalService], então

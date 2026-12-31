@@ -10,7 +10,6 @@ import io.github.jonjonesbr.jangada.linux.DataRetention
 import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.ui.Sheet
 import io.github.jonjonesbr.jangada.ui.showBatchSelection
-import kotlin.concurrent.thread
 
 /** Acesso ao histórico por projeto e limpeza manual das cópias de anexos. */
 internal class HomeDataFlow(private val activity: HomeActivity, private val jobs: NewJobFlow) {
@@ -20,7 +19,7 @@ internal class HomeDataFlow(private val activity: HomeActivity, private val jobs
         val file = pendingCopy
         pendingCopy = null
         if (uri == null || file == null) return@registerForActivityResult
-        thread(name = "jangada-copy-attachment") {
+        AppExecutors.io.execute {
             val copied = runCatching {
                 DataRetention.openAttachment(activity.linux.rootfs, file).use { input ->
                     val output = activity.contentResolver.openOutputStream(uri, "w") ?: error("No output stream")
@@ -74,7 +73,7 @@ internal class HomeDataFlow(private val activity: HomeActivity, private val jobs
     }
 
     private fun listAttachments() {
-        thread(name = "jangada-list-attachments") {
+        AppExecutors.io.execute {
             val protected = ChatDrafts(activity).pendingAttachmentPaths()
             val files = DataRetention.listAttachments(activity.linux.rootfs)
             activity.runOnUiThread {

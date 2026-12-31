@@ -263,7 +263,7 @@ class ChatActivity : JangadaActivity() {
         val text = pendingExport
         pendingExport = null
         if (uri == null || text == null) return@registerForActivityResult
-        thread(name = "chat-export") {
+        AppExecutors.io.execute {
             val saved = runCatching {
                 val stream = contentResolver.openOutputStream(uri) ?: error("no output stream")
                 stream.use { it.write(text.toByteArray()) }
@@ -1115,7 +1115,7 @@ class ChatActivity : JangadaActivity() {
         readingFolderInfo = true
         val generation = ++folderInfoGeneration
         val dir = Workspace.hostPath(linux.rootfs, Workspace.path(folder))
-        thread(name = "chat-folder-info") {
+        AppExecutors.io.execute {
             val branch = Workspace.gitBranch(linux.rootfs, dir)
             val worktreeOf = Workspace.worktreeOf(dir)
             runOnUiThread {
@@ -1510,7 +1510,7 @@ class ChatActivity : JangadaActivity() {
         if (stale && !projectFilesLoading) {
             projectFilesLoading = true
             val hostDir = Workspace.hostPath(linux.rootfs, Workspace.path(currentFolder)).toPath()
-            thread(name = "chat-file-mentions") {
+            AppExecutors.io.execute {
                 val files = FileMentionSuggestions.listProjectFiles(hostDir)
                 val loadedAt = SystemClock.elapsedRealtime()
                 runOnUiThread {
@@ -1667,7 +1667,7 @@ class ChatActivity : JangadaActivity() {
     private fun prepareAttachments(uris: List<Uri>) {
         if (uris.isEmpty()) return
         trackAttachments(true)
-        thread(name = "attachments") {
+        AppExecutors.io.execute {
             val failures = mutableListOf<Throwable>()
             val prepared = uris.mapNotNull { uri ->
                 runCatching { Attachments.prepare(this, linux, uri) }.onFailure { failures += it }.getOrNull()
@@ -1765,7 +1765,7 @@ class ChatActivity : JangadaActivity() {
         if (saved.isEmpty()) return
         restoringAttachments = saved
         trackAttachments(true)
-        thread(name = "chat-draft-attachments") {
+        AppExecutors.io.execute {
             val restored = saved.mapNotNull { (name, path, mime) ->
                 runCatching { Attachments.restore(linux, name, path, mime) }.getOrNull()
             }

@@ -11,7 +11,7 @@ import io.github.jonjonesbr.jangada.linux.OpenCodeAuth
 import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.ui.ScheduleForm
 import io.github.jonjonesbr.jangada.ui.Sheet
-import kotlin.concurrent.thread
+import io.github.jonjonesbr.jangada.AppExecutors
 
 /**
  * Menu (⋮), ajustes da conversa, chips de modelo/modo/visualização e preferências por trabalho
@@ -184,7 +184,7 @@ internal class ChatSettingsFlow(private val activity: ChatActivity) {
 
     /** Lê as pastas (com o branch de cada uma) fora da thread principal; [then] roda na principal, se a tela existir. */
     fun loadFolders(then: (List<Workspace.Folder>) -> Unit) {
-        thread(name = "chat-folders") {
+        AppExecutors.io.execute {
             val folders = runCatching { Workspace.list(linux) }.getOrDefault(emptyList())
             activity.onUi { then(folders) }
         }

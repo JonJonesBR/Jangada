@@ -23,8 +23,8 @@ import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.linux.measure
 import io.github.jonjonesbr.jangada.ui.Sheet
 import io.github.jonjonesbr.jangada.ui.SpaceBar
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Fluxo de armazenamento e espaço da [HomeActivity]: permissão aos arquivos do celular, leitura de
@@ -131,7 +131,7 @@ internal class HomeStorageFlow(private val activity: HomeActivity) {
             .show() ?: return
         val rootfs = activity.linux.rootfs
         val projectsRoot = rootfs.toPath().resolve("root/${LinuxEnv.WORKSPACE}")
-        thread(name = "jangada-espaco") {
+        thread(name = "storage-details") {
             val breakdown = runCatching { measure(rootfs) { cancelled.get() } }.getOrNull()
             val artifacts = if (breakdown != null && !cancelled.get()) {
                 runCatching { ProjectSize.workspaceArtifacts(projectsRoot) { cancelled.get() } }.getOrNull()
@@ -255,7 +255,7 @@ internal class HomeStorageFlow(private val activity: HomeActivity) {
                 // Um agente pode ter começado com a pergunta na tela.
                 val now = cleanable()
                 Toast.makeText(activity, R.string.storage_cleaning_artifacts, Toast.LENGTH_SHORT).show()
-                thread(name = "jangada-limpa-builds") {
+                thread(name = "clean-artifacts") {
                     val freed = now.sumOf { dir -> ProjectSize.dirBytes(dir) { false }.also { runCatching { Fs.deleteTree(dir) } } }
                     activity.mainHandler.post {
                         if (!activity.isFinishing && !activity.isDestroyed) {
@@ -333,7 +333,7 @@ internal class HomeStorageFlow(private val activity: HomeActivity) {
         val linux = activity.linux
         if (linux.hasStorageAccess) {
             askedStorage = false
-            thread(name = "jangada-integration") { runCatching { linux.refreshIntegration() } }
+            AppExecutors.io.execute { runCatching { linux.refreshIntegration() } }
             if (activity.service?.sessions?.isNotEmpty() == true) {
                 Toast.makeText(activity, R.string.storage_new_sessions, Toast.LENGTH_LONG).show()
             }

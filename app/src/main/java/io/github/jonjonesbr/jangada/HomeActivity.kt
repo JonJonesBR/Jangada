@@ -36,7 +36,6 @@ import io.github.jonjonesbr.jangada.ui.ServiceBind
 import io.github.jonjonesbr.jangada.ui.resumeCloneProgress
 import io.github.jonjonesbr.jangada.ui.showCloneFailure
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.concurrent.thread
 
 /**
  * Tela inicial: o catálogo de agentes e as sessões em andamento.
@@ -727,7 +726,7 @@ internal object LatestVersionCache {
         if (onComplete != null) callbacks += onComplete
         if (checking) return
         checking = true
-        thread(name = "jangada-latest") {
+        AppExecutors.network.execute {
             for (recipe in pending) {
                 val version = Versions.latestOnNpm(requireNotNull(recipe.npm))
                 if (version != null) versions[recipe.id] = version else versions.remove(recipe.id)

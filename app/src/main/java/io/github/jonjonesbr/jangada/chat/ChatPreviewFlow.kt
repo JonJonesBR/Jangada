@@ -14,7 +14,7 @@ import io.github.jonjonesbr.jangada.linux.DevServers
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.ui.Sheet
-import kotlin.concurrent.thread
+import io.github.jonjonesbr.jangada.AppExecutors
 
 /**
  * "Prévia do site": lista os servidores que o agente deixou rodando e as páginas prontas da pasta, e
@@ -30,7 +30,7 @@ internal class ChatPreviewFlow(private val activity: ChatActivity) {
         val folder = activity.folder
         val ownPorts = setOfNotNull(activity.service?.lanStatus()?.port)
         val root = Workspace.hostPath(LinuxEnv(activity).rootfs, Workspace.path(folder))
-        thread(name = "chat-preview") {
+        AppExecutors.io.execute {
             val sites = runCatching { DevServers.find(Process.myUid(), ownPorts) }.getOrDefault(emptyList())
             // Na raiz ficam todos os projetos juntos: não vira um site.
             val pages = if (folder.isEmpty()) emptyList() else runCatching { StaticSite.pages(root) }.getOrDefault(emptyList())
@@ -41,7 +41,7 @@ internal class ChatPreviewFlow(private val activity: ChatActivity) {
                     Sheet.Row(title = site.title ?: site.url, description = site.url, icon = "🌐") { browse(site.url) }
                 } + pages.map { page ->
                     Sheet.Row(title = page, description = activity.getString(R.string.preview_page_desc), icon = "📄") {
-                        thread(name = "chat-preview-page") {
+                        AppExecutors.io.execute {
                             val url = runCatching { StaticSite.open(root, page) }.getOrNull()
                             activity.onUi { if (url == null) toast(R.string.preview_failed) else browse(url) }
                         }

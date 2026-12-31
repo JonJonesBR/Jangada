@@ -31,6 +31,7 @@ import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import io.github.jonjonesbr.jangada.AppExecutors
 import kotlin.concurrent.thread
 
 /**
@@ -175,7 +176,7 @@ internal class AgentCallHost(
     /** Chamado pelo fluxo de restauração depois que a extração do Linux terminou. */
     fun resumeAfterReset(resetToken: Long) {
         if (lifecycle.resume(resetToken)) {
-            thread(name = "jangada-calls") { ensureStarted() }
+            AppExecutors.io.execute { ensureStarted() }
         }
     }
 

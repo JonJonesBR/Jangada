@@ -39,9 +39,9 @@ import io.github.jonjonesbr.jangada.ui.askNewProject
 import io.github.jonjonesbr.jangada.ui.showCloneFailure
 import io.github.jonjonesbr.jangada.ui.resumeCloneProgress
 import io.github.jonjonesbr.jangada.ui.showCloneProgress
+import kotlin.concurrent.thread
 import java.io.File
 import java.nio.file.Path
-import kotlin.concurrent.thread
 
 /**
  * Projetos: as pastas de ~/projetos, com Renomear, Duplicar e Excluir. Tocar num projeto abre o painel de
@@ -311,7 +311,7 @@ class ProjectsActivity : JangadaActivity() {
     /** Relê ~/projetos numa thread e redesenha a lista na principal. */
     private fun reload() {
         val seq = ++loadSeq
-        thread(name = "jangada-projects-list") {
+        AppExecutors.io.execute {
             // Nenhuma exceção de leitura pode derrubar o app: falha vira aviso com "Tentar de novo".
             val items = runCatching { Workspace.listOrNull(linux) }.getOrNull()
             runOnUiThread {
@@ -331,7 +331,7 @@ class ProjectsActivity : JangadaActivity() {
      */
     private fun measureAll(items: List<Workspace.Folder>) {
         val gen = ++measuring
-        thread(name = "jangada-projects-size") {
+        thread(name = "projects-size") {
             for (item in items) {
                 if (measuring != gen || isDestroyed) return@thread
                 val size = runCatching {
@@ -548,7 +548,7 @@ class ProjectsActivity : JangadaActivity() {
             return
         }
         val root = Workspace.hostPath(linux.rootfs, Workspace.path(name)).toPath()
-        thread(name = "jangada-projects-info") {
+        AppExecutors.io.execute {
             val found = runCatching { ProjectSize.depDirs(root) }.getOrDefault(emptyList())
             runOnUiThread { if (!isDestroyed) showCleanDeps(item, root, found) }
         }
@@ -577,7 +577,7 @@ class ProjectsActivity : JangadaActivity() {
             toast(R.string.projects_conversations_clean_open)
             return
         }
-        thread(name = "jangada-projects-info") {
+        AppExecutors.io.execute {
             var failed = 0
             for (dir in found) {
                 // Fs.deleteTree não segue links; conta como falha se a pasta continuar existindo.
@@ -597,7 +597,7 @@ class ProjectsActivity : JangadaActivity() {
     /** Pede a confirmação de excluir. Os dados (arquivos sem commit, conversas do Claude) são lidos fora da principal. */
     private fun askDelete(item: Workspace.Folder) {
         if (service == null) return noService()
-        thread(name = "jangada-projects-info") {
+        AppExecutors.io.execute {
             val dirty = dirtyCount(item)
             val history = runCatching { Projects.claudeHistoryDir(linux, item.name) != null }.getOrDefault(false)
             runOnUiThread { if (!isDestroyed) showDelete(item, dirty, history) }
@@ -866,7 +866,7 @@ class ProjectsActivity : JangadaActivity() {
      */
     private fun <T> closeAndRun(svc: TerminalService, folder: String, work: () -> T, then: (Result<T>) -> Unit): Boolean =
         svc.closeFolder(folder) {
-            thread(name = "jangada-projeto-op") {
+            thread(name = "project-op") {
                 val result = runCatching(work)
                 runOnUiThread {
                     svc.releaseFolder(folder)

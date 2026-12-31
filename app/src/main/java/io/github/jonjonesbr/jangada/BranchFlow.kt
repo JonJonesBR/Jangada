@@ -10,7 +10,6 @@ import io.github.jonjonesbr.jangada.linux.Branches
 import io.github.jonjonesbr.jangada.linux.Git
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.ui.Sheet
-import kotlin.concurrent.thread
 
 /** "Branch e histórico" da tela de mudanças: trocar ou criar uma branch e ver os últimos commits. */
 internal class BranchFlow(
@@ -102,7 +101,7 @@ internal class BranchFlow(
     private fun <T> work(block: () -> T, then: (T?) -> Unit) {
         if (working) return
         working = true
-        thread(name = "changes-branch") {
+        AppExecutors.io.execute {
             val result = runCatching(block).getOrNull()
             activity.runOnUiThread {
                 working = false

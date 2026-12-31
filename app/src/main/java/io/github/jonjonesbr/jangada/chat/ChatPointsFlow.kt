@@ -9,7 +9,7 @@ import io.github.jonjonesbr.jangada.TerminalService
 import io.github.jonjonesbr.jangada.linux.Checkpoints
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.ui.Sheet
-import kotlin.concurrent.thread
+import io.github.jonjonesbr.jangada.AppExecutors
 
 /**
  * "Voltar a um ponto": devolve os arquivos do projeto ao que eram antes de uma mensagem ([Checkpoints]).
@@ -41,7 +41,7 @@ internal class ChatPointsFlow(private val activity: ChatActivity) {
     private fun load(then: (List<Checkpoints.Point>) -> Unit) {
         val folder = activity.folder
         val rootfs = LinuxEnv(activity).rootfs
-        thread(name = "chat-points") {
+        AppExecutors.io.execute {
             val points = runCatching { Checkpoints.list(rootfs, folder) }.getOrDefault(emptyList())
             activity.onUi { then(points) }
         }
@@ -123,7 +123,7 @@ internal class ChatPointsFlow(private val activity: ChatActivity) {
             if (svc != null) svc.releaseFolder(folder)
             return
         }
-        thread(name = "chat-points-work") {
+        AppExecutors.io.execute {
             val result = runCatching { block(linux, folder) }.getOrNull()
             activity.runOnUiThread {
                 working = false

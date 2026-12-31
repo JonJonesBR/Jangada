@@ -18,7 +18,6 @@ import io.github.jonjonesbr.jangada.chat.FileMentionSuggestions
 import io.github.jonjonesbr.jangada.linux.ProjectFiles
 import io.github.jonjonesbr.jangada.ui.Sheet
 import java.nio.file.FileAlreadyExistsException
-import kotlin.concurrent.thread
 
 internal class ProjectFilesFlow(
     private val activity: ProjectsActivity,
@@ -281,7 +280,7 @@ internal class ProjectFilesFlow(
     private fun <T> run(work: () -> T, onComplete: () -> Unit = {}, done: (T) -> Unit) {
         if (pending) return
         pending = true
-        thread(name = "jangada-project-files") {
+        AppExecutors.io.execute {
             val result = runCatching(work)
             activity.runOnUiThread {
                 pending = false
