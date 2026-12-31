@@ -1,0 +1,5 @@
+- Agent ecosystem: quota-balanced auto routing (--agent auto), helper role on lighter models, "Judge with another agent" in chat, and per-role agent/model controls in Settings and the web panel
+- Claude: pick specific models in addition to default families
+- Home, chat, and Settings: grouped chat menu and clearer labels
+- File mentions (@): support paths containing spaces
+- Fixes for chat checkpoints, automatic cleanup, and the computer panel

@@ -1,0 +1,5 @@
+- Ecossistema de agentes: roteamento automático por cota (--agent auto), papel auxiliar em modelos leves, "Julgar com outro agente" no chat e controles por papel nos Ajustes e no painel
+- Claude: escolha de modelos específicos além das famílias padrão
+- Home, chat e Ajustes: menu do chat agrupado e textos mais diretos
+- Menções de arquivo (@): suporte a caminhos com espaços
+- Consertos em pontos do chat, limpeza automática e painel no computador

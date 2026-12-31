@@ -1,5 +1,20 @@
 # Novidades
 
+## 1.67.0
+
+**Novidades**
+- Ecossistema de agentes (`jangada-call`): roteamento automático (`--agent auto`) que equilibra a carga pela cota restante e pelo uso recente, novo papel `auxiliar` para tarefas repetitivas em modelos mais leves e consulta de cota (`--status`).
+- Controles de colaboração entre agentes nos Ajustes e no painel do computador: ligue ou desligue o roteamento automático, ajuste o limite de cota restante, desative agentes para chamadas e escolha agente e modelo preferidos para cada papel (`auxiliar`, `revisor`, `planejador`, `implementador`, `orquestrador`).
+- Julgamento no chat: nova opção "Julgar com outro agente" nas respostas, cartão com botão para cancelar delegações em andamento e contadores de uso por agente.
+- Claude Code: agora é possível escolher modelos específicos nos Ajustes e no painel do computador, além das famílias padrão.
+- Home, chat e Ajustes: menu do chat organizado em grupos, aviso separado para acesso aos arquivos e descrições mais curtas e diretas.
+- Menções de arquivo (`@`): aceita arquivos e pastas com espaços no nome.
+
+**Consertos**
+- Voltar a um ponto: reserva a pasta durante a restauração para evitar conflitos e exclui arquivos rastreados grandes dos pontos.
+- Painel no computador: alinha `pull` e `commit` ao git do app, valida temas recebidos, mantém a conversa selecionada ao abrir pela Web UI, reaproveita listas iguais na barra lateral e trata falhas offline ao sair revertendo os toggles.
+- Limpeza automática: reagenda corretamente quando o serviço continua vivo.
+
 ## 1.66.1
 
 **Consertos**
