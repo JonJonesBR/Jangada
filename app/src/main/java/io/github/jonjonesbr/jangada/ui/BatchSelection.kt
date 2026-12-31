@@ -20,7 +20,11 @@ import android.widget.ListView
 import io.github.jonjonesbr.jangada.R
 import kotlin.math.roundToInt
 
-/** Mostra uma lista com caixas de seleção e passa os itens marcados para a confirmação da ação. */
+/**
+ * Mostra uma lista com caixas de seleção e passa os itens marcados para a confirmação da ação.
+ * [checked] diz quais já vêm marcados; com [allowEmpty], confirmar sem nenhum marcado também vale
+ * (escolhas como "dias da semana", em que nenhum tem sentido próprio). [titleText] substitui [title].
+ */
 internal fun <T> showBatchSelection(
     activity: Activity,
     title: Int,
@@ -28,6 +32,9 @@ internal fun <T> showBatchSelection(
     items: List<T>,
     label: (T) -> CharSequence,
     description: (T) -> CharSequence? = { null },
+    checked: (T) -> Boolean = { false },
+    allowEmpty: Boolean = false,
+    titleText: CharSequence? = null,
     onCancel: (() -> Unit)? = null,
     onSelected: (List<T>) -> Unit,
 ) {
@@ -98,9 +105,10 @@ internal fun <T> showBatchSelection(
     fun updateButtons() {
         val count = list.checkedItemCount
         apply.text = activity.getString(action, count)
-        apply.isEnabled = count > 0
+        apply.isEnabled = allowEmpty || count > 0
         toggleAll.setText(if (count == items.size) R.string.batch_clear_selection else R.string.batch_select_all)
     }
+    items.forEachIndexed { index, item -> if (checked(item)) list.setItemChecked(index, true) }
     list.setOnItemClickListener { _, _, _, _ -> updateButtons() }
     toggleAll.setOnClickListener {
         val select = list.checkedItemCount < items.size
@@ -110,7 +118,7 @@ internal fun <T> showBatchSelection(
     updateButtons()
     var submitted = false
     val dialog = Sheet(activity)
-        .title(activity.getString(title))
+        .title(titleText ?: activity.getString(title))
         .content(toggleAll)
         .scrollingContent(list)
         .footer(footer)
@@ -119,7 +127,7 @@ internal fun <T> showBatchSelection(
     cancel.setOnClickListener { dialog.cancel() }
     apply.setOnClickListener {
         val selected = items.filterIndexed { index, _ -> list.isItemChecked(index) }
-        if (selected.isEmpty() || submitted) return@setOnClickListener
+        if ((selected.isEmpty() && !allowEmpty) || submitted) return@setOnClickListener
         submitted = true
         dialog.dismiss()
         onSelected(selected)

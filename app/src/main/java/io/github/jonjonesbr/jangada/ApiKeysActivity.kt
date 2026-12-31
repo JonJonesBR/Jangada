@@ -14,6 +14,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import io.github.jonjonesbr.jangada.agents.AgentCatalog
+import io.github.jonjonesbr.jangada.ui.showBatchSelection
 
 /**
  * Chaves de API (Modo Pro): para quem usa os agentes com chave em vez de
@@ -160,20 +161,23 @@ class ApiKeysActivity : JangadaActivity() {
 
     /** Escolhe os agentes que recebem a chave [name]. O terminal aberto pela pessoa sempre recebe. */
     private fun chooseAgents(name: String) {
-        val chosen = (settings.keyAgents(name) ?: agents.map { it.id }.toSet()).toMutableSet()
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.keys_agents_title, name))
-            .setMultiChoiceItems(
-                agents.map { it.name }.toTypedArray(),
-                agents.map { it.id in chosen }.toBooleanArray(),
-            ) { _, which, checked -> if (checked) chosen += agents[which].id else chosen -= agents[which].id }
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                // Todos marcados é o padrão: um agente que entrar no catálogo depois também recebe.
-                settings.setKeyAgents(name, chosen.takeUnless { it.containsAll(agents.map { agent -> agent.id }) })
-                render()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        val current = settings.keyAgents(name) ?: agents.map { it.id }.toSet()
+        // Nenhum marcado vale: a chave fica só para o terminal.
+        showBatchSelection(
+            this,
+            title = R.string.keys_agents_title,
+            action = android.R.string.ok,
+            items = agents,
+            label = { it.name },
+            checked = { it.id in current },
+            allowEmpty = true,
+            titleText = getString(R.string.keys_agents_title, name),
+        ) { picked ->
+            val chosen = picked.map { it.id }.toSet()
+            // Todos marcados é o padrão: um agente que entrar no catálogo depois também recebe.
+            settings.setKeyAgents(name, chosen.takeUnless { it.containsAll(agents.map { agent -> agent.id }) })
+            render()
+        }
     }
 
     private fun row(item: KeyRowState): View {

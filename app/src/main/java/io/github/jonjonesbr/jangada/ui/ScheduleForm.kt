@@ -70,20 +70,19 @@ internal class ScheduleForm(private val activity: Activity, private val onSaved:
             }, minute / 60, minute % 60, DateFormat.is24HourFormat(activity)).show()
         }
         daysButton.setOnClickListener {
-            val week = weekOrder()
-            val chosen = days.toMutableSet()
-            AlertDialog.Builder(activity)
-                .setTitle(R.string.schedule_days_title)
-                .setMultiChoiceItems(
-                    week.map { it.getDisplayName(TextStyle.FULL, locale(activity)) }.toTypedArray(),
-                    week.map { it in days }.toBooleanArray(),
-                ) { _, which, checked -> if (checked) chosen += week[which] else chosen -= week[which] }
-                .setPositiveButton(android.R.string.ok) { _, _ ->
-                    days = chosen
-                    render()
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
+            // Nenhum dia marcado também vale: a tarefa roda uma vez e se desliga.
+            showBatchSelection(
+                activity,
+                title = R.string.schedule_days_title,
+                action = android.R.string.ok,
+                items = weekOrder(),
+                label = { it.getDisplayName(TextStyle.FULL, locale(activity)) },
+                checked = { it in days },
+                allowEmpty = true,
+            ) { chosen ->
+                days = chosen.toSet()
+                render()
+            }
         }
         approveButton.setOnClickListener {
             if (approveAll) {

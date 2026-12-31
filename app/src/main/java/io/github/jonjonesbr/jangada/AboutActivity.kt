@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ImageView
@@ -23,7 +24,14 @@ class AboutActivity : JangadaActivity() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(28), dp(32), dp(28), dp(32))
         }
-        content.addView(ImageView(this).apply { setImageResource(R.mipmap.ic_launcher) }, LinearLayout.LayoutParams(dp(88), dp(88)))
+        // O ícone é decorativo: o nome do app vem logo abaixo, e o leitor de tela não lê um item sem nome.
+        content.addView(
+            ImageView(this).apply {
+                setImageResource(R.mipmap.ic_launcher)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            },
+            LinearLayout.LayoutParams(dp(88), dp(88)),
+        )
         content.addView(text(getString(R.string.app_name), 26f, R.color.setup_text, bold = true))
         content.addView(text(getString(R.string.about_version, version), 14f, R.color.setup_muted_text))
         content.addView(text(getString(R.string.about_tagline), 16f, R.color.setup_text, top = 16))
