@@ -1,5 +1,17 @@
 # Novidades
 
+## 1.67.2
+
+**Consertos**
+- Backup do aparelho: a importação recusa arquivos grandes demais sem carregá-los inteiros e grava as chaves antes dos ajustes; se o Keystore falhar no meio, as chaves voltam ao que eram e os ajustes não mudam.
+- Pontos de restauração: uma lista ilegível no Linux não derruba mais a requisição do painel no computador.
+- Chamadas entre agentes: o arquivo de acesso da ponte é apagado sem seguir links.
+- Serviço: o chat trocado ou fechado deixa de ser observado pelo controle de CPU acordada.
+
+**Melhorias**
+- "Repetir em" das tarefas agendadas e "Agentes que recebem" das chaves de API usam o painel padrão com caixas de marcar.
+- Tela Sobre: o ícone deixa de ser lido como item sem nome pelo leitor de tela.
+
 ## 1.67.1
 
 **Consertos**

@@ -1,0 +1,3 @@
+- Backup do aparelho: a importação recusa arquivos grandes demais sem carregá-los e grava as chaves antes dos ajustes, desfazendo-as se o Keystore falhar
+- Pontos e chamadas entre agentes: lista de pontos ilegível não derruba o painel no computador, e o arquivo de acesso da ponte é apagado sem seguir links
+- Tarefas agendadas e chaves de API: escolhas múltiplas no painel padrão; o ícone da tela Sobre não é lido pelo leitor de tela

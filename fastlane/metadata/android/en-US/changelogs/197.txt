@@ -1,0 +1,3 @@
+- Device backup: import rejects oversized files without loading them and restores keys before settings, rolling keys back if the Keystore fails
+- Restore points and agent calls: an unreadable points list no longer breaks the computer panel, and the bridge access file is removed without following links
+- Scheduled tasks and API keys: multi-choice pickers now use the standard panel; About screen icon is skipped by screen readers
