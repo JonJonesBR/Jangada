@@ -217,8 +217,11 @@ object HeadlessAgent {
         val body = command(agentId, role, prompt, config, agyEconomy, openCodeModel, commandCodeModel, modelOverride)
             ?: return Result(false, texts.of(R.string.call_error_agent, agentId))
         val collector = OutputCollector(agentId)
-        // O filho não pode chamar outro: a profundidade já é 1.
-        val script = "cd ${AgentRecipe.q(cwd)} || exit 1; export JANGADA_CALL_DEPTH=1; $body"
+        // O filho não pode chamar outro (profundidade 1) e fica com prioridade máxima de OOM
+        // para o Linux encerrar este turno (ou subprocessos dele) antes do chat chamador e do app.
+        val script = "cd ${AgentRecipe.q(cwd)} || exit 1; " +
+            "{ echo 1000 > /proc/self/oom_score_adj; :; } 2>/dev/null; " +
+            "export JANGADA_CALL_DEPTH=1; $body"
         var started: Process? = null
         val startCb: (Process) -> Unit = { process ->
             started = process
@@ -232,13 +235,19 @@ object HeadlessAgent {
             started?.let { unregisterProcess(it) }
         }
         val text = collector.finish()
+        val structuredError = collector.structuredError()
         return when {
             agentId == "codex" && code == CODEX_SANDBOX_UNAVAILABLE ->
                 Result(false, texts.of(R.string.call_error_codex))
-            agentId == "codex" && code != 0 ->
-                Result(false, collector.error.ifBlank { texts.of(R.string.call_error_exit, code) })
+            code != 0 -> {
+                val detail = when (agentId) {
+                    "codex", "opencode" -> structuredError.ifBlank { collector.stderrText() }
+                    else -> collector.failureText().ifBlank { structuredError }
+                }
+                Result(false, detail.ifBlank { texts.of(R.string.call_error_exit, code) })
+            }
             text.isNotBlank() -> Result(true, text)
-            code != 0 -> Result(false, texts.of(R.string.call_error_exit, code))
+            structuredError.isNotBlank() -> Result(false, structuredError)
             else -> Result(false, texts.of(R.string.call_error_silent))
         }
     }
@@ -250,31 +259,43 @@ object HeadlessAgent {
         return if (OpenCodePreset.writeFile(root, file, READ_ONLY_CONFIG) != null) READ_ONLY_GUEST else null
     }
 
-    /** Texto de uma linha JSON do `opencode run --format json` (null se não for evento `text`). */
-    internal fun openCodeLineText(line: String): String? {
-        val trimmed = line.trim()
-        if (!trimmed.startsWith("{")) return null
-        val event = runCatching { JSONObject(trimmed) }.getOrNull() ?: return null
-        if (event.optString("type") != "text") return null
-        val part = event.optJSONObject("part") ?: return null
-        return part.optString("text").takeIf { it.isNotEmpty() }
+    /** Extrai mensagem de um evento JSON de erro do Codex ou OpenCode (vazio se não houver). */
+    private fun extractJsonError(event: JSONObject): String {
+        val errorObj = event.optJSONObject("error")
+        val candidates = listOf(
+            errorObj?.optJSONObject("data")?.optString("message"),
+            errorObj?.optString("message"),
+            event.opt("error") as? String,
+            errorObj?.optString("name"),
+            event.optString("message"),
+            event.optJSONObject("part")?.optString("text"),
+            event.optJSONObject("part")?.optString("error"),
+        )
+        return candidates.firstOrNull { !it.isNullOrBlank() }.orEmpty()
     }
 
     /**
      * Limita o texto devolvido a [limit] caracteres. OpenCode e Codex emitem eventos JSON,
-     * então só o texto do agente conta para o limite.
+     * então só o texto do agente conta para o limite; eventos de erro e stderr ficam à parte
+     * para diagnóstico e detecção de cota quando o processo falha.
      */
     internal class OutputCollector(
         private val agentId: String,
         private val limit: Int = MAX_OUTPUT,
     ) {
         private val out = StringBuilder()
+        private val tail = StringBuilder()
+        private var outTruncated = false
         var error = ""
             private set
 
         fun accept(line: String) {
             if (agentId == "codex") {
-                val event = runCatching { JSONObject(line) }.getOrNull() ?: return
+                val event = runCatching { JSONObject(line) }.getOrNull()
+                if (event == null) {
+                    appendTail(line)
+                    return
+                }
                 when (event.optString("type")) {
                     "item.completed" -> {
                         val item = event.optJSONObject("item") ?: return
@@ -282,28 +303,80 @@ object HeadlessAgent {
                         out.setLength(0)
                         appendLimited(item.optString("text"))
                     }
-                    "turn.failed" -> error = event.optJSONObject("error")?.optString("message").orEmpty().take(limit)
-                    "error" -> error = event.optString("message").take(limit)
+                    "turn.failed", "error" -> {
+                        val msg = extractJsonError(event)
+                        if (msg.isNotEmpty()) error = msg.take(limit)
+                    }
                 }
                 return
             }
-            if (out.length >= limit) return
             if (agentId == "opencode") {
-                val chunk = openCodeLineText(line) ?: return
-                appendLimited(chunk)
-            } else {
-                appendLimited(line)
-                appendLimited("\n")
+                val trimmed = line.trim()
+                val event = if (trimmed.startsWith("{")) runCatching { JSONObject(trimmed) }.getOrNull() else null
+                if (event == null) {
+                    appendTail(line)
+                    return
+                }
+                when (event.optString("type")) {
+                    "text" -> {
+                        val chunk = event.optJSONObject("part")?.optString("text").orEmpty()
+                        if (chunk.isNotEmpty() && out.length < limit) appendLimited(chunk)
+                    }
+                    "error" -> {
+                        val msg = extractJsonError(event)
+                        if (msg.isNotEmpty()) error = msg.take(limit)
+                    }
+                }
+                return
             }
+            appendTail(line)
+            if (out.length >= limit) {
+                outTruncated = true
+                return
+            }
+            appendLimited(line)
+            appendLimited("\n")
         }
 
         fun finish(): String = clean(out.toString())
 
+        fun structuredError(): String = clean(error)
+
+        fun stderrText(): String = clean(tail.toString())
+
+        /** Para agentes de texto puro em falha: preserva o final se a saída estourou [limit]. */
+        fun failureText(): String = if (outTruncated) stderrText().ifBlank { finish() } else finish()
+
         private fun appendLimited(chunk: String) {
             val remaining = limit - out.length
-            if (remaining <= 0 || chunk.isEmpty()) return
+            if (remaining <= 0) {
+                if (chunk.isNotEmpty()) outTruncated = true
+                return
+            }
+            if (chunk.isEmpty()) return
             if (chunk.length <= remaining) out.append(chunk)
-            else out.append(chunk, 0, remaining)
+            else {
+                out.append(chunk, 0, remaining)
+                outTruncated = true
+            }
+        }
+
+        /** Mantém sempre os últimos [MAX_ERROR_FALLBACK] caracteres para não perder o erro final. */
+        private fun appendTail(line: String) {
+            val cap = minOf(limit, MAX_ERROR_FALLBACK)
+            if (cap <= 0 || line.isBlank()) return
+            if (tail.isNotEmpty()) tail.append('\n')
+            if (line.length >= cap) {
+                tail.setLength(0)
+                tail.append(line, line.length - cap, line.length)
+                return
+            }
+            tail.append(line)
+            if (tail.length > cap) tail.delete(0, tail.length - cap)
+        }
+
+        companion object {
+            private const val MAX_ERROR_FALLBACK = 4_000
         }
     }
 

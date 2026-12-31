@@ -40,6 +40,7 @@ internal class LanSettingsHandler(
     private val secretStore: SecretStore,
     private val agentNames: () -> Map<String, String>,
     private val listProjects: () -> JSONArray,
+    private val onRefreshIntegration: () -> Unit = { LinuxEnv(service).refreshIntegration() },
 ) {
 
     @Volatile private var storageCache: Pair<Long, JSONObject>? = null
@@ -204,6 +205,10 @@ internal class LanSettingsHandler(
             settings.agentCalls = patch.optBoolean("agentCalls", settings.agentCalls)
             needsIntegrationRefresh = true
         }
+        if (patch.has("agentMemoryTips")) {
+            settings.agentMemoryTips = patch.optBoolean("agentMemoryTips", settings.agentMemoryTips)
+            needsIntegrationRefresh = true
+        }
         if (needsIntegrationRefresh) refreshAgentIntegration()
         if (patch.has("callRoles")) {
             val roles = patch.optJSONObject("callRoles")
@@ -241,7 +246,6 @@ internal class LanSettingsHandler(
         if (patch.has("keepScreenOn")) settings.keepScreenOn = patch.optBoolean("keepScreenOn", settings.keepScreenOn)
         if (patch.has("showExtraKeys")) settings.showExtraKeys = patch.optBoolean("showExtraKeys", settings.showExtraKeys)
         if (patch.has("hapticOnFinish")) settings.hapticOnFinish = patch.optBoolean("hapticOnFinish", settings.hapticOnFinish)
-        if (patch.has("agentMemoryTips")) settings.agentMemoryTips = patch.optBoolean("agentMemoryTips", settings.agentMemoryTips)
         if (patch.has("autoClean")) settings.autoClean = patch.optBoolean("autoClean", settings.autoClean)
         var retentionTightened = false
         val attachmentDays = patch.optInt("attachmentRetentionDays", -1)
@@ -287,7 +291,7 @@ internal class LanSettingsHandler(
         }
         thread(name = "lan-agent-settings") {
             while (true) {
-                runCatching { LinuxEnv(service).refreshIntegration() }
+                runCatching { onRefreshIntegration() }
                 synchronized(integrationLock) {
                     if (!integrationPending) {
                         integrationRunning = false

@@ -1,5 +1,6 @@
 package io.github.jonjonesbr.jangada.linux
 
+import io.github.jonjonesbr.jangada.chat.AgentEcosystem
 import io.github.jonjonesbr.jangada.chat.AgentRoles
 import io.github.jonjonesbr.jangada.chat.AgyEconomy
 import org.junit.After
@@ -284,6 +285,153 @@ class HeadlessAgentTest {
         assertTrue(overrideAgy.contains("--model 'gemini-4-hydrogen-low'"))
 
         assertEquals("custom/m", HeadlessAgent.resolveModel("opencode", aux, openCodeModel = "opencode/beam-free", modelOverride = "custom/m"))
+    }
+
+    @Test
+    fun claudeAgyECommandCodeFalhamQuandoCodigoNaoEZeroMesmoComTexto() {
+        val cases = listOf(
+            "claude-code" to "Error: HTTP 429 rate limit exceeded",
+            "antigravity" to "Individual quota reached (RESOURCE_EXHAUSTED)",
+            "command-code" to "Error: insufficient credits for model",
+        )
+        for ((agentId, errorLine) in cases) {
+            val result = HeadlessAgent.runWith(
+                agentId = agentId,
+                role = role(AgentRoles.REVISOR),
+                cwd = "/root/projetos",
+                prompt = "revise",
+                texts = { _, _ -> "erro generico" },
+                readOnlyConfig = { null },
+            ) { _, _, onLine ->
+                onLine(errorLine)
+                1
+            }
+            assertFalse("$agentId deveria falhar com código != 0", result.ok)
+            assertEquals(errorLine, result.text)
+            assertTrue("$agentId deveria disparar detecção de cota", AgentEcosystem.isRateLimitFailure(result.text))
+        }
+    }
+
+    @Test
+    fun opencodeCapturaErroJsonEStderrQuandoFalha() {
+        val jsonError = HeadlessAgent.runWith(
+            agentId = "opencode",
+            role = role(AgentRoles.REVISOR),
+            cwd = "/root/projetos",
+            prompt = "revise",
+            texts = { _, _ -> "erro generico" },
+            readOnlyConfig = { "/root/.config/opencode/jangada-leitura.json" },
+        ) { _, _, onLine ->
+            onLine("""{"type":"text","part":{"type":"text","text":"parcial"}}""")
+            onLine("""{"type":"error","error":{"name":"provider.free-limit","data":{"message":"Free usage limit reached"}}}""")
+            1
+        }
+        assertFalse(jsonError.ok)
+        assertEquals("Free usage limit reached", jsonError.text)
+        assertTrue(AgentEcosystem.isRateLimitFailure(jsonError.text))
+
+        val zeroExitJsonError = HeadlessAgent.runWith(
+            agentId = "opencode",
+            role = role(AgentRoles.REVISOR),
+            cwd = "/root/projetos",
+            prompt = "revise",
+            texts = { _, _ -> "erro generico" },
+            readOnlyConfig = { "/root/.config/opencode/jangada-leitura.json" },
+        ) { _, _, onLine ->
+            onLine("""{"type":"error","error":{"message":"Quota exceeded"}}""")
+            0
+        }
+        assertFalse(zeroExitJsonError.ok)
+        assertEquals("Quota exceeded", zeroExitJsonError.text)
+        assertTrue(AgentEcosystem.isRateLimitFailure(zeroExitJsonError.text))
+
+        val stderrError = HeadlessAgent.runWith(
+            agentId = "opencode",
+            role = role(AgentRoles.REVISOR),
+            cwd = "/root/projetos",
+            prompt = "revise",
+            texts = { _, _ -> "erro generico" },
+            readOnlyConfig = { "/root/.config/opencode/jangada-leitura.json" },
+        ) { _, _, onLine ->
+            onLine("Error: 429 Too Many Requests")
+            1
+        }
+        assertFalse(stderrError.ok)
+        assertEquals("Error: 429 Too Many Requests", stderrError.text)
+        assertTrue(AgentEcosystem.isRateLimitFailure(stderrError.text))
+    }
+
+    @Test
+    fun codexCapturaStderrQuandoFalhaSemEventoJson() {
+        val result = HeadlessAgent.runWith(
+            agentId = "codex",
+            role = role(AgentRoles.REVISOR),
+            cwd = "/root/projetos",
+            prompt = "revise",
+            texts = { _, _ -> "erro generico" },
+            readOnlyConfig = { null },
+        ) { _, _, onLine ->
+            onLine("Error: insufficient_quota")
+            1
+        }
+        assertFalse(result.ok)
+        assertEquals("Error: insufficient_quota", result.text)
+        assertTrue(AgentEcosystem.isRateLimitFailure(result.text))
+    }
+
+    @Test
+    fun preservaErroNoFinalDeStderrESaidaLonga() {
+        val opencodeTail = HeadlessAgent.runWith(
+            agentId = "opencode",
+            role = role(AgentRoles.REVISOR),
+            cwd = "/root/projetos",
+            prompt = "revise",
+            texts = { _, _ -> "erro generico" },
+            readOnlyConfig = { "/root/.config/opencode/jangada-leitura.json" },
+        ) { _, _, onLine ->
+            repeat(80) { onLine("warn: " + "w".repeat(100)) }
+            onLine("Error: HTTP 429 Too Many Requests")
+            1
+        }
+        assertFalse(opencodeTail.ok)
+        assertTrue(opencodeTail.text.endsWith("Error: HTTP 429 Too Many Requests"))
+        assertTrue(AgentEcosystem.isRateLimitFailure(opencodeTail.text))
+
+        val claudeTail = HeadlessAgent.runWith(
+            agentId = "claude-code",
+            role = role(AgentRoles.REVISOR),
+            cwd = "/root/projetos",
+            prompt = "revise",
+            texts = { _, _ -> "erro generico" },
+            readOnlyConfig = { null },
+        ) { _, _, onLine ->
+            repeat(20) { onLine("a".repeat(5_000)) }
+            onLine("Error: credit balance is too low")
+            1
+        }
+        assertFalse(claudeTail.ok)
+        assertTrue(claudeTail.text.endsWith("Error: credit balance is too low"))
+        assertTrue(AgentEcosystem.isRateLimitFailure(claudeTail.text))
+    }
+
+    @Test
+    fun scriptAplicaPrioridadeOomEProfundidade() {
+        var capturedScript = ""
+        val result = HeadlessAgent.runWith(
+            agentId = "claude-code",
+            role = role(AgentRoles.AUXILIAR),
+            cwd = "/root/projetos/app",
+            prompt = "resuma",
+            texts = { _, _ -> "erro" },
+            readOnlyConfig = { null },
+        ) { script, _, onLine ->
+            capturedScript = script
+            onLine("ok")
+            0
+        }
+        assertTrue(result.ok)
+        assertTrue(capturedScript.contains("echo 1000 > /proc/self/oom_score_adj"))
+        assertTrue(capturedScript.contains("export JANGADA_CALL_DEPTH=1"))
     }
 
     @Test

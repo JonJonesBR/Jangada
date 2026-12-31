@@ -8,8 +8,12 @@ import io.github.jonjonesbr.jangada.terminal.TerminalThemes
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Ajustes que o painel do computador manda para o app. */
 class LanSettingsHandlerTest {
@@ -156,5 +160,34 @@ class LanSettingsHandlerTest {
         assertEquals(70, settings.callQuotaCap("opencode"))
         assertEquals("opencode/beam-free", settings.callModel("opencode", "light"))
         assertEquals("opencode-go/deepseek-v4-pro", settings.callModel("opencode", "critical"))
+    }
+
+    @Test
+    fun dicasDeMemoriaPeloPainelRefazemIntegracaoDosAgentes() {
+        val refreshed = CountDownLatch(1)
+        val count = AtomicInteger(0)
+        val observedTips = BooleanArray(1)
+        val handlerWithHook = LanSettingsHandler(
+            service = TerminalService(),
+            mainDispatcher = MainThreadDispatcher(postMain = { it.run() }, isMainThread = { true }),
+            settings = settings,
+            secretStore = SecretStore(context),
+            agentNames = { emptyMap() },
+            listProjects = { JSONArray() },
+            onRefreshIntegration = {
+                observedTips[0] = settings.agentMemoryTips
+                count.incrementAndGet()
+                refreshed.countDown()
+            },
+        )
+        settings.agentMemoryTips = true
+        handlerWithHook.updateSettings(JSONObject().put("keepScreenOn", true))
+        assertEquals(0, count.get())
+
+        val answer = handlerWithHook.updateSettings(JSONObject().put("agentMemoryTips", false))
+        assertFalse(settings.agentMemoryTips)
+        assertFalse(answer.getBoolean("agentMemoryTips"))
+        assertTrue("refreshIntegration deveria ser chamado ao mudar agentMemoryTips", refreshed.await(5, TimeUnit.SECONDS))
+        assertFalse("refreshIntegration deveria ler o novo valor de agentMemoryTips", observedTips[0])
     }
 }

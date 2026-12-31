@@ -9,6 +9,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.file.Path
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Locale
 import java.util.concurrent.ArrayBlockingQueue
@@ -252,7 +253,7 @@ class CallServer(
             val reply = when {
                 request == null -> Reply(400, texts.of(R.string.call_error_request))
                 request.path != "/call" && request.path != "/status" -> Reply(404, texts.of(R.string.call_error_request))
-                request.headers["x-jangada-token"] != token || token.isEmpty() -> Reply(403, texts.of(R.string.call_error_token))
+                !tokenMatches(request.headers["x-jangada-token"]) -> Reply(403, texts.of(R.string.call_error_token))
                 request.path == "/status" -> when (request.method) {
                     "GET" -> runCatching { statusProvider?.invoke() ?: Reply(404, texts.of(R.string.call_error_request)) }
                         .getOrElse {
@@ -266,6 +267,15 @@ class CallServer(
             }
             write(c.getOutputStream(), reply)
         }
+    }
+
+    private fun tokenMatches(provided: String?): Boolean {
+        val expected = token
+        if (expected.isEmpty() || provided.isNullOrEmpty()) return false
+        return MessageDigest.isEqual(
+            provided.toByteArray(Charsets.UTF_8),
+            expected.toByteArray(Charsets.UTF_8),
+        )
     }
 
     private fun runCall(request: LanHttp.HttpRequest): Reply {

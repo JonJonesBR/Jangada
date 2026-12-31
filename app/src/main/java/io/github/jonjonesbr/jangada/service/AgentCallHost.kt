@@ -26,6 +26,7 @@ import io.github.jonjonesbr.jangada.linux.HeadlessAgent
 import io.github.jonjonesbr.jangada.linux.LinuxEnv
 import io.github.jonjonesbr.jangada.linux.Workspace
 import io.github.jonjonesbr.jangada.linux.of
+import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -38,13 +39,38 @@ import kotlin.concurrent.thread
  */
 internal class AgentCallHost(
     private val context: Context,
-    private val main: Handler,
+    main: Handler,
     private val chatsProvider: () -> Map<String, TerminalService.ChatSlot>,
+    private val env: Env = defaultEnv(context, main),
 ) {
+    /** Dependências externas isoladas para permitir testes unitários sem emulador. */
+    internal class RunRequest(
+        val agentId: String,
+        val role: AgentRoles.Role,
+        val cwd: String,
+        val prompt: String,
+        val onStart: (Process) -> Unit,
+        val agyEconomy: Boolean,
+        val openCodeModel: String?,
+        val commandCodeModel: String?,
+        val modelOverride: String?,
+    )
+
+    internal class Env(
+        val texts: CallTexts,
+        val postMain: (Runnable) -> Unit,
+        val linuxReady: () -> Boolean,
+        val linuxRootfs: () -> File,
+        val installedCommands: () -> Set<String>?,
+        val agentCommands: () -> Map<String, String>,
+        val clock: () -> Long,
+        val runHeadless: (RunRequest) -> HeadlessAgent.Result,
+    )
+
     @Volatile
     private var callServer: CallServer? = null
     private val lifecycle = CallServerLifecycle()
-    private val texts = CallTexts { id, args -> context.getString(id, *args) }
+    private val texts: CallTexts = env.texts
     private val cooldowns = CallCooldownTracker()
     private val cancelRequested = AtomicBoolean(false)
 
@@ -52,8 +78,10 @@ internal class AgentCallHost(
 
     /** Cancela a chamada entre agentes em andamento, se houver. */
     fun cancelActiveCall(): Boolean {
-        val active = callServer?.cancelActiveCall() == true
-        if (active) cancelRequested.set(true)
+        val server = callServer ?: return false
+        cancelRequested.set(true)
+        val active = server.cancelActiveCall()
+        if (!active) cancelRequested.set(false)
         return active
     }
 
@@ -69,7 +97,7 @@ internal class AgentCallHost(
             ensureStarted()
             val server = callServer
             if (server == null) {
-                main.post {
+                env.postMain {
                     chatsProvider()[chatKey]?.chat?.addInfo(
                         ChatItem.Info(texts.of(R.string.call_error_linux), isError = true),
                     )
@@ -85,7 +113,7 @@ internal class AgentCallHost(
             )
             // Erros antes de rodar o agente (ex.: sem candidato disponível) ainda não postaram cartão no chat.
             if (reply.code != 200 && reply.code != 500 && reply.text != texts.of(R.string.call_error_cancelled)) {
-                main.post {
+                env.postMain {
                     chatsProvider()[chatKey]?.chat?.addInfo(ChatItem.Info(reply.text, isError = true))
                 }
             }
@@ -102,14 +130,13 @@ internal class AgentCallHost(
         try {
             // Another starter may have published after the optimistic check above and before begin().
             if (callServer?.isRunning == true) return
-            val linux = LinuxEnv(context)
-            if (!linux.isReady) return
+            if (!env.linuxReady()) return
             server = CallServer(
                 texts = texts,
                 statusProvider = { handleStatus() },
                 queueWaitMs = QUEUE_WAIT_MS,
             ) { call -> handleAgentCall(call) }
-            if (!server.start(linux) { lifecycle.isCurrent(token) }) {
+            if (!server.start(env.linuxRootfs().toPath()) { lifecycle.isCurrent(token) }) {
                 Log.w(TAG, "ponte de chamadas não subiu")
             } else {
                 published = lifecycle.publish(token) { callServer = server }
@@ -153,10 +180,10 @@ internal class AgentCallHost(
     }
 
     /** Resposta de `GET /status` (`jangada-call --status`): visão compacta dos agentes e cotas. */
-    private fun handleStatus(): CallServer.Reply {
+    internal fun handleStatus(): CallServer.Reply {
         val settings = AppSettings(context)
         if (!settings.agentCalls) return CallServer.Reply(403, texts.of(R.string.call_error_off))
-        val nowMs = System.currentTimeMillis()
+        val nowMs = env.clock()
         val candidates = buildCandidates(settings, callerKey = null, nowMs = nowMs)
         val rolePrefs = AgentRoles.IDS.associateWith { settings.callRoleAgent(it) }
         return CallServer.Reply(200, AgentEcosystem.formatStatus(settings.callProfile, candidates, rolePrefs, nowMs))
@@ -164,8 +191,8 @@ internal class AgentCallHost(
 
     /** Monta a lista de candidatos para o roteador automático e para o `/status`. */
     private fun buildCandidates(settings: AppSettings, callerKey: String?, nowMs: Long): List<AgentEcosystem.Candidate> {
-        val installedCommands = AgentPrefs.installedCommands(context)
-        val commandsById = AgentCatalog.load(context).associate { it.id to it.command }
+        val installedCommands = env.installedCommands()
+        val commandsById = env.agentCommands()
         val limitsStore = PlanLimitsStore(context)
         val stats = CallStatsStore(context).snapshot()
         val openCodeMode = if (callerKey == null) settings.openCodeEconomy else settings.openCodeEconomyModeFor(callerKey)
@@ -198,7 +225,7 @@ internal class AgentCallHost(
      * permissão de escrita, roda o agente num turno só e devolve o texto. Papel que escreve
      * depende do Aprovar tudo do chat chamador.
      */
-    private fun handleAgentCall(call: CallServer.Call): CallServer.Reply {
+    internal fun handleAgentCall(call: CallServer.Call): CallServer.Reply {
         cancelRequested.set(false)
         val settings = AppSettings(context)
         if (!settings.agentCalls) return CallServer.Reply(403, texts.of(R.string.call_error_off))
@@ -221,19 +248,19 @@ internal class AgentCallHost(
                 if (call.role.isEmpty()) texts.of(R.string.call_error_no_role) else texts.of(R.string.call_error_role, call.role),
             )
         }
-        val linux = LinuxEnv(context)
-        if (!linux.isReady) return CallServer.Reply(503, texts.of(R.string.call_error_linux))
+        if (!env.linuxReady()) return CallServer.Reply(503, texts.of(R.string.call_error_linux))
+        val rootfs = env.linuxRootfs()
         val cwd = call.cwd.ifBlank { Workspace.ROOT }
         val inside = cwd == Workspace.ROOT || cwd.startsWith(Workspace.ROOT + "/")
         // Por componente e sem link em nenhum trecho: um link no meio escaparia de ~/projetos.
-        if (!inside || !Workspace.hostDirNoLinks(linux.rootfs, cwd)) {
+        if (!inside || !Workspace.hostDirNoLinks(rootfs, cwd)) {
             return CallServer.Reply(400, texts.of(R.string.call_error_folder, cwd))
         }
         // A lista de chats é da thread principal: identifica o chamador pelo token aleatório da sessão.
         var foundKey: String? = null
         var foundSlot: TerminalService.ChatSlot? = null
         val ready = CountDownLatch(1)
-        main.post {
+        env.postMain {
             if (call.chat.isNotEmpty()) {
                 val match = chatsProvider().entries.firstOrNull {
                     MessageDigest.isEqual(
@@ -264,7 +291,7 @@ internal class AgentCallHost(
         var attempts = 0
         while (attempts < MAX_AUTO_ATTEMPTS) {
             attempts++
-            val nowMs = System.currentTimeMillis()
+            val nowMs = env.clock()
             val decision: AgentEcosystem.Decision?
             val targetAgent: String
             if (isAuto) {
@@ -338,30 +365,30 @@ internal class AgentCallHost(
             )
             val who = formatWho(targetAgent, role.id, effectiveModel, decision)
             val startCard = ChatItem.Info(
-                text = context.getString(R.string.call_started, who),
+                text = texts.of(R.string.call_started, who),
                 isError = false,
                 cancelCall = true,
             )
             postToCaller(callerKey, caller) { it.addInfo(startCard) }
 
-            val result = HeadlessAgent.run(
-                linux = linux,
-                agentId = targetAgent,
-                role = role,
-                cwd = cwd,
-                prompt = call.prompt,
-                onStart = { call.registerProcess(it) },
-                agyEconomy = agyEconomy,
-                openCodeModel = openCodeModel,
-                commandCodeModel = commandCodeModel,
-                modelOverride = modelOverride,
-                texts = texts,
+            val result = env.runHeadless(
+                RunRequest(
+                    agentId = targetAgent,
+                    role = role,
+                    cwd = cwd,
+                    prompt = call.prompt,
+                    onStart = { call.registerProcess(it) },
+                    agyEconomy = agyEconomy,
+                    openCodeModel = openCodeModel,
+                    commandCodeModel = commandCodeModel,
+                    modelOverride = modelOverride,
+                ),
             )
 
             if (cancelRequested.getAndSet(false)) {
                 postToCaller(callerKey, caller) {
                     startCard.cancelCall = false
-                    it.addInfo(ChatItem.Info(context.getString(R.string.call_cancelled, who), isError = false))
+                    it.addInfo(ChatItem.Info(texts.of(R.string.call_cancelled, who), isError = false))
                 }
                 return CallServer.Reply(503, texts.of(R.string.call_error_cancelled))
             }
@@ -374,7 +401,7 @@ internal class AgentCallHost(
                     startCard.cancelCall = false
                     it.addInfo(
                         ChatItem.Info(
-                            text = context.getString(R.string.call_done, who, summary),
+                            text = texts.of(R.string.call_done, who, summary),
                             isError = false,
                             details = result.text.takeIf { truncated },
                         ),
@@ -383,15 +410,17 @@ internal class AgentCallHost(
                 return CallServer.Reply(200, result.text)
             }
 
-            val rateLimited = AgentEcosystem.isRateLimitFailure(result.text)
-            if (rateLimited) cooldowns.markLimited(targetAgent)
+            // Examina só o final da saída: evita falso positivo quando o texto parcial apenas cita "429" ou "rate limit".
+            val rateLimited = AgentEcosystem.isRateLimitFailure(result.text.takeLast(RATE_LIMIT_TAIL_CHARS))
+            if (rateLimited) cooldowns.markLimited(targetAgent, env.clock())
 
-            val shouldRetry = isAuto && rateLimited && attempts < MAX_AUTO_ATTEMPTS
+            // Papel de escrita pode já ter tocado arquivos: marca cooldown mas não repete automaticamente em outro agente.
+            val shouldRetry = isAuto && rateLimited && role.scope == AgentRoles.Scope.READ && attempts < MAX_AUTO_ATTEMPTS
             if (shouldRetry) {
                 excluded.add(targetAgent)
                 postToCaller(callerKey, caller) {
                     startCard.cancelCall = false
-                    it.addInfo(ChatItem.Info(context.getString(R.string.call_retrying, targetAgent), isError = false))
+                    it.addInfo(ChatItem.Info(texts.of(R.string.call_retrying, targetAgent), isError = false))
                 }
                 continue
             }
@@ -402,7 +431,7 @@ internal class AgentCallHost(
                 startCard.cancelCall = false
                 it.addInfo(
                     ChatItem.Info(
-                        text = context.getString(R.string.call_failed, who, summary),
+                        text = texts.of(R.string.call_failed, who, summary),
                         isError = true,
                         details = result.text.takeIf { truncated },
                     ),
@@ -415,7 +444,7 @@ internal class AgentCallHost(
 
     private fun postToCaller(callerKey: String?, caller: AgentChat?, action: (AgentChat) -> Unit) {
         if (caller == null || callerKey == null) return
-        main.post {
+        env.postMain {
             val current: AgentChat? = chatsProvider()[callerKey]?.chat
             if (current === caller) action(caller)
         }
@@ -432,11 +461,11 @@ internal class AgentCallHost(
         if (!model.isNullOrBlank()) parts.add(model)
         if (decision != null) {
             val reasonLabel = when (decision.reason) {
-                AgentEcosystem.Reason.FREE_FALLBACK -> context.getString(R.string.call_reason_free)
-                AgentEcosystem.Reason.CROSS_REVIEW -> context.getString(R.string.call_reason_cross)
-                AgentEcosystem.Reason.PREFERRED_ROLE -> context.getString(R.string.call_reason_preferred)
+                AgentEcosystem.Reason.FREE_FALLBACK -> texts.of(R.string.call_reason_free)
+                AgentEcosystem.Reason.CROSS_REVIEW -> texts.of(R.string.call_reason_cross)
+                AgentEcosystem.Reason.PREFERRED_ROLE -> texts.of(R.string.call_reason_preferred)
                 AgentEcosystem.Reason.QUOTA_BALANCE -> decision.freeQuotaPercent?.let {
-                    context.getString(R.string.call_reason_quota, it)
+                    texts.of(R.string.call_reason_quota, it)
                 }
             }
             if (!reasonLabel.isNullOrBlank()) parts.add(reasonLabel)
@@ -459,5 +488,35 @@ internal class AgentCallHost(
         private const val QUEUE_WAIT_MS = 15_000L
         /** Tentativas em `--agent auto` quando o primeiro escolhido devolve erro de limite/cota. */
         private const val MAX_AUTO_ATTEMPTS = 2
+        /** Trecho final da saída de erro inspecionado para detectar limite/cota. */
+        private const val RATE_LIMIT_TAIL_CHARS = 1_500
+
+        private fun defaultEnv(context: Context, main: Handler): Env {
+            val texts = CallTexts { id, args -> context.getString(id, *args) }
+            return Env(
+                texts = texts,
+                postMain = { main.post(it) },
+                linuxReady = { LinuxEnv(context).isReady },
+                linuxRootfs = { LinuxEnv(context).rootfs },
+                installedCommands = { AgentPrefs.installedCommands(context) },
+                agentCommands = { AgentCatalog.load(context).associate { it.id to it.command } },
+                clock = { System.currentTimeMillis() },
+                runHeadless = { req ->
+                    HeadlessAgent.run(
+                        linux = LinuxEnv(context),
+                        agentId = req.agentId,
+                        role = req.role,
+                        cwd = req.cwd,
+                        prompt = req.prompt,
+                        onStart = req.onStart,
+                        agyEconomy = req.agyEconomy,
+                        openCodeModel = req.openCodeModel,
+                        commandCodeModel = req.commandCodeModel,
+                        modelOverride = req.modelOverride,
+                        texts = texts,
+                    )
+                },
+            )
+        }
     }
 }

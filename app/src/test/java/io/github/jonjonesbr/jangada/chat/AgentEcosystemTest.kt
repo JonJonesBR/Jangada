@@ -267,6 +267,10 @@ class AgentEcosystemTest {
 
         assertTrue(AgentEcosystem.isRateLimitFailure("HTTP 429 Too Many Requests"))
         assertTrue(AgentEcosystem.isRateLimitFailure("Quota exceeded for this account"))
+        assertTrue(AgentEcosystem.isRateLimitFailure("Individual quota reached"))
+        assertTrue(AgentEcosystem.isRateLimitFailure("RESOURCE_EXHAUSTED"))
+        assertTrue(AgentEcosystem.isRateLimitFailure("insufficient_quota"))
+        assertTrue(AgentEcosystem.isRateLimitFailure("Your credit balance is too low"))
         assertFalse(AgentEcosystem.isRateLimitFailure("Syntax error in line 42"))
 
         val tracker = CallCooldownTracker()
